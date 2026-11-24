@@ -1,0 +1,27 @@
+# Put this whole project in a PRIVATE GitHub repo (your own, for Dad's data). It replays Predbat's real planner
+# on each finished day that Apps Script drops into inbox/, and commits the answer to outbox/. Free for private repos.
+# Predbat's code is never copied into your repo: it is cloned fresh from its own GitHub page on each run (personal use).
+name: Predbat shadow replay
+on:
+  push:
+    paths: ['inbox/**']
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy pytz aiohttp aiofiles aiomqtt pyyaml prometheus-client protobuf
+      - run: git clone --depth 1 https://github.com/springfall2008/batpred.git "$RUNNER_TEMP/batpred"
+      - run: python predbat/run_pending.py
+        env:
+          PREDBAT_DIR: ${{ runner.temp }}/batpred/apps/predbat
+      - run: |
+          git config user.name "predbat-shadow"
+          git config user.email "predbat-shadow@users.noreply.github.com"
+          git add outbox
+          git diff --cached --quiet || (git commit -m "Predbat replay results" && git push)
