@@ -3361,7 +3361,9 @@ function getCars(key) {
  *  - Anyone else needs the private view link (?k=...), which the owner creates in Setup. It shows the dashboard only: no keys, no buttons.
  *  - Everyone else gets a blank "not available" page.
  */
+var REQ_OWNER_ = false; // true only for the current request when the phone-site owner key was supplied
 function isOwner_() {
+  if (REQ_OWNER_) return true;
   try {
     var a = Session.getActiveUser().getEmail(), e = Session.getEffectiveUser().getEmail();
     return !!a && a === e;
@@ -3378,12 +3380,47 @@ function requireView_(key) { if (!canView_(key)) throw new Error('Not allowed');
 function requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }
 
 function doGet(e) {
+  if (e && e.parameter && e.parameter.api) return apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
   var t = HtmlService.createTemplateFromFile('Index');
   t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
   // The two capable tags make "Add to Home Screen" open it full screen like an app (no browser bars). Apps Script allows only these meta tags.
   return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover').addMetaTag('apple-mobile-web-app-capable', 'yes').addMetaTag('mobile-web-app-capable', 'yes');
+}
+
+// ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
+// Only these functions can be called from outside, and each still checks view/owner access itself.
+var API_FUNCS_ = ['getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getSetup', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function ownerKeyOk_(key) {
+  var k = prop_('OWNER_KEY'), g = String(key || '');
+  if (!k || k.length < 32 || g.length !== k.length) return false;
+  var d = 0; for (var i = 0; i < k.length; i++) d |= k.charCodeAt(i) ^ g.charCodeAt(i);
+  return d === 0;
+}
+/** POST body is text/plain JSON: {fn, args, o}. o = owner key (optional). View access comes from the key inside args, as on the normal page. */
+function doPost(e) {
+  var out;
+  try {
+    var b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (API_FUNCS_.indexOf(b.fn) < 0) throw new Error('Unknown call');
+    REQ_OWNER_ = b.o ? ownerKeyOk_(b.o) : false;
+    var args = Array.isArray(b.args) ? b.args : [];
+    out = { ok: true, r: (typeof globalThis !== 'undefined' ? globalThis : this)[b.fn].apply(null, args) };
+  } catch (err) { out = { ok: false, e: String(err && err.message ? err.message : err).slice(0, 300) }; }
+  REQ_OWNER_ = false;
+  return apiJson_(out);
+}
+/** Run once from the Apps Script editor (Run > makePhoneOwnerLink). Writes the owner link to the Log tab. Re-running replaces the old one. */
+function makePhoneOwnerLink() {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Math.random() + new Date().getTime()), key = '';
+  for (var i = 0; i < bytes.length; i++) key += ((bytes[i] & 255) + 256).toString(16).slice(1);
+  PropertiesService.getScriptProperties().setProperty('OWNER_KEY', key);
+  var base = prop_('APP_URL') || '(set APP_URL first)';
+  var link = base + '#o=' + key;
+  log_('INFO', 'Owner phone link created: ' + link);
+  return link;
 }
 
 /** Owner only: create (or replace) the private view-only link to share with Dad. Replacing it cancels the old link. */
@@ -3394,7 +3431,7 @@ function createViewLink() {
   key += Utilities.getUuid().replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('VIEW_KEY', key);
   log_('INFO', 'View link created');
-  return { url: ScriptApp.getService().getUrl() + '?k=' + key };
+  return { url: (prop_('APP_URL') || ScriptApp.getService().getUrl()) + '?k=' + key };
 }
 function removeViewLink() {
   requireOwner_();
@@ -3528,6 +3565,7 @@ var SETTINGS = [
   { name: 'SOLCAST_SITE_IDS', label: 'Solcast site IDs', group: 'Solcast forecast (optional, free)', pattern: '^[\\w-]+(\\s*,\\s*[\\w-]+)*$', help: 'One per roof, comma separated (east then west).' },
   { name: 'GITHUB_TOKEN', label: 'GitHub token', group: 'Predbat replay (optional, free)', secret: true, help: 'Fine-grained token for ONE private repo, Contents read and write.' },
   { name: 'GITHUB_REPO', label: 'GitHub repo', group: 'Predbat replay (optional, free)', pattern: '^[\\w.-]+/[\\w.-]+$', help: 'owner/name, for example billy/solar-shadow.' },
+  { name: 'APP_URL', label: 'Phone site address', group: 'Phone site (optional)', pattern: '^https://[A-Za-z0-9./_-]+$', help: 'The GitHub Pages address of the phone site, e.g. https://yourname.github.io/solar-shadow-web/ . Used when making the view link for Dad.' },
   { name: 'TARIFF_POSTCODE', label: 'Postcode for the tariff search', group: 'Tariff comparison (optional)', pattern: '^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$', help: 'The postcode of the house whose tariffs to search (it only picks the region). Leave empty to use region A, Eastern England.' },
   { name: 'CAR_ADVISOR', label: 'Car charging advisor', group: 'Electric cars (advisor only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off. On by default. It only gives advice (Intelligent Go does the charging) and never talks to a car or a charger.' },
   { name: 'CAR_DAD', label: 'Dad has an electric car', group: 'Electric cars (advisor only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'Type on once Dad has his car. Until then only Billy\'s car is planned. Then fill in the three lines below.' },

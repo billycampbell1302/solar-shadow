@@ -394,7 +394,7 @@
   try { if (window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone'); } catch (e) {}
   // Home Screen app: iOS draws a white clock bar over Apps Script pages, so default to the light look there (it blends in). The More menu switches it.
   var themePref = ''; try { themePref = localStorage.getItem('theme') || ''; } catch (e) {}
-  function applyTheme() { var sa = document.documentElement.classList.contains('standalone'), t = themePref || (sa ? 'light' : ''); if (t) document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); var b = document.getElementById('themeBtn'); if (b) b.textContent = 'Appearance: ' + (t === 'dark' ? 'Dark' : t === 'light' ? 'Light' : 'Automatic') + '. Tap to change'; }
+  function applyTheme() { var sa = document.documentElement.classList.contains('standalone'), t = themePref || (window.__STATIC__ ? 'dark' : sa ? 'light' : ''); if (t) document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); var b = document.getElementById('themeBtn'); if (b) b.textContent = 'Appearance: ' + (t === 'dark' ? 'Dark' : t === 'light' ? 'Light' : 'Automatic') + '. Tap to change'; }
   applyTheme();
   var D = null, TZ = 'Europe/London', ACC = window.__ACCESS__ || { owner: true, key: '' };
   var C = { solis: 'var(--solis)', ours: 'var(--ours)', perfect: 'var(--perfect)', plain: 'var(--plain)', predbat: 'var(--predbat)' };
@@ -807,6 +807,14 @@
   var S = null, openGroups = {};
   function gs(fn, args, ok, bad) {
     if (window.google && google.script && google.script.run) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { bad(e && e.message ? e.message : String(e)); }); r[fn].apply(r, args); }
+    else if (window.__API__ && window.__API__.url) {
+      // static phone site: same calls over HTTPS (text/plain keeps it a simple request, so no CORS preflight)
+      var done = false, to = setTimeout(function () { if (!done) { done = true; bad('Timed out. Check your connection and pull down to refresh.'); } }, 90000);
+      fetch(window.__API__.url, { method: 'POST', redirect: 'follow', body: JSON.stringify({ fn: fn, args: args, o: window.__API__.owner || '' }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (done) return; done = true; clearTimeout(to); if (j && j.ok) ok(j.r); else bad((j && j.e) || 'The server said no'); })
+        .catch(function (e) { if (done) return; done = true; clearTimeout(to); bad('Could not reach the server (' + (e && e.message ? e.message : e) + ')'); });
+    }
     else if (window.__SETUP__ && window.__SETUP__[fn]) ok(window.__SETUP__[fn].apply(null, args)); else bad('not available here');
   }
   function renderSetup(st) {
@@ -1212,7 +1220,7 @@
   function fail(e) { $('main').classList.remove('loading'); clear($('banners')); banner('', '×', 'Could not load the data: ' + (e && e.message ? e.message : e)); }
   function load() {
     $('main').classList.add('loading');
-    if (window.google && google.script && google.script.run) google.script.run.withSuccessHandler(render).withFailureHandler(fail).getDashboard((window.__ACCESS__ || {}).key || '');
+    if ((window.google && google.script && google.script.run) || (window.__API__ && window.__API__.url)) gs('getDashboard', [(window.__ACCESS__ || {}).key || ''], render, fail);
     else if (window.__DASH__) render(window.__DASH__);
     else fail('no data source');
   }
