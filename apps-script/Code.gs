@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '50c8fb11f2';
-var BUILD_TIME = '2026-11-25 19:40 UTC';
+var BUILD_ID = 'e1b805a9e9';
+var BUILD_TIME = '2026-11-25 20:11 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2346,6 +2346,9 @@ function summerhouseMap_(list, overrides) {
     if (/comfort|manual|hot|heat|on/.test(mode) && !/eco|anti|frost/.test(mode)) heating = setT !== null && !isNaN(setT) ? temp < setT : null;
     else if (/anti|frost/.test(mode)) heating = temp <= 7;
     else heating = null;
+  } else if (setT !== null && !isNaN(setT) && temp !== null && !isNaN(temp)) {
+    // This heater reports only the room temperature, the set temperature and the switch (no mode, no power). It is a thermostat, so it is heating while the room is below the set temperature.
+    heating = temp < setT;
   }
   return { temp: temp === null || isNaN(temp) ? null : temp, powerW: power === null || isNaN(power) ? null : power, on: on, heating: heating === null ? null : !!heating, codes: { temp: tc, power: pc, sw: sc }, seen: seen };
 }
@@ -2422,7 +2425,7 @@ function summerhouseTest() {
   if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
   var d = tuyaDetail_(), mp = summerhouseMap_(d.status || [], summerhouseOverrides_()), st = mp.seen;
   return 'The heater reports ' + st.length + ' values. Room temperature: ' + (mp.temp === null ? 'NOT FOUND (set the temperature code in Setup)' : mp.temp.toFixed(1) + '°C') +
-    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is judged from the mode, never from the switch)' : Math.round(mp.powerW) + ' W') +
+    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is judged from the room and set temperatures, never from the switch)' : Math.round(mp.powerW) + ' W') +
     '. Everything it sends: ' + mp.seen.join(', ');
 }
 
