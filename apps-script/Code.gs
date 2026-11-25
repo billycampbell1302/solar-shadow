@@ -1787,9 +1787,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '115';
-var BUILD_ID = 'bbe36a497d';
-var BUILD_TIME = '2026-11-25 21:52 UTC';
+var BUILD_NO = '117';
+var BUILD_ID = '843eaa6b42';
+var BUILD_TIME = '2026-11-25 21:59 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2940,6 +2940,27 @@ function warmCaches_() {
 }
 
 
+/** Solar forecast against what happened, one line per recent day, from the saved day pictures (today's included, part-day flagged). Read-only. */
+function getSolarAccuracy(key) {
+  requireView_(key);
+  var sh = sheet_('DayPacks'), last = sh.getLastRow(), out = [];
+  if (last >= 2) {
+    var vals = sh.getRange(Math.max(2, last - 20), 1, Math.min(21, last - 1), 3).getValues();
+    vals.forEach(function (r) {
+      var date = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), p = parseJson_(r[2], null);
+      if (!p || !p.pvKw || !p.pvFcKw) return;
+      var a = 0, f = 0, n = 0;
+      for (var i = 0; i < p.pvKw.length; i++) { if (p.pvKw[i] === null || p.pvFcKw[i] === null || p.pvFcKw[i] === undefined) continue; a += p.pvKw[i] * 0.5; f += p.pvFcKw[i] * 0.5; n++; }
+      if (n < 6) return;
+      out.push({ date: date, actual: round_(a, 2), forecast: round_(f, 2), slots: n, partial: !p.fullDay });
+    });
+  }
+  out.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
+  var seen = {}; out = out.filter(function (x) { var k = x.date; if (seen[k]) return false; seen[k] = 1; return true; });
+  return { days: out.slice(-14) };
+}
+
+
 // ======== Tariffs.gs ========
 /**
  * Tariffs.gs - the Tariffs tab. Scans Octopus's public product list (no key, no login) for the region of the postcode
@@ -3776,7 +3797,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
