@@ -820,21 +820,51 @@ function slotStart_(d) { return Math.floor(d.getTime() / SLOT_MS) * SLOT_MS; }
  */
 var OM_FRESH_MS = 2 * 3600e3, OM_STALE_MS = 12 * 3600e3;
 
-function omFetchAll_() {
-  var arrays = {}, temp = null, temps = {}, wx = {};
+var OM_VARS = 'global_tilted_irradiance,temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,wind_direction_10m,precipitation,relative_humidity_2m';
+function omUrl_(a) {
+  return 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon + '&hourly=' + OM_VARS + '&wind_speed_unit=ms&tilt=' + a.tilt + '&azimuth=' + a.azimuth + '&forecast_days=3&timezone=GMT';
+}
+
+/** Ask Open-Meteo directly, one reply per roof array: { name: parsed JSON }. Throws with Open-Meteo's own reason when refused. */
+function omFetchRaw_() {
+  var raw = {};
   CONFIG.arrays.forEach(function (a) {
-    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon +
-      '&hourly=global_tilted_irradiance,temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,wind_direction_10m,precipitation,relative_humidity_2m&wind_speed_unit=ms&tilt=' + a.tilt + '&azimuth=' + a.azimuth +
-      '&forecast_days=3&timezone=GMT';
+    var url = omUrl_(a);
     var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }), code = res.getResponseCode();
     if (code === 429 || code >= 500) { Utilities.sleep(2500); res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); code = res.getResponseCode(); }   // one polite retry
     if (code !== 200) { var why = ''; try { var eb = JSON.parse(res.getContentText()); why = eb.reason || eb.error || ''; } catch (e0) { why = String(res.getContentText()).slice(0, 120); } throw new Error('Open-Meteo HTTP ' + code + (why ? ': ' + String(why).slice(0, 160) : '')); }
-    var j = JSON.parse(res.getContentText()), t = j.hourly.time, g = j.hourly.global_tilted_irradiance, m = {};
+    raw[a.name] = JSON.parse(res.getContentText());
+  });
+  return raw;
+}
+
+/** Turn the raw replies (from Open-Meteo directly, or the copy the GitHub job saved) into the shape the planner uses. */
+function omParse_(raw, time) {
+  var arrays = {}, temp = null, temps = {}, wx = {};
+  CONFIG.arrays.forEach(function (a) {
+    var j = raw[a.name]; if (!j || !j.hourly) throw new Error('Open-Meteo reply missing for ' + a.name);
+    var t = j.hourly.time, g = j.hourly.global_tilted_irradiance, m = {};
     for (var i = 0; i < t.length; i++) m[Date.parse(t[i] + ':00Z')] = Math.round((g[i] || 0) * 10) / 10;   // W/m2, mean of the PRECEDING hour
     arrays[a.name] = m;
     if (temp === null) { temp = j.hourly.temperature_2m[0]; for (var q = 0; q < t.length; q++) { var ms0 = Date.parse(t[q] + ':00Z'); if (j.hourly.temperature_2m[q] !== null) temps[ms0] = j.hourly.temperature_2m[q]; function hv(n) { return j.hourly[n] ? j.hourly[n][q] : null; } wx[ms0] = [hv('wind_speed_10m'), hv('shortwave_radiation'), hv('cloud_cover'), hv('wind_direction_10m'), hv('precipitation'), hv('relative_humidity_2m')]; } }
   });
-  return { time: new Date().getTime(), arrays: arrays, temp: temp, temps: temps, wx: wx };
+  return { time: time, arrays: arrays, temp: temp, temps: temps, wx: wx };
+}
+
+function omFetchAll_() { return omParse_(omFetchRaw_(), new Date().getTime()); }
+
+/**
+ * Open-Meteo refuses Google's shared addresses (HTTP 429) for hours at a time. A GitHub job (.github/workflows/weather.yml) asks from GitHub's side
+ * every hour and saves the raw replies to live/weather.json in the private repo; this reads that copy. null when not set up, too old, or unreadable.
+ */
+var OM_GH_MAX_MS = 5 * 3600e3;
+function omFromGithub_(now) {
+  if (!ghConfigured_()) return null;
+  try {
+    var f = ghReadJson_('live/weather.json');
+    if (!f || !f.raw || !(now - f.made < OM_GH_MAX_MS)) return null;
+    return omParse_(f.raw, f.made);
+  } catch (e) { log_('WARN', 'weather copy from GitHub: ' + e.message); return null; }
 }
 
 function omForecast_() {
@@ -843,6 +873,7 @@ function omForecast_() {
   if (cache && now - cache.time < OM_FRESH_MS) return cache;
   var failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
   if (failAt && now - failAt < 30 * 60e3) {            // Open-Meteo refused us a moment ago: do not hammer it every reading
+    var gh0 = omFromGithub_(now); if (gh0 && (!cache || gh0.time > cache.time)) { try { props.setProperty('OM_CACHE', JSON.stringify(gh0)); } catch (e) { /* too big */ } return gh0; }
     if (cache && now - cache.time < OM_STALE_MS) return cache;
     throw new Error('Open-Meteo HTTP 429 (paused, retrying soon)');
   }
@@ -852,6 +883,7 @@ function omForecast_() {
     return fresh;
   } catch (e2) {
     props.setProperty('OM_FAIL_AT', String(now));
+    var gh1 = omFromGithub_(now); if (gh1 && (!cache || gh1.time > cache.time)) { log_('INFO', 'Open-Meteo refused us (' + e2.message + '); using the copy GitHub saved ' + Math.round((now - gh1.time) / 60000) + ' min ago'); try { props.setProperty('OM_CACHE', JSON.stringify(gh1)); } catch (e) { /* too big */ } return gh1; }
     if (cache && now - cache.time < OM_STALE_MS) { log_('WARN', 'Open-Meteo unavailable (' + e2.message + '), using the forecast from ' + Math.round((now - cache.time) / 60000) + ' min ago'); return cache; }
     throw e2;
   }
@@ -1755,9 +1787,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '109';
-var BUILD_ID = 'd4a133bcaf';
-var BUILD_TIME = '2026-11-25 21:35 UTC';
+var BUILD_NO = '110';
+var BUILD_ID = '2f12d1cd8b';
+var BUILD_TIME = '2026-11-25 21:41 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

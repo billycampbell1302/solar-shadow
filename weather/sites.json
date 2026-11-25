@@ -1,0 +1,1 @@
+{ "lat": 51.8, "lon": 0.74, "arrays": [ { "name": "east", "tilt": 35, "azimuth": -100 }, { "name": "west", "tilt": 35, "azimuth": 80 } ] }
