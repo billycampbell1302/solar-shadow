@@ -928,6 +928,7 @@
       { t: 'Past days', n: ['solisHistoryLoad', 'octopusDaysLoad'], need: null },
       { t: 'Forecasts and prices', n: ['solcastFetch', 'checkRates', 'scoreToday'] },
       { t: 'Predbat replay', n: ['pushPredbatInputs', 'pullPredbat'], need: 'GITHUB_TOKEN' },
+      { t: 'Tapo plugs', n: ['tapoProbe'], need: 'TAPO_PASSWORD' },
       { t: 'Summerhouse heater', n: ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh'], need: 'TUYA_USER_CODE' }];
     var shown = {};
     GROUPS.forEach(function (gr) {

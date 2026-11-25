@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '264df7d60a';
-var BUILD_TIME = '2026-11-25 17:48 UTC';
+var BUILD_ID = '461df0d57c';
+var BUILD_TIME = '2026-11-25 17:55 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
