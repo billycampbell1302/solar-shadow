@@ -945,7 +945,7 @@
     if (only && left.length) {
       var lc = el('details', { class: 'setgrp', style: 'margin-top:10px' }), ls = el('summary', null, left.length + (left.length === 1 ? ' deal' : ' deals') + ' left out because we cannot get them'), lb = el('div', { class: 'body' }); lc.appendChild(ls); lc.appendChild(lb);
       left.forEach(function (t) { var p = el('div', { class: 'sub', style: 'margin:6px 0' }); p.appendChild(el('b', null, t.name + ': ')); p.appendChild(document.createTextNode(t.blocked)); lb.appendChild(p); });
-      lb.appendChild(el('div', { class: 'sub', style: 'margin:8px 0' }, 'Based on what the house has: smart meter, solar and battery, no heat pump. The electric car counts because the Tesla charges here from 28 November. Untick the box above to see them anyway.'));
+      lb.appendChild(el('div', { class: 'sub', style: 'margin:8px 0' }, 'Based on what the house has: smart meter, solar and battery, no heat pump or storage heaters. The electric car counts because the Tesla charges here from 28 November. Untick the box above to see them anyway.'));
       out.appendChild(lc);
     }
     var nt = el('div', { class: 'card', style: 'margin-top:10px' }); nt.appendChild(el('h2', { style: 'font-size:14px' }, 'How to read this'));

@@ -38,7 +38,7 @@ var CONFIG = {
   // What the house has, so the Tariffs tab only offers deals it can take. Billy's Tesla charges here from 28 Nov 2026 (Dad's own car comes later).
   // The cars. Billy's Tesla charges at the house from 28 Nov 2026; Dad's own car comes in 2027 (add it here when known).
   cars: [{ owner: 'Billy', model: 'Tesla Model 3 (LFP)', batteryKwh: 60, from: '2026-11-28', chargesAt: 'the house' }],
-  equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false },
+  equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false, storageHeaters: false },
   octopus: {
     region: 'A',                                   // Eastern England
     agileOutgoingProduct: 'AGILE-OUTGOING-19-05-13' // CONFIRM from the Octopus API or your account
@@ -2921,6 +2921,7 @@ function tariffBlockedBy_(p, nm, avgP, isAgile) {
   if (/\bzero\b|staff|employee|pilot|trial|loyalty|existing customer/i.test(nm)) why.push('special offer, not open to everyone');
   if (/intelligent|\bIOG\b|go ?electric|\bEV\b|electric driver|pod power|pod point|charger|drive/i.test(nm) && !eq.ev) why.push('needs an electric car or charger (none yet)');
   if (/heat ?pump/i.test(nm) && !eq.heatPump) why.push('needs a heat pump');
+  if (/\bsnug\b|storage heat|night storage/i.test(nm) && !eq.storageHeaters) why.push('designed for electric storage heaters (none here)');
   if (/flux|solar|battery|export bundle/i.test(nm) && !(eq.solar && eq.battery)) why.push('needs solar and a battery');
   if (!isAgile && !p.is_tracker && avgP < 3) why.push('price looks wrong (about 0p)');
   return why.join('; ');
