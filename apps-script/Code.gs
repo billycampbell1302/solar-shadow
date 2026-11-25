@@ -359,6 +359,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
       b = first.b; // old behaviour: obey every instruction, including "hold"
     } else if (lab === 'GRID_CHARGE' || lab === 'EXPORT') {
       b = first.b; // the only things we really set on the inverter: a charge window and an export window
+    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && f.imp <= cheapImp_(horizon) * 1.02) {
+      b = 0; // the plan says leave the battery alone: the grid carries the house (same price as the cheap-rate battery, without the losses and wear)
     } else {
       // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
       b = netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw);
@@ -368,6 +370,9 @@ function replayMPC(actual, soc0, over, forecastAt) {
   }
   return { costP: total, rows: rows, socEnd: soc };
 }
+
+/** Lowest import price in a horizon: a hold only makes the grid carry the house when this slot is at that cheap price. */
+function cheapImp_(horizon) { var m = Infinity; for (var i = 0; i < horizon.length; i++) if (horizon[i].imp < m) m = horizon[i].imp; return m; }
 
 /** Best possible cost with perfect knowledge of the whole period (the ceiling). */
 function hindsightCeiling(actual, soc0, over) {
@@ -1749,9 +1754,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '103';
-var BUILD_ID = 'ca1f0c2838';
-var BUILD_TIME = '2026-11-25 21:04 UTC';
+var BUILD_NO = '104';
+var BUILD_ID = '33dd0321df';
+var BUILD_TIME = '2026-11-25 21:11 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2974,6 +2979,56 @@ function tariffCheapP_(rates, days) {
 }
 
 /** The rates Dad is on at a date, from Config: cheap-window and day unit rates (p/kWh), the cheap window, and the standing charge (p/day). */
+
+/**
+ * Current tariff straight from Octopus, so nothing has to be typed in. With the account key and MPAN saved it reads the meter point's
+ * current agreement (tariff code), then the product's public unit rates and standing charge. Returns null when it cannot (no key, offline),
+ * and the typed CONFIG values are used instead. Read-only.
+ */
+function tariffLiveParse_(agreement, product, unitRates, standing, now, tz) {
+  var code = String(agreement.tariff_code || ''), m = code.match(/^E-[12]R-(.+)-([A-P])$/);
+  if (!m) return null;
+  var live = unitRates.filter(function (r) { return new Date(r.valid_from).getTime() <= now && (!r.valid_to || new Date(r.valid_to).getTime() > now); });
+  if (!live.length) live = unitRates.slice(0, 48);
+  var lo = Infinity, hi = -Infinity;
+  live.forEach(function (r) { lo = Math.min(lo, r.value_inc_vat); hi = Math.max(hi, r.value_inc_vat); });
+  var cheap = live.filter(function (r) { return hi - lo > 0.01 && r.value_inc_vat <= lo + 0.01; }), from = null, to = null;
+  function hrs(iso) { var d = new Date(iso), p = Utilities.formatDate(d, tz || 'Europe/London', 'HH:mm').split(':'); return +p[0] + (+p[1]) / 60; }
+  if (cheap.length) { var c = cheap[0]; from = hrs(c.valid_from); to = c.valid_to ? hrs(c.valid_to) : null; }
+  var st = null; (standing || []).forEach(function (s) { if (new Date(s.valid_from).getTime() <= now && (!s.valid_to || new Date(s.valid_to).getTime() > now)) st = s.value_inc_vat; });
+  return { code: code, product: m[1], region: m[2], name: String((product && product.display_name) || m[1]), variable: !!(product && product.is_variable), night: Math.round(lo * 100) / 100, day: Math.round(hi * 100) / 100, nightFrom: from, nightTo: to, standing: st === null ? null : Math.round(st * 100) / 100, agreementFrom: agreement.valid_from, at: now };
+}
+
+function tariffLiveRefresh_(now) {
+  var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN');
+  if (!key || !mpan) return null;
+  var auth = { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') };
+  var r = UrlFetchApp.fetch(TARIFF_API + '/electricity-meter-points/' + mpan + '/', { muteHttpExceptions: true, headers: auth });
+  if (r.getResponseCode() !== 200) throw new Error('Octopus meter point HTTP ' + r.getResponseCode());
+  var ag = (parseJson_(r.getContentText(), {}).agreements || []).filter(function (a) { return new Date(a.valid_from).getTime() <= now && (!a.valid_to || new Date(a.valid_to).getTime() > now); }).pop();
+  if (!ag) throw new Error('No current agreement on the meter point');
+  var m = String(ag.tariff_code).match(/^E-[12]R-(.+)-([A-P])$/); if (!m) throw new Error('Unexpected tariff code');
+  var base = TARIFF_API + '/products/' + m[1] + '/', tcode = ag.tariff_code, reg = (String(ag.tariff_code).indexOf('E-2R') === 0) ? 'dual_register_electricity_tariffs' : 'single_register_electricity_tariffs';
+  var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=100', base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
+  var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
+  if (live) PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(live));
+  return live;
+}
+
+/** Overwrite the typed current-tariff entry in memory with what Octopus says (name, rates, window, standing charge). */
+function tariffApplyLive_(now) {
+  var live = null;
+  try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); live = parseJson_(prop_('TARIFF_LIVE'), null); }
+  if (!live) return null;
+  var today = Utilities.formatDate(new Date(now), CONFIG.tz || 'Europe/London', 'yyyy-MM-dd'), cur = null;
+  (CONFIG.tariffs || []).forEach(function (x) { if (x.from <= today) cur = x; });
+  if (!cur) return live;
+  cur.name = live.name; cur.night = live.night; cur.day = live.day; cur.variable = live.variable; cur.fromOctopus = true;
+  if (live.nightFrom !== null) { cur.nightFrom = live.nightFrom; if (live.nightTo !== null) cur.nightTo = live.nightTo; }
+  if (live.standing !== null) { var st = null; (CONFIG.standing || []).forEach(function (x) { if (x.from <= today) st = x; }); if (st) st.p = live.standing; }
+  return live;
+}
+
 function tariffCurRates_(date) {
   var cur = null, st = null;
   (CONFIG.tariffs || []).forEach(function (x) { if (x.from <= date) cur = x; });
@@ -3107,6 +3162,7 @@ function tariffScan() {
 }
 
 function tariffScanRun_(now) {
+  var liveCur = tariffApplyLive_(now);
   var t0 = new Date().getTime(), reg = tariffRegion_(), days = tariffUsage_(now);
   if (!days.length) throw new Error('Needs at least one full day of readings (80% covered). Press "Load past days from Solis" in Setup if the days exist in SolisCloud.');
   var from = days[0].startMs, to = nextDayStartMs_(days[days.length - 1].startMs), nDays = days.length;
@@ -3185,7 +3241,7 @@ function tariffScanRun_(now) {
   var curExAvg = exKwh > 0.5 ? curEx / exKwh : (exN ? exSum / exN : 0);
   var pj = projApply_(now, out, exps, (cur - standSum) / Math.max(kwhTotal, 0.001), stand(days[days.length - 1].date), curExAvg, nDays, kwhTotal);
   out.sort(function (a, b) { return a.proj[12][2] - b.proj[12][2]; });
-  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
