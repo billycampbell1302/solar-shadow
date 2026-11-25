@@ -105,9 +105,30 @@
   .how b { color:var(--ink); }
   #main.loading { opacity:.6; transition:opacity .15s; }
   .empty { color:var(--muted); font-size:13.5px; padding:18px 0; }
+
   nav.tabs { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 2px; }
   nav.tabs button { font:inherit; font-size:13.5px; padding:6px 12px; white-space:nowrap; border-radius:20px; border:1px solid var(--border); background:var(--surface); color:var(--ink2); cursor:pointer; }
   nav.tabs button[aria-selected="true"] { color:var(--ink); border-color:var(--ink2); font-weight:600; }
+
+  /* phone: app-style bottom bar, bigger tap targets, pull to refresh */
+  .botbar, .sheet { display:none; }
+  .ptr { position:fixed; top:0; left:0; right:0; text-align:center; font-size:13px; color:var(--ink2); padding:10px 0; transform:translateY(-100%); transition:transform .15s; z-index:60; pointer-events:none; }
+  .ptr.on { transform:translateY(0); background:var(--surface); border-bottom:1px solid var(--border); }
+  @media (max-width:700px) {
+    nav.tabs { display:none; }
+    #main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+    .botbar { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:50; background:var(--surface); border-top:1px solid var(--border); padding-bottom:env(safe-area-inset-bottom); }
+    .botbar button { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; min-height:56px; padding:7px 2px 6px; border:0; background:transparent; color:var(--ink2); font:inherit; font-size:11px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    .botbar button svg { width:23px; height:23px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .botbar button[aria-selected="true"] { color:var(--ink); font-weight:650; }
+    .sheet { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:55; background:var(--surface); border-top:1px solid var(--border); border-radius:16px 16px 0 0; padding:8px 12px 12px; box-shadow:0 -8px 24px rgba(0,0,0,.25); }
+    .sheet:not([hidden]) { display:block; }
+    .sheet button { display:block; width:100%; text-align:left; font:inherit; font-size:16px; padding:14px 8px; border:0; border-bottom:1px solid var(--border); background:transparent; color:var(--ink); min-height:48px; }
+    .sheet button:last-child { border-bottom:0; }
+    button.btn, button.btn.sm { min-height:40px; }
+    input, select, textarea { font-size:16px; }
+    .daybar button, .daybar input[type=date] { min-height:40px; }
+  }
   [hidden] { display:none !important; }
   .field { display:grid; grid-template-columns:minmax(150px,230px) 1fr auto; gap:8px 12px; align-items:center; padding:9px 0; border-bottom:1px solid var(--grid); }
   .field:last-child { border:0; }
@@ -316,6 +337,15 @@
 <div id="tipHost"></div>
 
 <script>window.__ACCESS__ = <?!= access ?>;</script>
+<nav class="botbar" id="botbar" aria-label="Main">
+  <button data-t="dash" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Dashboard</button>
+  <button data-t="log" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Daily log</button>
+  <button data-t="tf" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/></svg>Tariffs</button>
+  <button data-t="car" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Cars</button>
+  <button data-t="more" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
+</nav>
+<div class="sheet" id="moreSheet" hidden><button data-t="act">Activity</button><button data-t="br">Our software</button><button data-t="sh">Summerhouse</button><button data-t="setup">Setup</button></div>
+<div class="ptr" id="ptr">Pull down to refresh</div>
 <script>
 (function () {
   var D = null, TZ = 'Europe/London', ACC = window.__ACCESS__ || { owner: true, key: '' };
@@ -828,8 +858,9 @@
   function linkBox(text, url) { var o = $('linkOut'); clear(o); if (!url) { o.textContent = text; return; } o.appendChild(document.createTextNode(text)); var i = el('input', { type: 'text', readonly: 'readonly', 'aria-label': 'View-only link' }); i.value = url; i.style.cssText = 'width:100%;margin-top:6px;font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--axis);background:var(--page);color:var(--ink)'; i.addEventListener('focus', function () { i.select(); }); o.appendChild(i); }
   $('linkMake').addEventListener('click', function () { gs('createViewLink', [], function (r) { linkBox('Link created. Select it and copy it:', r.url); }, function (e) { linkBox('Could not create it: ' + e); }); });
   $('linkDrop').addEventListener('click', function () { gs('removeViewLink', [], function () { linkBox('Link removed. Nobody else can open the app now.'); }, function (e) { linkBox('Could not remove it: ' + e); }); });
-  var actTimer = null, VIEWS = { dash: ['viewDash', 'tabDash'], log: ['viewLog', 'tabLog'], act: ['viewAct', 'tabAct'], br: ['viewBr', 'tabBr'], tf: ['viewTf', 'tabTf'], car: ['viewCar', 'tabCar'], sh: ['viewSh', 'tabSh'], setup: ['viewSetup', 'tabSetup'] };
+  var curTab = 'dash', actTimer = null, VIEWS = { dash: ['viewDash', 'tabDash'], log: ['viewLog', 'tabLog'], act: ['viewAct', 'tabAct'], br: ['viewBr', 'tabBr'], tf: ['viewTf', 'tabTf'], car: ['viewCar', 'tabCar'], sh: ['viewSh', 'tabSh'], setup: ['viewSetup', 'tabSetup'] };
   function showTab(which) {
+    curTab = which; var mainT = { dash: 1, log: 1, tf: 1, car: 1 }; Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-t') === (mainT[which] ? which : 'more'))); }); $('moreSheet').hidden = true;
     Object.keys(VIEWS).forEach(function (k) { $(VIEWS[k][0]).hidden = k !== which; $(VIEWS[k][1]).setAttribute('aria-selected', String(k === which)); });
     if (actTimer) { clearInterval(actTimer); actTimer = null; }
     if (which === 'setup') gs('getSetup', [], renderSetup, function (e) { $('setupStatus').textContent = 'Could not load setup: ' + e; });
@@ -1138,6 +1169,22 @@
     else fail('no data source');
   }
   var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); if (!$('viewLog').hidden) renderLog(); } }, 150); });
+  // phone bottom bar and "More" sheet
+  Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-t'); if (t === 'more') $('moreSheet').hidden = !$('moreSheet').hidden; else showTab(t); window.scrollTo(0, 0); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('#moreSheet button'), function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-t')); window.scrollTo(0, 0); }); });
+  // pull down to refresh (only when opened from the Home Screen, where the browser has no refresh of its own)
+  (function () {
+    var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    if (!standalone) return;
+    var y0 = null, dy = 0, bar = $('ptr');
+    function refreshCurrent() {
+      var t = curTab;
+      if (t === 'dash' || t === 'log') { load(); try { loadDay(selDate); } catch (e) {} } else if (t === 'act') loadActivity(); else if (t === 'br') loadBr(); else if (t === 'tf') loadTf(); else if (t === 'car') loadCar(); else if (t === 'sh') loadSh(); else showTab('setup');
+    }
+    document.addEventListener('touchstart', function (e) { y0 = (window.scrollY <= 0 && e.touches.length === 1) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    document.addEventListener('touchmove', function (e) { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy > 20) { bar.textContent = dy > 80 ? 'Release to refresh' : 'Pull down to refresh'; bar.classList.add('on'); } else bar.classList.remove('on'); }, { passive: true });
+    document.addEventListener('touchend', function () { if (y0 !== null && dy > 80) { bar.textContent = 'Refreshing…'; refreshCurrent(); setTimeout(function () { bar.classList.remove('on'); }, 900); } else bar.classList.remove('on'); y0 = null; dy = 0; }, { passive: true });
+  })();
   load(); setInterval(load, 5 * 60 * 1000);
 })();
 </script>
