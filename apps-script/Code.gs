@@ -1787,9 +1787,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '117';
-var BUILD_ID = '843eaa6b42';
-var BUILD_TIME = '2026-11-25 21:59 UTC';
+var BUILD_NO = '119';
+var BUILD_ID = '9636cd090c';
+var BUILD_TIME = '2026-11-25 22:04 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3082,11 +3082,12 @@ function tariffCheapP_(rates, days) {
 function tariffLiveParse_(agreement, product, unitRates, standing, now, tz) {
   var code = String(agreement.tariff_code || ''), m = code.match(/^E-[12]R-(.+)-([A-P])$/);
   if (!m) return null;
-  var live = unitRates.filter(function (r) { return new Date(r.valid_from).getTime() <= now && (!r.valid_to || new Date(r.valid_to).getTime() > now); });
+  // every rate in force at some point in the last day or the next day (a time-of-use tariff lists its night and day slices separately, so the one active right now is only half the story)
+  var live = unitRates.filter(function (r) { return new Date(r.valid_from).getTime() < now + 86400e3 && (!r.valid_to || new Date(r.valid_to).getTime() > now - 86400e3); });
   if (!live.length) live = unitRates.slice(0, 48);
   var lo = Infinity, hi = -Infinity;
   live.forEach(function (r) { lo = Math.min(lo, r.value_inc_vat); hi = Math.max(hi, r.value_inc_vat); });
-  var cheap = live.filter(function (r) { return hi - lo > 0.01 && r.value_inc_vat <= lo + 0.01; }), from = null, to = null;
+  var cheap = live.filter(function (r) { return hi - lo > 0.01 && r.value_inc_vat <= lo + 0.01; }).sort(function (x, y) { return Math.abs(new Date(x.valid_from).getTime() - now) - Math.abs(new Date(y.valid_from).getTime() - now); }), from = null, to = null;
   function hrs(iso) { var d = new Date(iso), p = Utilities.formatDate(d, tz || 'Europe/London', 'HH:mm').split(':'); return +p[0] + (+p[1]) / 60; }
   if (cheap.length) { var c = cheap[0]; from = hrs(c.valid_from); to = c.valid_to ? hrs(c.valid_to) : null; }
   var st = null; (standing || []).forEach(function (s) { if (new Date(s.valid_from).getTime() <= now && (!s.valid_to || new Date(s.valid_to).getTime() > now)) st = s.value_inc_vat; });
@@ -3137,6 +3138,11 @@ function tariffApplyLive_(now) {
   var today = Utilities.formatDate(new Date(now), CONFIG.tz || 'Europe/London', 'yyyy-MM-dd'), cur = null;
   (CONFIG.tariffs || []).forEach(function (x) { if (x.from <= today) cur = x; });
   if (!cur) return live;
+  var flat = Math.abs(live.night - live.day) < 0.01;
+  if (flat && Math.abs((cur.night !== null && cur.night !== undefined ? cur.night : cur.day) - cur.day) > 0.01) {   // Octopus listed one rate for a tariff we know has two: keep the typed rates rather than make both the same
+    PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', 'Octopus listed a single rate for ' + live.name + ', so the typed night and day rates were kept.');
+    cur.name = live.name; return null;
+  }
   cur.name = live.name; cur.night = live.night; cur.day = live.day; cur.variable = live.variable; cur.fromOctopus = true;
   if (live.nightFrom !== null) { cur.nightFrom = live.nightFrom; if (live.nightTo !== null) cur.nightTo = live.nightTo; }
   if (live.standing !== null) { var st = null; (CONFIG.standing || []).forEach(function (x) { if (x.from <= today) st = x; }); if (st) st.p = live.standing; }
@@ -3389,11 +3395,40 @@ function tariffOthers_() {
 }
 
 /** The dashboard's Tariffs tab: the last scan (anyone with the link may read it). */
+/** The scan takes minutes, longer than a phone will wait, so it runs in the background: this starts it and returns at once; the page then asks getTariffs for progress. */
+function tariffScanState_() {
+  var s = parseJson_(prop_('TARIFF_SCAN_STATE'), null), now = new Date().getTime();
+  if (s && s.state === 'running' && now - s.t > 9 * 60e3) s = { state: 'error', t: s.t, msg: 'The scan did not finish (it ran out of time). Press Scan again.' };
+  return s;
+}
+function tariffScanStart() {
+  requireOwner_();
+  var s = tariffScanState_(), now = new Date().getTime();
+  if (s && s.state === 'running') return s;
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
+  PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: now }));
+  ScriptApp.newTrigger('tariffScanBg_').timeBased().after(1000).create();
+  return { state: 'running', t: now };
+}
+function tariffScanBg_() {
+  var props = PropertiesService.getScriptProperties(), t0 = new Date().getTime();
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
+  var lock = LockService.getScriptLock();
+  try {
+    if (!lock.tryLock(60000)) throw new Error('Another job was busy for a minute. Press Scan again.');
+    tariffScanRun_(new Date().getTime());
+    props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), ms: new Date().getTime() - t0 }));
+  } catch (e) {
+    log_('WARN', 'tariff scan: ' + e.message);
+    props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) }));
+  } finally { try { lock.releaseLock(); } catch (e2) { /* not held */ } }
+}
+
 function getTariffs(key) {
   requireView_(key);
   var sh = sheet_('TariffScan'), r = null;
   if (sh.getLastRow() >= 2) r = parseJson_(sh.getRange(2, 2, 1, 1).getValues()[0][0], null);
-  return { scan: r, owner: isOwner_(), postcode: prop_('TARIFF_POSTCODE') || '', generated: new Date().getTime() };
+  return { scan: r, owner: isOwner_(), postcode: prop_('TARIFF_POSTCODE') || '', generated: new Date().getTime(), state: tariffScanState_() };
 }
 
 
@@ -3528,7 +3563,9 @@ function projCurCheapP_(now) {
 
 /** Adds .proj to every import deal and the current deal, and returns the horizons, the model summary and the export names used. */
 function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal, levelOver) {
-  var daily = projDaily_(now), model = projModel_(daily, now), path = projPath_(model, levelOver), i, carKwh = projCarKwhPerDay_(now);
+  var pre = PROJ_PRE_ && PROJ_PRE_.now === now ? PROJ_PRE_ : null;
+  var model = pre ? pre.model : projModel_(projDaily_(now), now), path = projPath_(model, levelOver), i, carKwh = pre ? pre.carKwh : projCarKwhPerDay_(now);
+  PROJ_PRE_ = { now: now, model: model, carKwh: carKwh };
   var hs = {}; PROJ_BASE_HORIZONS.forEach(function (x) { hs[x] = 1; });
   out.forEach(function (r) { var tm = projTerm_(r); if (projFixed_(tm, r.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
   exps.forEach(function (e) { var tm = projTerm_(e); if (projFixed_(tm, e.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
@@ -3572,6 +3609,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
 
 /** What-if price rises: the same projection with one rise in January 2027 (then flat), kept as [import, export, net] per horizon so the page can switch without another scan. */
 var PROJ_WHATIF = [0, 10, 26, 40];
+var PROJ_PRE_ = null;
 function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal) {
   var scen = {}, curScen = {}, k;
   out.forEach(function (r) { r.scen = {}; });
@@ -3581,6 +3619,7 @@ function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays
     var c = {}; Object.keys(r0.curProj).forEach(function (h) { c[h] = r0.curProj[h].slice(0, 3); }); curScen[L] = c;
   });
   var base = projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal);
+  PROJ_PRE_ = null;
   base.curScen = curScen; base.whatIf = PROJ_WHATIF;
   return base;
 }
@@ -3797,7 +3836,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
