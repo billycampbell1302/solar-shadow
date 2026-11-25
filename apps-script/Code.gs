@@ -35,6 +35,8 @@ var CONFIG = {
   solisBase: 'https://www.soliscloud.com:13333',
   readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
                       // 10 minutes = 144 reads a day. If Solis says the limit is 200, keep it at 10 or slower.
+  // What the house has, so the Tariffs tab only offers deals it can take. Set ev to true once Dad's car arrives.
+  equipment: { smartMeter: true, solar: true, battery: true, ev: false, heatPump: false },
   octopus: {
     region: 'A',                                   // Eastern England
     agileOutgoingProduct: 'AGILE-OUTGOING-19-05-13' // CONFIRM from the Octopus API or your account
@@ -2730,8 +2732,11 @@ var TARIFF_WINDOW_DAYS = 14;
 var TARIFF_BUDGET_MS = 240e3;
 
 function tariffFetchMany_(urls) {
-  var reqs = urls.map(function (u) { return { url: u, muteHttpExceptions: true }; });
-  var res = typeof UrlFetchApp.fetchAll === 'function' ? UrlFetchApp.fetchAll(reqs) : reqs.map(function (r) { return UrlFetchApp.fetch(r.url, r); });
+  var reqs = urls.map(function (u) { return { url: u, muteHttpExceptions: true }; }), res, tries = 0;
+  while (true) {
+    try { res = typeof UrlFetchApp.fetchAll === 'function' ? UrlFetchApp.fetchAll(reqs) : reqs.map(function (r) { return UrlFetchApp.fetch(r.url, r); }); break; }
+    catch (e) { if (++tries > 2) throw e; Utilities.sleep(4000 * tries); }   // "invoked too many times in a short time": wait and try again
+  }
   return res.map(function (r) { return r.getResponseCode() === 200 ? parseJson_(r.getContentText(), null) : null; });
 }
 function tariffGet_(url) { return tariffFetchMany_([url])[0]; }
@@ -2784,7 +2789,8 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   if (!prods.length) { diag.error = 'did not return a product list'; return { rows: [], diag: diag }; }
   prods = prods.filter(function (p) { return p.direction !== 'EXPORT' && !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now); });
   diag.products = prods.length;
-  var details = tariffFetchMany_(prods.map(function (p) { return src.base + '/products/' + p.code + '/'; })), cands = [];
+  var details = [], cands = [], dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
+  for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
   prods.forEach(function (p, i) {
     var d = details[i], reg1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
     if (!reg1) { diag.skippedMeter++; return; }
@@ -2792,12 +2798,13 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     cands.push({ p: d, code: pay.code, standing: Number(pay.standing_charge_inc_vat) });
   });
   var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(to).toISOString(); });
-  var res = [], B = 15;
+  var res = [], B = 10;
   for (var k = 0; k < urls.length; k += B) {
+    if (k) Utilities.sleep(1000);
     if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { diag.error = 'ran out of time'; break; }
     res = res.concat(tariffFetchMany_(urls.slice(k, k + B)));
   }
-  var rows = [];
+  var rows = [], kwhAll = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhAll += s.kwh; }); });
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length || isNaN(c.standing)) { diag.noRates++; return; }
     var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
@@ -2805,10 +2812,26 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } cost += s.kwh * v; if (v < lo) lo = v; if (v > hi) hi = v; }); cost += c.standing; });
     if (!ok) { diag.noRates++; return; }
     var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
-    rows.push({ name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
+    rows.push({ blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
   });
   return { rows: rows, diag: diag };
+}
+
+/**
+ * Why a deal cannot be taken by this house, or '' if it can. Uses Octopus's own "restricted" flag, special-offer names and the
+ * equipment in CONFIG.equipment (smart meter, electric car, heat pump, solar, battery).
+ */
+function tariffBlockedBy_(p, nm, avgP, isAgile) {
+  var eq = CONFIG.equipment || {}, why = [];
+  if (p.is_restricted) why.push('restricted offer (special customers only)');
+  if (/\bzero\b|staff|employee|pilot|trial|loyalty|existing customer/i.test(nm)) why.push('special offer, not open to everyone');
+  if (/intelligent|\bIOG\b|go ?electric|\bEV\b|electric driver|pod power|pod point|charger|drive/i.test(nm) && !eq.ev) why.push('needs an electric car or charger (none yet)');
+  if (/heat ?pump/i.test(nm) && !eq.heatPump) why.push('needs a heat pump');
+  if (/flux|solar|battery|export bundle/i.test(nm) && !(eq.solar && eq.battery)) why.push('needs solar and a battery');
+  if (!isAgile && !p.is_tracker && avgP < 3) why.push('price looks wrong (about 0p)');
+  return why.join('; ');
 }
 
 /** Our real grid purchases, half hour by half hour, over the last complete days that have enough readings. */
@@ -2884,7 +2907,7 @@ function tariffScanRun_(now) {
   var fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
   if (fx && !isNaN(fs)) { var fc = kwhTotal * fx + fs * nDays; out.push({ name: prop_('FIXED_LABEL') || 'Rate you entered in Setup', code: '', kind: 'One rate (entered by hand)', costP: round_(fc, 0), dayP: round_(fc / nDays, 1), diffDayP: round_((fc - cur) / nDays, 1), lowP: fx, highP: fx, standingP: fs, term: 0, exitFeeP: 0, ev: false, manual: true }); }
   out.sort(function (a, b) { return a.costP - b.costP; });
-  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { name: curName, costP: round_(cur, 0), dayP: round_(cur / nDays, 1) }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, sources: sources, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { name: curName, costP: round_(cur, 0), dayP: round_(cur / nDays, 1) }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);

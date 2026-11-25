@@ -247,7 +247,7 @@
     <section aria-label="Tariffs">
       <h2>Tariff comparison</h2>
       <div class="sub">Your real half-hour grid purchases from recent days, priced again on every Octopus, EDF and E.ON Next deal open to new customers (time-of-use ones included) in your area, next to what the current deal cost. Read-only: it only looks at public prices.</div>
-      <div class="daybar"><button class="btn primary" id="tfScan" hidden>Scan deals now</button><label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tfHideEv"> Hide deals that need an electric car</label><span class="sub" id="tfMsg"></span></div>
+      <div class="daybar"><button class="btn primary" id="tfScan" hidden>Scan deals now</button><label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tfOnlyOk" checked> Only deals we can actually get</label><span class="sub" id="tfMsg"></span></div>
       <div id="tfOut"></div>
     </section>
   </div>
@@ -817,7 +817,7 @@
   function loadActivity() { gs('getActivity', [(window.__ACCESS__ || {}).key || ''], renderActivity, function (e) { $('actStatus').textContent = 'Could not load activity: ' + e; }); }
   var TF = null;
   function loadTf() { gs('getTariffs', [(window.__ACCESS__ || {}).key || ''], function (r) { TF = r; renderTf(); }, function (e) { $('tfMsg').textContent = 'Could not load: ' + e; }); }
-  $('tfHideEv').addEventListener('change', function () { renderTf(); });
+  $('tfOnlyOk').addEventListener('change', function () { renderTf(); });
   $('tfScan').addEventListener('click', function () {
     var b = $('tfScan'); b.disabled = true; $('tfMsg').textContent = 'Scanning prices. This takes up to a minute…';
     gs('tariffScan', [], function (r) { b.disabled = false; $('tfMsg').textContent = ''; TF = { scan: r, owner: true, postcode: TF ? TF.postcode : '' }; renderTf(); }, function (e) { b.disabled = false; $('tfMsg').textContent = 'Scan failed: ' + e; });
@@ -828,7 +828,7 @@
     $('tfScan').hidden = !TF.owner;
     var S = TF.scan;
     if (!S) { out.appendChild(el('div', { class: 'empty' }, TF.owner ? 'No scan yet. Press "Scan deals now".' : 'No scan yet. The owner needs to run one.')); return; }
-    var hide = $('tfHideEv').checked, rows = S.tariffs.filter(function (t) { return !(hide && t.ev); });
+    var only = $('tfOnlyOk').checked, rows = S.tariffs.filter(function (t) { return !(only && t.blocked); }), left = S.tariffs.filter(function (t) { return t.blocked; });
     var best = rows[0], cur = S.current, age = Math.round((Date.now() - S.made) / 3600e3);
     var card = el('div', { class: 'card', style: 'margin-top:10px' }), hd = el('div');
     if (best && best.dayP < cur.dayP - 0.5) {
@@ -856,15 +856,21 @@
     c2.appendChild(bars); out.appendChild(c2);
     var tc = el('div', { class: 'card', style: 'margin-top:10px' }), sc = el('div', { class: 'scroll' }); tc.appendChild(el('h2', { style: 'font-size:14px' }, 'All ' + rows.length + ' deals, cheapest first')); tc.appendChild(sc);
     table(sc, ['Deal', 'Type', 'Per day', 'Against current', 'Unit rate (p/kWh)', 'Standing (p/day)', 'Contract', 'Needs'], rows.map(function (t) {
-      return [t.name, t.kind, pounds(t.dayP), pounds(t.diffDayP, true) + ' a day', t.lowP === t.highP ? fmt(t.lowP, 1) : fmt(t.lowP, 1) + ' to ' + fmt(t.highP, 1), fmt(t.standingP, 1), t.term ? t.term + ' months' + (t.exitFeeP ? ', exit fee ' + pounds(t.exitFeeP) : '') : 'No fixed term', [t.kind.indexOf('time of day') >= 0 || /Half-hourly|Tracker/.test(t.kind) ? 'smart meter' : '', t.ev ? 'compatible electric car or charger' : ''].filter(Boolean).join(', ') || '–'];
+      return [t.name, t.kind, pounds(t.dayP), pounds(t.diffDayP, true) + ' a day', t.lowP === t.highP ? fmt(t.lowP, 1) : fmt(t.lowP, 1) + ' to ' + fmt(t.highP, 1), fmt(t.standingP, 1), t.term ? t.term + ' months' + (t.exitFeeP ? ', exit fee ' + pounds(t.exitFeeP) : '') : 'No fixed term', [t.kind.indexOf('time of day') >= 0 || /Half-hourly|Tracker/.test(t.kind) ? 'smart meter' : '', t.ev ? 'electric car or charger' : '', t.blocked ? 'NOT AVAILABLE: ' + t.blocked : ''].filter(Boolean).join(', ') || '–'];
     }));
     out.appendChild(tc);
+    if (only && left.length) {
+      var lc = el('details', { class: 'setgrp', style: 'margin-top:10px' }), ls = el('summary', null, left.length + ' deals left out because we cannot get them'), lb = el('div', { class: 'body' }); lc.appendChild(ls); lc.appendChild(lb);
+      left.forEach(function (t) { var p = el('div', { class: 'sub', style: 'margin:6px 0' }); p.appendChild(el('b', null, t.name + ': ')); p.appendChild(document.createTextNode(t.blocked)); lb.appendChild(p); });
+      lb.appendChild(el('div', { class: 'sub', style: 'margin:8px 0' }, 'Based on what the house has: smart meter, solar and battery, no electric car or heat pump yet. Untick the box above to see them anyway.'));
+      out.appendChild(lc);
+    }
     var nt = el('div', { class: 'card', style: 'margin-top:10px' }); nt.appendChild(el('h2', { style: 'font-size:14px' }, 'How to read this'));
     ['Each row is your real purchases from the grid, priced at that deal\'s rates for the same half hours, plus its standing charge. Export earnings are left out because they would be the same on every row.',
      'The battery was run to suit the current deal. A cheap-night, Agile or tracker deal would get its own schedule from our planner, so those rows are probably a little pessimistic.',
      'This is a few days in winter. Summer, with more solar, will rank deals differently, so scan again every few weeks. Prices for the open-ended deals are today\'s prices.',
      'Octopus, EDF and E.ON Next all publish their deals openly on the same platform, so their cheap-and-peak (time-of-use) and half-hourly deals are scanned half hour by half hour. If one of them cannot be read, its one-rate deals come from the free Tariff Tracker data instead (tarifftracker.io, CC BY 4.0). British Gas, Scottish Power and the rest do not publish prices, so for them copy the rates into the "OtherTariffs" sheet in the spreadsheet (standing charge, day rate and, if it has one, a night rate with start and end hours) and scan again. Those rows show in purple.',
-     'The deals shown are the ones open to new customers for a normal smart or standard meter at your address\'s region. Check the Octopus page for the deal before switching: some have eligibility rules or exit fees.'].forEach(function (s) { nt.appendChild(el('p', { class: 'sub', style: 'margin:6px 0' }, s)); });
+     'By default only deals the house can take are shown: not restricted or special offers, and nothing that needs an electric car or heat pump (set in Config.gs under equipment, switch ev on once Dad\'s car arrives). Check the supplier\'s page before switching: some have eligibility rules or exit fees.'].forEach(function (s) { nt.appendChild(el('p', { class: 'sub', style: 'margin:6px 0' }, s)); });
     out.appendChild(nt);
   }
   function loadBr() { gs('getBrain', [(window.__ACCESS__ || {}).key || ''], renderBr, function (e) { var m = $('brMsg'); m.hidden = false; m.textContent = 'Could not load this page: ' + e; }); }
