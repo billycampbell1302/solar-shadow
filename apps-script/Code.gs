@@ -419,10 +419,45 @@ function endValueP(socKwh, over) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
+  module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
     applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling,
     gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect };
 }
+
+/**
+ * When to sell. Plans the horizon twice, once with no export and once with export allowed (spare solar and battery energy),
+ * with the total held to the daily limit by dropping the cheapest-priced export slots until it fits. Returns the windows to
+ * sell in, how much, at what average price, and what it adds over not selling. Planning only: nothing is switched on.
+ */
+function planSell(slots, soc0, over, capKwh) {
+  var base = plan(slots, soc0, merge_(over, { exportEnabled: false, brownExportOk: false }));
+  var p = plannerParams_(over), cap = capKwh > 0 ? capKwh : 1e9, work = slots.map(function (s) { return { t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp }; });
+  var o2 = merge_(over, { exportEnabled: true, brownExportOk: true }), r = null, tries = 0, solarKwh = 0;
+  for (; tries < 10; tries++) {
+    r = plan(work, soc0, o2);
+    var ex = [], tot = 0;
+    r.slots.forEach(function (s, i) { var k = Math.max(0, -s.g) * p.dt; if (k > 0.02 && work[i].exp > 0) { ex.push({ i: i, k: k, p: work[i].exp }); tot += k; } });
+    if (tot <= cap + 0.05) break;
+    ex.sort(function (a, b) { return a.p - b.p; });
+    var drop = tot - cap;
+    for (var q = 0; q < ex.length && drop > 0.01; q++) { work[ex[q].i].exp = 0; drop -= ex[q].k; }
+  }
+  var wins = [], cur = null, kwh = 0, sum = 0;
+  r.slots.forEach(function (s, i) {
+    var k = Math.max(0, -s.g) * p.dt;
+    if (k > 0.02 && work[i].exp > 0) {
+      var spare = Math.max(0, slots[i].pv - slots[i].load) * p.dt;   // part of this slot's export that is plain surplus solar
+      solarKwh += Math.min(k, spare); kwh += k; sum += k * slots[i].exp;
+      if (cur && cur.to === s.t) { cur.to = s.t + 30 * 60000; cur.kwh += k; cur.sum += k * slots[i].exp; }
+      else { cur = { from: s.t, to: s.t + 30 * 60000, kwh: k, sum: k * slots[i].exp }; wins.push(cur); }
+    }
+  });
+  return {
+    gainP: Math.max(0, base.value - r.value), kwh: kwh, solarKwh: solarKwh, battKwh: Math.max(0, kwh - solarKwh), avgP: kwh > 0 ? sum / kwh : 0,
+    windows: wins.map(function (w) { return { from: w.from, to: w.to, kwh: Math.round(w.kwh * 10) / 10, avgP: Math.round(w.sum / w.kwh * 10) / 10 }; })
+  };
+}
+function merge_(a, b) { var o = {}, k; if (a) for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
 
 
 // ======== Score.gs ========
@@ -1165,7 +1200,10 @@ function runPlan_(now, m) {
   var latest = sheet_('PlanLatest');
   latest.getRange(2, 1, Math.max(latest.getLastRow(), 2), 9).clearContent();
   latest.getRange(2, 1, rows.length, 9).setValues(rows);
+  var sell = null;
+  try { sell = planSell(slots, socKwh, p, CONFIG.planner.exportDailyKwh); } catch (e) { log_('WARN', 'Sell plan: ' + e.message); }
   PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({
+    sell: sell,
     time: now.toISOString(), socPct: m.socPct, socKwh: socKwh, action: lab, battKw: first.b, gridKw: first.g,
     costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge
   }));
@@ -1787,9 +1825,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '120';
-var BUILD_ID = '9cfbca0abc';
-var BUILD_TIME = '2026-11-25 22:12 UTC';
+var BUILD_NO = '123';
+var BUILD_ID = 'e5ca29257e';
+var BUILD_TIME = '2026-11-25 22:25 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3172,12 +3210,20 @@ function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length) return;
     var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
     var earn = 0, kwh = 0, lo = 1e9, hi = -1e9, ok = true;
-    days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } var x = useEst ? s.est : s.ex; earn += x * v; kwh += x; if (v < lo) lo = v; if (v > hi) hi = v; }); });
+    // peakP: price a battery sale would get. The history gives each half hour of the day an average price (so a lucky one-off spike on one day
+    // does not count); the sale goes in that profile's six dearest half hours. slotP is that 48-slot profile.
+    var psum = [], pcnt = [], si;
+    for (si = 0; si < 48; si++) { psum[si] = 0; pcnt[si] = 0; }
+    days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } var x = useEst ? s.est : s.ex; earn += x * v; kwh += x; if (v < lo) lo = v; if (v > hi) hi = v; var q = Math.round(hourOf_(new Date(s.t)) * 2) % 48; psum[q] += v; pcnt[q]++; }); });
+    var prof = [], pk = 0, pkN = 0;
+    for (si = 0; si < 48; si++) if (pcnt[si] >= 3) prof.push(psum[si] / pcnt[si]); else prof.push(null);
+    var good = prof.filter(function (v) { return v !== null; }).sort(function (x, y) { return y - x; });
+    if (good.length >= 24) { var top6 = good.slice(0, 6), sm6 = 0; top6.forEach(function (v) { sm6 += v; }); pk = sm6 / top6.length; pkN = 1; }
     if (!ok) return;
     var nm = String(c.p.display_name || c.p.full_name), blocked = [];
     if (c.p.is_restricted) blocked.push('restricted offer (special customers only)');
     if (/\bzero\b|staff|employee|pilot|trial|loyalty/i.test(nm)) blocked.push('special offer, not open to everyone');
-    out.push({ name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, sid: src.id, supplier: src.label, kind: /agile/i.test(nm) ? 'Half-hourly prices (Agile)' : (lo === hi ? 'One rate' : 'Rate changes by time of day'), earnP: round_(earn, 0), lowP: round_(lo, 1), highP: round_(hi, 1), avgP: kwh > 0 ? round_(earn / kwh, 1) : round_(lo, 1), term: Number(c.p.term) || 0, variable: !!c.p.is_variable, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, flux: /flux/i.test(nm), blocked: blocked.join('; ') });
+    out.push({ peakP: pkN ? round_(pk, 1) : null, slotP: prof.map(function (v) { return v === null ? null : round_(v, 1); }), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, sid: src.id, supplier: src.label, kind: /agile/i.test(nm) ? 'Half-hourly prices (Agile)' : (lo === hi ? 'One rate' : 'Rate changes by time of day'), earnP: round_(earn, 0), lowP: round_(lo, 1), highP: round_(hi, 1), avgP: kwh > 0 ? round_(earn / kwh, 1) : round_(lo, 1), term: Number(c.p.term) || 0, variable: !!c.p.is_variable, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, flux: /flux/i.test(nm), blocked: blocked.join('; ') });
   });
   return out;
 }
@@ -3310,7 +3356,7 @@ function tariffScanRun_(now) {
     try { exps = exps.concat(tariffExports_(src, reg.region, days, from, to, t0, now, useEst)); } catch (e) { sources[i].exportError = e.message; }
   });
   tariffOtherExports_().forEach(function (o) {
-    var e = round_(exKwh * o.rate, 0); exps.push({ name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
+    var e = round_(exKwh * o.rate, 0); exps.push({ peakP: o.rate, name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
   });
   exps.sort(function (a, b) { return b.earnP - a.earnP; });
   // other suppliers: rates typed into the OtherTariffs sheet (no free public price feed exists for them)
@@ -3406,21 +3452,31 @@ function tariffScanStart() {
   var s = tariffScanState_(), now = new Date().getTime();
   if (s && s.state === 'running') return s;
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
-  PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: now }));
+  PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: now, attempt: 0 }));
   ScriptApp.newTrigger('tariffScanBg_').timeBased().after(1000).create();
   return { state: 'running', t: now };
 }
+/** Progress only, from a property: no spreadsheet reads, so checking on a scan never adds to the load that can make Google refuse it. */
+function tariffScanPoll(key) { requireView_(key); return { state: tariffScanState_() }; }
+
 function tariffScanBg_() {
-  var props = PropertiesService.getScriptProperties(), t0 = new Date().getTime();
+  var props = PropertiesService.getScriptProperties(), t0 = new Date().getTime(), st0 = parseJson_(prop_('TARIFF_SCAN_STATE'), null) || {}, attempt = st0.attempt || 0, began = st0.t || t0;
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
   var lock = LockService.getScriptLock();
   try {
-    if (!lock.tryLock(60000)) throw new Error('Another job was busy for a minute. Press Scan again.');
+    if (!lock.tryLock(60000)) throw new Error('Too many simultaneous invocations: another job was busy for a minute');
     tariffScanRun_(new Date().getTime());
     props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), ms: new Date().getTime() - t0 }));
   } catch (e) {
-    log_('WARN', 'tariff scan: ' + e.message);
-    props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) }));
+    // Google refuses a call when too many jobs touch the spreadsheet at once (the readings run every 10 minutes): wait a minute and try again, up to three times
+    if (/simultaneous|too many|try again|service invoked too many/i.test(String(e.message)) && attempt < 3) {
+      log_('INFO', 'tariff scan: Google was busy (' + e.message + '), trying again in a minute (' + (attempt + 1) + ' of 3)');
+      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: began, attempt: attempt + 1, note: 'Google was busy, trying again' }));
+      try { ScriptApp.newTrigger('tariffScanBg_').timeBased().after(60 * 1000).create(); } catch (e3) { props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) })); }
+    } else {
+      log_('WARN', 'tariff scan: ' + e.message);
+      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) }));
+    }
   } finally { try { lock.releaseLock(); } catch (e2) { /* not held */ } }
 }
 
@@ -3506,8 +3562,20 @@ function projModel_(daily, now) {
     var days = new Date(Date.UTC(dt.getUTCFullYear(), m + 1, 0)).getUTCDate();
     var pvPrior = scalePv * PROJ_PV_FACTOR[m] * projKwp_(), ldPrior = scaleLd * PROJ_LOAD_FACTOR[m];
     var pv = (sPv[m] + k * pvPrior) / (n[m] + k), ld = (sLd[m] + k * ldPrior) / (n[m] + k) + cfg.extra, imp = 0, exp = 0, sur = 0;
-    PROJ_WEATHER.forEach(function (w) { var p = pv * w.k; imp += w.w * Math.max(0, ld - p); exp += w.w * Math.min(cap, Math.max(0, p - ld)); sur += w.w * Math.max(0, p - ld); });
-    months.push({ ym: dt.getUTCFullYear() + '-' + (m < 9 ? '0' : '') + (m + 1), days: days, pv: pv, load: ld, impDay: imp * calib, expDay: exp, surDay: sur, nObs: n[m] });
+    var P0 = CONFIG.planner, battUse = (P0.capKwh || 14.4) * (1 - (P0.reserveFrac || 0.11)), arbOn = !(CONFIG.projection && CONFIG.projection.arbitrage === false), arb = 0, shift = 0;
+    PROJ_WEATHER.forEach(function (w) {
+      var p = pv * w.k, spare = Math.max(0, p - ld), solEx = Math.min(cap, spare);
+      imp += w.w * Math.max(0, ld - p); exp += w.w * solEx; sur += w.w * spare;
+      if (!arbOn) return;
+      // Day by day, in the order the day really goes: solar covers the house first, then fills the battery, and only then is spare. The battery's
+      // evening share of the house comes out of it before anything is sold, so the room left to sell from is what the house does not take.
+      var toHouse = Math.min(battUse, ld * 0.5), room = Math.max(0, battUse - toHouse);
+      var sh = Math.min(solEx, room, Math.max(0, spare));      // spare solar held back and sold at the evening peak instead of midday
+      var ar = Math.max(0, Math.min(cap - solEx, room - sh));  // grid energy bought cheap overnight to fill what solar will not (no more than a sunny day leaves room for)
+      if (spare > 0.5 * battUse) ar = Math.max(0, ar - Math.max(0, spare - solEx));   // a bright day refills the battery by itself: no point also buying overnight
+      shift += w.w * sh; arb += w.w * ar;
+    });
+    months.push({ ym: dt.getUTCFullYear() + '-' + (m < 9 ? '0' : '') + (m + 1), days: days, pv: pv, load: ld, impDay: imp * calib, expDay: exp, arbDay: arb, shiftDay: shift, surDay: sur, nObs: n[m] });
   }
   var real = 0; for (m = 0; m < 12; m++) if (n[m] >= 15) real++;
   return { months: months, daysObserved: daily.length, monthsReal: real, calib: calib, cap: cap < 1e8 ? cap : 0, extra: cfg.extra };
@@ -3575,11 +3643,25 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
     var c = projCum_(model, path, 'expDay', e.avgP || 0, 0, projTerm_(e), e.kind, horizons);
     return c;
   });
+  // Battery arbitrage: charge cheaply overnight, sell at the peak. Per kWh sold: the peak export price less the overnight import price grossed up for the
+  // round trip, less wear. Fixed prices stay flat for their term; everything else follows the price path. Never negative.
+  var P1 = CONFIG.planner, ETA2 = 0.9, WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
+  function arbCum(row, e, key) {
+    if (arbMemo[key]) return arbMemo[key];
+    var out = {}, tot = 0, hzs = {}, ti = projTerm_(row), te = projTerm_(e), peak = e.peakP !== null && e.peakP !== undefined ? e.peakP : (e.avgP || 0), cheap = row.cheapP !== null && row.cheapP !== undefined ? row.cheapP : (row.unitP || 0);
+    horizons.forEach(function (x) { hzs[x] = 1; });
+    for (var m2 = 0; m2 < PROJ_MAX_MONTHS; m2++) {
+      var mm = model.months[m2], ixI = projFixed_(ti, row.kind) && m2 < ti ? 1 : path[m2].base, ixE = projFixed_(te, e.kind) && m2 < te ? 1 : path[m2].base;
+      tot += mm.days * (mm.arbDay * Math.max(0, peak * ixE - (cheap * ixI / ETA2 + WEAR)) + mm.shiftDay * Math.max(0, peak * ixE * ETA2 - (e.avgP || 0) * ixE - WEAR));
+      if (hzs[m2 + 1]) out[m2 + 1] = tot;
+    }
+    arbMemo[key] = out; return out;
+  }
   function best(row, hz) {
     var sid = row.sid || 'other', bi = -1, bv = -1e18;
     exps.forEach(function (e, j) {
       if (e.blocked) return; if (!(e.sid === sid || e.sid === 'any')) return; if (e.flux !== /flux/i.test(row.name)) return;
-      var v = exCum[j][hz].base; if (v > bv) { bv = v; bi = j; }
+      var v = exCum[j][hz].base + arbCum(row, e, (row.code || row.name) + '|' + j)[hz]; if (v > bv) { bv = v; bi = j; }
     });
     return bi;
   }
@@ -3587,8 +3669,9 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
     var res = {};
     horizons.forEach(function (hz) {
       var j = fixedExIdx !== undefined ? fixedExIdx : best(row, hz), ic = impCum[hz], ec = j >= 0 ? exCum[j][hz] : { base: 0, lo: 0, hi: 0 };
+      var ab = j >= 0 ? arbCum(row, exps[j], (row.code || row.name) + '|' + j)[hz] : 0; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
       if (j >= 0 && names.indexOf(exps[j].name) < 0) names.push(exps[j].name);
-      res[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), j >= 0 ? names.indexOf(exps[j].name) : -1];
+      res[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), j >= 0 ? names.indexOf(exps[j].name) : -1, Math.round(ab)];
     });
     return res;
   }
@@ -3599,10 +3682,12 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   var curImp = projCum_(model, path, 'impDay', curUnit, curStandPerDay, 0, 'variable', horizons, carKwh, projCurCheapP_(now) || curUnit), curRes = {};
   horizons.forEach(function (hz) {
     var ic = curImp[hz], ec = projCum_(model, path, 'expDay', curExAvgP, 0, 0, 'variable', [hz])[hz];
-    curRes[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), -1];
+    var ag = exps.filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0], curRow = { cheapP: projCurCheapP_(now) || curUnit, kind: 'variable', term: 0, name: 'current', code: 'current' };
+    var ab = arbCum(curRow, { peakP: ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : curExAvgP, avgP: curExAvgP, kind: 'variable', term: 0 }, 'current')[hz]; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
+    curRes[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), -1, Math.round(ab)];
   });
   return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
-    months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs]; }),
+    months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs, round_(m.arbDay, 1)]; }),
     path: path.slice(0, 12).map(function (p) { return round_(p.base, 3); }) } };
 }
 
@@ -3836,7 +3921,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -3960,6 +4045,7 @@ function dashboardBuild_() {
   out.tariff = currentTariff_().name;
   out.capKwh = CONFIG.planner.capKwh;
   out.exportEnabled = !!status.exportEnabled;
+  out.sell = status.sell || null;   // best times to sell over the next day if export were on
 
   // our plan for the next 24 hours (what it would do if it were in charge)
   var ps = sheet_('PlanLatest'), n = Math.min(Math.max(ps.getLastRow() - 1, 0), 48), plan = [];
