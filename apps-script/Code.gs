@@ -3380,7 +3380,7 @@ function requireView_(key) { if (!canView_(key)) throw new Error('Not allowed');
 function requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }
 
 function doGet(e) {
-  if (e && e.parameter && e.parameter.api) return apiJson_({ ok: true, ping: true });
+  if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
   var t = HtmlService.createTemplateFromFile('Index');
@@ -3399,18 +3399,29 @@ function ownerKeyOk_(key) {
   var d = 0; for (var i = 0; i < k.length; i++) d |= k.charCodeAt(i) ^ g.charCodeAt(i);
   return d === 0;
 }
-/** POST body is text/plain JSON: {fn, args, o}. o = owner key (optional). View access comes from the key inside args, as on the normal page. */
-function doPost(e) {
+function apiCall_(fn, args, ownerKey) {
   var out;
   try {
-    var b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (API_FUNCS_.indexOf(b.fn) < 0) throw new Error('Unknown call');
-    REQ_OWNER_ = b.o ? ownerKeyOk_(b.o) : false;
-    var args = Array.isArray(b.args) ? b.args : [];
-    out = { ok: true, r: (typeof globalThis !== 'undefined' ? globalThis : this)[b.fn].apply(null, args) };
+    if (API_FUNCS_.indexOf(fn) < 0) throw new Error('Unknown call');
+    REQ_OWNER_ = ownerKey ? ownerKeyOk_(ownerKey) : false;
+    out = { ok: true, r: (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, Array.isArray(args) ? args : []) };
   } catch (err) { out = { ok: false, e: String(err && err.message ? err.message : err).slice(0, 300) }; }
   REQ_OWNER_ = false;
-  return apiJson_(out);
+  return out;
+}
+/** POST body is text/plain JSON: {fn, args, o}. o = owner key (optional). View access comes from the key inside args, as on the normal page. */
+function doPost(e) {
+  var b = {};
+  try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
+  return apiJson_(apiCall_(b.fn, b.args, b.o));
+}
+/** Script-tag route for browsers that block the normal request: GET ?api=1&fn=getX&a=<json args>&o=<owner key>&cb=<callback>. Read-only functions (get...) only. */
+function apiJsonp_(p) {
+  var cb = String(p.cb || ''); if (!/^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(cb)) return apiJson_({ ok: false, e: 'Bad callback' });
+  var out, args = [];
+  try { args = JSON.parse(p.a || '[]'); } catch (err) { args = null; }
+  if (!args || !/^get[A-Z]/.test(String(p.fn || ''))) out = { ok: false, e: 'Not allowed' }; else out = apiCall_(String(p.fn), args, p.o);
+  return ContentService.createTextOutput(cb + '(' + JSON.stringify(out) + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 /** Run once from the Apps Script editor (Run > makePhoneOwnerLink). Writes the owner link to the Log tab. Re-running replaces the old one. */
 function makePhoneOwnerLink() {
