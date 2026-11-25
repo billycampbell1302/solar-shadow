@@ -164,6 +164,43 @@
   details.setgrp > .body { padding:0 14px 6px; }
   @media (max-width:640px) { .field { grid-template-columns:1fr; } .agrp { grid-template-columns:1fr; } .agrp details { grid-column:1; } }
   footer { margin-top:26px; color:var(--muted); font-size:12px; }
+
+  /* ---- polish: calmer type, softer cards, app-like header and bar ---- */
+  :root { --radius:16px; --shadow:0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.05); --accent:var(--solis); }
+  @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --page:#0b0b0c; --surface:#151516; --border:rgba(255,255,255,.08); --shadow:none; --accent:#5b9cf0; } }
+  body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  header { margin-bottom:8px; gap:6px 8px; }
+  h1 { flex:1 0 100%; font-size:27px; font-weight:700; letter-spacing:-.03em; line-height:1.15; }
+  .pill { font-size:11.5px; padding:3px 10px; background:transparent; color:var(--ink2); }
+  h2 { font-size:17px; font-weight:700; letter-spacing:-.015em; }
+  section { margin-top:26px; }
+  .card, .tile { border-radius:var(--radius); box-shadow:var(--shadow); }
+  .card { padding:16px 18px; }
+  .hero .num { font-size:46px; font-weight:700; letter-spacing:-.035em; }
+  .hero .lbl { font-size:15px; font-weight:550; color:var(--ink); }
+  .kpis { gap:10px; }
+  .tile { padding:12px 14px; }
+  .tile .k { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:650; }
+  .tile .v { font-size:28px; font-weight:700; letter-spacing:-.02em; margin-top:2px; }
+  .tile .s { font-size:12px; margin-top:1px; }
+  @media (max-width:700px) { .kpis > :last-child:nth-child(odd) { grid-column:1 / -1; } }
+  details.about { margin:0 0 6px; } details.about > summary { font-size:12.5px; color:var(--muted); cursor:pointer; list-style:none; } details.about > summary::-webkit-details-marker { display:none; } details.about > summary::after { content:" \203A"; }
+  details.about[open] > summary::after { content:" \2039"; } details.about .sub { margin-top:4px; }
+  .daybar { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:2px 0 8px; margin:6px 0 2px; }
+  .daybar::-webkit-scrollbar { display:none; } .daybar > * { flex:0 0 auto; }
+  button.btn { border-radius:10px; border-color:var(--border); background:var(--surface); font-weight:550; }
+  button.btn.primary { border-radius:10px; }
+  .daybar input[type=date] { border-radius:10px; border-color:var(--border); background:var(--surface); }
+  .banner { border-radius:12px; }
+  details > summary { cursor:pointer; }
+  @media (max-width:700px) {
+    .wrap { padding-left:16px; padding-right:16px; }
+    .botbar { background:var(--surface); background:color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter:saturate(1.6) blur(20px); backdrop-filter:saturate(1.6) blur(20px); border-top:1px solid var(--border); }
+    .botbar button { font-size:10.5px; font-weight:550; letter-spacing:.01em; color:var(--muted); }
+    .botbar button[aria-selected="true"] { color:var(--accent); font-weight:650; }
+    .sheet { background:var(--surface); border-radius:20px 20px 0 0; }
+    .hero .num { font-size:40px; }
+  }
 </style>
 </head>
 <body>
@@ -175,7 +212,7 @@
     <span class="pill" id="fresh">Loading…</span>
   </header>
   <nav class="tabs" role="tablist"><button role="tab" id="tabDash" aria-selected="true">Dashboard</button><button role="tab" id="tabLog" aria-selected="false">Daily log</button><button role="tab" id="tabAct" aria-selected="false">Activity</button><button role="tab" id="tabBr" aria-selected="false">Our software</button><button role="tab" id="tabTf" aria-selected="false">Tariffs</button><button role="tab" id="tabCar" aria-selected="false">Cars</button><button role="tab" id="tabSh" aria-selected="false">Summerhouse</button><button role="tab" id="tabSetup" aria-selected="false">Setup</button></nav>
-  <div class="sub">Solis AI keeps running the battery exactly as it is set up. Our software plans as if it were in charge, and each day we compare the two on the same real solar, house use and prices.</div>
+  <details class="about"><summary>About this page</summary><div class="sub">Solis AI keeps running the battery exactly as it is set up. Our software plans as if it were in charge, and each day we compare the two on the same real solar, house use and prices.</div></details>
   <div id="banners"></div>
 
   <div id="viewDash">
