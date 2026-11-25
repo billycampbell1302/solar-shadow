@@ -1830,9 +1830,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '133';
-var BUILD_ID = 'f72be9c0e2';
-var BUILD_TIME = '2026-11-25 23:24 UTC';
+var BUILD_NO = '134';
+var BUILD_ID = '6a805c0e25';
+var BUILD_TIME = '2026-11-25 23:28 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3207,13 +3207,13 @@ function tariffCurRates_(date) {
 function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
   var prods = tariffLatest_(tariffProducts_(src).filter(function (p) { return p.direction === 'EXPORT' && tariffOpen_(p, now); })), details = [], cands = [], out = [];
   var dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
-  for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
+  for (var q = 0; q < dUrls.length; q += 20) { if (q) Utilities.sleep(300); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 20))); }
   prods.forEach(function (p, i) {
     var d = details[i], r1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
     var pay = r1 && (r1.direct_debit_monthly || r1[Object.keys(r1)[0]]); if (pay && pay.code) cands.push({ p: d, code: pay.code });
   });
   var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(to).toISOString(); }), res = [];
-  for (var k = 0; k < urls.length; k += 10) { if (k) Utilities.sleep(1000); if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) break; res = res.concat(tariffFetchMany_(urls.slice(k, k + 10))); }
+  for (var k = 0; k < urls.length; k += 20) { if (k) Utilities.sleep(300); if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) break; res = res.concat(tariffFetchMany_(urls.slice(k, k + 20))); }
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length) return;
     var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
@@ -3244,7 +3244,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   prods = tariffLatest_(prods.filter(function (p) { return p.direction !== 'EXPORT' && tariffOpen_(p, now); }));
   diag.older = prods.dropped; diag.products = prods.length;
   var details = [], cands = [], dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
-  for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
+  for (var q = 0; q < dUrls.length; q += 20) { if (q) Utilities.sleep(300); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 20))); }
   prods.forEach(function (p, i) {
     var d = details[i], reg1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
     if (!reg1) { diag.skippedMeter++; return; }
@@ -3252,9 +3252,9 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     cands.push({ p: d, code: pay.code, standing: Number(pay.standing_charge_inc_vat) });
   });
   var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(Math.max(to, t0) + 400 * 86400e3).toISOString(); });   // runs on into the future so a rate change Octopus has already published is seen
-  var res = [], B = 10;
+  var res = [], B = 20;
   for (var k = 0; k < urls.length; k += B) {
-    if (k) Utilities.sleep(1000);
+    if (k) Utilities.sleep(300);
     if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { diag.error = 'ran out of time'; break; }
     res = res.concat(tariffFetchMany_(urls.slice(k, k + B)));
   }
@@ -3361,9 +3361,11 @@ function tariffScan() {
 }
 
 function tariffScanRun_(now) {
-  var liveCur = tariffApplyLive_(now), outlook = null;
+  var T = [], tl = new Date().getTime(), lap = function (label) { var n = new Date().getTime(); T.push([label, Math.round((n - tl) / 100) / 10]); tl = n; };   // where the time goes, shown on the page
+  var liveCur = tariffApplyLive_(now), outlook = null; lap('Your Octopus account');
   try { outlook = outlookRefresh_(now); } catch (eO) { log_('WARN', 'Cap outlook not refreshed: ' + eO.message); outlook = parseJson_(prop_('OUTLOOK_AUTO'), null); }
-  var t0 = new Date().getTime(), reg = tariffRegion_(), days = tariffUsage_(now);
+  lap('Cap forecast');
+  var t0 = new Date().getTime(), reg = tariffRegion_(), days = tariffUsage_(now); lap('Your readings');
   if (!days.length) throw new Error('Needs at least one full day of readings (80% covered). Press "Load past days from Solis" in Setup if the days exist in SolisCloud.');
   var from = days[0].startMs, to = nextDayStartMs_(days[days.length - 1].startMs), nDays = days.length;
   var kwhTotal = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhTotal += s.kwh; }); });
@@ -3381,7 +3383,7 @@ function tariffScanRun_(now) {
   TARIFF_SOURCES.forEach(function (src) {
     var r;
     try { r = tariffKraken_(src, reg.region, days, from, to, cur, nDays, t0, now); } catch (e) { r = { rows: [], diag: { id: src.id, label: src.label, products: 0, priced: 0, error: e.message } }; }
-    out = out.concat(r.rows); sources.push(r.diag); if (r.diag.error === 'ran out of time') partial = true; skipped += r.diag.skippedMeter || 0;
+    lap(src.label + ' import prices'); out = out.concat(r.rows); sources.push(r.diag); if (r.diag.error === 'ran out of time') partial = true; skipped += r.diag.skippedMeter || 0;
   });
   if (!sources[0].priced && sources[0].error) throw new Error('Octopus ' + sources[0].error + '. Try again later.');
   // export deals, per supplier, plus any typed into the OtherExports sheet
@@ -3389,6 +3391,7 @@ function tariffScanRun_(now) {
   TARIFF_SOURCES.forEach(function (src, i) {
     if (sources[i].error && !sources[i].priced) return;
     try { exps = exps.concat(tariffExports_(src, reg.region, days, from, to, t0, now, useEst)); } catch (e) { sources[i].exportError = e.message; }
+    lap(src.label + ' export prices');
   });
   tariffOtherExports_().forEach(function (o) {
     var e = round_(exKwh * o.rate, 0); exps.push({ peakP: o.rate, name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
@@ -3441,9 +3444,10 @@ function tariffScanRun_(now) {
   var exSum = 0, exN = 0; days.forEach(function (d) { d.slots.forEach(function (s) { exSum += s.expP; exN++; }); });
   var curExAvg = exKwh > 0.5 ? curEx / exKwh : (exN ? exSum / exN : 0);
   PROJ_CUR_KNOWN_ = (liveCur && liveCur.rates && !/agile|tracker/i.test(liveCur.name || '')) ? tariffKnown_(liveCur.rates, TARIFF_W_, now) : [];
+  lap('Other deals');
   var pj = projApplyAll_(now, out, exps, (cur - standSum) / Math.max(kwhTotal, 0.001), stand(days[days.length - 1].date), curExAvg, nDays, kwhTotal);
   out.sort(function (a, b) { return a.proj[12][2] - b.proj[12][2]; });
-  var res = { build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var res = { build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
