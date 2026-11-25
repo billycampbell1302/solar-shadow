@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '314481a831';
-var BUILD_TIME = '2026-11-25 20:13 UTC';
+var BUILD_ID = 'ef069ac048';
+var BUILD_TIME = '2026-11-25 20:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2961,6 +2961,17 @@ function tariffOpen_(p, now) { return !p.is_prepay && !p.is_business && (!p.avai
  * in `days` (real, or the unexported solar surplus while export is not yet approved). Most suppliers only sell an export deal to
  * people who also buy their electricity, so each row records which supplier it needs.
  */
+/** p/kWh a car would pay on this deal: the average of its cheapest 4 hours (8 half-hours) of each recent day. Flat deals: just the rate. */
+function tariffCheapP_(rates, days) {
+  var sum = 0, n = 0;
+  days.forEach(function (d) {
+    var v = []; d.slots.forEach(function (s) { var x = tariffRateAt_(rates, s.t); if (x !== null && !isNaN(x)) v.push(x); });
+    if (v.length < 8) return; v.sort(function (a, b) { return a - b; });
+    var m = 0; for (var i = 0; i < 8; i++) m += v[i]; sum += m / 8; n++;
+  });
+  return n ? round_(sum / n, 2) : null;
+}
+
 function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
   var prods = tariffLatest_(tariffProducts_(src).filter(function (p) { return p.direction === 'EXPORT' && tariffOpen_(p, now); })), details = [], cands = [], out = [];
   var dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
@@ -3015,7 +3026,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     if (!ok) { diag.noRates++; return; }
     var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
     var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
-    rows.push({ sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    rows.push({ sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, cheapP: tariffCheapP_(rates, days), exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
   });
   return { rows: rows, diag: diag };
@@ -3296,20 +3307,32 @@ function projFixed_(term, kind) { return term > 0 && !/tracker|agile|half-hourly
  * Cumulative import cost (or export earning) in pence at each horizon, for base / low / high price paths.
  * unitP is p per kWh averaged over the recent usage shape (for import) or the average export rate; standP is p per day.
  */
-function projCum_(model, path, perDay, unitP, standP, term, kind, horizons) {
+function projCum_(model, path, perDay, unitP, standP, term, kind, horizons, carKwh, carP) {
   var fixed = projFixed_(term, kind), out = {}, tot = { base: 0, lo: 0, hi: 0 }, h = {}, i, w;
   horizons.forEach(function (x) { h[x] = 1; });
   for (i = 0; i < PROJ_MAX_MONTHS; i++) {
     var mm = model.months[i], flat = fixed && i < term;
-    ['base', 'lo', 'hi'].forEach(function (w) { var ix = flat ? 1 : path[i][w]; tot[w] += mm.days * (mm[perDay] * unitP + standP) * ix; });
+    ['base', 'lo', 'hi'].forEach(function (w) { var ix = flat ? 1 : path[i][w]; tot[w] += mm.days * (mm[perDay] * unitP + standP + (carKwh || 0) * (carP || 0)) * ix; });
     if (h[i + 1]) out[i + 1] = { base: tot.base, lo: tot.lo, hi: tot.hi };
   }
   return out;
 }
 
+/** Electric car energy drawn from the grid per day (kWh): every car that has started, miles a week / miles per kWh / 0.9 charging efficiency. */
+function projCarKwhPerDay_(now) {
+  var kwh = 0; try { carsList_(localDate_(now)).forEach(function (c) { if (c.started) kwh += c.week / 7 / c.mpk / 0.9; }); } catch (e) {}
+  return Math.round(kwh * 10) / 10;
+}
+
+/** p/kWh the current deal charges in its cheapest window: its night rate if it has one, else its day rate. */
+function projCurCheapP_(now) {
+  var cur = null; (CONFIG.tariffs || []).forEach(function (t) { if (t.from <= localDate_(now)) cur = t; });
+  return cur ? (cur.night !== null && cur.night !== undefined ? cur.night : cur.day) : 0;
+}
+
 /** Adds .proj to every import deal and the current deal, and returns the horizons, the model summary and the export names used. */
 function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal) {
-  var daily = projDaily_(now), model = projModel_(daily, now), path = projPath_(model), i;
+  var daily = projDaily_(now), model = projModel_(daily, now), path = projPath_(model), i, carKwh = projCarKwhPerDay_(now);
   var hs = {}; PROJ_BASE_HORIZONS.forEach(function (x) { hs[x] = 1; });
   out.forEach(function (r) { var tm = projTerm_(r); if (projFixed_(tm, r.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
   exps.forEach(function (e) { var tm = projTerm_(e); if (projFixed_(tm, e.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
@@ -3338,14 +3361,14 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   }
   out.forEach(function (r) {
     var unit = (r.costP - r.standingP * nDays) / kwh;
-    r.proj = one(r, projCum_(model, path, 'impDay', unit, r.standingP, projTerm_(r), r.kind, horizons));
+    r.proj = one(r, projCum_(model, path, 'impDay', unit, r.standingP, projTerm_(r), r.kind, horizons, carKwh, r.cheapP !== null && r.cheapP !== undefined ? r.cheapP : unit));
   });
-  var curImp = projCum_(model, path, 'impDay', curUnit, curStandPerDay, 0, 'variable', horizons), curRes = {};
+  var curImp = projCum_(model, path, 'impDay', curUnit, curStandPerDay, 0, 'variable', horizons, carKwh, projCurCheapP_(now) || curUnit), curRes = {};
   horizons.forEach(function (hz) {
     var ic = curImp[hz], ec = projCum_(model, path, 'expDay', curExAvgP, 0, 0, 'variable', [hz])[hz];
     curRes[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), -1];
   });
-  return { horizons: horizons, exNames: names, curProj: curRes, model: { daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
+  return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
     months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs]; }),
     path: path.slice(0, 12).map(function (p) { return round_(p.base, 3); }) } };
 }
