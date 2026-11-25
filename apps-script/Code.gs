@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '4c25dee627';
-var BUILD_TIME = '2026-11-25 20:32 UTC';
+var BUILD_ID = 'bc596ec684';
+var BUILD_TIME = '2026-11-25 20:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3010,6 +3010,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   var diag = { id: src.id, label: src.label, products: 0, priced: 0, skippedMeter: 0, noRates: 0, error: '' };
   var prods = tariffProducts_(src);
   if (!prods.length) { diag.error = 'did not return a product list'; return { rows: [], diag: diag }; }
+  var watch = prods.filter(function (p) { return p.direction !== 'EXPORT' && /intelligent|\bINTELLI/i.test(String(p.display_name || p.full_name || '') + ' ' + p.code); });
   prods = tariffLatest_(prods.filter(function (p) { return p.direction !== 'EXPORT' && tariffOpen_(p, now); }));
   diag.older = prods.dropped; diag.products = prods.length;
   var details = [], cands = [], dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
@@ -3038,6 +3039,10 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
     rows.push({ sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, cheapP: tariffCheapP_(rates, days), exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
+  });
+  diag.watch = watch.map(function (p) {
+    var why = !tariffOpen_(p, now) ? 'not on sale to new customers (closed or not started)' : prods.indexOf(p) < 0 ? 'an older version, a newer one is used' : !cands.some(function (c) { return c.p.code === p.code; }) ? 'no electricity tariff for your region/meter in the feed' : rows.some(function (r) { return r.code === p.code; }) ? 'priced and in the list' : 'the feed gave no usable rates';
+    return { name: String(p.display_name || p.full_name || p.code), code: p.code, why: why };
   });
   return { rows: rows, diag: diag };
 }
@@ -3137,6 +3142,15 @@ function tariffScanRun_(now) {
     days.forEach(function (d) { d.slots.forEach(function (s) { var h = hourOf_(new Date(s.t)), night = o.night !== null && (o.nightFrom > o.nightTo ? (h >= o.nightFrom || h < o.nightTo) : (h >= o.nightFrom && h < o.nightTo)), v = night ? o.night : o.day; c += s.kwh * v; if (v < lo) lo = v; if (v > hi) hi = v; }); c += o.standing; });
     out.push({ name: o.name, code: '', kind: o.night !== null ? 'Cheap and peak rates by time of day (entered by hand)' : 'One rate (entered by hand)', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(o.standing, 1), term: o.term, exitFeeP: 0, ev: false, manual: true });
   });
+  // Intelligent Octopus Go: if Octopus's feed did not give a usable row, price it from the rates in Config so it can always be compared.
+  if (!out.some(function (r) { return /intelligent/i.test(r.name) && !r.manual && r.sid === 'octopus'; })) {
+    var ig = (CONFIG.tariffs || []).filter(function (x) { return /IOG|intelligent/i.test(x.name); }).pop(), stg = (CONFIG.standing || []).slice(-1)[0];
+    if (ig && stg) {
+      var ic = 0, ilo = 1e9, ihi = -1e9;
+      days.forEach(function (d) { d.slots.forEach(function (s) { var h = hourOf_(new Date(s.t)), night = ig.nightFrom > ig.nightTo ? (h >= ig.nightFrom || h < ig.nightTo) : (h >= ig.nightFrom && h < ig.nightTo), v = night ? ig.night : ig.day; ic += s.kwh * v; if (v < ilo) ilo = v; if (v > ihi) ihi = v; }); ic += stg.p; });
+      out.push({ sid: 'octopus', name: 'Intelligent Octopus Go (rates from your Config; not in Octopus\'s feed)', code: ig.productPrefix || '', supplier: 'Octopus', kind: 'Cheap and peak rates by time of day', costP: round_(ic, 0), dayP: round_(ic / nDays, 1), diffDayP: round_((ic - cur) / nDays, 1), lowP: round_(ilo, 1), highP: round_(ihi, 1), standingP: round_(stg.p, 1), term: 0, variable: true, cheapP: ig.night, exitFeeP: 0, blocked: '', ev: true, manual: true });
+    }
+  }
   // EDF and E.ON Next one-rate deals from Tariff Tracker
   var tt = { rows: [], error: '' };
   try { tt = tariffTrackerRows_(reg.region.slice(1)); } catch (e) { tt.error = e.message; }
