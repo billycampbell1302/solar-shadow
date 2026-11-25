@@ -1825,9 +1825,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '123';
-var BUILD_ID = 'e5ca29257e';
-var BUILD_TIME = '2026-11-25 22:25 UTC';
+var BUILD_NO = '124';
+var BUILD_ID = 'e6b01275d3';
+var BUILD_TIME = '2026-11-25 22:32 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3681,9 +3681,10 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   });
   var curImp = projCum_(model, path, 'impDay', curUnit, curStandPerDay, 0, 'variable', horizons, carKwh, projCurCheapP_(now) || curUnit), curRes = {};
   horizons.forEach(function (hz) {
-    var ic = curImp[hz], ec = projCum_(model, path, 'expDay', curExAvgP, 0, 0, 'variable', [hz])[hz];
-    var ag = exps.filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0], curRow = { cheapP: projCurCheapP_(now) || curUnit, kind: 'variable', term: 0, name: 'current', code: 'current' };
-    var ab = arbCum(curRow, { peakP: ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : curExAvgP, avgP: curExAvgP, kind: 'variable', term: 0 }, 'current')[hz]; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
+    var ag = exps.filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0], agJ = ag ? exps.indexOf(ag) : -1;
+    // If the deal being exported on is in the priced list, use that deal's own figures, so the same deal never prices differently here and in the list.
+    var ic = curImp[hz], ec = agJ >= 0 ? exCum[agJ][hz] : projCum_(model, path, 'expDay', curExAvgP, 0, 0, 'variable', [hz])[hz], curRow = { cheapP: projCurCheapP_(now) || curUnit, kind: 'variable', term: 0, name: 'current', code: 'current' };
+    var ab = arbCum(curRow, { peakP: ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : curExAvgP, avgP: ag ? ag.avgP : curExAvgP, kind: 'variable', term: 0 }, 'current')[hz]; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
     curRes[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), -1, Math.round(ab)];
   });
   return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
