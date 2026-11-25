@@ -387,11 +387,15 @@
   <button data-t="car" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Cars</button>
   <button data-t="more" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
 </nav>
-<div class="sheet" id="moreSheet" hidden><button data-t="act">Activity</button><button data-t="br">Our software</button><button data-t="sh">Summerhouse</button><button data-t="setup">Setup</button></div>
+<div class="sheet" id="moreSheet" hidden><button data-t="act">Activity</button><button data-t="br">Our software</button><button data-t="sh">Summerhouse</button><button data-t="setup">Setup</button><button id="themeBtn" type="button">Appearance</button></div>
 <div class="ptr" id="ptr">Pull down to refresh</div>
 <script>
 (function () {
   try { if (window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone'); } catch (e) {}
+  // Home Screen app: iOS draws a white clock bar over Apps Script pages, so default to the light look there (it blends in). The More menu switches it.
+  var themePref = ''; try { themePref = localStorage.getItem('theme') || ''; } catch (e) {}
+  function applyTheme() { var sa = document.documentElement.classList.contains('standalone'), t = themePref || (sa ? 'light' : ''); if (t) document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); var b = document.getElementById('themeBtn'); if (b) b.textContent = 'Appearance: ' + (t === 'dark' ? 'Dark' : t === 'light' ? 'Light' : 'Automatic') + '. Tap to change'; }
+  applyTheme();
   var D = null, TZ = 'Europe/London', ACC = window.__ACCESS__ || { owner: true, key: '' };
   var C = { solis: 'var(--solis)', ours: 'var(--ours)', perfect: 'var(--perfect)', plain: 'var(--plain)', predbat: 'var(--predbat)' };
   var NAMES = { solis: 'Solis AI (actual)', ours: 'Our software (replay)', predbat: 'Predbat (replay)', perfect: 'Perfect hindsight (benchmark)', plain: 'Plain overnight fill (reference)' };
@@ -1215,7 +1219,9 @@
   var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); if (!$('viewLog').hidden) renderLog(); } }, 150); });
   // phone bottom bar and "More" sheet
   Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-t'); if (t === 'more') $('moreSheet').hidden = !$('moreSheet').hidden; else showTab(t); window.scrollTo(0, 0); }); });
-  Array.prototype.forEach.call(document.querySelectorAll('#moreSheet button'), function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-t')); window.scrollTo(0, 0); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('#moreSheet button[data-t]'), function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-t')); window.scrollTo(0, 0); }); });
+  $('themeBtn').addEventListener('click', function () { var cur = document.documentElement.getAttribute('data-theme') || ''; themePref = cur === 'light' ? 'dark' : 'light'; try { localStorage.setItem('theme', themePref); } catch (e) {} applyTheme(); if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); } });
+  applyTheme();
   // pull down to refresh (only when opened from the Home Screen, where the browser has no refresh of its own)
   (function () {
     var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
