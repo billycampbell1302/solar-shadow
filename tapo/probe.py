@@ -58,11 +58,19 @@ for t in things:
     print(" -", alias(t.get("nickname") or t.get("alias")), "|", t.get("model") or t.get("deviceModel"), "| status:", t.get("status"))
 if things: print("keys:", sorted(things[0].keys()))
 
-print("\n== 4. Usage for each TP11 / plug")
+print("\n== 4. Shadow (device-reported state) and details for each plug")
+import urllib.parse
 for t in things:
     m = str(t.get("model") or t.get("deviceModel") or "")
-    if not re.search(r"TP11|P1\d\d", m): continue
+    if not re.search(r"TP11|P1\d\d|L9", m): continue
     host = (t.get("appServerUrlV2") or app).rstrip("/")
     tid = t.get("thingName") or t.get("deviceId")
-    r2 = get(host + "/v1/things/" + tid + "/usage")
-    print("\n[", alias(t.get("nickname") or t.get("alias")), "] HTTP", r2.status_code, mask(r2.text)[:700])
+    nm = alias(t.get("nickname") or t.get("alias"))
+    for label, url in (("shadow", host + "/v1/things/shadows?" + urllib.parse.urlencode({"thingNames": tid})), ("details", host + "/v1/things/" + tid + "/details")):
+        try:
+            r2 = get(url)
+            txt = mask(r2.text)
+            print("\n[", nm, label, "] HTTP", r2.status_code, "len", len(r2.text))
+            print(re.sub(r'"(ssid|ip|localIp|bssid)"\s*:\s*"[^"]*"', r'"\1":"<hidden>"', txt)[:1800 if nm.strip() == "Kettle" else 500])
+        except Exception as e:
+            print("[", nm, label, "] ERROR", type(e).__name__)
