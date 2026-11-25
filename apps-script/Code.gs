@@ -1830,9 +1830,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '132';
-var BUILD_ID = '60ce418d54';
-var BUILD_TIME = '2026-11-25 23:08 UTC';
+var BUILD_NO = '133';
+var BUILD_ID = 'f72be9c0e2';
+var BUILD_TIME = '2026-11-25 23:24 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3401,7 +3401,7 @@ function tariffScanRun_(now) {
     out.push({ name: o.name, code: '', kind: o.night !== null ? 'Cheap and peak rates by time of day (entered by hand)' : 'One rate (entered by hand)', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(o.standing, 1), term: o.term, exitFeeP: 0, ev: false, manual: true });
   });
   // Intelligent Octopus Go: if Octopus's feed did not give a usable row, price it from the rates in Config so it can always be compared.
-  if (!out.some(function (r) { return /intelligent/i.test(r.name) && !r.manual && r.sid === 'octopus'; })) {
+  if (!out.some(function (r) { return /intelligent octopus go/i.test(r.name) && !/flux|max|fixed|saver/i.test(r.name) && !r.manual && r.sid === 'octopus'; })) {   // Flux is a different product, so its presence must not hide plain Intelligent Go
     var ig = (CONFIG.candidateTariffs || []).filter(function (x) { return /intelligent/i.test(x.name); })[0], stg = ig ? { p: ig.standing } : null;
     if (ig && stg) {
       var ic = 0, ilo = 1e9, ihi = -1e9;
