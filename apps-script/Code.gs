@@ -35,8 +35,8 @@ var CONFIG = {
   solisBase: 'https://www.soliscloud.com:13333',
   readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
                       // 10 minutes = 144 reads a day. If Solis says the limit is 200, keep it at 10 or slower.
-  // What the house has, so the Tariffs tab only offers deals it can take. Set ev to true once Dad's car arrives.
-  equipment: { smartMeter: true, solar: true, battery: true, ev: false, heatPump: false },
+  // What the house has, so the Tariffs tab only offers deals it can take. Billy's Tesla charges here from 28 Nov 2026 (Dad's own car comes later).
+  equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false },
   octopus: {
     region: 'A',                                   // Eastern England
     agileOutgoingProduct: 'AGILE-OUTGOING-19-05-13' // CONFIRM from the Octopus API or your account
