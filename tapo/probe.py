@@ -58,19 +58,20 @@ for t in things:
     print(" -", alias(t.get("nickname") or t.get("alias")), "|", t.get("model") or t.get("deviceModel"), "| status:", t.get("status"))
 if things: print("keys:", sorted(things[0].keys()))
 
-print("\n== 4. Shadow (device-reported state) and details for each plug")
-import urllib.parse
+print("\n== 4. Usage, with retries")
+import time
 for t in things:
     m = str(t.get("model") or t.get("deviceModel") or "")
-    if not re.search(r"TP11|P1\d\d|L9", m): continue
+    if not re.search(r"TP11|P1\d\d", m): continue
     host = (t.get("appServerUrlV2") or app).rstrip("/")
     tid = t.get("thingName") or t.get("deviceId")
     nm = alias(t.get("nickname") or t.get("alias"))
-    for label, url in (("shadow", host + "/v1/things/shadows?" + urllib.parse.urlencode({"thingNames": tid})), ("details", host + "/v1/things/" + tid + "/details")):
+    for n in range(3):
+        t0 = time.time()
         try:
-            r2 = get(url)
-            txt = mask(r2.text)
-            print("\n[", nm, label, "] HTTP", r2.status_code, "len", len(r2.text))
-            print(re.sub(r'"(ssid|ip|localIp|bssid)"\s*:\s*"[^"]*"', r'"\1":"<hidden>"', txt)[:1800 if nm.strip() == "Kettle" else 500])
+            r2 = get(host + "/v1/things/" + tid + "/usage")
+            print(f"[{nm} try {n+1}] HTTP {r2.status_code} in {time.time()-t0:.1f}s:", mask(r2.text)[:900])
+            if r2.status_code == 200: break
         except Exception as e:
-            print("[", nm, label, "] ERROR", type(e).__name__)
+            print(f"[{nm} try {n+1}] ERROR", type(e).__name__)
+        time.sleep(3)
