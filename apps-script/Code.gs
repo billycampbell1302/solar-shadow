@@ -2826,6 +2826,24 @@ function tariffProducts_(src) {
   while (url && pages++ < 5) { var j = tariffGet_(url); if (!j) break; prods = prods.concat(j.results || []); url = j.next; }
   TARIFF_LISTS[src.id] = prods; return prods;
 }
+/**
+ * Suppliers keep superseded versions of a deal in the product list ("... v6" beside "... v7.1", or last month's edition). Only the
+ * newest version of each deal, by start date then version number, is on sale to new customers, so the others are dropped.
+ * Returns the kept products; `.dropped` says how many were ignored.
+ */
+function tariffLatest_(prods) {
+  var key = function (p) {
+    return String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim();
+  };
+  var ver = function (p) { var m = /\bv(\d+)(?:\.(\d+))?/i.exec(String(p.display_name || p.full_name || p.code)); return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : 0; };
+  var best = {};
+  prods.forEach(function (p) {
+    var k = key(p), f = p.available_from ? new Date(p.available_from).getTime() : 0, b = best[k];
+    if (!b || f > b.f || (f === b.f && ver(p) > b.v)) best[k] = { p: p, f: f, v: ver(p) };
+  });
+  var out = prods.filter(function (p) { return best[key(p)].p === p; });
+  out.dropped = prods.length - out.length; return out;
+}
 function tariffOpen_(p, now) { return !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now); }
 
 /**
@@ -2834,7 +2852,7 @@ function tariffOpen_(p, now) { return !p.is_prepay && !p.is_business && (!p.avai
  * people who also buy their electricity, so each row records which supplier it needs.
  */
 function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
-  var prods = tariffProducts_(src).filter(function (p) { return p.direction === 'EXPORT' && tariffOpen_(p, now); }), details = [], cands = [], out = [];
+  var prods = tariffLatest_(tariffProducts_(src).filter(function (p) { return p.direction === 'EXPORT' && tariffOpen_(p, now); })), details = [], cands = [], out = [];
   var dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
   for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
   prods.forEach(function (p, i) {
@@ -2861,8 +2879,8 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   var diag = { id: src.id, label: src.label, products: 0, priced: 0, skippedMeter: 0, noRates: 0, error: '' };
   var prods = tariffProducts_(src);
   if (!prods.length) { diag.error = 'did not return a product list'; return { rows: [], diag: diag }; }
-  prods = prods.filter(function (p) { return p.direction !== 'EXPORT' && tariffOpen_(p, now); });
-  diag.products = prods.length;
+  prods = tariffLatest_(prods.filter(function (p) { return p.direction !== 'EXPORT' && tariffOpen_(p, now); }));
+  diag.older = prods.dropped; diag.products = prods.length;
   var details = [], cands = [], dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
   for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
   prods.forEach(function (p, i) {

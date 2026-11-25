@@ -892,13 +892,15 @@
       ls.appendChild(el('div', null, fixedOf(t) ? 'Fixed price: ' + rateTxt(t) + ' per kWh for ' + t.term + ' months, standing charge ' + fmt(t.standingP, 1) + 'p a day.' : 'Price today: ' + rateTxt(t) + ' per kWh, standing charge ' + fmt(t.standingP, 1) + 'p a day.'));
       if (!(fixedOf(t) && h <= t.term)) ls.appendChild(el('div', null, 'Expected over the period: ' + expTxt(t, h) + (stepM ? ' (price cap outlook: about ' + Math.round((lvlAt(h) - 1) * 100) + '% higher from ' + monthName(stepM) + ')' : '') + '.'));
       ls.appendChild(el('div', null, 'Import ' + pounds(p[0]) + ' less export ' + pounds(p[1]) + ' = ' + pounds(p[2]) + ' net over ' + h + ' months' + (p[4] - p[3] > 50 ? ', range ' + pounds(p[3]) + ' to ' + pounds(p[4]) : '') + '.'));
+      if (t.ev) ls.appendChild(el('div', { style: 'margin-top:4px' }, 'Electric-car deal: usually needs the car or charger registered with that supplier. Check it works with Intelligent Go and the Zappi before relying on it.'));
+      if (/battery/i.test(exName(t, h) || '')) ls.appendChild(el('div', { style: 'margin-top:4px' }, 'The export deal may need a particular battery or installer. Check its eligibility.'));
       c.appendChild(ls); grid.appendChild(c);
     });
     out.appendChild(grid);
     var cc = el('div', { class: 'sub', style: 'margin-top:6px' }, 'Based on ' + dayLabel(S.from) + ' to ' + dayLabel(S.to) + ' of real purchases (' + S.days + ' full days) projected forward with a seasonal model, ' + S.region + '. Scanned ' + (age < 1 ? 'less than an hour' : age < 48 ? age + ' hours' : Math.round(age / 24) + ' days') + ' ago. Current deal: ' + cur.name + '.');
     out.appendChild(cc);
     if (S.sources && S.sources.length) {
-      var ds = S.sources.map(function (d) { return d.label + ': ' + (d.priced ? d.priced + ' deals priced' : d.error ? 'not available (' + d.error + ')' : 'no deals priced') + (d.priced === 0 && d.label !== 'Octopus' && S.trackerRows ? ', using Tariff Tracker figures instead' : ''); });
+      var ds = S.sources.map(function (d) { return d.label + ': ' + (d.priced ? d.priced + ' deals priced' + (d.older ? ' (' + d.older + ' older versions ignored)' : '') : d.error ? 'not available (' + d.error + ')' : 'no deals priced') + (d.priced === 0 && d.label !== 'Octopus' && S.trackerRows ? ', using Tariff Tracker figures instead' : ''); });
       out.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Sources: ' + ds.join(' · ') + '.'));
     }
 
