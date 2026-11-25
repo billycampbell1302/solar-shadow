@@ -114,6 +114,9 @@
   :root { --sb:env(safe-area-inset-bottom, 0px); }
   /* opened from the Home Screen: leave room for the iPhone's home bar so the buttons can be tapped */
   .standalone { --sb:max(env(safe-area-inset-bottom, 0px), 24px); }
+  :root { --st:env(safe-area-inset-top, 0px); }
+  /* full-bleed: the page runs under the clock and battery, so keep the heading clear of them */
+  .wrap { padding-top:calc(var(--st) + 18px); }
   .botbar, .sheet { display:none; }
   .ptr { position:fixed; top:0; left:0; right:0; text-align:center; font-size:13px; color:var(--ink2); padding:10px 0; transform:translateY(-100%); transition:transform .15s; z-index:60; pointer-events:none; }
   .ptr.on { transform:translateY(0); background:var(--surface); border-bottom:1px solid var(--border); }
