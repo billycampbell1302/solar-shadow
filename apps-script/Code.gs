@@ -1058,7 +1058,7 @@ function alert_(subject, body) {
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
 }
 
-function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); return r; }
+function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '5505df5f37';
-var BUILD_TIME = '2026-11-25 14:29 UTC';
+var BUILD_ID = '53908443fe';
+var BUILD_TIME = '2026-11-25 15:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -1992,8 +1992,7 @@ function solisHistoryLoad() {
       var firstRec = null, lastRec = null; recs.forEach(function (r) { var t0 = histTimeMs_(r); if (t0 === null) return; if (firstRec === null || t0 < firstRec) firstRec = t0; if (lastRec === null || t0 > lastRec) lastRec = t0; });
       gapNotes.push(job.date + ': Solis sent ' + recs.length + ' records' + (firstRec !== null ? ' (' + Utilities.formatDate(new Date(firstRec), CONFIG.tz, 'HH:mm') + ' to ' + Utilities.formatDate(new Date(lastRec), CONFIG.tz, 'HH:mm') + ')' : '') + ', ' + rows.length + ' added, we had ' + job.got + ' of ' + job.elapsed + ' half hours');
       filledDays.push(job.date);
-      var cache = sheet_('DayPacks'), cl = cache.getLastRow();   // the saved picture of this day is now out of date
-      if (cl > 1) cache.getRange(2, 1, cl - 1, 1).getValues().forEach(function (r, k) { if (String(r[0]).slice(0, 10) === job.date) cache.getRange(k + 2, 2).setValue(0); });
+      dayCacheDrop_(job.date);   // the saved picture of this day is now out of date
       if (job.date !== today && rows.length && job.hasDaily) { try { scoreDay_(job.date); } catch (e2) { log_('WARN', 'Re-score ' + job.date + ': ' + e2.message); } }
     }
     if (job.totals) {
@@ -2763,19 +2762,53 @@ function dayLive_(out, s, start, full, now) {
   return live;
 }
 
-/** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
-function getDay(key, dateStr) {
-  requireView_(key);
+/** Forget the saved picture of one day (sheet copy and fast copy), so the next request rebuilds it. */
+function dayCacheDrop_(dateStr) {
+  try {
+    var sh = sheet_('DayPacks'), last = sh.getLastRow();
+    if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, k) {
+      if (String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10) === dateStr) sh.getRange(k + 2, 2).setValue(0);
+    });
+  } catch (e) {}
+  cacheDropBig_('day_' + dateStr);
+}
+
+/** One day's picture without any access check (used by the background run to keep the fast copy warm). Finished days are kept for 6 hours, today for 5 minutes. */
+function dayGetCore_(dateStr) {
   var now = new Date().getTime(), today = localDate_(now), first = CONFIG.tariffs[0].from;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) dateStr = today;
   if (dateStr > today) dateStr = today;
   if (dateStr < first) dateStr = first;
-  var c = dayCacheGet_(dateStr), start = dayStartMs_(dateStr), full = nextDayStartMs_(start);
-  var fresh = c && (dateStr < today ? c.made >= full : now - c.made < DAYPACK_TODAY_MS);
-  var pack = fresh ? c.pack : dayPackBuild_(dateStr, now);
-  if (!fresh && !pack.error) dayCachePut_(dateStr, now, pack);
+  var start = dayStartMs_(dateStr), full = nextDayStartMs_(start), pack, made;
+  var filledAt = Number(parseJson_(prop_('HIST_FILLED', '{}'), {})[dateStr] || 0);   // a picture made before the last history fill is out of date
+  var cc = cacheGetBig_('day_' + dateStr);
+  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < DAYPACK_TODAY_MS)) { pack = cc.pack; }
+  else {
+    var c = dayCacheGet_(dateStr);
+    var fresh = c && c.made >= filledAt && (dateStr < today ? c.made >= full : now - c.made < DAYPACK_TODAY_MS);
+    pack = fresh ? c.pack : dayPackBuild_(dateStr, now);
+    made = fresh ? c.made : now;
+    if (!fresh && !pack.error) dayCachePut_(dateStr, now, pack);
+    if (!pack.error) cachePutBig_('day_' + dateStr, { made: made, pack: pack }, dateStr < today ? (made >= full ? 21600 : 60) : 300);
+  }
   pack.minDate = first; pack.maxDate = today; pack.generated = now;
   return pack;
+}
+
+/** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
+function getDay(key, dateStr) {
+  requireView_(key);
+  return dayGetCore_(dateStr);
+}
+
+/** Owner only: throw away the saved picture of one day and rebuild it from the readings we hold now. Reads our own sheets only. */
+function recheckDay(key, dateStr) {
+  requireOwner_();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) throw new Error('Pick a day first');
+  dayCacheDrop_(dateStr);
+  var p = dayGetCore_(dateStr);
+  p.recheck = p.error ? 'Rebuilt: ' + p.error : 'Rebuilt from the readings held now: ' + Math.round((p.coverage || 0) * 100) + '% of the day covered, ' + (p.histReadings || 0) + ' readings from SolisCloud history.';
+  return p;
 }
 
 /** Several finished days in one request (the phone asks for these in the background so the day buttons feel instant). */
@@ -2784,9 +2817,31 @@ function getDays(key, dates) {
   var out = {};
   (Array.isArray(dates) ? dates : []).slice(0, 8).forEach(function (d) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return;
-    try { out[d] = getDay(key, d); } catch (e) {}
+    try { out[d] = dayGetCore_(d); } catch (e) {}
   });
   return out;
+}
+
+/** First load in one request: the dashboard and today's picture together. */
+function getBoot(key) {
+  requireView_(key);
+  return { dash: getDashboard(key), day: dayGetCore_(null) };
+}
+
+/** Run at the end of each background reading: keep the fast copies of the dashboard, today and the last few days ready, within a time budget. */
+function warmCaches_() {
+  if (typeof CacheService === 'undefined') return;   // nowhere to keep the copies
+  var t0 = new Date().getTime();
+  try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
+  if (new Date().getTime() - t0 > 60e3) return;
+  try { dayGetCore_(null); } catch (e) {}
+  var now = new Date().getTime(), built = 0;
+  for (var k = 1; k <= 7 && built < 2 && new Date().getTime() - t0 < 90e3; k++) {
+    var d = localDate_(now - k * 86400e3);
+    if (d < CONFIG.tariffs[0].from) break;
+    if (cacheGetBig_('day_' + d)) continue;
+    try { dayGetCore_(d); built++; } catch (e) {}
+  }
 }
 
 
@@ -3430,7 +3485,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -3509,6 +3564,15 @@ function cacheGetBig_(name) {
   } catch (e) { return null; }
 }
 
+function cacheDropBig_(name) {
+  try {
+    if (typeof CacheService === 'undefined') return;
+    var c = CacheService.getScriptCache(), n = Number(c.get(name + '_n') || 0), keys = [name + '_n'];
+    for (var i = 0; i < n; i++) keys.push(name + '_' + i);
+    c.removeAll(keys);
+  } catch (e) {}
+}
+
 function parseJson_(s, fallback) { try { return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; } }
 function msOf_(v) { return v instanceof Date ? v.getTime() : (typeof v === 'number' ? v : new Date(v).getTime()); }
 
@@ -3528,7 +3592,12 @@ function getStatus(key) {
 /** Everything the dashboard shows, in one call. Plain numbers and strings only (no Date objects). */
 function getDashboard(key) {
   requireView_(key);
-  var hit = cacheGetBig_('dash'); if (hit) return hit; // same numbers for every viewer; rebuilt at most every 90 seconds
+  var hit = cacheGetBig_('dash'); if (hit) return hit; // same numbers for every viewer; the background run keeps it fresh, otherwise rebuilt here
+  var out = dashboardBuild_();
+  cachePutBig_('dash', out, 420);
+  return out;
+}
+function dashboardBuild_() {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
   var status = parseJson_(props.getProperty('STATUS'), {}), last = parseJson_(props.getProperty('LAST_READING'), null);
   var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
@@ -3616,7 +3685,6 @@ function getDashboard(key) {
     tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
   });
   out.tuning = tuning.reverse();
-  cachePutBig_('dash', out, 90);
   return out;
 }
 
@@ -3741,6 +3809,7 @@ function runSetupAction(name) {
   requireOwner_();
   if (!SETUP_ACTIONS.hasOwnProperty(name)) throw new Error('Unknown action');
   var t0 = new Date().getTime(), res;
+  cacheDropBig_('dash');
   try {
     if (name === 'testSolis') { if (!prop_('SOLIS_KEY_ID') || !prop_('SOLIS_KEY_SECRET')) throw new Error('Save the Solis KeyID and KeySecret first'); res = solisTestReport_(); }
     else if (name === 'tick') { if (!prop_('SOLIS_INVERTER_SN')) throw new Error('Save the inverter serial first (use Test Solis)'); var f0 = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0); tick();
