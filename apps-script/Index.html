@@ -829,44 +829,56 @@
     var S = TF.scan;
     if (!S) { out.appendChild(el('div', { class: 'empty' }, TF.owner ? 'No scan yet. Press "Scan deals now".' : 'No scan yet. The owner needs to run one.')); return; }
     var only = $('tfOnlyOk').checked, rows = S.tariffs.filter(function (t) { return !(only && t.blocked); }), left = S.tariffs.filter(function (t) { return t.blocked; });
-    var best = rows[0], cur = S.current, age = Math.round((Date.now() - S.made) / 3600e3);
+    var V2 = !!S.v, cur = S.current, nd = function (t) { return V2 ? t.netDayP : t.dayP; }, curN = nd(cur); rows = rows.slice().sort(function (a, b) { return nd(a) - nd(b); }); var best = rows[0], age = Math.round((Date.now() - S.made) / 3600e3);
     var card = el('div', { class: 'card', style: 'margin-top:10px' }), hd = el('div');
-    if (best && best.dayP < cur.dayP - 0.5) {
-      hd.appendChild(el('div', { class: 'num pos', style: 'font-size:28px;font-weight:650' }, pounds((cur.dayP - best.dayP)) + ' a day cheaper'));
-      hd.appendChild(el('div', null, best.name + ' would have cost ' + pounds(best.dayP) + ' a day on these ' + S.days + ' days, against ' + pounds(cur.dayP) + ' on ' + cur.name + ' (about ' + pounds((cur.dayP - best.dayP) * 30.4) + ' a month at this usage).'));
-    } else hd.appendChild(el('div', { style: 'font-size:18px;font-weight:650' }, 'Nothing scanned beats the current deal (' + cur.name + ', ' + pounds(cur.dayP) + ' a day).'));
+    if (!V2) out.appendChild(el('div', { class: 'card', style: 'margin-top:10px;border-color:var(--ours)' }, 'This scan was made before export deals were added, so it still shows the old list. Press "Scan deals now" to get the full picture (import plus export) with the unavailable deals filtered out.'));
+    if (best && nd(best) < curN - 0.5) {
+      hd.appendChild(el('div', { class: 'num pos', style: 'font-size:28px;font-weight:650' }, pounds(curN - nd(best)) + ' a day better off'));
+      hd.appendChild(el('div', null, best.name + (V2 && best.exportName ? ' with ' + best.exportName : '') + ' would have cost ' + pounds(nd(best)) + ' a day' + (V2 ? ' after export earnings' : '') + ' on these ' + S.days + ' days, against ' + pounds(curN) + ' on ' + cur.name + ' (about ' + pounds((curN - nd(best)) * 30.4) + ' a month at this usage).'));
+    } else hd.appendChild(el('div', { style: 'font-size:18px;font-weight:650' }, 'Nothing scanned beats the current deal (' + cur.name + ', ' + pounds(curN) + ' a day' + (V2 ? ' after export' : '') + ').'));
     card.appendChild(hd); card.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'Based on ' + dayLabel(S.from) + ' to ' + dayLabel(S.to) + ' (' + S.days + ' full days, ' + fmt(S.kwh, 0) + ' kWh bought from the grid), ' + S.region + '. Scanned ' + (age < 1 ? 'less than an hour' : age < 48 ? age + ' hours' : Math.round(age / 24) + ' days') + ' ago.' + (S.partial ? ' The scan ran out of time, so some deals are missing.' : '') + (S.trackerError ? ' EDF and E.ON Next prices could not be fetched this time (' + S.trackerError + ').' : '')));
     if (S.sources && S.sources.length) {
       var ds = S.sources.map(function (d) { return d.label + ': ' + (d.priced ? d.priced + ' deals priced' : d.error ? 'not available (' + d.error + ')' : 'no deals priced') + (d.priced === 0 && d.label !== 'Octopus' && S.trackerRows ? ', using Tariff Tracker figures instead' : ''); });
       card.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Sources: ' + ds.join(' · ') + '.'));
     }
     out.appendChild(card);
-    var bars = el('div', { class: 'bars' }), top = rows.slice(0, 12), max = Math.max.apply(null, top.map(function (t) { return t.dayP; }).concat([cur.dayP]));
-    var items = top.map(function (t) { return { name: t.name, sub: t.kind, v: t.dayP, c: t.manual ? 'var(--predbat)' : t.other ? 'var(--perfect)' : 'var(--solis)' }; });
-    items.push({ name: 'Current: ' + cur.name, sub: 'What it actually cost', v: cur.dayP, c: 'var(--ours)' }); items.sort(function (a, b) { return a.v - b.v; });
+    var bars = el('div', { class: 'bars' }), top = rows.slice(0, 12), max = Math.max.apply(null, top.map(function (t) { return Math.max(nd(t), 0.1); }).concat([curN, 0.1]));
+    var items = top.map(function (t) { return { name: t.name, sub: t.kind + (V2 && t.exportName ? ' + ' + t.exportName : V2 ? ' (no export deal)' : ''), v: nd(t), c: t.manual ? 'var(--predbat)' : t.other ? 'var(--perfect)' : 'var(--solis)' }; });
+    items.push({ name: 'Current: ' + cur.name, sub: 'What it actually cost', v: curN, c: 'var(--ours)' }); items.sort(function (a, b) { return a.v - b.v; });
     items.forEach(function (it) {
       var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, it.name); nm.appendChild(el('small', null, it.sub));
       var tr = el('div', { class: 'track' }), w = it.v / max * 40, bar = el('div', { class: 'bar' }); bar.style.width = Math.max(.5, w) + '%'; bar.style.background = it.c;
       var val = el('div', { class: 'val' }, pounds(it.v) + ' a day'); val.style.left = 'calc(' + w + '% + 2px)';
       tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
     });
-    var c2 = el('div', { class: 'card', style: 'margin-top:10px' }); c2.appendChild(el('h2', { style: 'font-size:14px' }, 'Cost per day on the same usage'));
+    var c2 = el('div', { class: 'card', style: 'margin-top:10px' }); c2.appendChild(el('h2', { style: 'font-size:14px' }, V2 ? 'Net cost per day (import minus export) on the same usage' : 'Cost per day on the same usage'));
     c2.appendChild(el('div', { class: 'legend' }, '')); var lg = c2.lastChild;
     [['var(--solis)', 'Octopus deal'], ['var(--perfect)', 'EDF / E.ON Next'], ['var(--predbat)', 'Typed in by hand'], ['var(--ours)', 'Current deal']].forEach(function (x) { var s = el('span'), i = el('i', { class: 'box' }); i.style.background = x[0]; s.appendChild(i); s.appendChild(document.createTextNode(x[1])); lg.appendChild(s); });
     c2.appendChild(bars); out.appendChild(c2);
-    var tc = el('div', { class: 'card', style: 'margin-top:10px' }), sc = el('div', { class: 'scroll' }); tc.appendChild(el('h2', { style: 'font-size:14px' }, 'All ' + rows.length + ' deals, cheapest first')); tc.appendChild(sc);
-    table(sc, ['Deal', 'Type', 'Per day', 'Against current', 'Unit rate (p/kWh)', 'Standing (p/day)', 'Contract', 'Needs'], rows.map(function (t) {
-      return [t.name, t.kind, pounds(t.dayP), pounds(t.diffDayP, true) + ' a day', t.lowP === t.highP ? fmt(t.lowP, 1) : fmt(t.lowP, 1) + ' to ' + fmt(t.highP, 1), fmt(t.standingP, 1), t.term ? t.term + ' months' + (t.exitFeeP ? ', exit fee ' + pounds(t.exitFeeP) : '') : 'No fixed term', [t.kind.indexOf('time of day') >= 0 || /Half-hourly|Tracker/.test(t.kind) ? 'smart meter' : '', t.ev ? 'electric car or charger' : '', t.blocked ? 'NOT AVAILABLE: ' + t.blocked : ''].filter(Boolean).join(', ') || '–'];
+    var tc = el('div', { class: 'card', style: 'margin-top:10px' }), sc = el('div', { class: 'scroll' }); tc.appendChild(el('h2', { style: 'font-size:14px' }, 'All ' + rows.length + ' deals, best first' + (V2 ? ' (after export earnings)' : ''))); tc.appendChild(sc);
+    table(sc, V2 ? ['Import deal', 'Type', 'Import per day', 'Export deal paired', 'Export earns per day', 'Net per day', 'Against current', 'Unit rate (p/kWh)', 'Standing (p/day)', 'Contract', 'Needs'] : ['Deal', 'Type', 'Per day', 'Against current', 'Unit rate (p/kWh)', 'Standing (p/day)', 'Contract', 'Needs'], rows.map(function (t) {
+      var rate = t.lowP === t.highP ? fmt(t.lowP, 1) : fmt(t.lowP, 1) + ' to ' + fmt(t.highP, 1), term = t.term ? t.term + ' months' + (t.exitFeeP ? ', exit fee ' + pounds(t.exitFeeP) : '') : 'No fixed term', needs = t.other ? 'Check supplier' : (t.kind.indexOf('time of day') >= 0 || /H[A-Z]/.test(t.kind) ? 'Smart meter' : 'Nothing special');
+      return V2 ? [t.name, t.kind, pounds(t.dayP), t.exportName || 'None paired', t.exportName ? pounds(t.exportDayP) : '-', pounds(t.netDayP), pounds(t.diffNetDayP, true) + ' a day', rate, fmt(t.standingP, 1), term, needs]
+                : [t.name, t.kind, pounds(t.dayP), pounds(t.diffDayP, true) + ' a day', rate, fmt(t.standingP, 1), term, needs];
     }));
     out.appendChild(tc);
+    if (V2 && S.exports && S.exports.length) {
+      var ec = el('div', { class: 'card', style: 'margin-top:10px' }), es = el('div', { class: 'scroll' }), ex = S.exports.filter(function (e) { return !(only && e.blocked); });
+      ec.appendChild(el('h2', { style: 'font-size:14px' }, 'Export deals (selling solar back)')); ec.appendChild(el('div', { class: 'sub' }, S.exportMode === 'estimated' ? 'Export is not approved yet, so earnings use the solar that went unused (about ' + fmt(S.exportKwh, 0) + ' kWh over these days) as if it could have been sold.' : 'Earnings use the ' + fmt(S.exportKwh, 0) + ' kWh actually exported over these days.')); ec.appendChild(es);
+      table(es, ['Export deal', 'Supplier', 'Earns per day', 'Rate (p/kWh)', 'Contract', 'You also need'], ex.map(function (e) {
+        return [e.name, e.supplier || '', pounds(e.earnP / S.days), e.lowP === e.highP ? fmt(e.lowP, 1) : fmt(e.lowP, 1) + ' to ' + fmt(e.highP, 1), e.term ? e.term + ' months' : 'No fixed term', e.sid === 'any' ? 'Any import deal' : e.flux ? 'Their Flux import' : 'Their import deal (' + (e.supplier || e.sid) + ')'];
+      }));
+      out.appendChild(ec);
+    }
     if (only && left.length) {
-      var lc = el('details', { class: 'setgrp', style: 'margin-top:10px' }), ls = el('summary', null, left.length + ' deals left out because we cannot get them'), lb = el('div', { class: 'body' }); lc.appendChild(ls); lc.appendChild(lb);
+      var lc = el('details', { class: 'setgrp', style: 'margin-top:10px' }), ls = el('summary', null, left.length + (left.length === 1 ? ' deal' : ' deals') + ' left out because we cannot get them'), lb = el('div', { class: 'body' }); lc.appendChild(ls); lc.appendChild(lb);
       left.forEach(function (t) { var p = el('div', { class: 'sub', style: 'margin:6px 0' }); p.appendChild(el('b', null, t.name + ': ')); p.appendChild(document.createTextNode(t.blocked)); lb.appendChild(p); });
-      lb.appendChild(el('div', { class: 'sub', style: 'margin:8px 0' }, 'Based on what the house has: smart meter, solar and battery, no electric car or heat pump yet. Untick the box above to see them anyway.'));
+      lb.appendChild(el('div', { class: 'sub', style: 'margin:8px 0' }, 'Based on what the house has: smart meter, solar and battery, no heat pump. The electric car counts because the Tesla charges here from 28 November. Untick the box above to see them anyway.'));
       out.appendChild(lc);
     }
     var nt = el('div', { class: 'card', style: 'margin-top:10px' }); nt.appendChild(el('h2', { style: 'font-size:14px' }, 'How to read this'));
-    ['Each row is your real purchases from the grid, priced at that deal\'s rates for the same half hours, plus its standing charge. Export earnings are left out because they would be the same on every row.',
+    ['Each row is your real purchases from the grid, priced at that deal\'s rates for the same half hours, plus its standing charge, then minus what the best export deal from the same supplier would pay for the solar sent back. Octopus export needs Octopus import, EDF export needs EDF import and so on, so each import deal is paired only with an export deal it can really go with. Flux import and Flux export only come as a pair.',
+     'Until export is approved the earnings are an estimate from unused solar. Export deals from suppliers that do not publish prices can be typed into the "OtherExports" sheet (name, p/kWh, and needs: octopus, edf, eonnext or any).',
      'The battery was run to suit the current deal. A cheap-night, Agile or tracker deal would get its own schedule from our planner, so those rows are probably a little pessimistic.',
      'This is a few days in winter. Summer, with more solar, will rank deals differently, so scan again every few weeks. Prices for the open-ended deals are today\'s prices.',
      'Octopus, EDF and E.ON Next all publish their deals openly on the same platform, so their cheap-and-peak (time-of-use) and half-hourly deals are scanned half hour by half hour. If one of them cannot be read, its one-rate deals come from the free Tariff Tracker data instead (tarifftracker.io, CC BY 4.0). British Gas, Scottish Power and the rest do not publish prices, so for them copy the rates into the "OtherTariffs" sheet in the spreadsheet (standing charge, day rate and, if it has one, a night rate with start and end hours) and scan again. Those rows show in purple.',

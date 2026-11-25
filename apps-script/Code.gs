@@ -36,6 +36,8 @@ var CONFIG = {
   readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
                       // 10 minutes = 144 reads a day. If Solis says the limit is 200, keep it at 10 or slower.
   // What the house has, so the Tariffs tab only offers deals it can take. Billy's Tesla charges here from 28 Nov 2026 (Dad's own car comes later).
+  // The cars. Billy's Tesla charges at the house from 28 Nov 2026; Dad's own car comes in 2027 (add it here when known).
+  cars: [{ owner: 'Billy', model: 'Tesla Model 3 (LFP)', batteryKwh: 60, from: '2026-11-28', chargesAt: 'the house' }],
   equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false },
   octopus: {
     region: 'A',                                   // Eastern England
@@ -1004,6 +1006,7 @@ function setup() {
     ReadingsHist: READINGS_HEAD,
     DayPacks: ['date', 'made', 'json'],
     TariffScan: ['made', 'json'],
+    OtherExports: ['name', 'p_per_kwh_exported', 'needs_import_from (octopus, edf, eonnext or any)'],
     OtherTariffs: ['name', 'standing_p_per_day', 'day_p_per_kwh', 'night_p_per_kwh (optional)', 'night_from_hour', 'night_to_hour', 'term_months'],
     Prices: ['slot_start', 'export_p_kwh_inc_vat'],
     Plans: ['time', 'soc_kwh', 'now_action', 'now_batt_kw', 'now_grid_kw', 'cost_48h_p', 'exp_price_now', 'imp_price_now', 'pv_fc_next6h_kwh', 'export_enabled'],
@@ -2782,12 +2785,49 @@ var TARIFF_SOURCES = [
   { id: 'edf', label: 'EDF', base: 'https://api.edfgb-kraken.energy/v1', query: '' },
   { id: 'eonnext', label: 'E.ON Next', base: 'https://api.eonnext-kraken.energy/v1', query: '' }
 ];
-function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
-  var diag = { id: src.id, label: src.label, products: 0, priced: 0, skippedMeter: 0, noRates: 0, error: '' };
+var TARIFF_LISTS = {};
+function tariffProducts_(src) {
+  if (TARIFF_LISTS[src.id]) return TARIFF_LISTS[src.id];
   var prods = [], url = src.base + '/products/?' + src.query + 'is_business=false&page_size=100', pages = 0;
   while (url && pages++ < 5) { var j = tariffGet_(url); if (!j) break; prods = prods.concat(j.results || []); url = j.next; }
+  TARIFF_LISTS[src.id] = prods; return prods;
+}
+function tariffOpen_(p, now) { return !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now); }
+
+/**
+ * Export deals (what you are paid per unit sent to the grid) from the same feed. Earnings are worked out on the half-hourly export
+ * in `days` (real, or the unexported solar surplus while export is not yet approved). Most suppliers only sell an export deal to
+ * people who also buy their electricity, so each row records which supplier it needs.
+ */
+function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
+  var prods = tariffProducts_(src).filter(function (p) { return p.direction === 'EXPORT' && tariffOpen_(p, now); }), details = [], cands = [], out = [];
+  var dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
+  for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
+  prods.forEach(function (p, i) {
+    var d = details[i], r1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
+    var pay = r1 && (r1.direct_debit_monthly || r1[Object.keys(r1)[0]]); if (pay && pay.code) cands.push({ p: d, code: pay.code });
+  });
+  var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(to).toISOString(); }), res = [];
+  for (var k = 0; k < urls.length; k += 10) { if (k) Utilities.sleep(1000); if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) break; res = res.concat(tariffFetchMany_(urls.slice(k, k + 10))); }
+  cands.forEach(function (c, i) {
+    var rr = res[i]; if (!rr || !rr.results || !rr.results.length) return;
+    var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
+    var earn = 0, kwh = 0, lo = 1e9, hi = -1e9, ok = true;
+    days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } var x = useEst ? s.est : s.ex; earn += x * v; kwh += x; if (v < lo) lo = v; if (v > hi) hi = v; }); });
+    if (!ok) return;
+    var nm = String(c.p.display_name || c.p.full_name), blocked = [];
+    if (c.p.is_restricted) blocked.push('restricted offer (special customers only)');
+    if (/\bzero\b|staff|employee|pilot|trial|loyalty/i.test(nm)) blocked.push('special offer, not open to everyone');
+    out.push({ name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, sid: src.id, supplier: src.label, kind: /agile/i.test(nm) ? 'Half-hourly prices (Agile)' : (lo === hi ? 'One rate' : 'Rate changes by time of day'), earnP: round_(earn, 0), lowP: round_(lo, 1), highP: round_(hi, 1), avgP: kwh > 0 ? round_(earn / kwh, 1) : round_(lo, 1), term: Number(c.p.term) || 0, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, flux: /flux/i.test(nm), blocked: blocked.join('; ') });
+  });
+  return out;
+}
+
+function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
+  var diag = { id: src.id, label: src.label, products: 0, priced: 0, skippedMeter: 0, noRates: 0, error: '' };
+  var prods = tariffProducts_(src);
   if (!prods.length) { diag.error = 'did not return a product list'; return { rows: [], diag: diag }; }
-  prods = prods.filter(function (p) { return p.direction !== 'EXPORT' && !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now); });
+  prods = prods.filter(function (p) { return p.direction !== 'EXPORT' && tariffOpen_(p, now); });
   diag.products = prods.length;
   var details = [], cands = [], dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
   for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(1000); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
@@ -2813,7 +2853,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     if (!ok) { diag.noRates++; return; }
     var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
     var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
-    rows.push({ blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    rows.push({ sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
   });
   return { rows: rows, diag: diag };
@@ -2841,7 +2881,7 @@ function tariffUsage_(now) {
     d = localDate_(dayStartMs_(d) - 12 * 3600e3);
     if (d < first) break;
     var st = dayStartMs_(d), en = nextDayStartMs_(st), act = dayInputs_(st, en).act;
-    if (act.coverage >= CONFIG.shadow.minReadingCoverage) days.unshift({ date: d, startMs: st, slots: act.slots.map(function (s) { return { t: s.t, kwh: s.ok ? s.importKwh : 0, cur: s.imp }; }) });
+    if (act.coverage >= CONFIG.shadow.minReadingCoverage) days.unshift({ date: d, startMs: st, slots: act.slots.map(function (s) { return { t: s.t, kwh: s.ok ? s.importKwh : 0, cur: s.imp, ex: s.ok ? s.exportKwh : 0, est: s.ok ? Math.max(0, Math.min(CONFIG.planner.exportLimitKw * 0.5, s.pv * 0.5 - s.load * 0.5 - s.chargeKwh)) : 0, expP: s.exp }; }) });
   }
   return days;
 }
@@ -2883,6 +2923,11 @@ function tariffScanRun_(now) {
   var stand = function (date) { var p = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= date) p = x.p; }); return p; };
   var cur = 0; days.forEach(function (d) { d.slots.forEach(function (s) { cur += s.kwh * s.cur; }); cur += stand(d.date); });
   var curName = CONFIG.tariffs.filter(function (t) { return t.from <= days[days.length - 1].date; }).pop().name;
+  TARIFF_LISTS = {};
+  var exAct = 0, exEst = 0, curEx = 0; days.forEach(function (d) { d.slots.forEach(function (s) { exAct += s.ex; exEst += s.est; }); });
+  var useEst = exAct < 2 && exEst > exAct;   // export not running yet (not approved): use the solar left over after the house and battery
+  days.forEach(function (d) { d.slots.forEach(function (s) { curEx += (useEst ? s.est : s.ex) * s.expP; }); });
+  var exKwh = useEst ? exEst : exAct;
   var out = [], sources = [], partial = false, skipped = 0;
   TARIFF_SOURCES.forEach(function (src) {
     var r;
@@ -2890,6 +2935,16 @@ function tariffScanRun_(now) {
     out = out.concat(r.rows); sources.push(r.diag); if (r.diag.error === 'ran out of time') partial = true; skipped += r.diag.skippedMeter || 0;
   });
   if (!sources[0].priced && sources[0].error) throw new Error('Octopus ' + sources[0].error + '. Try again later.');
+  // export deals, per supplier, plus any typed into the OtherExports sheet
+  var exps = [];
+  TARIFF_SOURCES.forEach(function (src, i) {
+    if (sources[i].error && !sources[i].priced) return;
+    try { exps = exps.concat(tariffExports_(src, reg.region, days, from, to, t0, now, useEst)); } catch (e) { sources[i].exportError = e.message; }
+  });
+  tariffOtherExports_().forEach(function (o) {
+    var e = round_(exKwh * o.rate, 0); exps.push({ name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
+  });
+  exps.sort(function (a, b) { return b.earnP - a.earnP; });
   // other suppliers: rates typed into the OtherTariffs sheet (no free public price feed exists for them)
   tariffOthers_().forEach(function (o) {
     var c = 0, lo = 1e9, hi = -1e9;
@@ -2906,12 +2961,41 @@ function tariffScanRun_(now) {
   });
   var fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
   if (fx && !isNaN(fs)) { var fc = kwhTotal * fx + fs * nDays; out.push({ name: prop_('FIXED_LABEL') || 'Rate you entered in Setup', code: '', kind: 'One rate (entered by hand)', costP: round_(fc, 0), dayP: round_(fc / nDays, 1), diffDayP: round_((fc - cur) / nDays, 1), lowP: fx, highP: fx, standingP: fs, term: 0, exitFeeP: 0, ev: false, manual: true }); }
-  out.sort(function (a, b) { return a.costP - b.costP; });
-  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { name: curName, costP: round_(cur, 0), dayP: round_(cur / nDays, 1) }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  // pair each import deal with the best export deal that goes with it
+  function bestExport(row) {
+    var sid = row.sid || 'other', best = null;
+    exps.forEach(function (e) {
+      if (e.blocked) return;
+      if (!(e.sid === sid || e.sid === 'any')) return;
+      if (e.flux !== /flux/i.test(row.name)) return;            // Flux import and export only come as a pair
+      if (!best || e.earnP > best.earnP) best = e;
+    });
+    return best;
+  }
+  var curNetP = cur - curEx;
+  out.forEach(function (r) {
+    var ee = bestExport(r);
+    r.exportName = ee ? ee.name : ''; r.exportEarnP = ee ? ee.earnP : 0; r.exportDayP = ee ? round_(ee.earnP / nDays, 1) : 0;
+    r.netP = round_(r.costP - r.exportEarnP, 0); r.netDayP = round_(r.netP / nDays, 1); r.diffNetDayP = round_((r.netP - curNetP) / nDays, 1);
+  });
+  out.sort(function (a, b) { return a.netP - b.netP; });
+  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { name: curName, costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 2, exports: exps.slice(0, 30), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
   return res;
+}
+
+/** Rows of the OtherExports sheet: name, p/kWh paid for export, and which import supplier it needs (octopus, edf, eonnext, or any). */
+function tariffOtherExports_() {
+  var sh = sheet_('OtherExports'), last = sh.getLastRow(), out = [], map = { octopus: 'octopus', edf: 'edf', 'e.on next': 'eonnext', eon: 'eonnext', eonnext: 'eonnext', any: 'any', '': 'any' };
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) {
+    var name = String(r[0] || '').trim(), rate = Number(r[1]), need = String(r[2] || '').trim().toLowerCase();
+    if (!name || r[1] === '' || isNaN(rate) || map[need] === undefined) return;
+    out.push({ name: name, rate: rate, sid: map[need], needs: need ? String(r[2]).trim() : 'any' });
+  });
+  return out;
 }
 
 /** Rows of the OtherTariffs sheet: name, standing p/day, day p/kWh, then optionally night p/kWh with night start and end hours (24h, e.g. 0.5 and 5.5). */
