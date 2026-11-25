@@ -1749,21 +1749,22 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '0be13f2a1a';
-var BUILD_TIME = '2026-11-25 20:52 UTC';
+var BUILD_NO = '101';
+var BUILD_ID = '0f2e9068cc';
+var BUILD_TIME = '2026-11-25 20:57 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
   requireOwner_();
-  var out = { live: BUILD_ID, liveTime: BUILD_TIME, latest: '', state: 'unknown', note: '' };
+  var out = { live: BUILD_ID, liveNo: BUILD_NO, liveTime: BUILD_TIME, latest: '', state: 'unknown', note: '' };
   if (!ghConfigured_()) { out.note = 'GitHub is not connected yet (needs the GitHub token and repo in Setup).'; return out; }
   try {
     var r = ghFetch_('get', 'apps-script/Code.gs');
     if (r.code !== 200) { out.note = 'Could not read the code on GitHub (error ' + r.code + ').'; return out; }
     var j = JSON.parse(r.text), text = Utilities.newBlob(Utilities.base64Decode(String(j.content || '').replace(/\s/g, ''))).getDataAsString();
-    var m = text.match(/var BUILD_ID = '([0-9a-z]+)'/), t = text.match(/var BUILD_TIME = '([^']*)'/);
+    var nn = text.match(/var BUILD_NO = '(\d+)'/), m = text.match(/var BUILD_ID = '([0-9a-z]+)'/), t = text.match(/var BUILD_TIME = '([^']*)'/);
     if (!m) { out.note = 'The code on GitHub has no version stamp yet.'; return out; }
-    out.latest = m[1]; out.latestTime = t ? t[1] : '';
+    out.latest = m[1]; out.latestNo = nn ? nn[1] : ''; out.latestTime = t ? t[1] : '';
     out.state = m[1] === BUILD_ID ? 'current' : 'pending';
   } catch (e) { out.note = 'Could not check: ' + String(e && e.message ? e.message : e).slice(0, 120); }
   return out;
