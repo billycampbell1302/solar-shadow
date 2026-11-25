@@ -52,15 +52,15 @@ async def main():
         for path in ("/api/v2/common/passthrough", "/v1/passthrough"):
             for m in ("get_device_info", "get_current_power"):
                 try:
-                    r = await c._request_post({"deviceId": x["deviceId"], "requestData": json.dumps({"method": m})}, url_path=path)
+                    r = await asyncio.wait_for(c._request_post({"deviceId": x["deviceId"], "requestData": json.dumps({"method": m})}, url_path=path), 20)
                     print(f"[{label} {host(base)} {path} {m}]", mask(r._response)[:400])
-                except Exception as e:
+                except BaseException as e:
                     print(f"[{label} {path} {m}] ERROR", type(e).__name__, mask(str(e))[:160])
     print("\n== 4. Other list endpoints")
     for path, body in (("/api/v2/common/getDeviceListByPage", {"index": 0, "limit": 20}), ("/api/v2/common/getDeviceList", {})):
         try:
             c = TPLinkDeviceClient(api.host, tapo_tok, access_key=TAPO_ACCESS_KEY, secret_key=TAPO_SECRET_KEY, app_name="TP-Link_Tapo_Android", cloud_type="tapo")
-            r = await c._request_post(body, url_path=path)
+            r = await asyncio.wait_for(c._request_post(body, url_path=path), 20)
             print(f"[{path}]", mask(r._response)[:600])
         except Exception as e:
             print(f"[{path}] ERROR", type(e).__name__, mask(str(e))[:200])
