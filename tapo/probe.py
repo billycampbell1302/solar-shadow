@@ -58,20 +58,20 @@ for t in things:
     print(" -", alias(t.get("nickname") or t.get("alias")), "|", t.get("model") or t.get("deviceModel"), "| status:", t.get("status"))
 if things: print("keys:", sorted(things[0].keys()))
 
-print("\n== 4. Usage, with retries")
-import time
-for t in things:
-    m = str(t.get("model") or t.get("deviceModel") or "")
-    if not re.search(r"TP11|P1\d\d", m): continue
-    host = (t.get("appServerUrlV2") or app).rstrip("/")
-    tid = t.get("thingName") or t.get("deviceId")
-    nm = alias(t.get("nickname") or t.get("alias"))
-    for n in range(3):
-        t0 = time.time()
-        try:
-            r2 = get(host + "/v1/things/" + tid + "/usage")
-            print(f"[{nm} try {n+1}] HTTP {r2.status_code} in {time.time()-t0:.1f}s:", mask(r2.text)[:900])
-            if r2.status_code == 200: break
-        except Exception as e:
-            print(f"[{nm} try {n+1}] ERROR", type(e).__name__)
-        time.sleep(3)
+print("\n== 4. Cloud gateway (read-only requests for energy only)")
+t = next(t for t in things if str(t.get("model")) == "TP11")
+tid = t.get("thingName") or t.get("deviceId")
+print("gateway fields:", {k: re.sub(r'^https?://', '', str(t.get(k))) for k in ("cloudGatewayUrl", "cloudGatewayUrlV2", "newCloudGatewayUrl", "newCloudGatewayUrlV2", "commonDevice", "commonDeviceV2")})
+bodies = [{"method": "get_energy_usage"}, {"requestData": {"method": "get_energy_usage"}}, {"type": "request", "method": "get_energy_usage"}]
+for key in ("cloudGatewayUrlV2", "newCloudGatewayUrlV2", "cloudGatewayUrl"):
+    base = t.get(key)
+    if not base or not str(base).startswith("http"): continue
+    base = base.rstrip("/")
+    for path in ("/v1/things/%s/services-sync" % tid, "/v1/things/%s/services" % tid, "/v1/things/%s/passthrough" % tid, "/v1/things/%s/usage" % tid):
+        for meth, body in (("GET", None), ("POST", bodies[0]), ("POST", bodies[1])):
+            try:
+                if meth == "GET": r2 = requests.get(base + path, headers=H, verify=CA, timeout=15)
+                else: r2 = requests.post(base + path, headers=H, json=body, verify=CA, timeout=15)
+                print(f"[{key} {meth} {path.replace(tid,'<id>')} {json.dumps(body) if body else ''}] HTTP {r2.status_code}:", mask(r2.text)[:260].replace(tid, "<id>"))
+            except Exception as e:
+                print(f"[{key} {meth} {path.replace(tid,'<id>')}] ERROR", type(e).__name__)
