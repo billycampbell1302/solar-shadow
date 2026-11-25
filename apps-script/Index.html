@@ -149,7 +149,7 @@
     <span class="pill" id="tariff">–</span>
     <span class="pill" id="fresh">Loading…</span>
   </header>
-  <nav class="tabs" role="tablist"><button role="tab" id="tabDash" aria-selected="true">Dashboard</button><button role="tab" id="tabLog" aria-selected="false">Daily log</button><button role="tab" id="tabAct" aria-selected="false">Activity</button><button role="tab" id="tabBr" aria-selected="false">Our software</button><button role="tab" id="tabTf" aria-selected="false">Tariffs</button><button role="tab" id="tabSh" aria-selected="false">Summerhouse</button><button role="tab" id="tabSetup" aria-selected="false">Setup</button></nav>
+  <nav class="tabs" role="tablist"><button role="tab" id="tabDash" aria-selected="true">Dashboard</button><button role="tab" id="tabLog" aria-selected="false">Daily log</button><button role="tab" id="tabAct" aria-selected="false">Activity</button><button role="tab" id="tabBr" aria-selected="false">Our software</button><button role="tab" id="tabTf" aria-selected="false">Tariffs</button><button role="tab" id="tabCar" aria-selected="false">Cars</button><button role="tab" id="tabSh" aria-selected="false">Summerhouse</button><button role="tab" id="tabSetup" aria-selected="false">Setup</button></nav>
   <div class="sub">Solis AI keeps running the battery exactly as it is set up. Our software plans as if it were in charge, and each day we compare the two on the same real solar, house use and prices.</div>
   <div id="banners"></div>
 
@@ -177,10 +177,12 @@
       <div class="card"><h2 style="font-size:14px">Battery level through the day</h2><div class="legend" id="todayLegend"></div><div class="chart" id="chToday"></div><details><summary>View as table</summary><div class="scroll" id="tblToday"></div></details></div>
     </div>
     <div id="dayCharts">
+      <div class="card" id="liveCard" style="margin-top:14px" hidden></div>
       <div class="daynote" id="daySummary" style="margin-top:14px"></div>
       <div class="grid2">
         <div class="card"><h2 style="font-size:14px">Solar and house use, every half hour</h2><div class="legend"><span><i style="background:var(--ours)"></i>Solar made</span><span><i style="background:var(--solis)"></i>House used</span><span><i class="dot" style="border-top:3px dotted var(--ours);background:transparent;height:0"></i>Solar forecast at the time</span><span><i class="box" style="background:var(--perfect);opacity:.25"></i>Cheap-rate window</span></div><div class="chart" id="chDayPow"></div></div>
         <div class="card"><h2 style="font-size:14px">Electricity price</h2><div class="legend"><span><i style="background:var(--plain)"></i>Pay per unit</span><span><i style="background:var(--perfect)"></i>Paid for export</span></div><div class="chart" id="chDayPrice"></div></div>
+        <div class="card"><h2 style="font-size:14px">What each half hour cost</h2><div class="legend"><span><i class="box" style="background:var(--solis)"></i>Net cost (bought minus sold)</span><span><i class="box" style="background:var(--perfect)"></i>Earned</span></div><div class="chart" id="chDayCost"></div></div>
         <div class="card"><h2 style="font-size:14px">Grid: bought and sold</h2><div class="legend"><span><i class="box" style="background:var(--solis)"></i>Bought from grid</span><span><i class="box" style="background:var(--perfect)"></i>Sold to grid</span></div><div class="chart" id="chDayGrid"></div></div>
         <div class="card"><h2 style="font-size:14px">Battery: charged and discharged</h2><div class="legend"><span><i class="box" style="background:var(--ours)"></i>Charging</span><span><i class="box" style="background:var(--ours-soft)"></i>Discharging</span></div><div class="chart" id="chDayBatt"></div></div>
       </div>
@@ -249,6 +251,14 @@
       <div class="sub">Your real half-hour grid purchases from recent days, priced again on every Octopus, EDF and E.ON Next deal open to new customers (time-of-use ones included) in your area, next to what the current deal cost. Read-only: it only looks at public prices.</div>
       <div class="daybar"><button class="btn primary" id="tfScan" hidden>Scan deals now</button><label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tfOnlyOk" checked> Only deals we can actually get</label><span class="sub" id="tfMsg"></span></div>
       <div id="tfOut"></div>
+    </section>
+  </div>
+  <div id="viewCar" hidden>
+    <section aria-label="Cars">
+      <h2>Electric cars</h2>
+      <div class="sub">Advice only: Intelligent Go does the charging, this says which car should go on the charger which night so neither runs low. It never talks to a car or a charger.</div>
+      <div id="carMsg" class="banner" style="margin-top:10px" hidden></div>
+      <div id="carOut"></div>
     </section>
   </div>
   <div id="viewSh" hidden>
@@ -554,6 +564,20 @@
     if (P.canFill) warn.push('Press "Load past days from Solis" in Setup to fill the missing part.');
     if (P.forecastCoverage !== undefined && !P.oursReliable) warn.push('We did not save forecasts for all of this day, so the "ours" line is only approximate.');
     if (warn.length) { notes.textContent = warn.join(' '); if (P.coverage < 0.95) notes.className = 'daynote warn'; }
+    var LV = P.live, lc = $('liveCard'); clear(lc); lc.hidden = !LV;
+    if (LV) {
+      var pf = function (p) { return pounds(p); };
+      lc.appendChild(el('div', { class: 'sub' }, P.fullDay ? 'What ' + dayLabel(P.date) + ' cost' : 'Cost so far today'));
+      lc.appendChild(el('div', { class: 'num', style: 'font-size:28px;font-weight:650' }, pf(LV.totalP)));
+      lc.appendChild(el('div', { class: 'sub', style: 'line-height:1.5' }, 'Bought ' + pf(LV.importP) + ' (' + fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' kWh at the day rate), sold ' + pf(LV.exportP) + (P.live.exportP < 1 ? ' (export not approved yet)' : '') + ', standing charge ' + pf(LV.standingP) + '.'));
+      if (LV.proj) lc.appendChild(el('div', { style: 'margin-top:8px' }, 'On track for about ' + pf(LV.proj.totalP) + ' by midnight' + (LV.proj.days > 1 ? ' (between ' + pf(LV.proj.lowP) + ' and ' + pf(LV.proj.highP) + ' on the pattern of the last ' + LV.proj.days + ' days)' : ' (from the pattern of yesterday)') + '.'));
+      else if (!P.fullDay) lc.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, 'The end-of-day estimate appears once a few finished days are saved.'));
+      var cs = P.costP;
+      if (cs && cs.plain !== undefined) { var sv = cs.plain - cs.solis; lc.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, (P.fullDay ? 'That day' : 'So far') + ', plain overnight charging would have cost ' + pf(cs.plain) + ' against ' + pf(cs.solis) + ' as Solis ran it: ' + (sv >= 0 ? pf(sv) + ' saved.' : pf(-sv) + ' more.'))); }
+    }
+    var sc = LV ? LV.slotP : []; var cb = pad(sc);
+    barChart($('chDayCost'), { x: x, values: cb, min: 5, colorFor: function (i) { return cb[i] >= 0 ? 'var(--solis)' : 'var(--perfect)'; }, yFmt: function (v) { return fmt(v, 0) + 'p'; }, xTickIdx: tk, h: 180, label: 'Cost of each half hour in pence',
+      tip: function (i) { return [{ name: 'Net cost', color: 'var(--solis)', value: cb[i] === null ? '–' : fmt(cb[i], 1) + 'p' }]; } });
     var cheap = pad(P.cheap).map(function (v) { return !!v; });
     lineChart($('chDayPow'), { x: x, series: [{ name: 'Solar made', color: 'var(--ours)', values: pad(P.pvKw) }, { name: 'House used', color: 'var(--solis)', values: pad(P.loadKw) }, { name: 'Solar forecast', color: 'var(--ours)', dash: '2 4', values: pad(P.pvFcKw) }], yMin: 0, shade: cheap, yFmt: function (v, t) { return fmt(v, 1) + ' kW'; }, xTickIdx: tk, h: 240, label: 'Solar made and house used through the day' });
     lineChart($('chDayPrice'), { x: x, series: [{ name: 'Pay per unit', color: 'var(--plain)', values: pad(P.impP) }, { name: 'Paid for export', color: 'var(--perfect)', values: pad(P.expP) }], yMin: 0, shade: cheap, yFmt: function (v) { return fmt(v, 1) + 'p'; }, xTickIdx: tk, h: 180, label: 'Import and export price' });
@@ -803,7 +827,7 @@
   function linkBox(text, url) { var o = $('linkOut'); clear(o); if (!url) { o.textContent = text; return; } o.appendChild(document.createTextNode(text)); var i = el('input', { type: 'text', readonly: 'readonly', 'aria-label': 'View-only link' }); i.value = url; i.style.cssText = 'width:100%;margin-top:6px;font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--axis);background:var(--page);color:var(--ink)'; i.addEventListener('focus', function () { i.select(); }); o.appendChild(i); }
   $('linkMake').addEventListener('click', function () { gs('createViewLink', [], function (r) { linkBox('Link created. Select it and copy it:', r.url); }, function (e) { linkBox('Could not create it: ' + e); }); });
   $('linkDrop').addEventListener('click', function () { gs('removeViewLink', [], function () { linkBox('Link removed. Nobody else can open the app now.'); }, function (e) { linkBox('Could not remove it: ' + e); }); });
-  var actTimer = null, VIEWS = { dash: ['viewDash', 'tabDash'], log: ['viewLog', 'tabLog'], act: ['viewAct', 'tabAct'], br: ['viewBr', 'tabBr'], tf: ['viewTf', 'tabTf'], sh: ['viewSh', 'tabSh'], setup: ['viewSetup', 'tabSetup'] };
+  var actTimer = null, VIEWS = { dash: ['viewDash', 'tabDash'], log: ['viewLog', 'tabLog'], act: ['viewAct', 'tabAct'], br: ['viewBr', 'tabBr'], tf: ['viewTf', 'tabTf'], car: ['viewCar', 'tabCar'], sh: ['viewSh', 'tabSh'], setup: ['viewSetup', 'tabSetup'] };
   function showTab(which) {
     Object.keys(VIEWS).forEach(function (k) { $(VIEWS[k][0]).hidden = k !== which; $(VIEWS[k][1]).setAttribute('aria-selected', String(k === which)); });
     if (actTimer) { clearInterval(actTimer); actTimer = null; }
@@ -811,6 +835,7 @@
     else if (which === 'act') { loadActivity(); actTimer = setInterval(loadActivity, 60000); }
     else if (which === 'br') { loadBr(); actTimer = setInterval(loadBr, 120000); }
     else if (which === 'tf') loadTf();
+    else if (which === 'car') loadCar();
     else if (which === 'sh') { loadSh(); actTimer = setInterval(loadSh, 120000); }
     else if (D) { if (which === 'log') renderLog(); else { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); } }
   }
@@ -928,6 +953,54 @@
      'Deals from suppliers that do not publish prices (British Gas, Scottish Power and others) can be typed into the "OtherTariffs" sheet, and their export rates into "OtherExports" (name, p/kWh, needs: octopus, edf, eonnext or any). Check the supplier\'s page before switching: there may be eligibility rules or exit fees.'].forEach(function (s) { nt.appendChild(el('p', { class: 'sub', style: 'margin:6px 0' }, s)); });
     out.appendChild(nt);
   }
+  var CAR = null;
+  function loadCar() { gs('getCars', [(window.__ACCESS__ || {}).key || ''], function (r) { CAR = r; renderCar(); }, function (e) { var m = $('carMsg'); m.hidden = false; m.textContent = 'Could not load: ' + e; }); }
+  function renderCar() {
+    var out = $('carOut'); clear(out); $('carMsg').hidden = true; var C2 = CAR; if (!C2) return;
+    if (!C2.enabled) { out.appendChild(el('div', { class: 'card', style: 'margin-top:10px' }, 'The car advisor is switched off. Turn it on in Setup under "Electric cars" (CAR_ADVISOR).')); return; }
+    var grid = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px' });
+    C2.cars.forEach(function (c) {
+      var d = el('div', { class: 'card' });
+      d.appendChild(el('div', { class: 'sub' }, c.owner + '\'s car' + (c.started ? '' : ' (starts ' + dayLabel(c.from) + ')')));
+      d.appendChild(el('div', { style: 'font-size:16px;font-weight:650' }, c.model));
+      d.appendChild(el('div', { class: 'num', style: 'font-size:26px;font-weight:650;margin-top:6px' }, c.socNow + '%  ·  about ' + c.rangeMiles + ' miles'));
+      d.appendChild(el('div', { class: 'sub' }, c.socKnown ? 'Estimated now from the last reading' + (c.asOf ? ' (' + dayLabel(localDateOf(c.asOf)) + ' ' + hhmm(c.asOf) + ')' : '') + '. Full range about ' + c.fullRangeMiles + ' miles.' : 'No reading logged yet, so this assumes 50%. Log one below.'));
+      var l = el('div', { class: 'sub', style: 'margin-top:8px;line-height:1.5' });
+      l.appendChild(el('div', null, 'Typical day: ' + fmt(c.dailyMiles, 0) + ' miles (' + c.dailySource + '); about ' + c.weekMiles + ' miles and ' + fmt(c.weekKwh, 0) + ' kWh a week, roughly ' + pounds(c.weekCostP) + ' a week at the ' + fmt(C2.nightP, 1) + 'p night rate.'));
+      l.appendChild(el('div', null, 'Lasts about ' + fmt(c.daysToMin, 1) + ' more days before reaching ' + C2.minPct + '%.'));
+      d.appendChild(l); grid.appendChild(d);
+    });
+    if (!C2.dadOn) { var dd = el('div', { class: 'card' }); dd.appendChild(el('div', { class: 'sub' }, 'Dad\'s car')); dd.appendChild(el('div', { style: 'margin-top:6px' }, 'Switched off for now. When he gets one, set "Dad has an electric car" to on in Setup, add its model and battery size, and it joins the plan.')); grid.appendChild(dd); }
+    out.appendChild(grid);
+    // plan
+    var pc = el('div', { class: 'card', style: 'margin-top:10px' }), ps = el('div', { class: 'scroll' }); pc.appendChild(el('h2', { style: 'font-size:14px' }, 'Which car on the charger, next 7 nights'));
+    pc.appendChild(el('div', { class: 'sub' }, 'One charger, so one car a night. Plans keep both cars above ' + C2.minPct + '%, charge to ' + C2.targetPct + '% normally, and use the ' + C2.tariff + ' night rate. Based on typical use, so a long trip means log a reading and look again.')); pc.appendChild(ps);
+    var head = ['Night'].concat(C2.cars.map(function (c) { return c.owner; })).concat(['Note']);
+    table(ps, head, C2.plan.map(function (r) {
+      var cells = [dayLabel(r.date)]; C2.cars.forEach(function (c) { var x = r.cars.filter(function (y) { return y.id === c.id; })[0]; cells.push(!x ? '–' : x.charge ? 'Charge ' + x.fromPct + '% to ' + x.toPct + '% (' + fmt(x.kwh, 1) + ' kWh, ' + pounds(x.costP) + ')' + (x.full ? ', full charge' : '') : 'No charge needed, ends ' + x.endPct + '%'); });
+      cells.push(r.note || ''); return cells;
+    }));
+    out.appendChild(pc);
+    // log
+    var lc = el('div', { class: 'card', style: 'margin-top:10px' }); lc.appendChild(el('h2', { style: 'font-size:14px' }, 'Readings'));
+    lc.appendChild(el('div', { class: 'sub' }, 'The more often the battery % and odometer are logged, the better the estimates of use and range. A reading now and then is enough: every few days, and after a long trip.'));
+    if (C2.owner) {
+      var f = el('div', { class: 'daybar' }), sel = el('select', { class: 'btn sm' }), soc = el('input', { type: 'number', min: 0, max: 100, placeholder: 'Battery %', style: 'width:100px' }), odo = el('input', { type: 'number', min: 0, placeholder: 'Odometer (miles)', style: 'width:150px' }), sv = el('button', { class: 'btn primary sm', type: 'button' }, 'Save reading');
+      C2.cars.forEach(function (c) { sel.appendChild(el('option', { value: c.id }, c.owner + '\'s car')); });
+      sv.addEventListener('click', function () { sv.disabled = true; gs('carLogAdd', [sel.value, soc.value, odo.value], function (r) { CAR = r; renderCar(); }, function (e) { sv.disabled = false; var m = $('carMsg'); m.hidden = false; m.textContent = 'Could not save: ' + e; }); });
+      [sel, soc, odo, sv].forEach(function (n) { f.appendChild(n); }); lc.appendChild(f);
+    } else lc.appendChild(el('div', { class: 'sub' }, 'Readings are added by the owner.'));
+    if (C2.log.length) { var ls = el('div', { class: 'scroll' }); lc.appendChild(ls); table(ls, ['When', 'Car', 'Battery', 'Odometer'], C2.log.map(function (r) { return [dayLabel(localDateOf(r.t)) + ' ' + hhmm(r.t), r.car === 'dad' ? 'Dad' : 'Billy', r.soc + '%', r.odo === null ? '–' : r.odo + ' mi']; })); }
+    out.appendChild(lc);
+    // spare solar
+    if (C2.months && C2.months.length) {
+      var sc = el('div', { class: 'card', style: 'margin-top:10px' }), ss = el('div', { class: 'scroll' }); sc.appendChild(el('h2', { style: 'font-size:14px' }, 'Spare solar for the cars, month by month'));
+      sc.appendChild(el('div', { class: 'sub' }, 'The cars need about ' + fmt(C2.needKwhDay, 1) + ' kWh a day. "Spare" is solar the house and battery cannot use and the ' + (C2.exportCap ? C2.exportCap + ' kWh a day' : 'export') + ' limit would waste: charging the car from it is free. Solar above that is still worth more charged into the car than exported only when the export price is below the ' + fmt(C2.nightP, 1) + 'p night rate. A modelled estimate that firms up as more days are recorded.')); sc.appendChild(ss);
+      table(ss, ['Month', 'Solar left over after the house (kWh a day)', 'Of which would be wasted over the export limit', 'Could cover this much of the car\'s use'], C2.months.map(function (m) { var p = m[0].split('-'); return [['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+p[1] - 1] + ' ' + p[0], fmt(m[1], 1), fmt(m[2], 1), m[3] + '%']; }));
+      out.appendChild(sc);
+    }
+  }
+  function localDateOf(ms) { var d = new Date(ms + (TZ === 'Europe/London' ? 0 : 0)); try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch (e) { return d.toISOString().slice(0, 10); } }
   function loadBr() { gs('getBrain', [(window.__ACCESS__ || {}).key || ''], renderBr, function (e) { var m = $('brMsg'); m.hidden = false; m.textContent = 'Could not load this page: ' + e; }); }
   function renderBr(B) {
     $('brMsg').hidden = true; var out = $('brOut'); clear(out);
@@ -1043,7 +1116,7 @@
     });
   }
   $('tabDash').addEventListener('click', function () { showTab('dash'); }); $('tabSetup').addEventListener('click', function () { showTab('setup'); }); $('tabLog').addEventListener('click', function () { showTab('log'); });
-  $('tabAct').addEventListener('click', function () { showTab('act'); }); $('tabSh').addEventListener('click', function () { showTab('sh'); }); $('tabTf').addEventListener('click', function () { showTab('tf'); }); $('tabBr').addEventListener('click', function () { showTab('br'); });
+  $('tabAct').addEventListener('click', function () { showTab('act'); }); $('tabSh').addEventListener('click', function () { showTab('sh'); }); $('tabTf').addEventListener('click', function () { showTab('tf'); }); $('tabCar').addEventListener('click', function () { showTab('car'); }); $('tabBr').addEventListener('click', function () { showTab('br'); });
   function render(d) {
     D = d; TZ = d.tz || TZ; $('main').classList.remove('loading'); clear($('banners'));
     if (d.setupDone === false) { var b0 = el('div', { class: 'banner' }); b0.appendChild(el('span', { class: 'ic' }, '!')); var sp = el('span', null, 'Setup is not finished, so there is no live data yet. '); if (ACC.owner) { var lk = el('a', { href: '#' }, 'Open Setup'); lk.addEventListener('click', function (e) { e.preventDefault(); showTab('setup'); }); sp.appendChild(lk); } b0.appendChild(sp); $('banners').appendChild(b0); }

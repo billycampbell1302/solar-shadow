@@ -1010,6 +1010,7 @@ function setup() {
     DayPacks: ['date', 'made', 'json'],
     TariffScan: ['made', 'json'],
     UsageDaily: ['day_start_ms', 'import_kwh', 'export_kwh', 'solar_kwh', 'house_use_kwh', 'coverage'],
+    CarLog: ['time_ms', 'car (billy or dad)', 'battery_pct', 'odometer_miles'],
     PriceOutlook: ['from_month (YYYY-MM)', 'price_level_vs_today_pct', 'note'],
     OtherExports: ['name', 'p_per_kwh_exported', 'needs_import_from (octopus, edf, eonnext or any)'],
     OtherTariffs: ['name', 'standing_p_per_day', 'day_p_per_kwh', 'night_p_per_kwh (optional)', 'night_from_hour', 'night_to_hour', 'term_months'],
@@ -2703,7 +2704,35 @@ function dayPackBuild_(dateStr, now) {
   out.oursActions = res.oursActions;
   out.costP = { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) };
   out.totals = { pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2), exportKwh: round_(res.exportKwh, 2), socStartPct: round_(res.socStartPct, 0), socEndPct: round_(res.socEndPct, 0) };
+  out.live = dayLive_(out, s, start, full, now);
   return out;
+}
+
+/**
+ * Cost of the day in pounds-and-pence terms: bought, sold, standing charge, and for a day still going a projection to midnight
+ * from the same half hours of up to the last 7 finished days (their saved day packs). Read-only.
+ */
+function dayLive_(out, s, start, full, now) {
+  var st = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= out.date) st = x.p; });
+  var imp = 0, exp = 0, band = { cheap: 0, other: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
+  var cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; if (x.imp <= minP + 1e-9) band.cheap += x.importKwh; else band.other += x.importKwh; return c - e; });
+  var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), proj: null };
+  if (!out.fullDay) {
+    var packs = [], k;
+    for (k = 1; k <= 7; k++) { var c = dayCacheGet_(localDate_(start - k * 86400e3 + 12 * 3600e3)); if (c && c.pack && c.pack.fullDay && c.pack.importKwh && c.pack.exportKwh && c.pack.coverage >= 0.8) packs.push(c.pack); }
+    if (packs.length) {
+      var rest = 0, restLo = 0, restHi = 0, j, per = [];
+      packs.forEach(function () { per.push(0); });
+      for (j = s.length; j < 48; j++) {
+        var ip = importRate_(new Date(start + j * SLOT_MS + 60e3)), n = 0, ai = 0, ae = 0, ep = 0, en = 0;
+        packs.forEach(function (pk, q) { var a = pk.importKwh[j], b = pk.exportKwh[j], pe = pk.expP && pk.expP[j]; if (a === null || a === undefined) return; ai += a; ae += b || 0; n++; per[q] += a * ip - (b || 0) * (pe || 0); if (pe !== null && pe !== undefined) { ep += pe; en++; } });
+        if (n) rest += (ai / n) * ip - (ae / n) * (en ? ep / en : 0);
+      }
+      per.sort(function (a, b) { return a - b; });
+      live.proj = { days: packs.length, restP: round_(rest, 1), totalP: round_(imp - exp + st + rest, 1), lowP: round_(imp - exp + st + per[0], 1), highP: round_(imp - exp + st + per[per.length - 1], 1) };
+    }
+  }
+  return live;
 }
 
 /** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
@@ -3106,9 +3135,9 @@ function projModel_(daily, now) {
     var dt = new Date(Date.UTC(y, mo + 1 + i, 1)); m = dt.getUTCMonth();
     var days = new Date(Date.UTC(dt.getUTCFullYear(), m + 1, 0)).getUTCDate();
     var pvPrior = scalePv * PROJ_PV_FACTOR[m] * projKwp_(), ldPrior = scaleLd * PROJ_LOAD_FACTOR[m];
-    var pv = (sPv[m] + k * pvPrior) / (n[m] + k), ld = (sLd[m] + k * ldPrior) / (n[m] + k) + cfg.extra, imp = 0, exp = 0;
-    PROJ_WEATHER.forEach(function (w) { var p = pv * w.k; imp += w.w * Math.max(0, ld - p); exp += w.w * Math.min(cap, Math.max(0, p - ld)); });
-    months.push({ ym: dt.getUTCFullYear() + '-' + (m < 9 ? '0' : '') + (m + 1), days: days, pv: pv, load: ld, impDay: imp * calib, expDay: exp, nObs: n[m] });
+    var pv = (sPv[m] + k * pvPrior) / (n[m] + k), ld = (sLd[m] + k * ldPrior) / (n[m] + k) + cfg.extra, imp = 0, exp = 0, sur = 0;
+    PROJ_WEATHER.forEach(function (w) { var p = pv * w.k; imp += w.w * Math.max(0, ld - p); exp += w.w * Math.min(cap, Math.max(0, p - ld)); sur += w.w * Math.max(0, p - ld); });
+    months.push({ ym: dt.getUTCFullYear() + '-' + (m < 9 ? '0' : '') + (m + 1), days: days, pv: pv, load: ld, impDay: imp * calib, expDay: exp, surDay: sur, nObs: n[m] });
   }
   var real = 0; for (m = 0; m < 12; m++) if (n[m] >= 15) real++;
   return { months: months, daysObserved: daily.length, monthsReal: real, calib: calib, cap: cap < 1e8 ? cap : 0, extra: cfg.extra };
@@ -3188,6 +3217,117 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   return { horizons: horizons, exNames: names, curProj: curRes, model: { daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
     months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs]; }),
     path: path.slice(0, 12).map(function (p) { return round_(p.base, 3); }) } };
+}
+
+
+// ======== Cars.gs ========
+/**
+ * Cars.gs - the electric car advisor. ADVICE ONLY: it never talks to a car or a charger (Intelligent Go does the charging).
+ * It keeps a small log of battery % and odometer readings (CarLog sheet, typed in the Cars tab by the owner), works out how far
+ * each car goes in a typical day and week, estimates the battery level now, and plans the next 7 nights: which car goes on the
+ * charger, to what level, and roughly what it costs, so neither car drops below the "never get low" level. With one charger, only
+ * one car can charge a night. It also shows, month by month, how much solar would be spare (above the export limit) for the cars.
+ *
+ * Settings (Setup tab): CAR_ADVISOR on/off (default on), CAR_DAD on/off (default off until Dad has a car) with CAR_DAD_MODEL,
+ * CAR_DAD_KWH, CAR_DAD_MPKWH, CAR_BILLY_MPKWH, CAR_BILLY_WEEK_MILES, CAR_DAD_WEEK_MILES, CAR_MIN_PCT, CAR_TARGET_PCT.
+ */
+var CAR_CHARGE_EFF = 0.9;
+
+function carOn_(name, dflt) { return String(prop_(name, dflt)).toLowerCase() !== 'off'; }
+
+function carsList_(todayStr) {
+  var cars = [];
+  (CONFIG.cars || []).forEach(function (c) {
+    if (c.owner !== 'Billy') return;
+    cars.push({ id: 'billy', owner: 'Billy', model: c.model, kwh: c.batteryKwh, mpk: Number(prop_('CAR_BILLY_MPKWH')) || c.milesPerKwh || 3.8, from: c.from || '2000-01-01', week: Number(prop_('CAR_BILLY_WEEK_MILES')) || 140, lfp: /lfp/i.test(c.model) });
+  });
+  if (String(prop_('CAR_DAD', 'off')).toLowerCase() === 'on') {
+    var model = prop_('CAR_DAD_MODEL', 'Dad\'s electric car');
+    cars.push({ id: 'dad', owner: 'Dad', model: model, kwh: Number(prop_('CAR_DAD_KWH')) || 60, mpk: Number(prop_('CAR_DAD_MPKWH')) || 3.5, from: '2000-01-01', week: Number(prop_('CAR_DAD_WEEK_MILES')) || 140, lfp: /lfp/i.test(model) });
+  }
+  cars.forEach(function (c) { c.started = c.from <= todayStr; });
+  return cars;
+}
+
+function carLogRows_() {
+  var sh = sheet_('CarLog'), last = sh.getLastRow(), out = [];
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) {
+    var t = Number(r[0]), soc = Number(r[2]), odo = r[3] === '' || r[3] === null ? null : Number(r[3]);
+    if (!t || isNaN(soc)) return; out.push({ t: t, car: String(r[1]), soc: soc, odo: odo === null || isNaN(odo) ? null : odo });
+  });
+  return out.sort(function (a, b) { return a.t - b.t; });
+}
+
+/** Owner only: add a battery (and optional odometer) reading for a car. */
+function carLogAdd(car, socPct, odometer) {
+  requireOwner_();
+  var id = String(car || '').toLowerCase(), soc = Number(socPct), odo = odometer === '' || odometer === null || odometer === undefined ? '' : Number(odometer);
+  if (id !== 'billy' && id !== 'dad') throw new Error('Pick a car');
+  if (isNaN(soc) || soc < 0 || soc > 100) throw new Error('Battery % must be between 0 and 100');
+  if (odo !== '' && (isNaN(odo) || odo < 0)) throw new Error('Odometer must be a number of miles');
+  sheet_('CarLog').appendRow([new Date().getTime(), id, soc, odo]);
+  return getCars('');
+}
+
+/** Pure planner: cars with soc/dailyPct/kwh/target, night count, min level. Returns one row per night. */
+function carsPlanNights_(cars, nights, dates, minPct, targetPct, nightP) {
+  var soc = {}, lastFull = {}, rows = [], i;
+  cars.forEach(function (c) { soc[c.id] = c.socNow; lastFull[c.id] = c.daysSinceFull === null ? 99 : c.daysSinceFull; });
+  for (i = 0; i < nights; i++) {
+    var act = cars.filter(function (c) { return dates[i] >= c.from_; }), best = null, bestSlack = 1e9;
+    act.forEach(function (c) {
+      var slack = (soc[c.id] - minPct) / Math.max(c.dailyPct, 0.1);       // days of driving left above the minimum
+      c._slack = slack;
+      if (soc[c.id] - c.dailyPct < minPct + c.dailyPct && slack < bestSlack) { best = c; bestSlack = slack; }   // cannot afford to skip a second night
+    });
+    var row = { date: dates[i], cars: [], note: '' };
+    act.forEach(function (c) {
+      var from = soc[c.id], to = from, kwh = 0, costP = 0, charge = best && best.id === c.id;
+      if (charge) {
+        to = c.lfp && lastFull[c.id] >= 6 ? 100 : targetPct; if (to < from) to = from;
+        kwh = (to - from) / 100 * c.kwh / CAR_CHARGE_EFF; costP = kwh * nightP; lastFull[c.id] = to >= 99 ? 0 : lastFull[c.id] + 1;
+      } else lastFull[c.id]++;
+      var end = Math.max(0, to - c.dailyPct);
+      row.cars.push({ id: c.id, owner: c.owner, charge: charge, fromPct: Math.round(from), toPct: Math.round(to), endPct: Math.round(end), kwh: round_(kwh, 1), costP: Math.round(costP), full: charge && to >= 99, low: end < minPct });
+      soc[c.id] = end;
+    });
+    var need = act.filter(function (c) { return soc[c.id] < minPct + c.dailyPct; });
+    if (best && need.length > 1) row.note = 'Both cars are getting low: ' + best.owner + '\'s goes on first, the other needs the charger next.';
+    rows.push(row);
+  }
+  return rows;
+}
+
+function getCars(key) {
+  requireView_(key);
+  if (!carOn_('CAR_ADVISOR', 'on')) return { enabled: false, owner: isOwner_() };
+  var now = new Date().getTime(), today = localDate_(now), cars = carsList_(today), log = carLogRows_();
+  var minPct = Math.max(5, Math.min(60, Number(prop_('CAR_MIN_PCT')) || 20)), targetPct = Math.max(50, Math.min(100, Number(prop_('CAR_TARGET_PCT')) || 90));
+  var t = CONFIG.tariffs[0]; CONFIG.tariffs.forEach(function (x) { if (x.from <= today) t = x; });
+  var nightP = t.night, out = { enabled: true, owner: isOwner_(), generated: now, minPct: minPct, targetPct: targetPct, nightP: nightP, tariff: t.name, cars: [], plan: [], months: [], log: [], dadOn: !!cars.filter(function (c) { return c.id === 'dad'; }).length };
+  cars.forEach(function (c) {
+    var mine = log.filter(function (r) { return r.car === c.id; }), recent = mine.filter(function (r) { return r.odo !== null && r.t >= now - 28 * 86400e3; });
+    var daily = c.week / 7, src = 'your estimate of ' + c.week + ' miles a week';
+    if (recent.length >= 2) { var a = recent[0], b = recent[recent.length - 1], span = (b.t - a.t) / 86400e3; if (span >= 2 && b.odo >= a.odo) { daily = (b.odo - a.odo) / span; src = 'logged odometer readings over ' + Math.round(span) + ' days'; } }
+    var dailyKwh = daily / c.mpk, dailyPct = dailyKwh / c.kwh * 100, last = mine.length ? mine[mine.length - 1] : null, socNow = 50, known = false, asOf = null;
+    if (last) { var days = (now - last.t) / 86400e3; socNow = Math.max(0, last.soc - days * dailyPct); known = true; asOf = last.t; }
+    var lastFull = null; mine.forEach(function (r) { if (r.soc >= 99) lastFull = r.t; });
+    c.dailyPct = dailyPct; c.socNow = socNow; c.from_ = c.from; c.daysSinceFull = lastFull ? Math.floor((now - lastFull) / 86400e3) : null;
+    out.cars.push({ id: c.id, owner: c.owner, model: c.model, kwh: c.kwh, mpk: c.mpk, from: c.from, started: c.started, lfp: c.lfp, dailyMiles: round_(daily, 1), dailySource: src, weekMiles: round_(daily * 7, 0), weekKwh: round_(dailyKwh * 7 / CAR_CHARGE_EFF, 1), weekCostP: Math.round(dailyKwh * 7 / CAR_CHARGE_EFF * nightP),
+      socNow: Math.round(socNow), socKnown: known, asOf: asOf, rangeMiles: Math.round(socNow / 100 * c.kwh * c.mpk), fullRangeMiles: Math.round(c.kwh * c.mpk), daysToMin: round_(Math.max(0, (socNow - minPct) / Math.max(dailyPct, 0.1)), 1), logged: mine.length });
+  });
+  var dates = []; for (var i = 0; i < 7; i++) dates.push(localDate_(now + i * 86400e3 + 12 * 3600e3));
+  out.plan = carsPlanNights_(cars.filter(function (c) { return true; }), 7, dates, minPct, targetPct, nightP);
+  out.log = log.slice(-12).reverse().map(function (r) { return { t: r.t, car: r.car, soc: r.soc, odo: r.odo }; });
+  // spare solar for the cars, by month (from the tariff projection model)
+  try {
+    var model = projModel_(projDaily_(now), now), need = 0; out.cars.forEach(function (c) { if (c.started || true) need += c.dailyMiles / c.mpk; });
+    out.needKwhDay = round_(need, 1);
+    out.months = model.months.slice(0, 12).map(function (m) { var spare = Math.max(0, m.surDay - m.expDay); return [m.ym, round_(m.surDay, 1), round_(spare, 1), need > 0 ? Math.min(100, Math.round(m.surDay / need * 100)) : 0]; });
+    out.exportCap = model.cap;
+  } catch (e) { out.monthsError = e.message; }
+  return out;
 }
 
 
@@ -3369,6 +3509,16 @@ var SETTINGS = [
   { name: 'GITHUB_TOKEN', label: 'GitHub token', group: 'Predbat replay (optional, free)', secret: true, help: 'Fine-grained token for ONE private repo, Contents read and write.' },
   { name: 'GITHUB_REPO', label: 'GitHub repo', group: 'Predbat replay (optional, free)', pattern: '^[\\w.-]+/[\\w.-]+$', help: 'owner/name, for example billy/solar-shadow.' },
   { name: 'TARIFF_POSTCODE', label: 'Postcode for the tariff search', group: 'Tariff comparison (optional)', pattern: '^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$', help: 'The postcode of the house whose tariffs to search (it only picks the region). Leave empty to use region A, Eastern England.' },
+  { name: 'CAR_ADVISOR', label: 'Car charging advisor', group: 'Electric cars (advisor only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off. On by default. It only gives advice (Intelligent Go does the charging) and never talks to a car or a charger.' },
+  { name: 'CAR_DAD', label: 'Dad has an electric car', group: 'Electric cars (advisor only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'Type on once Dad has his car. Until then only Billy\'s car is planned. Then fill in the three lines below.' },
+  { name: 'CAR_DAD_MODEL', label: 'Dad\'s car: model', group: 'Electric cars (advisor only)', help: 'For example Tesla Model 3 LFP.' },
+  { name: 'CAR_DAD_KWH', label: 'Dad\'s car: battery size (kWh)', group: 'Electric cars (advisor only)', pattern: '^\\d{2,3}(\\.\\d)?$', help: 'Usable battery in kWh, for example 60.' },
+  { name: 'CAR_DAD_MPKWH', label: 'Dad\'s car: miles per kWh', group: 'Electric cars (advisor only)', pattern: '^\\d(\\.\\d{1,2})?$', help: 'Real-world efficiency, for example 3.5. Leave empty for 3.5.' },
+  { name: 'CAR_DAD_WEEK_MILES', label: 'Dad\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 140, about the UK average.' },
+  { name: 'CAR_BILLY_MPKWH', label: 'Billy\'s car: miles per kWh', group: 'Electric cars (advisor only)', pattern: '^\\d(\\.\\d{1,2})?$', help: 'Real-world efficiency of the Tesla, for example 3.8. Leave empty for 3.8.' },
+  { name: 'CAR_BILLY_WEEK_MILES', label: 'Billy\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 140.' },
+  { name: 'CAR_MIN_PCT', label: 'Never let a car drop below (%)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,2}$', help: 'The advisor plans charging so neither car falls below this. Leave empty for 20.' },
+  { name: 'CAR_TARGET_PCT', label: 'Normal charge level (%)', group: 'Electric cars (advisor only)', pattern: '^\\d{2,3}$', help: 'How high a normal charge goes. Leave empty for 90.' },
   { name: 'FIXED_UNIT_P', label: 'Best fixed rate: unit rate (p/kWh)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'The unit rate of the best fixed tariff Dad could have taken instead, for the "best fixed" comparison. Pence, for example 24.5.' },
   { name: 'FIXED_STANDING_P', label: 'Best fixed rate: standing charge (p/day)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'Its standing charge in pence a day, for example 52.' },
   { name: 'FIXED_LABEL', label: 'Best fixed rate: name and date', group: 'Daily log comparison (optional)', help: 'For example "Octopus 12M fixed, 24 Nov 2026".' },
