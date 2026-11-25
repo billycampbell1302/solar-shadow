@@ -3418,7 +3418,7 @@ function makePhoneOwnerLink() {
   for (var i = 0; i < bytes.length; i++) key += ((bytes[i] & 255) + 256).toString(16).slice(1);
   PropertiesService.getScriptProperties().setProperty('OWNER_KEY', key);
   var base = prop_('APP_URL') || '(set APP_URL first)';
-  var link = base + '#o=' + key;
+  var link = base + '?o=' + key;
   log_('INFO', 'Owner phone link created: ' + link);
   return link;
 }
