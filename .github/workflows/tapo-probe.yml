@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install tplink-cloud-api
+      - run: pip install tplink-cloud-api websockets
       - run: python tapo/probe.py
         env:
           TAPO_EMAIL: ${{ secrets.TAPO_EMAIL }}
