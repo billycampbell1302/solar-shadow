@@ -3449,6 +3449,27 @@ function removeViewLink() {
   PropertiesService.getScriptProperties().deleteProperty('VIEW_KEY'); log_('INFO', 'View link removed'); return true;
 }
 
+/** Small helpers to keep a big result in the script cache (each cache value is limited to about 100 KB, so it is stored in pieces). Never required: any problem just means no cache. */
+function cachePutBig_(name, obj, ttlSec) {
+  try {
+    if (typeof CacheService === 'undefined') return;
+    var str = JSON.stringify(obj), n = Math.ceil(str.length / 40000), m = {};
+    if (n > 20) return;
+    for (var i = 0; i < n; i++) m[name + '_' + i] = str.slice(i * 40000, (i + 1) * 40000);
+    m[name + '_n'] = String(n);
+    CacheService.getScriptCache().putAll(m, ttlSec);
+  } catch (e) {}
+}
+function cacheGetBig_(name) {
+  try {
+    if (typeof CacheService === 'undefined') return null;
+    var c = CacheService.getScriptCache(), n = Number(c.get(name + '_n') || 0); if (!n) return null;
+    var keys = []; for (var i = 0; i < n; i++) keys.push(name + '_' + i);
+    var got = c.getAll(keys), str = ''; for (var j = 0; j < n; j++) { if (got[keys[j]] === undefined || got[keys[j]] === null) return null; str += got[keys[j]]; }
+    return JSON.parse(str);
+  } catch (e) { return null; }
+}
+
 function parseJson_(s, fallback) { try { return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; } }
 function msOf_(v) { return v instanceof Date ? v.getTime() : (typeof v === 'number' ? v : new Date(v).getTime()); }
 
@@ -3468,6 +3489,7 @@ function getStatus(key) {
 /** Everything the dashboard shows, in one call. Plain numbers and strings only (no Date objects). */
 function getDashboard(key) {
   requireView_(key);
+  var hit = cacheGetBig_('dash'); if (hit) return hit; // same numbers for every viewer; rebuilt at most every 90 seconds
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
   var status = parseJson_(props.getProperty('STATUS'), {}), last = parseJson_(props.getProperty('LAST_READING'), null);
   var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
@@ -3555,6 +3577,7 @@ function getDashboard(key) {
     tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
   });
   out.tuning = tuning.reverse();
+  cachePutBig_('dash', out, 90);
   return out;
 }
 
