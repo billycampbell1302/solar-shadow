@@ -5,6 +5,8 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch: {}
+  push:
+    paths: ['live/weather-request.json']   # the app writes this when its copy is old: GitHub's hourly timer can run hours late
 permissions:
   contents: write
 concurrency:

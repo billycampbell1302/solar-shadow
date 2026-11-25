@@ -898,11 +898,26 @@ function omFetchAll_() { return omParse_(omFetchRaw_(), new Date().getTime()); }
 var OM_GH_MAX_MS = 5 * 3600e3;
 function omFromGithub_(now) {
   if (!ghConfigured_()) return null;
+  var f = null;
+  try { f = ghReadJson_('live/weather.json'); } catch (e) { log_('WARN', 'weather copy from GitHub: ' + e.message); }
+  omAskGithub_(now, f);
   try {
-    var f = ghReadJson_('live/weather.json');
     if (!f || !f.raw || !(now - f.made < OM_GH_MAX_MS)) return null;
     return omParse_(f.raw, f.made);
-  } catch (e) { log_('WARN', 'weather copy from GitHub: ' + e.message); return null; }
+  } catch (e2) { log_('WARN', 'weather copy from GitHub: ' + e2.message); return null; }
+}
+
+/**
+ * GitHub's hourly timer is not dependable (it can be late by hours), so when the saved copy is old or missing we ask for a fresh one: writing a small
+ * request file makes the weather job run straight away. At most once every 40 minutes.
+ */
+function omAskGithub_(now, f) {
+  if (f && f.made && now - f.made < 100 * 60e3) return;
+  var props = PropertiesService.getScriptProperties();
+  if (now - Number(props.getProperty('OM_GH_ASK') || 0) < 40 * 60e3) return;
+  props.setProperty('OM_GH_ASK', String(now));
+  try { ghWriteJson_('live/weather-request.json', { asked: now }, 'Weather request', true); }
+  catch (e) { log_('WARN', 'Could not ask GitHub for a weather copy: ' + e.message); }
 }
 
 function omForecast_() {
@@ -1830,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '135';
-var BUILD_ID = '1b72b36303';
-var BUILD_TIME = '2026-11-25 23:31 UTC';
+var BUILD_NO = '136';
+var BUILD_ID = '268bd4cb66';
+var BUILD_TIME = '2026-11-25 23:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
