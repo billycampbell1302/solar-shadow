@@ -49,15 +49,16 @@ var CONFIG = {
   // productPrefix is used by checkRates() to find the product in Octopus's public product list.
   tariffs: [
     { from: '2026-10-29', name: 'Octopus standard (before Go)', nightFrom: 0.5, nightTo: 5.5, night: 24.73, day: 24.73, productPrefix: 'VAR-22-11-01' },
-    { from: '2026-11-04', name: 'Go variable',          nightFrom: 0.5,  nightTo: 5.5, night: 9.4,  day: 34.71, productPrefix: 'GO-' },
-    { from: '2026-11-28', name: 'IOG Flexible Max',     nightFrom: 23.5, nightTo: 5.5, night: 6.5,  day: 38.62, productPrefix: 'INTELLI-VAR' }
+    { from: '2026-11-04', name: 'Go variable',          nightFrom: 0.5,  nightTo: 5.5, night: 9.4,  day: 34.71, productPrefix: 'GO-' }
+  ],
+  // Deals that are only being compared, never assumed. The planner and the scores use the tariff above; when you do switch, add the new one to the list above with its start date.
+  candidateTariffs: [
+    { name: 'Intelligent Octopus Go (rates from Config; not in Octopus\'s feed)', nightFrom: 23.5, nightTo: 5.5, night: 6.5, day: 38.62, standing: 51.67, productPrefix: 'INTELLI-VAR' }
   ],
 
   // Standing charge (p/day, inc VAT) for each tariff above, by start date. Go figure is from Dad's Octopus account.
-  // The IOG one is UNCONFIRMED (assumed the same until you check it).
   standing: [
-    { from: '2026-10-29', p: 51.67 },    // standing charge before Go not confirmed: assumed the same
-    { from: '2026-11-28', p: 51.67 }
+    { from: '2026-10-29', p: 51.67 }     // from the Octopus account; update when the tariff changes
   ],
 
   // Ofgem price cap, used only as the "what would this day have cost with no solar or battery" yardstick on the Daily log tab.
@@ -1120,6 +1121,7 @@ function installTriggers() {
   ScriptApp.newTrigger('closeDay').timeBased().everyDays(1).atHour(0).nearMinute(20).create();   // score yesterday for good
   ScriptApp.newTrigger('dailyChecks').timeBased().everyDays(1).atHour(6).nearMinute(40).create(); // Octopus meter reconcile + rate check
   [6, 10, 15, 21].forEach(function (h) { ScriptApp.newTrigger('solcastFetch').timeBased().everyDays(1).atHour(h).nearMinute(5).create(); });   // Solcast forecasts (no-op without a key)
+  ScriptApp.newTrigger('tariffDaily').timeBased().everyDays(1).atHour(3).nearMinute(10).create();   // price every open deal against our usage, so the best tariff is always current
   ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
   Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
 }
@@ -1133,6 +1135,7 @@ function alert_(subject, body) {
 
 function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
+  try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
   var props = PropertiesService.getScriptProperties();
@@ -1825,9 +1828,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '124';
-var BUILD_ID = 'e6b01275d3';
-var BUILD_TIME = '2026-11-25 22:32 UTC';
+var BUILD_NO = '127';
+var BUILD_ID = 'bb5592c38b';
+var BUILD_TIME = '2026-11-25 22:39 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3367,11 +3370,11 @@ function tariffScanRun_(now) {
   });
   // Intelligent Octopus Go: if Octopus's feed did not give a usable row, price it from the rates in Config so it can always be compared.
   if (!out.some(function (r) { return /intelligent/i.test(r.name) && !r.manual && r.sid === 'octopus'; })) {
-    var ig = (CONFIG.tariffs || []).filter(function (x) { return /IOG|intelligent/i.test(x.name); }).pop(), stg = (CONFIG.standing || []).slice(-1)[0];
+    var ig = (CONFIG.candidateTariffs || []).filter(function (x) { return /intelligent/i.test(x.name); })[0], stg = ig ? { p: ig.standing } : null;
     if (ig && stg) {
       var ic = 0, ilo = 1e9, ihi = -1e9;
       days.forEach(function (d) { d.slots.forEach(function (s) { var h = hourOf_(new Date(s.t)), night = ig.nightFrom > ig.nightTo ? (h >= ig.nightFrom || h < ig.nightTo) : (h >= ig.nightFrom && h < ig.nightTo), v = night ? ig.night : ig.day; ic += s.kwh * v; if (v < ilo) ilo = v; if (v > ihi) ihi = v; }); ic += stg.p; });
-      out.push({ sid: 'octopus', name: 'Intelligent Octopus Go (rates from your Config; not in Octopus\'s feed)', code: ig.productPrefix || '', supplier: 'Octopus', kind: 'Cheap and peak rates by time of day', costP: round_(ic, 0), dayP: round_(ic / nDays, 1), diffDayP: round_((ic - cur) / nDays, 1), lowP: round_(ilo, 1), highP: round_(ihi, 1), standingP: round_(stg.p, 1), term: 0, variable: true, cheapP: ig.night, exitFeeP: 0, blocked: '', ev: true, manual: true });
+      out.push({ sid: 'octopus', name: ig.name, code: ig.productPrefix || '', supplier: 'Octopus', kind: 'Cheap and peak rates by time of day', costP: round_(ic, 0), dayP: round_(ic / nDays, 1), diffDayP: round_((ic - cur) / nDays, 1), lowP: round_(ilo, 1), highP: round_(ihi, 1), standingP: round_(stg.p, 1), term: 0, variable: true, cheapP: ig.night, exitFeeP: 0, blocked: '', ev: true, manual: true });
     }
   }
   // EDF and E.ON Next one-rate deals from Tariff Tracker
@@ -3447,8 +3450,21 @@ function tariffScanState_() {
   if (s && s.state === 'running' && now - s.t > 9 * 60e3) s = { state: 'error', t: s.t, msg: 'The scan did not finish (it ran out of time). Press Scan again.' };
   return s;
 }
-function tariffScanStart() {
-  requireOwner_();
+function tariffScanStart() { requireOwner_(); return tariffScanKick_(); }
+
+/** Runs every day by itself (a time trigger), so the best deal is always current. Nothing to press. */
+function tariffDaily() { try { var r = tariffScanKick_(); log_('INFO', 'Daily tariff scan ' + (r && r.state)); } catch (e) { log_('WARN', 'Daily tariff scan could not start: ' + e.message); } }
+
+/** Makes sure the daily scan trigger exists. Cheap: looks at the trigger list once a day at most. */
+function ensureDailyScan_() {
+  var props = PropertiesService.getScriptProperties(), day = localDate_(new Date().getTime());
+  if (props.getProperty('DAILY_SCAN_CHECKED') === day) return;
+  var have = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === 'tariffDaily'; });
+  if (!have) { ScriptApp.newTrigger('tariffDaily').timeBased().everyDays(1).atHour(3).nearMinute(10).create(); }
+  props.setProperty('DAILY_SCAN_CHECKED', day);
+}
+
+function tariffScanKick_() {
   var s = tariffScanState_(), now = new Date().getTime();
   if (s && s.state === 'running') return s;
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
@@ -3687,6 +3703,13 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
     var ab = arbCum(curRow, { peakP: ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : curExAvgP, avgP: ag ? ag.avgP : curExAvgP, kind: 'variable', term: 0 }, 'current')[hz]; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
     curRes[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), -1, Math.round(ab)];
   });
+  // Export deals on their own, judged with the current import deal's cheap rate for the battery: [earns incl. battery selling, of which battery selling], pence.
+  var xRow = { cheapP: projCurCheapP_(now) || curUnit, kind: 'variable', term: 0, name: 'current', code: 'current' };
+  exps.forEach(function (e, j) {
+    var o = {}, ab = arbCum(xRow, e, 'x|' + j);
+    horizons.forEach(function (hz) { o[hz] = [Math.round(exCum[j][hz].base + ab[hz]), Math.round(ab[hz])]; });
+    e.proj = o;
+  });
   return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
     months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs, round_(m.arbDay, 1)]; }),
     path: path.slice(0, 12).map(function (p) { return round_(p.base, 3); }) } };
@@ -3698,11 +3721,12 @@ var PROJ_WHATIF = [0, 10, 26, 40];
 var PROJ_PRE_ = null;
 function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal) {
   var scen = {}, curScen = {}, k;
-  out.forEach(function (r) { r.scen = {}; });
+  out.forEach(function (r) { r.scen = {}; }); exps.forEach(function (e) { e.scen = {}; });
   PROJ_WHATIF.forEach(function (L) {
     var r0 = projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal, L);
     out.forEach(function (r) { var o = {}; Object.keys(r.proj).forEach(function (h) { o[h] = r.proj[h].slice(0, 3); }); r.scen[L] = o; });
     var c = {}; Object.keys(r0.curProj).forEach(function (h) { c[h] = r0.curProj[h].slice(0, 3); }); curScen[L] = c;
+    exps.forEach(function (e) { e.scen = e.scen || {}; var o = {}; Object.keys(e.proj).forEach(function (h) { o[h] = e.proj[h][0]; }); e.scen[L] = o; });
   });
   var base = projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal);
   PROJ_PRE_ = null;
@@ -3713,7 +3737,7 @@ function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays
 
 // ======== Cars.gs ========
 /**
- * Cars.gs - the electric car advisor. ADVICE ONLY: it never talks to a car or a charger (Intelligent Go does the charging).
+ * Cars.gs - the electric car advisor. ADVICE ONLY: it never talks to a car or a charger.
  * It keeps a small log of battery % and odometer readings (CarLog sheet, typed in the Cars tab by the owner), works out how far
  * each car goes in a typical day and week, estimates the battery level now, and plans the next 7 nights: which car goes on the
  * charger, to what level, and roughly what it costs, so neither car drops below the "never get low" level. With one charger, only
