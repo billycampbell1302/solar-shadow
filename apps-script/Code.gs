@@ -1787,9 +1787,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '110';
-var BUILD_ID = '2f12d1cd8b';
-var BUILD_TIME = '2026-11-25 21:41 UTC';
+var BUILD_NO = '111';
+var BUILD_ID = '1f6688b166';
+var BUILD_TIME = '2026-11-25 21:44 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3072,26 +3072,46 @@ function tariffLiveParse_(agreement, product, unitRates, standing, now, tz) {
   return { code: code, product: m[1], region: m[2], name: String((product && product.display_name) || m[1]), variable: !!(product && product.is_variable), night: Math.round(lo * 100) / 100, day: Math.round(hi * 100) / 100, nightFrom: from, nightTo: to, standing: st === null ? null : Math.round(st * 100) / 100, agreementFrom: agreement.valid_from, at: now };
 }
 
+/** Account number: typed in Setup (OCTOPUS_ACCOUNT) or asked of Octopus with the API key (GraphQL viewer). */
+function tariffAccountNumber_(key) {
+  var typed = String(prop_('OCTOPUS_ACCOUNT') || '').trim(); if (typed) return typed;
+  var saved = prop_('OCTOPUS_ACCOUNT_FOUND'); if (saved) return saved;
+  var gq = 'https://api.octopus.energy/v1/graphql/', post = function (body, hdr) { return UrlFetchApp.fetch(gq, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: hdr || {}, payload: JSON.stringify(body) }); };
+  var r = post({ query: 'mutation($k:String!){obtainKrakenToken(input:{APIKey:$k}){token}}', variables: { k: key } });
+  var tok = (parseJson_(r.getContentText(), {}).data || {}).obtainKrakenToken; tok = tok && tok.token;
+  if (!tok) throw new Error('Octopus would not give a login token for the API key (HTTP ' + r.getResponseCode() + '). Check the key in Setup.');
+  var r2 = post({ query: '{viewer{accounts{number}}}' }, { Authorization: tok });
+  var acc = (((parseJson_(r2.getContentText(), {}).data || {}).viewer || {}).accounts || [])[0];
+  if (!acc || !acc.number) throw new Error('Could not read the account number from Octopus. Type it into Setup as OCTOPUS_ACCOUNT (looks like A-1234ABCD).');
+  PropertiesService.getScriptProperties().setProperty('OCTOPUS_ACCOUNT_FOUND', acc.number);
+  return acc.number;
+}
+
 function tariffLiveRefresh_(now) {
   var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN');
   if (!key || !mpan) return null;
   var auth = { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') };
-  var r = UrlFetchApp.fetch(TARIFF_API + '/electricity-meter-points/' + mpan + '/', { muteHttpExceptions: true, headers: auth });
-  if (r.getResponseCode() !== 200) throw new Error('Octopus meter point HTTP ' + r.getResponseCode());
-  var ag = (parseJson_(r.getContentText(), {}).agreements || []).filter(function (a) { return new Date(a.valid_from).getTime() <= now && (!a.valid_to || new Date(a.valid_to).getTime() > now); }).pop();
+  var acct = tariffAccountNumber_(key);
+  var r = UrlFetchApp.fetch(TARIFF_API + '/accounts/' + encodeURIComponent(acct) + '/', { muteHttpExceptions: true, headers: auth });
+  if (r.getResponseCode() !== 200) throw new Error('Octopus account HTTP ' + r.getResponseCode());
+  var props = parseJson_(r.getContentText(), {}).properties || [], pts = [];
+  props.forEach(function (p) { (p.electricity_meter_points || []).forEach(function (m) { pts.push(m); }); });
+  var mp = pts.filter(function (m) { return String(m.mpan) === String(mpan); })[0] || pts.filter(function (m) { return !m.is_export; })[0];
+  if (!mp) throw new Error('No electricity meter point on the account');
+  var ag = (mp.agreements || []).filter(function (a) { return new Date(a.valid_from).getTime() <= now && (!a.valid_to || new Date(a.valid_to).getTime() > now); }).pop();
   if (!ag) throw new Error('No current agreement on the meter point');
-  var m = String(ag.tariff_code).match(/^E-[12]R-(.+)-([A-P])$/); if (!m) throw new Error('Unexpected tariff code');
-  var base = TARIFF_API + '/products/' + m[1] + '/', tcode = ag.tariff_code, reg = (String(ag.tariff_code).indexOf('E-2R') === 0) ? 'dual_register_electricity_tariffs' : 'single_register_electricity_tariffs';
+  var m = String(ag.tariff_code).match(/^E-[12]R-(.+)-([A-P])$/); if (!m) throw new Error('Unexpected tariff code ' + ag.tariff_code);
+  var base = TARIFF_API + '/products/' + m[1] + '/', tcode = ag.tariff_code;
   var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=100', base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
   var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
-  if (live) PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(live));
+  if (live) { PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(live)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
   return live;
 }
 
 /** Overwrite the typed current-tariff entry in memory with what Octopus says (name, rates, window, standing charge). */
 function tariffApplyLive_(now) {
   var live = null;
-  try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); live = parseJson_(prop_('TARIFF_LIVE'), null); }
+  try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', String(e.message).slice(0, 200)); live = parseJson_(prop_('TARIFF_LIVE'), null); }
   if (!live) return null;
   var today = Utilities.formatDate(new Date(now), CONFIG.tz || 'Europe/London', 'yyyy-MM-dd'), cur = null;
   (CONFIG.tariffs || []).forEach(function (x) { if (x.from <= today) cur = x; });
@@ -3314,7 +3334,7 @@ function tariffScanRun_(now) {
   var curExAvg = exKwh > 0.5 ? curEx / exKwh : (exN ? exSum / exN : 0);
   var pj = projApplyAll_(now, out, exps, (cur - standSum) / Math.max(kwhTotal, 0.001), stand(days[days.length - 1].date), curExAvg, nDays, kwhTotal);
   out.sort(function (a, b) { return a.proj[12][2] - b.proj[12][2]; });
-  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, curScen: pj.curScen, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, curScen: pj.curScen, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
@@ -3971,6 +3991,7 @@ var SETTINGS = [
   { name: 'SOLIS_KEY_SECRET', label: 'Solis API KeySecret', group: 'Solis (the inverter readings)', secret: true, help: 'Same place. Treat it like a password.' },
   { name: 'SOLIS_INVERTER_SN', label: 'Inverter serial number', group: 'Solis (the inverter readings)', help: 'Use "Test Solis" below: it finds this for you.' },
   { name: 'OCTOPUS_API_KEY', label: 'Octopus API key', group: 'Octopus meter check (optional)', secret: true, help: 'A NEW key from Dad\'s Octopus account (the earlier one was exposed and must be replaced).' },
+  { name: 'OCTOPUS_ACCOUNT', label: 'Octopus account number (optional)', group: 'Octopus meter check (optional)', pattern: '^A-[A-Za-z0-9]{6,10}$', help: 'Looks like A-1234ABCD. Only needed if the app cannot find it itself from the API key.' },
   { name: 'OCTOPUS_MPAN', label: 'Electricity MPAN', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: '13 digits, on the Octopus account page.' },
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
   { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
