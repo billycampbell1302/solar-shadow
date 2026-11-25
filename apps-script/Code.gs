@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = 'e1b805a9e9';
-var BUILD_TIME = '2026-11-25 20:11 UTC';
+var BUILD_ID = '314481a831';
+var BUILD_TIME = '2026-11-25 20:13 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3521,87 +3521,6 @@ function getBigLoads(key) {
 }
 
 
-// ======== TapoCloud.gs ========
-/**
- * TapoCloud.gs - READ-ONLY probe of the TP-Link Tapo cloud for Dad's Tapo plugs (TP11).
- * It logs in with the Tapo account (email + password saved in Setup, write-only), lists the devices, and for ONE plug asks only
- * for its power / energy figures. Only the methods in TAPO_READ_ONLY_ can ever be sent, so it cannot switch anything.
- * The signing keys below are the public app keys used by the open-source tplink-cloud-api library; they are not secrets of yours.
- */
-var TAPO_HOST_ = 'https://n-wap.i.tplinkcloud.com';
-var TAPO_APP_ = 'TP-Link_Tapo_Android';
-var TAPO_VER_ = '3.4.451';
-var TAPO_AK_ = '4d11b6b9d5ea4d19a829adbb9714b057';
-var TAPO_SK_ = '6ed7d97f3e73467f8a5bab90b577ba4c';
-var TAPO_READ_ONLY_ = ['get_device_info', 'get_current_power', 'get_energy_usage'];
-
-function tapoHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
-
-/** The signed headers for one request (nonce can be fixed for tests). */
-function tapoSign_(bodyJson, path, nonce) {
-  var md5 = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bodyJson, Utilities.Charset.UTF_8));
-  nonce = nonce || Utilities.getUuid();
-  var sig = tapoHex_(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, md5 + '\n9999999999\n' + nonce + '\n' + path, TAPO_SK_));
-  return { 'Content-MD5': md5, 'X-Authorization': 'Timestamp=9999999999, Nonce=' + nonce + ', AccessKey=' + TAPO_AK_ + ', Signature=' + sig };
-}
-
-function tapoPost_(base, path, body, token, termId) {
-  var json = JSON.stringify(body);
-  var q = { appName: TAPO_APP_, appVer: TAPO_VER_, netType: 'wifi', termID: termId, ospf: 'Android 14', brand: 'TPLINK', locale: 'en_US', model: 'Pixel', termName: 'Pixel', termMeta: 'Pixel' };
-  if (token) q.token = token;
-  var qs = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
-  var hd = tapoSign_(json, path);
-  hd['User-Agent'] = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
-  var r = UrlFetchApp.fetch(base + path + '?' + qs, { method: 'post', contentType: 'application/json;charset=UTF-8', payload: json, headers: hd, muteHttpExceptions: true });
-  var txt = r.getContentText(), out;
-  try { out = JSON.parse(txt); } catch (e) { out = { http: r.getResponseCode(), raw: txt.slice(0, 200) }; }
-  if (r.getResponseCode() !== 200) out = { http: r.getResponseCode(), body: out };
-  return out;
-}
-
-function tapoMask_(o) {
-  var s = typeof o === 'string' ? o : JSON.stringify(o);
-  s = s.replace(/([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}/g, 'XX:XX:XX');
-  s = s.replace(/"(deviceId|device_id|hwId|fwId|oemId|ip|ssid|mac|nickname|avatar|latitude|longitude|region|token|refreshToken|accountId|appServerUrl)"\s*:\s*"[^"]*"/g, '"$1":"<hidden>"');
-  return s;
-}
-
-function tapoAlias_(a) { try { return Utilities.newBlob(Utilities.base64Decode(a)).getDataAsString(); } catch (e) { return a; } }
-
-/** Login only. Returns {ok, token, host, termId} or {ok:false, why}. */
-function tapoLogin_() {
-  var email = prop_('TAPO_EMAIL'), pw = prop_('TAPO_PASSWORD');
-  if (!email || !pw) return { ok: false, why: 'Save the Tapo email and password in Setup first.' };
-  var term = Utilities.getUuid();
-  var st = tapoPost_(TAPO_HOST_, '/api/v2/account/getAccountStatusAndUrl', { appType: TAPO_APP_, cloudUserName: email }, null, term);
-  var host = (st.result && st.result.appServerUrl) || TAPO_HOST_;
-  var lg = tapoPost_(host, '/api/v2/account/login', { appType: TAPO_APP_, appVersion: TAPO_VER_, cloudPassword: pw, cloudUserName: email, platform: 'Android', refreshTokenNeeded: true, supportBindAccount: false, terminalUUID: term, terminalName: 'Pixel', terminalMeta: 'Pixel' }, null, term);
-  if (lg.error_code === 0 && lg.result && lg.result.token) return { ok: true, token: lg.result.token, host: host, termId: term };
-  var why = 'Tapo login failed. error_code=' + lg.error_code + ' msg=' + (lg.msg || tapoMask_(lg)).slice(0, 160);
-  if (lg.error_code === -20677) why += ' (two-step verification is on for this account)';
-  if (lg.error_code === -20601) why += ' (wrong email or password)';
-  return { ok: false, why: why };
-}
-
-/** Setup action: login, list devices, read ONE plug's power. Reads only. */
-function tapoProbe() {
-  var L = tapoLogin_(); if (!L.ok) return L.why;
-  var out = ['Login OK.'];
-  var dl = tapoPost_(L.host, '/', { method: 'getDeviceList' }, L.token, L.termId);
-  var list = (dl.result && dl.result.deviceList) || [];
-  out.push('Devices on the Tapo cloud: ' + list.length + (dl.error_code ? ' (error_code ' + dl.error_code + ')' : ''));
-  list.forEach(function (d) { out.push(' - ' + tapoAlias_(d.alias) + ' | ' + d.deviceModel); });
-  var plug = list.filter(function (d) { return /TP11/.test(d.deviceModel || ''); })[0] || list[0];
-  if (!plug) return out.join('\n');
-  out.push('\nTesting: ' + tapoAlias_(plug.alias));
-  TAPO_READ_ONLY_.forEach(function (m) {
-    var r = tapoPost_(plug.appServerUrl || L.host, '/api/v2/common/passthrough', { deviceId: plug.deviceId, requestData: JSON.stringify({ method: m }) }, L.token, L.termId);
-    out.push('[' + m + '] ' + tapoMask_(r).slice(0, 700));
-  });
-  return out.join('\n');
-}
-
-
 // ======== WebApp.gs ========
 /**
  * WebApp.gs - the dashboard. Deploy as a web app: execute as you, access only you.
@@ -3887,8 +3806,6 @@ var SETTINGS = [
   { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
   { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
-  { name: 'TAPO_EMAIL', label: 'Tapo account email', group: 'Tapo plugs (optional, read-only)', secret: true, help: 'The email Dad\'s Tapo plugs are registered under. Write-only.' },
-  { name: 'TAPO_PASSWORD', label: 'Tapo account password', group: 'Tapo plugs (optional, read-only)', secret: true, help: 'Saved privately in the script settings. It is never shown, logged or sent anywhere but TP-Link.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
@@ -3909,7 +3826,6 @@ var SETUP_ACTIONS = {
   tuyaListDevices: { label: 'Show my Smart Life devices', help: 'Lists the devices on the Smart Life account (names and IDs) so you can pick the heater. Only the one you pick is ever read.' },
   summerhouseCapabilities: { label: 'Show what the heater can report', help: 'Lists every value the heater can report and be told, and how old its last report is. Reads only; sends nothing.' },
   summerhouseRefresh: { label: 'Ask heater to report now', help: 'Re-sends the heater\'s own current target temperature, unchanged, which makes it report its real room temperature. This now also happens automatically before every reading (turn that off with the "Refresh the heater reading automatically" setting). Check once that the heater still shows its schedule.' },
-  tapoProbe: { label: 'Test Tapo plugs (read only)', help: 'Logs in to the Tapo cloud, lists the devices and reads one plug\'s power and energy. It cannot switch anything.' },
   summerhouseTest: { label: 'Test Smart Life heater', help: 'Reads the heater once and shows everything it reports. Reads only; it switches nothing.' },
   installTriggers: { label: 'Start the schedule', help: 'Creates the timers (read every 10 min, scoring, learning). Safe to run again.' }
 };
@@ -3984,7 +3900,6 @@ function runSetupAction(name) {
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
-    else if (name === 'tapoProbe') res = tapoProbe();
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
     else if (name === 'summerhouseCapabilities') res = summerhouseCapabilities();
@@ -3994,7 +3909,7 @@ function runSetupAction(name) {
     else if (name === 'installTriggers') { installTriggers(); res = 'Schedule started: ' + ScriptApp.getProjectTriggers().length + ' timers.'; }
   } catch (e) {
     var msg = String(e && e.message ? e.message : e);
-    ['SOLIS_KEY_SECRET', 'SOLIS_KEY_ID', 'OCTOPUS_API_KEY', 'SOLCAST_API_KEY', 'GITHUB_TOKEN', 'TUYA_USER_CODE', 'TAPO_EMAIL', 'TAPO_PASSWORD'].forEach(function (k) { var sv = prop_(k); if (sv && sv.length > 3) msg = msg.split(sv).join('[hidden]'); });
+    ['SOLIS_KEY_SECRET', 'SOLIS_KEY_ID', 'OCTOPUS_API_KEY', 'SOLCAST_API_KEY', 'GITHUB_TOKEN', 'TUYA_USER_CODE'].forEach(function (k) { var sv = prop_(k); if (sv && sv.length > 3) msg = msg.split(sv).join('[hidden]'); });
     return { ok: false, name: name, message: msg.slice(0, 300) };
   }
   return { ok: true, name: name, result: res, ms: new Date().getTime() - t0 };
