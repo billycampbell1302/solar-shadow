@@ -10,6 +10,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install tplink-cloud-api websockets
+      - run: timeout 120 python tapo/passthrough.py
+        env:
+          TAPO_EMAIL: ${{ secrets.TAPO_EMAIL }}
+          TAPO_PASSWORD: ${{ secrets.TAPO_PASSWORD }}
       - run: python tapo/probe.py
         env:
           TAPO_EMAIL: ${{ secrets.TAPO_EMAIL }}
