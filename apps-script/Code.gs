@@ -1754,9 +1754,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '106';
-var BUILD_ID = '3ba69c6230';
-var BUILD_TIME = '2026-11-25 21:17 UTC';
+var BUILD_NO = '107';
+var BUILD_ID = '226a59dc21';
+var BUILD_TIME = '2026-11-25 21:25 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2352,10 +2352,9 @@ function summerhouseMap_(list, overrides) {
     if (/comfort|manual|hot|heat|on/.test(mode) && !/eco|anti|frost/.test(mode)) heating = setT !== null && !isNaN(setT) ? temp < setT : null;
     else if (/anti|frost/.test(mode)) heating = temp <= 7;
     else heating = null;
-  } else if (setT !== null && !isNaN(setT) && temp !== null && !isNaN(temp)) {
-    // This heater reports only the room temperature, the set temperature and the switch (no mode, no power). It is a thermostat, so it is heating while the room is below the set temperature.
-    heating = temp < setT;
   }
+  // With only the room temperature, the set temperature (always 20 C here) and the switch, the heater's state cannot be read: it is worked out
+  // afterwards from how the room temperature moves compared with what the weather alone would do (see shInferHeat_).
   return { temp: temp === null || isNaN(temp) ? null : temp, powerW: power === null || isNaN(power) ? null : power, on: on, heating: heating === null ? null : !!heating, codes: { temp: tc, power: pc, sw: sc }, seen: seen };
 }
 
@@ -2431,7 +2430,7 @@ function summerhouseTest() {
   if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
   var d = tuyaDetail_(), mp = summerhouseMap_(d.status || [], summerhouseOverrides_()), st = mp.seen;
   return 'The heater reports ' + st.length + ' values. Room temperature: ' + (mp.temp === null ? 'NOT FOUND (set the temperature code in Setup)' : mp.temp.toFixed(1) + '°C') +
-    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is judged from the room and set temperatures, never from the switch)' : Math.round(mp.powerW) + ' W') +
+    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is worked out afterwards from how the room temperature moves compared with the weather)' : Math.round(mp.powerW) + ' W') +
     '. Everything it sends: ' + mp.seen.join(', ');
 }
 
@@ -2543,12 +2542,53 @@ function thermalFit_(rows) {
     ready: kk !== null && hh !== null && offUse.length >= 24 && ons.length >= 12 };
 }
 
+/**
+ * Heating state from the temperature trace, for heaters that do not report power or a mode. Heating means the room is warming faster than the
+ * weather alone would warm it (or cooling slower than it would cool). Pure: takes the row objects, returns them with .heat filled in for rows without a real power reading.
+ * Stage 1 uses a rough cooling guess; once enough cooling and heating spells are labelled, stage 2 repeats with the fitted model of this room.
+ */
+function shInferHeat_(rows) {
+  var WINMIN = 20 * 60e3, WINMAX = 45 * 60e3;
+  function rateAt(i) {
+    for (var j = i - 1; j >= 0; j--) {
+      var d = rows[i].t - rows[j].t; if (d > WINMAX) return null;
+      if (d >= WINMIN) return rows[i].temp === null || rows[j].temp === null ? null : (rows[i].temp - rows[j].temp) / (d / 3600e3);
+    }
+    return null;
+  }
+  function label(passiveOf, onMargin, offMargin) {
+    var prev = null, i;
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.power !== null) { r.heat = r.power > 50; prev = r.heat; continue; }
+      if (r.on === false) { r.heat = false; prev = false; continue; }
+      var rate = rateAt(i); if (rate === null) { r.heat = null; continue; }
+      var ex = rate - passiveOf(r);
+      if (ex > onMargin(r)) prev = true; else if (ex < offMargin(r)) prev = false;   // in between: keep what it was
+      r.heat = prev;
+    }
+  }
+  function rough(r) { var g = r.out === null ? 0 : r.temp - r.out; return -g / 24 + (r.sun || 0) / 1000; }
+  label(rough, function () { return 0.5; }, function () { return 0.25; });
+  var fit = thermalFit_(rows);
+  if (fit.ready) {
+    var q;
+    label(function (r) {
+      if (r.out === null) return rough(r);
+      var g = r.temp - r.out, p = -(fit.k * g) + (r.sun !== null && r.sun !== undefined ? fit.s * r.sun : 0) - (r.rain !== null && r.rain !== undefined ? fit.kr * r.rain * g : 0);
+      if (r.wind !== null && r.wind !== undefined) { if (fit.kwq && r.dir !== null && r.dir !== undefined) p -= fit.kwq[windQuad_(r.dir)] * g * r.wind; else p -= fit.kw * g * r.wind; }
+      return p;
+    }, function () { return fit.h * 0.55; }, function () { return fit.h * 0.35; });
+  }
+  return rows;
+}
+
 /** The saved heater samples of the last 60 days as plain objects. */
 function summerhouseRows_(now) {
-  return lastRows_('Summerhouse', 12, now - 60 * 86400e3).map(function (r) {
+  return shInferHeat_(lastRows_('Summerhouse', 12, now - 60 * 86400e3).map(function (r) {
     function num(v) { return v === '' || v === null || v === undefined ? null : Number(v); }
-    return { t: new Date(r[0]).getTime(), temp: num(r[1]), heat: (r[2] === '' || r[2] === null || (new Date(r[0]).getTime() < SH_RELIABLE_FROM && (r[3] === '' || r[3] === null))) ? null : Number(r[2]) === 1, power: num(r[3]), out: num(r[4]), wind: num(r[6]), sun: num(r[7]), cloud: num(r[8]), dir: num(r[9]), rain: num(r[10]), hum: num(r[11]) };
-  });
+    return { t: new Date(r[0]).getTime(), temp: num(r[1]), heat: (r[2] === '' || r[2] === null || (new Date(r[0]).getTime() < SH_RELIABLE_FROM && (r[3] === '' || r[3] === null))) ? null : Number(r[2]) === 1, power: num(r[3]), out: num(r[4]), wind: num(r[6]), sun: num(r[7]), cloud: num(r[8]), dir: num(r[9]), rain: num(r[10]), hum: num(r[11]), on: r[5] === '' || r[5] === null || r[5] === undefined ? null : Number(r[5]) === 1 };
+  }));
 }
 
 function getSummerhouse(key) {
