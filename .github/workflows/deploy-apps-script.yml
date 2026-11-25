@@ -1,0 +1,31 @@
+# Pushes apps-script/ (Code.gs, Index.html, appsscript.json) into the Google Apps Script project with Google's own tool, clasp.
+# Does nothing until the three secrets below exist. Only runs when files in apps-script/ change on the main branch.
+name: Deploy Apps Script
+on:
+  push:
+    branches: [main]
+    paths: ['apps-script/**', '.github/workflows/deploy-apps-script.yml']
+  workflow_dispatch:
+concurrency: apps-script-deploy
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Push to Apps Script
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then echo "Not set up yet: add the CLASPRC_JSON and SCRIPT_ID secrets (see apps-script/README.md). Nothing was deployed."; exit 0; fi
+          npm install -g @google/clasp@2.4.2
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"apps-script"}' "$SCRIPT_ID" > .clasp.json
+          clasp push --force
+          if [ -n "$DEPLOYMENT_ID" ]; then clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "${GITHUB_SHA::7} ${{ github.event.head_commit.message }}" | head -3; else echo "Code pushed. No DEPLOYMENT_ID secret, so the live web app was not changed."; fi
+          rm -f "$HOME/.clasprc.json" .clasp.json

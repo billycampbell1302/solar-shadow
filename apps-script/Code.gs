@@ -1,0 +1,3212 @@
+// ======== Config.gs ========
+/**
+ * Config.gs - settings that are NOT secret. Secrets (Solis and Octopus keys)
+ * live in Project Settings > Script Properties, never in this file or a sheet.
+ *
+ * Script Properties to create:
+ *   SOLIS_KEY_ID, SOLIS_KEY_SECRET   from the Solis API access request
+ *   SOLIS_INVERTER_SN                inverter serial from SolisCloud
+ *   OCTOPUS_API_KEY                  (optional, for meter data later; new key, not the exposed one)
+ *   ALERT_EMAIL                      where failure emails go
+ *   EXPORT_ENABLED                   'true' only after Agile Outgoing is approved
+ *   BROWN_EXPORT_OK                  'true' only after Octopus confirms in writing that
+ *                                    exporting grid-charged battery energy is paid
+ */
+var CONFIG = {
+  tz: 'Europe/London',
+  lat: 51.8, lon: 0.74,
+
+  // CONFIRM tilt and azimuth with the installer (azimuth: 0 = south, -90 = east, 90 = west).
+  // East roof 10 panels x 490 W = 4.90 kWp, west roof 12 panels x 490 W = 5.88 kWp (confirmed). Tilt 35 and orientations 80 deg (west roof) and 100 deg (east roof) from due south are from the installer's proposal.
+  arrays: [
+    { name: 'east', kwp: 4.90, tilt: 35, azimuth: -100 },
+    { name: 'west', kwp: 5.88, tilt: 35, azimuth: 80 }
+  ],
+  // CALIBRATED on Dad's real output, 30 Oct to 20 Nov 2026, 22 days (analysis/solar_yield.py): 6.2 kWh made per
+  // kWh/m2 of horizontal sunlight. For east/west roofs at 35 degrees that is a performance of about 0.60 in
+  // winter, which already includes the tree shading on the low winter sun. The learner (Learn.gs) keeps correcting it.
+  pvPerformance: 0.58,
+  // ASSUMPTION, to be learned: the tree shades the panels a little when the sun is low. As the sun climbs the
+  // shading falls, so forecast output per unit of sunlight rises. Multiplier by month (Jan..Dec), 1.0 = winter level.
+  shadeRecovery: [1.00, 1.02, 1.06, 1.10, 1.12, 1.12, 1.12, 1.10, 1.06, 1.02, 1.00, 1.00],
+  learn: { windowDays: 21, halfLifeDays: 7, priorWeight: 20, minCal: 0.5, maxCal: 1.6, skipSocPct: 98 },
+  pvHedge: 0.8,          // plan on 80% of forecast solar; tests show a cautious forecast helps
+
+  solisBase: 'https://www.soliscloud.com:13333',
+  readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
+                      // 10 minutes = 144 reads a day. If Solis says the limit is 200, keep it at 10 or slower.
+  octopus: {
+    region: 'A',                                   // Eastern England
+    agileOutgoingProduct: 'AGILE-OUTGOING-19-05-13' // CONFIRM from the Octopus API or your account
+  },
+
+  // Import tariffs in order. p/kWh as billed (check whether your figures include VAT).
+  // Update the second entry with the version you actually choose.
+  // productPrefix is used by checkRates() to find the product in Octopus's public product list.
+  tariffs: [
+    { from: '2026-10-29', name: 'Octopus standard (before Go)', nightFrom: 0.5, nightTo: 5.5, night: 24.73, day: 24.73, productPrefix: 'VAR-22-11-01' },
+    { from: '2026-11-04', name: 'Go variable',          nightFrom: 0.5,  nightTo: 5.5, night: 9.4,  day: 34.71, productPrefix: 'GO-' },
+    { from: '2026-11-28', name: 'IOG Flexible Max',     nightFrom: 23.5, nightTo: 5.5, night: 6.5,  day: 38.62, productPrefix: 'INTELLI-VAR' }
+  ],
+
+  // Standing charge (p/day, inc VAT) for each tariff above, by start date. Go figure is from Dad's Octopus account.
+  // The IOG one is UNCONFIRMED (assumed the same until you check it).
+  standing: [
+    { from: '2026-10-29', p: 51.67 },    // standing charge before Go not confirmed: assumed the same
+    { from: '2026-11-28', p: 51.67 }
+  ],
+
+  // Ofgem price cap, used only as the "what would this day have cost with no solar or battery" yardstick on the Daily log tab.
+  // NATIONAL AVERAGE direct-debit figures for 1 Oct to 31 Dec 2026: 26.32p/kWh and 54.83p/day. There is NO VAT on electricity from
+  // 1 Oct 2026 to 31 Mar 2027, so these are the final figures (they match the spreadsheet's Price Cap Rates tab).
+  // Not the Eastern England (region A) figures: replace with those if wanted, and add a new line each quarter.
+  priceCap: [
+    { from: '2026-10-01', unitP: 26.32, standingP: 54.83 }
+  ],
+
+  // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.
+  shadow: {
+    minReadingCoverage: 0.8,   // a day counts toward totals only if 80% of it has readings (gaps hide energy)
+    maxGapMin: 25,             // a gap between readings longer than this counts as "not covered"
+    minForecastCoverage: 0.9,  // and only if 90% of its half hours have a forecast that was saved at the time
+    staleForecastSlots: 6,     // a saved forecast older than 3 hours is not used for a slot
+    keepForecastDays: 21,      // frozen forecasts older than this are deleted (the Daily sheet keeps the results)
+    tuneLevels: 60,            // battery grid used for the weekly tuning replays (coarser than live = faster, still fair for comparing settings)
+    tuneMinDays: 7,            // weekly self-tuning needs this many usable days before it may change anything
+    tuneMinGainFrac: 0.02,     // ...and the better setting must have saved at least 2% of cost
+    tuneMinGainP: 15           // ...and at least 15p over the window
+  },
+
+  // Summerhouse heater. days: 0 = Sunday ... 6 = Saturday.
+  heater: { kw: 2, schedule: [ { days: [1], from: 5, to: 8 }, { days: [2, 3, 4, 5], from: 7, to: 8 } ] },
+
+  houseKwhPerDay: 15.3,    // 5,593 kWh a year from the tracker; replaced by learned values
+  winterLoadFactor: 1.25,  // Nov to Feb
+
+  fallbackExportP: 8,      // p/kWh assumed past the published prices until learned
+
+  planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
+    capKwh: 14.4, reserveFrac: 0.11,
+    maxChargeKw: 5, maxDischargeKw: 5,   // CONFIRM from the battery and inverter settings
+    exportLimitKw: 6, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
+  },
+
+  solcast: { maxCallsPerDay: 8 },   // hobbyist limit believed to be 10 a day (unconfirmed); two roofs = 2 calls per fetch
+
+  horizonSlots: 96         // plan 48 hours ahead
+};
+
+function prop_(name, fallback) {
+  var v = PropertiesService.getScriptProperties().getProperty(name);
+  return v === null || v === '' ? fallback : v;
+}
+function plannerOverrides_() {
+  var o = {}, k;
+  for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
+  o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
+  o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
+  o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
+  return o;
+}
+
+/** Import price (p/kWh) for the slot starting at a Date. */
+function importRate_(d) {
+  var t = CONFIG.tariffs[0], i, day = Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd');
+  for (i = 0; i < CONFIG.tariffs.length; i++) if (CONFIG.tariffs[i].from <= day) t = CONFIG.tariffs[i];
+  var h = hourOf_(d);
+  var night = t.nightFrom > t.nightTo ? (h >= t.nightFrom || h < t.nightTo) : (h >= t.nightFrom && h < t.nightTo);
+  return night ? t.night : t.day;
+}
+function hourOf_(d) {
+  return Number(Utilities.formatDate(d, CONFIG.tz, 'H')) + Number(Utilities.formatDate(d, CONFIG.tz, 'm')) / 60;
+}
+function dowOf_(d) { return Number(Utilities.formatDate(d, CONFIG.tz, 'u')) % 7; } // 0 = Sunday
+
+
+// ======== Planner.gs ========
+/**
+ * Planner.gs - the brain. Pure JavaScript, no Google APIs, so the same file
+ * runs in Apps Script and in Node for testing.
+ *
+ * Units: kW for power, kWh for energy, pence for money, 0.5 h slots.
+ * Battery energy is measured at the battery terminals. Efficiency losses are
+ * applied on the AC side: charging draws energy/etaCharge from the AC bus,
+ * discharging delivers energy*etaDischarge to it.
+ *
+ * Slot object: { t, load, pv, imp, exp }
+ *   t    ISO time string or ms (only passed through)
+ *   load house load, kW        pv   solar generation, kW
+ *   imp  import price, p/kWh   exp  export price, p/kWh
+ */
+
+var PLANNER_DEFAULTS = {
+  dt: 0.5,
+  capKwh: 14.4,            // usable battery capacity
+  reserveFrac: 0.11,       // minimum reserve, fraction of usable
+  levels: 120,             // battery energy grid resolution
+  etaCharge: 0.95,         // workbook assumes 95% each way
+  etaDischarge: 0.95,
+  maxChargeKw: 5,          // CONFIRM against the inverter and battery settings
+  maxDischargeKw: 5,
+  exportLimitKw: 6,        // G99 limit
+  exportEnabled: false,    // false until Octopus approves Agile Outgoing
+  brownExportOk: false,    // false: never export more than the solar surplus
+  wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
+  terminalPencePerKwh: 6.5 // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
+};
+
+function plannerParams_(over) {
+  var p = {}, k;
+  for (k in PLANNER_DEFAULTS) p[k] = PLANNER_DEFAULTS[k];
+  if (over) for (k in over) p[k] = over[k];
+  p.step = p.capKwh / p.levels;
+  p.reserveKwh = p.reserveFrac * p.capKwh;
+  p.minLevel = Math.ceil(p.reserveFrac * p.levels - 1e-9);
+  return p;
+}
+
+/** Grid power for a slot given battery AC-side power b (kW, + = charging). */
+function gridFor_(slot, b, p) {
+  var net = slot.load - slot.pv;
+  var g = net + b;
+  if (g < 0) {
+    var lim = p.exportEnabled ? p.exportLimitKw : 0;
+    if (!p.brownExportOk) lim = Math.min(lim, Math.max(0, -net));
+    if (-g > lim) g = -lim; // surplus solar is curtailed
+  }
+  return g;
+}
+
+function slotCostP_(slot, g, p) {
+  return (g > 0 ? g * slot.imp : g * slot.exp) * p.dt;
+}
+
+/** Battery AC power for moving the battery by dE kWh (terminals) in one slot. */
+function powerFor_(dE, p) {
+  return dE >= 0 ? dE / (p.etaCharge * p.dt) : dE * p.etaDischarge / p.dt;
+}
+
+/**
+ * Best plan over the given slots by dynamic programming.
+ * soc0 is in kWh. Returns { costP, slots:[{t,b,g,soc,costP}], socEnd }.
+ */
+function plan(slots, soc0, over, constraint) {
+  var p = plannerParams_(over), K = slots.length, N = p.levels;
+  var W = N + 1, V = new Float64Array((K + 1) * W), C = new Int16Array(K * W);
+  var i, j, k, E_i;
+  for (i = 0; i <= N; i++) V[K * W + i] = i < p.minLevel ? 1e9 : -p.terminalPencePerKwh * p.etaDischarge * i * p.step;
+  // optional constraint: at least constraint.kwh of charge at the START of slot constraint.idx
+  // exact: the level must equal constraint.kwh, so every solar scenario shares the same overnight charge
+  var needLevel = constraint ? Math.round(constraint.kwh / p.step) : 0;
+  function blocked_(lvl) { return constraint.exact ? lvl !== needLevel : lvl < needLevel; }
+  if (constraint && constraint.idx >= K) for (i = 0; i <= N; i++) if (blocked_(i)) V[K * W + i] = 1e9;
+  var upSteps = Math.floor(p.maxChargeKw * p.etaCharge * p.dt / p.step + 1e-9);
+  var downSteps = Math.floor(p.maxDischargeKw * p.dt / p.etaDischarge / p.step + 1e-9);
+  for (k = K - 1; k >= 0; k--) {
+    var s = slots[k];
+    for (i = p.minLevel; i <= N; i++) {
+      var best = 1e18, bj = i;
+      var jlo = Math.max(p.minLevel, i - downSteps), jhi = Math.min(N, i + upSteps);
+      for (j = jlo; j <= jhi; j++) {
+        var dE = (j - i) * p.step;
+        var b = powerFor_(dE, p);
+        var g = gridFor_(s, b, p);
+        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + V[(k + 1) * W + j];
+        if (c < best) { best = c; bj = j; }
+      }
+      V[k * W + i] = best; C[k * W + i] = bj;
+    }
+    if (constraint && k === constraint.idx) {
+      for (i = 0; i <= N; i++) if (blocked_(i)) V[k * W + i] = 1e9;
+    }
+  }
+  var idx = Math.round(soc0 / p.step);
+  idx = Math.max(p.minLevel, Math.min(N, idx));
+  var value = V[idx]; // total including wear, terminal value and any constraint (1e9 or more = infeasible)
+  var out = [], total = 0, cur = idx;
+  for (k = 0; k < K; k++) {
+    var nj = C[k * W + cur], dE2 = (nj - cur) * p.step;
+    var b2 = powerFor_(dE2, p), g2 = gridFor_(slots[k], b2, p);
+    var cost = slotCostP_(slots[k], g2, p);
+    total += cost;
+    out.push({ t: slots[k].t, b: b2, g: g2, soc: nj * p.step, costP: cost });
+    cur = nj;
+  }
+  return { costP: total, value: value, feasible: value < 1e8, slots: out, socEnd: cur * p.step, startIdx: idx };
+}
+
+/** Index of the slot where the next cheap-import window ends (first dearer slot after a cheap run), or -1. */
+function cheapWindowEnd_(slots) {
+  var min = 1e9, i;
+  for (i = 0; i < slots.length; i++) if (slots[i].imp < min) min = slots[i].imp;
+  var inCheap = false;
+  for (i = 0; i < slots.length; i++) {
+    var cheap = slots[i].imp <= min + 0.01;
+    if (cheap) inCheap = true;
+    else if (inCheap) return i;
+  }
+  return -1;
+}
+
+var ROBUST_DEFAULTS = {
+  pvScenarios: [{ m: 0.4, w: 0.2 }, { m: 0.7, w: 0.3 }, { m: 1.0, w: 0.35 }, { m: 1.25, w: 0.15 }],
+  targets: [0.11, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0]   // candidate charge levels at the end of the cheap window
+};
+
+/**
+ * Two-stage plan. Stage 1: pick how full the battery should be when the cheap
+ * window ends. Stage 2: play out the following hours under several solar
+ * outcomes (cautious, expected, optimistic). The target with the lowest
+ * probability-weighted cost wins, and the real plan is then built to reach it.
+ * A shortfall costs far more than over-charging, so this charges more on days
+ * when the solar forecast is uncertain.
+ */
+function planRobust(slots, soc0, over) {
+  var p = plannerParams_(over), cfg = over && over.robust ? over.robust : ROBUST_DEFAULTS;
+  var scen = cfg.pvScenarios || ROBUST_DEFAULTS.pvScenarios, targets = (cfg.targets || ROBUST_DEFAULTS.targets).slice();
+  var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
+  var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
+  var idx = cheapWindowEnd_(slots);
+  if (idx <= 0 || idx >= slots.length) return plan(slots, soc0, over);
+  if (targets.indexOf(anchorFrac) < 0) targets.push(anchorFrac);
+  var best = null, bestCost = 1e18, anchorKwh = null, anchorCost = null, t, s, k;
+  for (t = 0; t < targets.length; t++) {
+    var kwh = targets[t] * p.capKwh;
+    if (kwh < p.reserveKwh) kwh = p.reserveKwh;
+    var exp = 0, ok = true;
+    for (s = 0; s < scen.length; s++) {
+      var alt = slots.map(function (x, i) { return { t: x.t, load: x.load, pv: i >= idx ? x.pv * scen[s].m : x.pv, imp: x.imp, exp: x.exp }; });
+      var r = plan(alt, soc0, over, { idx: idx, kwh: kwh, exact: true });
+      if (!r.feasible) { ok = false; break; }
+      exp += scen[s].w * r.value;
+    }
+    if (!ok) continue;
+    if (targets[t] === anchorFrac) { anchorKwh = kwh; anchorCost = exp; }
+    if (exp < bestCost) { bestCost = exp; best = kwh; }
+  }
+  if (best === null) return plan(slots, soc0, over);
+  // Switch away from today's behaviour only when the forecasts promise a clear gain.
+  var chosen = best, reason = 'planner';
+  if (anchorKwh !== null && bestCost > anchorCost - margin) { chosen = anchorKwh; reason = 'anchor'; }
+  var out = plan(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
+  out.targetKwh = chosen; out.windowEndIdx = idx; out.reason = reason;
+  out.gainP = anchorCost === null ? null : anchorCost - bestCost;
+  return out;
+}
+
+/** Plain-words label for a planned slot (used for the report and, later, slots). */
+function classify(slot, planned) {
+  var net = slot.load - slot.pv;
+  if (planned.b > 0.05) return planned.g > Math.max(net, 0) + 0.05 ? 'GRID_CHARGE' : 'SOLAR_CHARGE';
+  if (planned.b < -0.05) return planned.g < -0.05 ? 'EXPORT' : 'DISCHARGE';
+  return 'HOLD';
+}
+
+/** Apply a battery action to the real battery against actual load and solar. */
+function applySlot(soc, bWanted, slot, p) {
+  var net = slot.load - slot.pv;
+  var b = bWanted;
+  var maxIn = Math.min(p.maxChargeKw, (p.capKwh - soc) / (p.etaCharge * p.dt));
+  var maxOut = Math.min(p.maxDischargeKw, Math.max(0, soc - p.reserveKwh) * p.etaDischarge / p.dt);
+  if (b > maxIn) b = maxIn;
+  if (b < -maxOut) b = -maxOut;
+  var g = gridFor_(slot, b, p);
+  var dE = b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge;
+  return { soc: soc + dE, b: b, g: g, costP: slotCostP_(slot, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) };
+}
+
+/**
+ * What a plain scheduled inverter does: self-use, plus a grid-charge window
+ * to a target level. isCharge(slotIndex) says whether a slot is in the window.
+ */
+function simulateSelfUse(actual, soc0, over, isCharge, targetFrac) {
+  var p = plannerParams_(over), soc = soc0, total = 0, rows = [];
+  for (var k = 0; k < actual.length; k++) {
+    var s = actual[k], net = s.load - s.pv, b = 0;
+    if (isCharge && isCharge(k) && soc < targetFrac * p.capKwh) {
+      b = Math.min(p.maxChargeKw, (targetFrac * p.capKwh - soc) / (p.etaCharge * p.dt));
+    } else if (net > 0) {
+      b = -Math.min(net, p.maxDischargeKw);
+    } else {
+      b = Math.min(-net, p.maxChargeKw);
+    }
+    var r = applySlot(soc, b, s, p);
+    soc = r.soc; total += r.costP; rows.push(r);
+  }
+  return { costP: total, rows: rows, socEnd: soc };
+}
+
+/**
+ * Rolling-horizon replay of this planner: at every slot, plan from the forecast
+ * available then, apply only the first action to the real battery.
+ * forecastAt(k) returns the horizon slots (forecast load/pv, known prices).
+ * actual[k] is what really happened. Returns cost and per-slot rows.
+ */
+function replayMPC(actual, soc0, over, forecastAt) {
+  var p = plannerParams_(over), soc = soc0, total = 0, rows = [];
+  for (var k = 0; k < actual.length; k++) {
+    var horizon = forecastAt(k);
+    var pl = over && over.robust ? planRobust(horizon, soc, over) : plan(horizon, soc, over), first = pl.slots[0], f = horizon[0];
+    var lab = classify(f, first), netA = actual[k].load - actual[k].pv, b;
+    if (over && over.literal) {
+      b = first.b; // old behaviour: obey every instruction, including "hold"
+    } else if (lab === 'GRID_CHARGE' || lab === 'EXPORT') {
+      b = first.b; // the only things we really set on the inverter: a charge window and an export window
+    } else {
+      // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
+      b = netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw);
+    }
+    var r = applySlot(soc, b, actual[k], p);
+    soc = r.soc; total += r.costP; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: classify(f, first) });
+  }
+  return { costP: total, rows: rows, socEnd: soc };
+}
+
+/** Best possible cost with perfect knowledge of the whole period (the ceiling). */
+function hindsightCeiling(actual, soc0, over) {
+  // finer battery grid than the live planner, so rounding does not make the benchmark look worse than it is
+  var fine = Object.assign({}, over || {}, { levels: Math.max((over && over.levels) || 60, 240) });
+  var pl = plan(actual, soc0, fine), p = plannerParams_(fine), prev = soc0, wear = 0;
+  pl.slots.forEach(function (r) { if (r.soc < prev) wear += (prev - r.soc) * p.wearPencePerKwh; prev = r.soc; });
+  // plan() reports pure cash cost; add wear so this is comparable with simulateSelfUse and replayMPC, which include it
+  return { costP: pl.costP + wear, rows: pl.slots, socEnd: pl.socEnd };
+}
+
+/**
+ * On-the-fly correction. Compares what really happened over the last few slots
+ * with what was forecast for them, and carries the difference forward with a
+ * fade-out. Deterministic and cheap, so it can be backtested.
+ *   horizon: slots from now on, with forecast load and pv
+ *   recent:  last few slots, each { load, pv, loadFc, pvFc } (actual and forecast)
+ * Returns a new horizon; the input is not changed.
+ */
+function adaptiveCorrect(horizon, recent, o) {
+  o = o || {};
+  var tauLoad = o.tauLoadH || 2.5, tauPv = o.tauPvH || 3, dt = 0.5, i;
+  var out = horizon.map(function (s) { return { t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp }; });
+  if (!recent || !recent.length) return out;
+  var dl = 0, a = 0, f = 0;
+  for (i = 0; i < recent.length; i++) { dl += recent[i].load - recent[i].loadFc; a += recent[i].pv; f += recent[i].pvFc; }
+  dl /= recent.length;
+  var ratio = f * dt > 0.3 ? Math.max(0.3, Math.min(1.5, a / f)) : 1;
+  for (i = 0; i < out.length; i++) {
+    var h = i * dt;
+    out[i].load = Math.max(0.05, out[i].load + dl * Math.exp(-(h + dt) / tauLoad));
+    out[i].pv = out[i].pv * (1 + (ratio - 1) * Math.exp(-h / tauPv));
+  }
+  return out;
+}
+
+/**
+ * Value of leftover battery energy, so runs ending at different charge levels
+ * compare fairly. Returns pence.
+ */
+function endValueP(socKwh, over) {
+  var p = plannerParams_(over);
+  return socKwh * p.etaDischarge * p.terminalPencePerKwh;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
+    applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling,
+    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect };
+}
+
+
+// ======== Score.gs ========
+/**
+ * Score.gs - the scoring engine. Pure JavaScript (no Google APIs), so the same file runs in
+ * Apps Script and in Node for testing. It is READ-ONLY by nature: it only measures and replays.
+ *
+ * It turns the logged Solis counters into half-hourly "what really happened" slots, then scores
+ * four ways of running the same day against the same real load, solar and prices:
+ *
+ *   solis    what Solis AI actually did: priced from the real import/export/discharge counters
+ *   ours     what OUR planner would have done, replayed slot by slot using only the forecasts
+ *            that were saved at the time (no hindsight)
+ *   perfect  the best possible schedule with perfect knowledge of the day (a benchmark, not a plan)
+ *   plain    a plain "fill the battery in the cheap window, then self-use" inverter, as a reference
+ *
+ * All four are costed the same way (cash + battery wear, with the energy left in the battery at
+ * the end valued at the same rate), so the differences are real differences.
+ *
+ * Needs Planner.gs loaded first (plannerParams_, endValueP, replayMPC, hindsightCeiling, simulateSelfUse).
+ */
+
+var SCORE_SLOT_MS = 30 * 60 * 1000;
+
+/**
+ * Spread a cumulative "today" counter over half-hour slots.
+ * rows: [{ t: ms, v: number|null }] sorted by time. The counters restart at local midnight, so the
+ * window start is treated as a known zero. A drop in the value is a reset: the new value is energy since it.
+ * Energy between two readings is shared across the slots in between, in proportion to time.
+ * Returns { kwh: [n], covered: [n] } where covered is milliseconds of each slot that lie between two
+ * readings no further apart than maxGapMs.
+ */
+function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, maxKw) {
+  maxKw = maxKw || 30;
+  var kwh = [], covered = [], i, pts = [];
+  for (i = 0; i < nSlots; i++) { kwh.push(0); covered.push(0); }
+  rows.forEach(function (r) {
+    if (r.v === null || r.v === undefined || r.v === '' || isNaN(Number(r.v))) return;
+    pts.push({ t: r.t, v: Number(r.v), synthetic: false });
+  });
+  if (zeroAtStart && (!pts.length || pts[0].t > startMs)) pts.unshift({ t: startMs, v: 0, synthetic: true });
+  for (i = 1; i < pts.length; i++) {
+    var a = pts[i - 1], b = pts[i], dt = b.t - a.t;
+    if (dt <= 0) continue;
+    var d = b.v - a.v;
+    if (d < -0.05) d = b.v;      // the counter restarted
+    if (d < 0) d = 0;
+    // A jump no house could make in that time is a stale value left over from the day before (the counter has not
+    // reset yet): ignore it. The next reading then looks like a reset and is counted correctly.
+    if (d / (dt / 3600000) > maxKw) d = 0;
+    var from = Math.max(a.t, startMs), to = Math.min(b.t, endMs);
+    if (to <= from) continue;
+    var k0 = Math.floor((from - startMs) / SCORE_SLOT_MS), k1 = Math.min(nSlots - 1, Math.floor((to - 1 - startMs) / SCORE_SLOT_MS));
+    for (var k = k0; k <= k1; k++) {
+      var s0 = startMs + k * SCORE_SLOT_MS, ov = Math.min(to, s0 + SCORE_SLOT_MS) - Math.max(from, s0);
+      if (ov <= 0) continue;
+      kwh[k] += d * ov / dt;
+      if (dt <= maxGapMs) covered[k] += ov;
+    }
+  }
+  return { kwh: kwh, covered: covered };
+}
+
+/** Battery % at a moment, by straight-line interpolation between readings. Null when there are none. */
+function socAt_(rows, ms) {
+  var pts = rows.filter(function (r) { return r.soc !== null && r.soc !== undefined && r.soc !== '' && !isNaN(Number(r.soc)); });
+  if (!pts.length) return null;
+  if (ms <= pts[0].t) return Number(pts[0].soc);
+  var last = pts[pts.length - 1];
+  if (ms >= last.t) return Number(last.soc);
+  for (var i = 1; i < pts.length; i++) {
+    if (ms <= pts[i].t) {
+      var a = pts[i - 1], b = pts[i], f = (ms - a.t) / Math.max(1, b.t - a.t);
+      return Number(a.soc) + (Number(b.soc) - Number(a.soc)) * f;
+    }
+  }
+  return Number(last.soc);
+}
+
+/**
+ * Real half-hour slots for [startMs, endMs) from logged readings.
+ * readings: [{ t, soc, pvToday, importToday, exportToday, loadToday, chargeToday, dischargeToday }]
+ * ctx: { rateAt(ms), expAt(ms), maxGapMs }
+ */
+function buildActualSlots_(readings, startMs, endMs, ctx) {
+  var n = Math.round((endMs - startMs) / SCORE_SLOT_MS), maxGap = ctx.maxGapMs || 25 * 60000;
+  function col(key) { return readings.map(function (r) { return { t: r.t, v: r[key] }; }); }
+  var pv = spreadCounter_(col('pvToday'), startMs, endMs, n, maxGap, true);
+  var im = spreadCounter_(col('importToday'), startMs, endMs, n, maxGap, true);
+  var ex = spreadCounter_(col('exportToday'), startMs, endMs, n, maxGap, true);
+  var ch = spreadCounter_(col('chargeToday'), startMs, endMs, n, maxGap, true);
+  var di = spreadCounter_(col('dischargeToday'), startMs, endMs, n, maxGap, true);
+  var hasLoad = readings.some(function (r) { return r.loadToday !== null && r.loadToday !== undefined && r.loadToday !== '' && !isNaN(Number(r.loadToday)); });
+  var ld = hasLoad ? spreadCounter_(col('loadToday'), startMs, endMs, n, maxGap, true) : null;
+  var slots = [], k, good = 0;
+  for (k = 0; k < n; k++) {
+    var t = startMs + k * SCORE_SLOT_MS;
+    var loadKwh = ld ? ld.kwh[k] : Math.max(0, pv.kwh[k] + im.kwh[k] - ex.kwh[k] + di.kwh[k] - ch.kwh[k]);
+    slots.push({ t: t, load: loadKwh / 0.5, pv: pv.kwh[k] / 0.5, imp: ctx.rateAt(t), exp: ctx.expAt(t, endMs),
+                 importKwh: im.kwh[k], exportKwh: ex.kwh[k], chargeKwh: ch.kwh[k], dischargeKwh: di.kwh[k], ok: im.covered[k] >= 0.7 * SCORE_SLOT_MS });
+    if (im.covered[k] >= 0.7 * SCORE_SLOT_MS) good++;
+  }
+  var soc = [];
+  for (k = 0; k <= n; k++) soc.push(socAt_(readings, startMs + k * SCORE_SLOT_MS));
+  return { slots: slots, socPct: soc, coverage: n ? good / n : 0, loadDerived: !hasLoad, startMs: startMs, endMs: endMs };
+}
+
+/**
+ * Forecasts saved at the time. snaps: [{ t: slotStartMs, made: ms, pv: [kW...], load: [kW...] }] sorted by t.
+ * Returns { at(k) } giving the horizon the planner would have seen at slot k of `slots`.
+ * Only snapshots made at or before the slot are used (never a later one), and none older than staleSlots.
+ */
+function makeForecastAt_(snaps, slots, ctx) {
+  var stale = ctx.staleSlots === undefined ? 6 : ctx.staleSlots;   // ctx.hedge overrides each snapshot's own hedge (used by tuning)
+  function pick(s) {
+    var best = null;
+    for (var i = 0; i < snaps.length; i++) { if (snaps[i].t <= s) best = snaps[i]; else break; }
+    if (best && (s - best.t) / SCORE_SLOT_MS <= stale) return best;
+    return null;
+  }
+  return {
+    pick: pick,
+    at: function (k) {
+      var s = slots[k].t, snap = pick(s), out = [], i;
+      if (!snap) {   // nothing saved recently: a neutral guess, never the real values
+        for (i = 0; i < (ctx.horizon || 96); i++) { var t0 = s + i * SCORE_SLOT_MS; out.push({ t: t0, load: 0.6, pv: 0, imp: ctx.rateAt(t0), exp: ctx.expAt(t0, s) }); }
+        return out;
+      }
+      var off = Math.round((s - snap.t) / SCORE_SLOT_MS);
+      var hedge = ctx.hedge !== undefined ? ctx.hedge : (snap.hedge !== undefined ? snap.hedge : 1);
+      for (i = 0; off + i < snap.pv.length && i < (ctx.horizon || 96); i++) {
+        var t = s + i * SCORE_SLOT_MS;
+        out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made) });
+      }
+      return out;
+    }
+  };
+}
+
+/** Share of slots that have a usable saved forecast. */
+function forecastCoverage_(fc, slots) {
+  if (!slots.length) return 0;
+  var ok = 0; for (var k = 0; k < slots.length; k++) if (fc.pick(slots[k].t)) ok++;
+  return ok / slots.length;
+}
+
+function socPathPct_(startKwh, rows, over) {
+  var p = plannerParams_(over), out = [startKwh / p.capKwh * 100];
+  rows.forEach(function (r) { out.push(r.soc / p.capKwh * 100); });
+  return out;
+}
+
+/**
+ * Score one window. `act` comes from buildActualSlots_, `forecastAt(k)` from makeForecastAt_().at.
+ * over: planner parameters (include robust:{} to use the two-stage planner exactly as the live one does).
+ */
+function scoreWindow_(act, forecastAt, over) {
+  var p = plannerParams_(over), n = act.slots.length, slots = act.slots;
+  if (!n || act.socPct[0] === null || act.socPct[n] === null) return { error: 'no battery readings for this window' };
+  var soc0 = act.socPct[0] / 100 * p.capKwh, socN = act.socPct[n] / 100 * p.capKwh, ev0 = endValueP(soc0, over);
+  function adj(cost, socEnd) { return cost - endValueP(socEnd, over) + ev0; }   // energy left in the battery is worth something
+
+  var cash = 0, nosolar = 0, wear = 0, impKwh = 0, cheapKwh = 0, expKwh = 0, pvKwh = 0, loadKwh = 0, minImp = 1e9, k;
+  slots.forEach(function (s) { if (s.imp < minImp) minImp = s.imp; });
+  slots.forEach(function (s) {
+    cash += s.importKwh * s.imp - s.exportKwh * s.exp;
+    nosolar += s.load * 0.5 * s.imp;           // the house's own use bought from the grid at that half hour's rate, no solar, no battery
+    wear += s.dischargeKwh * p.wearPencePerKwh;
+    impKwh += s.importKwh; expKwh += s.exportKwh; pvKwh += s.pv * 0.5; loadKwh += s.load * 0.5;
+    if (s.imp <= minImp + 1e-9) cheapKwh += s.importKwh;
+  });
+  var solis = adj(cash + wear, socN);
+
+  var ours = replayMPC(slots, soc0, over, forecastAt);
+  var perfect = hindsightCeiling(slots, soc0, over);
+  var plain = simulateSelfUse(slots, soc0, over, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
+
+  var actualPath = act.socPct.map(function (v) { return v; });
+  // Battery % at the end of the first cheap-rate run of the window (for Go: 05:30). Shows each policy's habit,
+  // such as Solis AI stopping at 71% instead of filling.
+  var cheapEnd = -1, first = -1;
+  for (k = 0; k < n; k++) if (slots[k].imp <= minImp + 1e-9) { first = k; break; }
+  if (first >= 0) { cheapEnd = first; while (cheapEnd < n && slots[cheapEnd].imp <= minImp + 1e-9) cheapEnd++; }
+  var ps = { actual: actualPath, ours: socPathPct_(soc0, ours.rows, over), perfect: socPathPct_(soc0, perfect.rows, over), plain: socPathPct_(soc0, plain.rows, over) };
+  var atCheapEnd = {};
+  Object.keys(ps).forEach(function (key) { atCheapEnd[key] = cheapEnd >= 0 && ps[key][cheapEnd] !== null ? ps[key][cheapEnd] : null; });
+  return {
+    socAtCheapEndPct: atCheapEnd, cheapEndSlot: cheapEnd,
+    slots: n, startMs: act.startMs, endMs: act.endMs,
+    nosolarCostP: nosolar,
+    costP: { solis: solis, ours: adj(ours.costP, ours.socEnd), perfect: adj(perfect.costP, perfect.socEnd), plain: adj(plain.costP, plain.socEnd) },
+    cashP: { solis: cash + wear },
+    paths: ps,
+    oursActions: ours.rows.map(function (r) { return r.label; }),
+    pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh,
+    socStartPct: act.socPct[0], socEndPct: act.socPct[n], coverage: act.coverage, loadDerived: act.loadDerived
+  };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = Object.assign(module.exports || {}, {
+    spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
+  });
+}
+
+
+// ======== Solis.gs ========
+/**
+ * Solis.gs - READ-ONLY access to the Solis Cloud API.
+ * There are deliberately no functions here that write settings. Shadow mode
+ * cannot change anything on the inverter. Control comes later, in a separate
+ * file, behind guard rails.
+ *
+ * Signing: HMAC-SHA1 over "POST\n<Content-MD5>\n<Content-Type>\n<Date>\n<path>",
+ * Authorization header "API <keyId>:<signature>".
+ */
+
+// READ-ONLY LOCK. Every Solis request goes through solisPost_, and this list is the only thing it will
+// send. Control paths (/v2/api/control and anything else) are refused here, before any network call.
+// There is no write code in this project; this is the second safeguard in case some is added later.
+var SOLIS_READ_PATHS = ['/v1/api/inverterList', '/v1/api/inverterDetail', '/v1/api/stationDetail', '/v1/api/userStationList', '/v1/api/inverterDay'];
+
+/**
+ * Solis signs the Content-Type into the request signature, and the live server wants plain 'application/json'
+ * (the PDF spec says ';charset=UTF-8', which it rejects with 403 "wrong sign"). We try plain first and, only on "wrong sign",
+ * the other form once, and remember whichever works in SOLIS_CTYPE. Both attempts are the same read-only request.
+ */
+var SOLIS_CTYPES = ['application/json', 'application/json;charset=UTF-8'];
+
+function solisPost_(path, bodyObj) {
+  if (SOLIS_READ_PATHS.indexOf(path) < 0)
+    throw new Error('READ-ONLY lock: ' + path + ' is not an allowed Solis path. Shadow mode never writes to the inverter.');
+  var keyId = prop_('SOLIS_KEY_ID'), secret = prop_('SOLIS_KEY_SECRET');
+  if (!keyId || !secret) throw new Error('Set SOLIS_KEY_ID and SOLIS_KEY_SECRET in Script Properties');
+  var body = JSON.stringify(bodyObj || {});
+  var md5 = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body, Utilities.Charset.UTF_8));
+  var base = prop_('SOLIS_PROXY_URL', CONFIG.solisBase);  // set SOLIS_PROXY_URL if Apps Script cannot reach port 13333
+  var remembered = prop_('SOLIS_CTYPE'), tries = remembered ? [remembered] : SOLIS_CTYPES.slice(), text = '', code = 0;
+  for (var i = 0; i < tries.length; i++) {
+    var ctype = tries[i], date = Utilities.formatDate(new Date(), 'GMT', "EEE, d MMM yyyy HH:mm:ss 'GMT'");
+    var canon = ['POST', md5, ctype, date, path].join('\n');
+    var sig = Utilities.base64Encode(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, canon, secret));
+    var res = UrlFetchApp.fetch(base + path, {
+      method: 'post', contentType: ctype, payload: body, muteHttpExceptions: true,
+      headers: { 'Content-MD5': md5, 'Date': date, 'Authorization': 'API ' + keyId + ':' + sig,
+                 'X-Proxy-Token': prop_('SOLIS_PROXY_TOKEN', '') }
+    });
+    code = res.getResponseCode(); text = res.getContentText();
+    if (code === 200) { if (!remembered && SOLIS_CTYPES.length > 1) PropertiesService.getScriptProperties().setProperty('SOLIS_CTYPE', ctype); break; }
+    if (!(code === 403 && /wrong sign/i.test(text)) || i === tries.length - 1) break;   // only a signature mismatch is worth the other form
+  }
+  if (code !== 200) throw new Error('Solis HTTP ' + code + ': ' + text.slice(0, 300) + (code === 403 && /wrong sign/i.test(text) ? ' (Check the KeyID and KeySecret were pasted exactly, with no extra characters.)' : ''));
+  var json = JSON.parse(text);
+  if (!json.success) throw new Error('Solis API: ' + (json.msg || text.slice(0, 300)));
+  return json.data;
+}
+
+/** First thing to run after adding keys: lists your inverters and shows the raw fields. */
+function testSolis() {
+  var list = solisPost_('/v1/api/inverterList', { pageNo: 1, pageSize: 20 });
+  var recs = (list.page && list.page.records) || list.records || [];
+  Logger.log('Inverters found: ' + recs.length);
+  recs.forEach(function (r) { Logger.log('sn=' + r.sn + ' id=' + r.id + ' station=' + r.stationName); });
+  if (recs.length) {
+    var d = solisPost_('/v1/api/inverterDetail', { sn: recs[0].sn });
+    Logger.log(JSON.stringify(d));
+    rawSheet_().appendRow([new Date(), JSON.stringify(d)]);
+    Logger.log('Mapped reading: ' + JSON.stringify(mapDetail_(d)));
+  }
+}
+
+function readSolis_() {
+  var sn = prop_('SOLIS_INVERTER_SN');
+  if (!sn) throw new Error('Set SOLIS_INVERTER_SN in Script Properties (run testSolis to see it)');
+  var d = solisPost_('/v1/api/inverterDetail', { sn: sn });
+  return { raw: d, m: mapDetail_(d) };
+}
+
+// Field names differ between inverter families and API versions, so each value is
+// looked up under several likely names. The first real response (see Raw sheet)
+// confirms which ones match; unmatched values stay blank and are listed by testSolis.
+function num_(d, names) {
+  for (var i = 0; i < names.length; i++) {
+    var v = d[names[i]];
+    if (v !== undefined && v !== null && v !== '') {
+      var n = Number(v);
+      if (!isNaN(n)) return { v: n, unit: d[names[i] + 'Str'] || '' };
+    }
+  }
+  return null;
+}
+function kw_(d, names) {
+  var r = num_(d, names); if (!r) return null;
+  return r.unit === 'W' ? r.v / 1000 : (r.unit === 'MW' ? r.v * 1000 : r.v);
+}
+function kwh_(d, names) {
+  var r = num_(d, names); if (!r) return null;
+  return r.unit === 'Wh' ? r.v / 1000 : (r.unit === 'MWh' ? r.v * 1000 : r.v);
+}
+function mapDetail_(d) {
+  var soc = num_(d, ['batteryCapacitySoc', 'socDischargeSet', 'soc']);
+  return {
+    socPct: soc ? soc.v : null,
+    pvKw: kw_(d, ['dcPac', 'pvPower', 'pac1']),
+    acKw: kw_(d, ['pac']),
+    loadKw: kw_(d, ['familyLoadPower', 'homeLoadPower']),
+    gridKw: kw_(d, ['psum', 'pSum']),                       // sign to be checked against the app
+    battKw: kw_(d, ['batteryPower', 'storageBatteryPower']), // sign to be checked against the app
+    pvTodayKwh: kwh_(d, ['eToday', 'dailyEnergy']),
+    importTodayKwh: kwh_(d, ['gridPurchasedTodayEnergy', 'homeGridTodayEnergy']),
+    exportTodayKwh: kwh_(d, ['gridSellTodayEnergy', 'gridFeedTodayEnergy']),
+    loadTodayKwh: kwh_(d, ['homeLoadTodayEnergy', 'familyLoadTodayEnergy']),
+    chargeTodayKwh: kwh_(d, ['batteryTodayChargeEnergy', 'batteryChargeTodayEnergy']),
+    dischargeTodayKwh: kwh_(d, ['batteryTodayDischargeEnergy', 'batteryDischargeTodayEnergy'])
+  };
+}
+
+
+// ======== Octopus.gs ========
+/**
+ * Octopus.gs - public price data (no key needed) for Agile Outgoing.
+ * Prices are logged even before export is approved, so the replay can show
+ * what exports would have earned.
+ */
+
+function agileTariffCode_() {
+  return 'E-1R-' + CONFIG.octopus.agileOutgoingProduct + '-' + CONFIG.octopus.region;
+}
+
+function fetchAgileOutgoing_(fromDate, toDate) {
+  var url = 'https://api.octopus.energy/v1/products/' + CONFIG.octopus.agileOutgoingProduct +
+    '/electricity-tariffs/' + agileTariffCode_() + '/standard-unit-rates/?page_size=200' +
+    '&period_from=' + fromDate.toISOString() + '&period_to=' + toDate.toISOString();
+  var out = [];
+  while (url && out.length < 1000) {
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Octopus HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+    var j = JSON.parse(res.getContentText());
+    j.results.forEach(function (r) { out.push({ t: new Date(r.valid_from).getTime(), p: r.value_inc_vat }); });
+    url = j.next;
+  }
+  return out; // newest first
+}
+
+/** Store new prices in the Prices sheet (one row per half hour, no duplicates). */
+function refreshPrices_() {
+  var sh = sheet_('Prices'), now = new Date();
+  var have = {}, last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[new Date(r[0]).getTime()] = true; });
+  var from = new Date(now.getTime() - 3 * 3600e3), to = new Date(now.getTime() + 48 * 3600e3);
+  var rows = fetchAgileOutgoing_(from, to).filter(function (r) { return !have[r.t]; })
+    .sort(function (a, b) { return a.t - b.t; }).map(function (r) { return [new Date(r.t), r.p]; });
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+  return rows.length;
+}
+
+/** Map of slotStartMs -> export price p/kWh from the Prices sheet. */
+function priceMap_() {
+  var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) { m[new Date(r[0]).getTime()] = Number(r[1]); });
+  return m;
+}
+
+/** True when we already hold tomorrow's prices (they appear at about 4pm). */
+function haveTomorrowPrices_(pm) {
+  var now = new Date(), end = new Date(now.getTime() + 24 * 3600e3);
+  var target = Utilities.formatDate(end, CONFIG.tz, 'yyyy-MM-dd') + 'T22:30';
+  var tms = Utilities.parseDate(target, CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
+  return pm[tms] !== undefined;
+}
+
+/** Typical export price by half hour of day, from stored history, for hours past the published prices. */
+function typicalExport_(pm) {
+  var sum = {}, cnt = {}, k;
+  for (k in pm) { var s = Math.round(hourOf_(new Date(Number(k))) * 2); sum[s] = (sum[s] || 0) + pm[k]; cnt[s] = (cnt[s] || 0) + 1; }
+  return function (d) { var s = Math.round(hourOf_(d) * 2); return cnt[s] > 3 ? sum[s] / cnt[s] : CONFIG.fallbackExportP; };
+}
+
+
+// ======== Forecast.gs ========
+/**
+ * Forecast.gs - solar and house-load forecasts, as maps of slotStartMs -> kW.
+ * Solar: Open-Meteo tilted-irradiance forecast for each roof array (free).
+ * Solcast and learned bias corrections come later, from the logged data.
+ */
+
+var SLOT_MS = 30 * 60 * 1000;
+function slotStart_(d) { return Math.floor(d.getTime() / SLOT_MS) * SLOT_MS; }
+
+/**
+ * Open-Meteo is a free shared service and Google's servers share addresses with thousands of other scripts, so it sometimes
+ * answers "429 too many requests". So the raw forecast is cached for 2 hours, and if Open-Meteo refuses we carry on with the
+ * last good copy (up to 12 hours old) instead of failing the plan. The cache holds only the sunlight numbers, nothing private.
+ */
+var OM_FRESH_MS = 2 * 3600e3, OM_STALE_MS = 12 * 3600e3;
+
+function omFetchAll_() {
+  var arrays = {}, temp = null, temps = {}, wx = {};
+  CONFIG.arrays.forEach(function (a) {
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon +
+      '&hourly=global_tilted_irradiance,temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,wind_direction_10m,precipitation,relative_humidity_2m&wind_speed_unit=ms&tilt=' + a.tilt + '&azimuth=' + a.azimuth +
+      '&forecast_days=3&timezone=GMT';
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Open-Meteo HTTP ' + res.getResponseCode());
+    var j = JSON.parse(res.getContentText()), t = j.hourly.time, g = j.hourly.global_tilted_irradiance, m = {};
+    for (var i = 0; i < t.length; i++) m[Date.parse(t[i] + ':00Z')] = Math.round((g[i] || 0) * 10) / 10;   // W/m2, mean of the PRECEDING hour
+    arrays[a.name] = m;
+    if (temp === null) { temp = j.hourly.temperature_2m[0]; for (var q = 0; q < t.length; q++) { var ms0 = Date.parse(t[q] + ':00Z'); if (j.hourly.temperature_2m[q] !== null) temps[ms0] = j.hourly.temperature_2m[q]; function hv(n) { return j.hourly[n] ? j.hourly[n][q] : null; } wx[ms0] = [hv('wind_speed_10m'), hv('shortwave_radiation'), hv('cloud_cover'), hv('wind_direction_10m'), hv('precipitation'), hv('relative_humidity_2m')]; } }
+  });
+  return { time: new Date().getTime(), arrays: arrays, temp: temp, temps: temps, wx: wx };
+}
+
+function omForecast_() {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  var cache = parseJson_(props.getProperty('OM_CACHE'), null);
+  if (cache && now - cache.time < OM_FRESH_MS) return cache;
+  var failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
+  if (failAt && now - failAt < 30 * 60e3) {            // Open-Meteo refused us a moment ago: do not hammer it every reading
+    if (cache && now - cache.time < OM_STALE_MS) return cache;
+    throw new Error('Open-Meteo HTTP 429 (paused, retrying soon)');
+  }
+  try {
+    var fresh = omFetchAll_(); props.deleteProperty('OM_FAIL_AT');
+    try { props.setProperty('OM_CACHE', JSON.stringify(fresh)); } catch (e) { /* too big for a property: just do without the cache */ }
+    return fresh;
+  } catch (e2) {
+    props.setProperty('OM_FAIL_AT', String(now));
+    if (cache && now - cache.time < OM_STALE_MS) { log_('WARN', 'Open-Meteo unavailable (' + e2.message + '), using the forecast from ' + Math.round((now - cache.time) / 60000) + ' min ago'); return cache; }
+    throw e2;
+  }
+}
+
+/** Last resort when Open-Meteo is refusing us and we hold no recent copy: the newest Solcast forecast (already in kW for both roofs). null if none. */
+function solcastFallback_() {
+  if (!solcastConfigured_()) return null;
+  var now = new Date().getTime(), snaps = solcastSnapObjs_(now - 14 * 3600e3), out = {}, nowSlot = slotStart_(new Date()), n = 0;
+  for (var k = 0; k < CONFIG.horizonSlots + 4; k++) { var s = nowSlot + k * SLOT_MS, v = fcValueAt_(snaps, s, now); if (v !== null && v !== undefined) { out[s] = Number(v); n++; } }
+  if (n < 8) return null;
+  out.__temp = Number(parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), {}).tempC) || 5; out.__cal = 1;
+  return out;
+}
+
+function solarForecast_() {
+  var out = {}, cal = learnedCal_().cal * Number(prop_('PV_CALIBRATION', '1')), om;
+  try { om = omForecast_(); }
+  catch (e) {
+    var fb = solcastFallback_();
+    if (!fb) throw e;
+    log_('WARN', 'Open-Meteo unavailable (' + e.message + '), planning on the latest Solcast forecast instead');
+    return fb;
+  }
+  CONFIG.arrays.forEach(function (a) {
+    var byHourEnd = om.arrays[a.name] || {};
+    var nowSlot = slotStart_(new Date());
+    for (var k = 0; k < CONFIG.horizonSlots + 4; k++) {
+      var s = nowSlot + k * SLOT_MS, hourEnd = Math.floor(s / 3600e3) * 3600e3 + 3600e3;
+      var w = byHourEnd[hourEnd];
+      if (w === undefined) continue;
+      out[s] = (out[s] || 0) + a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s)) * cal;
+    }
+  });
+  out.__temp = om.temp;
+  out.__cal = cal;
+  return out;
+}
+
+/**
+ * House load for a slot, learned from the Readings sheet.
+ * Recent days count more (half-life 14 days). Each weekday-and-half-hour average is pulled towards the
+ * all-days average for that half hour, which is itself pulled towards the built-in profile, so a few days of
+ * data gives a sensible answer and more data takes over smoothly.
+ */
+function loadModel_() {
+  var now = new Date().getTime(), HALF = 14 * 86400e3, K_ALL = 3, K_DOW = 6;
+  var dowSum = {}, dowW = {}, allSum = {}, allW = {};
+  lastRows_('Readings', 6, now - 28 * 86400e3).forEach(function (r) {
+    var kw = Number(r[4]);
+    if (r[4] === '' || isNaN(kw)) return;
+    var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.round(hourOf_(t) * 2) % 48;
+    var key = dowOf_(t) + ':' + slot;
+    dowSum[key] = (dowSum[key] || 0) + kw * w; dowW[key] = (dowW[key] || 0) + w;
+    allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;
+  });
+  return function (d) {
+    var slot = Math.round(hourOf_(d) * 2) % 48, key = dowOf_(d) + ':' + slot, prior = fallbackLoad_(d);
+    var allMean = ((allSum[slot] || 0) + K_ALL * prior) / ((allW[slot] || 0) + K_ALL);
+    return ((dowSum[key] || 0) + K_DOW * allMean) / ((dowW[key] || 0) + K_DOW);
+  };
+}
+
+function fallbackLoad_(d) {
+  var h = hourOf_(d), mon = Number(Utilities.formatDate(d, CONFIG.tz, 'M'));
+  function bell(x, a, b) { return x <= a || x >= b ? 0 : Math.pow(Math.sin(Math.PI * (x - a) / (b - a)), 1.5); }
+  var shape = 0.3 + 0.7 * bell(h, 6.5, 9.5) + 1.1 * bell(h, 16.5, 22);
+  var norm = 0; for (var s = 0; s < 48; s++) norm += (0.3 + 0.7 * bell(s / 2, 6.5, 9.5) + 1.1 * bell(s / 2, 16.5, 22)) * 0.5;
+  var perDay = CONFIG.houseKwhPerDay * (mon >= 11 || mon <= 2 ? CONFIG.winterLoadFactor : 1);
+  return shape * perDay / norm + heaterKw_(d);
+}
+
+function heaterKw_(d) {
+  var h = hourOf_(d), dow = dowOf_(d), kw = 0;
+  CONFIG.heater.schedule.forEach(function (s) { if (s.days.indexOf(dow) >= 0 && h >= s.from && h < s.to) kw = CONFIG.heater.kw; });
+  return kw;
+}
+
+
+// ======== Learn.gs ========
+/**
+ * Learn.gs - teaches the solar forecast what Dad's roof really makes.
+ *
+ * Each tick logs the forecast for the current half hour (before learning) beside the real solar power.
+ * The learner turns that into one correction factor: recent days count most (half life 7 days), and it
+ * starts from 1.0 so a few odd days cannot swing it. Ticks where the battery is nearly full are skipped,
+ * because the inverter then throttles the panels and real output understates what the roof could make.
+ * This is also how the tree shading shows up: as the sun climbs and shading falls, the factor drifts up.
+ */
+
+function shade_(d) {
+  var m = Number(Utilities.formatDate(d, CONFIG.tz, 'M'));
+  return CONFIG.shadeRecovery[m - 1] || 1;
+}
+
+function logPvCheck_(now, pv, m) {
+  var s = slotStart_(now);
+  if (pv[s] === undefined || m.pvKw === null || m.pvKw === undefined) return;
+  var cal = pv.__cal || 1;
+  sheet_('PVCheck').appendRow([now, pv[s] / cal, m.pvKw, m.socPct]);
+}
+
+/** Pure maths so it can be tested: rows of {t (ms), fc, act, soc, dayKey}. */
+function calFromRows_(rows, nowMs, L) {
+  var wFc = 0, wAct = 0, days = {};
+  rows.forEach(function (r) {
+    if (!(r.fc > 0.05) || r.act === null || isNaN(r.act)) return;
+    if (r.soc >= L.skipSocPct) return;
+    var age = (nowMs - r.t) / 864e5; if (age < 0 || age > L.windowDays) return;
+    var w = Math.pow(0.5, age / L.halfLifeDays);
+    wFc += w * r.fc; wAct += w * r.act; days[r.dayKey] = 1;
+  });
+  var n = Object.keys(days).length;
+  if (n < 2) return { cal: 1, days: n };
+  var cal = (wAct + L.priorWeight) / (wFc + L.priorWeight);
+  return { cal: Math.max(L.minCal, Math.min(L.maxCal, cal)), days: n };
+}
+
+function learnedCal_() {
+  var L = CONFIG.learn, sh = sheet_('PVCheck'), last = sh.getLastRow();
+  if (last < 2) return { cal: 1, days: 0 };
+  var from = Math.max(2, last - L.windowDays * 48);
+  var rows = sh.getRange(from, 1, last - from + 1, 4).getValues().map(function (r) {
+    var t = new Date(r[0]);
+    return { t: t.getTime(), fc: Number(r[1]), act: r[2] === '' ? null : Number(r[2]), soc: r[3] === '' ? 0 : Number(r[3]), dayKey: Utilities.formatDate(t, CONFIG.tz, 'yyyy-MM-dd') };
+  });
+  return calFromRows_(rows, Date.now(), L);
+}
+
+
+// ======== Logger.gs ========
+/**
+ * Logger.gs - the 30-minute heartbeat. SHADOW MODE: it reads, logs and plans,
+ * and sends nothing to the inverter.
+ *
+ * Sheets (created by setup()):
+ *   Readings    one row per tick of Solis readings, including the daily energy counters
+ *   Prices      Agile Outgoing prices, logged even before export is switched on
+ *   Plans       one row per tick: what the planner would do now, and the 48 h cost
+ *   PlanLatest  the full latest plan, slot by slot (the phone app and Excel read this)
+ *   PVCheck     forecast vs actual solar each tick; the learner reads this
+ *   Forecasts   our solar and load forecasts SAVED AT THE TIME, so replays use no hindsight
+ *   Daily       one scored row per finished day: Solis AI as it ran, ours replayed, perfect, plain fill
+ *   Tuning      every change the weekly self-tuning made, and what it was based on
+ *   Reconcile   Solis's import counter against the Octopus meter, once Octopus data has arrived
+ *   Rates       daily check of the tariff rates in Config against Octopus's public rates
+ *   Raw         the first raw Solis responses, for checking field names
+ *   Log         errors and notes
+ */
+
+function sheet_(name) {
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(name);
+  return sh || ss.insertSheet(name);
+}
+var READINGS_HEAD = ['time', 'soc_pct', 'pv_kw', 'ac_kw', 'load_kw', 'grid_kw', 'batt_kw', 'pv_today_kwh', 'import_today_kwh', 'export_today_kwh', 'load_today_kwh', 'charge_today_kwh', 'discharge_today_kwh'];
+function rawSheet_() { return sheet_('Raw'); }
+
+function setup() {
+  var heads = {
+    Readings: READINGS_HEAD,
+    ReadingsHist: READINGS_HEAD,
+    DayPacks: ['date', 'made', 'json'],
+    TariffScan: ['made', 'json'],
+    OtherTariffs: ['name', 'standing_p_per_day', 'day_p_per_kwh', 'night_p_per_kwh (optional)', 'night_from_hour', 'night_to_hour', 'term_months'],
+    Prices: ['slot_start', 'export_p_kwh_inc_vat'],
+    Plans: ['time', 'soc_kwh', 'now_action', 'now_batt_kw', 'now_grid_kw', 'cost_48h_p', 'exp_price_now', 'imp_price_now', 'pv_fc_next6h_kwh', 'export_enabled'],
+    PlanLatest: ['slot_start', 'action', 'batt_kw', 'grid_kw', 'soc_kwh', 'load_kw', 'pv_kw', 'import_p', 'export_p'],
+    PVCheck: ['time', 'forecast_kw_uncalibrated', 'actual_pv_kw', 'soc_pct'],
+    Forecasts: ['slot_start_ms', 'made', 'hedge', 'pv_kw_json', 'load_kw_json'],
+    Daily: DAILY_HEAD,
+    Tuning: ['time', 'what', 'old', 'new', 'basis'],
+    SolisHistory: HIST_HEAD,
+    Runs: RUNS_HEAD,
+    OctopusDays: OCT_HEAD,
+    Summerhouse: SH_HEAD,
+    Reconcile: ['date', 'meter_import_kwh', 'solis_import_kwh', 'diff_pct', 'meter_cost_p'],
+    Predbat: PREDBAT_HEAD,
+    SolcastSnaps: SOLCAST_HEAD,
+    ForecastCompare: COMPARE_HEAD,
+    Rates: ['checked', 'tariff', 'config_night_p', 'octopus_night_p', 'config_day_p', 'octopus_day_p', 'result'],
+    Raw: ['time', 'json'],
+    Log: ['time', 'level', 'message']
+  };
+  Object.keys(heads).forEach(function (n) {
+    var sh = sheet_(n);
+    if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, heads[n].length).setValues([heads[n]]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  });
+  Logger.log('Sheets ready. Next: add Script Properties, run testSolis, then installTriggers.');
+}
+
+function installTriggers() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('tick').timeBased().everyMinutes(CONFIG.readEveryMin).create();      // read the inverter; plan once per half hour
+  ScriptApp.newTrigger('scoreToday').timeBased().everyMinutes(30).create();                 // live "today so far" scoreboard
+  ScriptApp.newTrigger('closeDay').timeBased().everyDays(1).atHour(0).nearMinute(20).create();   // score yesterday for good
+  ScriptApp.newTrigger('dailyChecks').timeBased().everyDays(1).atHour(6).nearMinute(40).create(); // Octopus meter reconcile + rate check
+  [6, 10, 15, 21].forEach(function (h) { ScriptApp.newTrigger('solcastFetch').timeBased().everyDays(1).atHour(h).nearMinute(5).create(); });   // Solcast forecasts (no-op without a key)
+  ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
+  Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
+}
+
+function log_(level, msg) { sheet_('Log').appendRow([new Date(), level, String(msg).slice(0, 500)]); }
+
+function alert_(subject, body) {
+  var to = prop_('ALERT_EMAIL');
+  if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
+}
+
+function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); return r; }
+function tickBody_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  var props = PropertiesService.getScriptProperties();
+  try {
+    var now = new Date();
+    var reading = null;
+    try { reading = readSolis_(); logReading_(now, reading); props.setProperty('FAILS', '0'); }
+    catch (e) { fail_('Solis read failed: ' + e.message); }
+    // Record the reading as soon as it is saved, so "latest reading" is true even if planning below is slow or fails.
+    if (reading) props.setProperty('LAST_READING', JSON.stringify({ time: now.toISOString(), m: reading.m }));
+    // Planning happens once per half hour; the other reads just feed the live counters.
+    var slot = slotStart_(now), lastSlot = Number(props.getProperty('LAST_PLAN_SLOT') || 0);
+    if (reading && reading.m.socPct !== null && slot !== lastSlot) {
+      try {
+        try { maybeRefreshPrices_(now); } catch (e2) { fail_('Price refresh failed: ' + e2.message); }
+        runPlan_(now, reading.m);
+        props.setProperty('LAST_PLAN_SLOT', String(slot));
+      } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
+    }
+  } finally { lock.releaseLock(); }
+}
+
+function fail_(msg) {
+  log_('ERROR', msg);
+  var props = PropertiesService.getScriptProperties();
+  var n = Number(props.getProperty('FAILS') || 0) + 1;
+  props.setProperty('FAILS', String(n));
+  if (n === 3) alert_('Three failed runs in a row', msg + '\nThe inverter keeps following its own schedule.');
+}
+
+function logReading_(now, r) {
+  var m = r.m, sh = sheet_('Readings');
+  sh.appendRow([now, m.socPct, m.pvKw, m.acKw, m.loadKw, m.gridKw, m.battKw, m.pvTodayKwh, m.importTodayKwh, m.exportTodayKwh, m.loadTodayKwh, m.chargeTodayKwh, m.dischargeTodayKwh]);
+  var raw = sheet_('Raw');
+  if (raw.getLastRow() < 6) raw.appendRow([now, JSON.stringify(r.raw)]); // keep the first few for field checking
+}
+
+function maybeRefreshPrices_(now) {
+  var pm = priceMap_(), h = hourOf_(now);
+  var currentMissing = pm[slotStart_(now)] === undefined;
+  var due = currentMissing || (h >= 15.75 && !haveTomorrowPrices_(pm));
+  if (due) { var n = refreshPrices_(); if (n) log_('INFO', 'Prices: added ' + n + ' half hours'); }
+}
+
+function runPlan_(now, m) {
+  var p = plannerOverrides_();
+  var socKwh = m.socPct / 100 * CONFIG.planner.capKwh;
+  var pv = solarForecast_(); logPvCheck_(now, pv, m);
+  var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm);
+  var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [];
+  for (var k = 0; k < CONFIG.horizonSlots; k++) {
+    var s = start + k * SLOT_MS, d = new Date(s);
+    var rawPv = pv[s] === undefined ? 0 : pv[s], ld = loadAt(d);
+    pvRaw.push(Math.round(rawPv * 1000) / 1000); loadFc.push(Math.round(ld * 1000) / 1000);
+    slots.push({ t: s, load: ld, pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d) });
+  }
+  // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
+  sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw), JSON.stringify(loadFc)]);
+  var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
+  var fc6 = 0; for (var i = 0; i < 12; i++) fc6 += slots[i].pv * 0.5;
+  sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
+  var rows = pl.slots.map(function (r, i) {
+    return [new Date(r.t), classify(slots[i], r), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
+  });
+  var latest = sheet_('PlanLatest');
+  latest.getRange(2, 1, Math.max(latest.getLastRow(), 2), 9).clearContent();
+  latest.getRange(2, 1, rows.length, 9).setValues(rows);
+  PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({
+    time: now.toISOString(), socPct: m.socPct, socKwh: socKwh, action: lab, battKw: first.b, gridKw: first.g,
+    costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge
+  }));
+}
+
+
+// ======== Shadow.gs ========
+/**
+ * Shadow.gs - connects the scoring engine (Score.gs) to the spreadsheet. READ-ONLY: it reads the
+ * Readings, Forecasts and Prices sheets and writes scores. It never sends anything to the inverter.
+ *
+ * Jobs (installed by installTriggers):
+ *   scoreToday   every 30 min   scores "today so far" and keeps it for the dashboard
+ *   closeDay     00:20 daily    scores yesterday for good and appends a row to Daily
+ *   dailyChecks  06:40 daily    Octopus meter reconcile and rate check (Reconcile.gs, Rates.gs)
+ *   weeklyLearn  Sunday 03:00   self-tuning and tidy-up (Tune.gs)
+ */
+
+var DAILY_HEAD = ['date', 'status', 'coverage_pct', 'forecast_cov_pct', 'soc_start_pct', 'soc_end_pct', 'pv_kwh', 'load_kwh',
+  'import_kwh', 'import_cheap_kwh', 'export_kwh', 'solis_cost_p', 'ours_cost_p', 'perfect_cost_p', 'plain_cost_p',
+  'soc_cheap_end_solis', 'soc_cheap_end_ours', 'soc_cheap_end_perfect', 'hedge_used', 'notes', 'nosolar_cost_p'];
+
+function localDate_(ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'yyyy-MM-dd'); }
+function dayStartMs_(dateStr) { return Utilities.parseDate(dateStr + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime(); }
+function nextDayStartMs_(startMs) { return dayStartMs_(localDate_(startMs + 36 * 3600e3)); }
+
+/** Rows of a sheet whose first column (a time) is at or after sinceMs, oldest first. Reads from the bottom up. */
+function lastRows_(name, ncols, sinceMs) {
+  var sh = sheet_(name), last = sh.getLastRow();
+  if (last < 2) return [];
+  var out = [], end = last, chunk = 400;
+  while (end >= 2) {
+    var from = Math.max(2, end - chunk + 1), vals = sh.getRange(from, 1, end - from + 1, ncols).getValues(), stop = false;
+    for (var i = vals.length - 1; i >= 0; i--) {
+      var t = new Date(vals[i][0]).getTime();
+      if (t < sinceMs) { stop = true; break; }
+      out.push(vals[i]);
+    }
+    if (stop) break;
+    end = from - 1;
+  }
+  return out.reverse();
+}
+
+function readingObjs_(sinceMs) {
+  function obj(r) {
+    return { t: new Date(r[0]).getTime(), soc: r[1], pvToday: r[7], importToday: r[8], exportToday: r[9], loadToday: r[10], chargeToday: r[11], dischargeToday: r[12],
+             pvKw: r[2], loadKw: r[4], gridKw: r[5], battKw: r[6] };
+  }
+  var live = lastRows_('Readings', 13, sinceMs).map(obj), hist = histReadings_(sinceMs).map(obj);
+  if (!hist.length) return live;
+  // Backfilled SolisCloud records only fill gaps: one is kept only if no live reading is within 6 minutes of it.
+  var i = 0, kept = [];
+  hist.forEach(function (h) {
+    while (i < live.length - 1 && live[i + 1].t <= h.t) i++;
+    var near = live.length && (Math.abs(live[i].t - h.t) < 6 * 60e3 || (i + 1 < live.length && Math.abs(live[i + 1].t - h.t) < 6 * 60e3));
+    if (!near) kept.push(h);
+  });
+  return live.concat(kept).sort(function (a, b) { return a.t - b.t; });
+}
+
+/** Backfilled records (ReadingsHist), oldest first. The sheet is small and kept sorted, so it is read whole. */
+function histReadings_(sinceMs) {
+  var sh = sheet_('ReadingsHist'), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 13).getValues().filter(function (r) { return new Date(r[0]).getTime() >= sinceMs; });
+}
+
+function snapshotObjs_(sinceMs) {
+  var out = [];
+  lastRows_('Forecasts', 5, sinceMs).forEach(function (r) {
+    try { out.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), hedge: Number(r[2]), pv: JSON.parse(r[3]), load: JSON.parse(r[4]) }); } catch (e) { /* skip a damaged row */ }
+  });
+  return out.sort(function (a, b) { return a.t - b.t; });
+}
+
+/** When Agile Outgoing prices for a given moment were published: 4pm the day before. */
+function exportPriceKnown_(slotMs, refMs) {
+  var d = localDate_(refMs), h = hourOf_(new Date(refMs)), todayEnd = nextDayStartMs_(dayStartMs_(d));
+  var until = h >= 16 ? nextDayStartMs_(todayEnd) : todayEnd;
+  return slotMs < until;
+}
+
+function scoreCtx_() {
+  var pm = priceMap_(), typ = typicalExport_(pm);
+  return {
+    rateAt: function (ms) { return importRate_(new Date(ms)); },
+    expAt: function (ms, refMs) {
+      // what we knew at the time: real price if it had been published, else the typical price for that half hour
+      if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms];
+      return typ(new Date(ms));
+    },
+    maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots
+  };
+}
+
+/** Everything needed to score [startMs, endMs): the real slots, the forecasts saved at the time, and the context. */
+function dayInputs_(startMs, endMs) {
+  var ctx = scoreCtx_(), readings = readingObjs_(startMs - 3 * 3600e3);
+  var act = buildActualSlots_(readings, startMs, endMs, ctx);
+  var snaps = snapshotObjs_(startMs - CONFIG.shadow.staleForecastSlots * SLOT_MS).filter(function (x) { return x.t < endMs; });
+  return { act: act, snaps: snaps, ctx: ctx };
+}
+
+/** Score [startMs, endMs). Returns the score object from scoreWindow_, plus data-quality fields. */
+function scoreRange_(startMs, endMs) {
+  var inp = dayInputs_(startMs, endMs), fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx);
+  var over = plannerOverrides_();
+  var res = scoreWindow_(inp.act, fc.at, over);
+  if (res.error) return res;
+  res.forecastCoverage = forecastCoverage_(fc, inp.act.slots);
+  res.hedgeUsed = inp.snaps.length ? inp.snaps.reduce(function (a, s) { return a + s.hedge; }, 0) / inp.snaps.length : null;
+  res.exportEnabled = over.exportEnabled;
+  return res;
+}
+
+function round_(v, d) { return v === null || v === undefined || isNaN(v) ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); }
+
+function scoreOk_(res) {
+  return !res.error && res.coverage >= CONFIG.shadow.minReadingCoverage && res.forecastCoverage >= CONFIG.shadow.minForecastCoverage;
+}
+
+/** Live scoreboard for today so far. Stored for the dashboard. */
+function scoreToday() { return jobRun_('scoreToday', scoreTodayBody_); }
+function scoreTodayBody_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
+    if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
+    var res = scoreRange_(start, end);
+    if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
+    var pack = {
+      time: now.toISOString(), date: localDate_(start), startMs: start, endMs: end, slots: res.slots, ok: scoreOk_(res),
+      costP: { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) },
+      paths: {}, oursActions: res.oursActions, coverage: round_(res.coverage, 3), forecastCoverage: round_(res.forecastCoverage, 3),
+      pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2),
+      exportKwh: round_(res.exportKwh, 2), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
+    };
+    Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
+    PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
+    predbatLiveStep_(pack);
+  } catch (e) { log_('ERROR', 'scoreToday: ' + e.message); }
+  finally { lock.releaseLock(); }
+}
+
+function dailyRow_(date, res) {
+  var ok = scoreOk_(res), notes = [];
+  if (res.coverage < CONFIG.shadow.minReadingCoverage) notes.push('readings cover ' + Math.round(res.coverage * 100) + '% of the day');
+  if (res.forecastCoverage < CONFIG.shadow.minForecastCoverage) notes.push('saved forecasts cover ' + Math.round(res.forecastCoverage * 100) + '%');
+  if (res.loadDerived) notes.push('house load worked out from other counters');
+  return [date, ok ? 'ok' : 'partial', round_(res.coverage * 100, 0), round_(res.forecastCoverage * 100, 0), round_(res.socStartPct, 1), round_(res.socEndPct, 1),
+    round_(res.pvKwh, 2), round_(res.loadKwh, 2), round_(res.importKwh, 2), round_(res.importCheapKwh, 2), round_(res.exportKwh, 2),
+    round_(res.costP.solis, 1), round_(res.costP.ours, 1), round_(res.costP.perfect, 1), round_(res.costP.plain, 1),
+    round_(res.socAtCheapEndPct.actual, 0), round_(res.socAtCheapEndPct.ours, 0), round_(res.socAtCheapEndPct.perfect, 0),
+    round_(res.hedgeUsed, 2), notes.join('; '), round_(res.nosolarCostP, 1)];
+}
+
+/** Score a whole finished day and write it to Daily. Safe to run again: it replaces that day's row. */
+function scoreDay_(dateStr) {
+  var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), res = scoreRange_(start, end);
+  if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
+  var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
+  if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  return res;
+}
+
+function closeDay() { return jobRun_('closeDay', closeDayBody_); }
+function closeDayBody_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) return;
+  try {
+    var todayStart = dayStartMs_(localDate_(new Date().getTime())), yesterday = localDate_(todayStart - 3 * 3600e3);
+    scoreDay_(yesterday);
+    try { compareDay_(yesterday); } catch (e1) { log_('WARN', 'compareDay_: ' + e1.message); }
+    try { pushPredbatInputs(); } catch (e0) { log_('WARN', 'pushPredbatInputs: ' + e0.message); }
+  } catch (e) { log_('ERROR', 'closeDay: ' + e.message); fail_('closeDay failed: ' + e.message); }
+  finally { lock.releaseLock(); }
+}
+
+/** Manual: re-score the last n finished days from the data still held (frozen forecasts are kept 21 days). */
+function rescoreRecent(n) {
+  var todayStart = dayStartMs_(localDate_(new Date().getTime()));
+  for (var i = (n || 7); i >= 1; i--) scoreDay_(localDate_(todayStart - (i * 24 - 12) * 3600e3));
+}
+
+function dailyChecks() { return jobRun_('dailyChecks', dailyChecksBody_); }
+function dailyChecksBody_() {
+  try { pullPredbat(); } catch (e3) { log_('WARN', 'pullPredbat: ' + e3.message); }
+  try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
+  try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
+  try { checkRates(); } catch (e2) { log_('WARN', 'checkRates: ' + e2.message); }
+}
+
+function weeklyLearn() { return jobRun_('weeklyLearn', weeklyLearnBody_); }
+function weeklyLearnBody_() {
+  try { tuneHedge(); } catch (e) { log_('ERROR', 'tuneHedge: ' + e.message); }
+  try { prune_(); } catch (e2) { log_('WARN', 'prune: ' + e2.message); }
+}
+
+/** Delete old frozen forecasts and old raw readings; the Daily sheet keeps the results for good. */
+function pruneOld_(name, days) {
+  var sh = sheet_(name), last = sh.getLastRow(); if (last < 2) return;
+  var cut = new Date().getTime() - days * 24 * 3600e3, times = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
+  while (n < times.length && new Date(times[n][0]).getTime() < cut) n++;
+  if (n > 0) sh.deleteRows(2, n);
+}
+function prune_() {
+  pruneOld_('Summerhouse', 180);
+  pruneOld_('ReadingsHist', 120);
+  pruneOld_('DayPacks', 120);
+  var cutoff = new Date().getTime() - CONFIG.shadow.keepForecastDays * 24 * 3600e3;
+  ['Forecasts', 'Plans', 'PVCheck', 'SolcastSnaps', 'Runs'].forEach(function (name) {
+    var sh = sheet_(name), last = sh.getLastRow();
+    if (last < 2) return;
+    var times = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
+    while (n < times.length && new Date(times[n][0]).getTime() < cutoff) n++;
+    if (n > 0) sh.deleteRows(2, n);
+  });
+}
+
+
+// ======== Tune.gs ========
+/**
+ * Tune.gs - learning for OUR planner. READ-ONLY: it changes how our shadow plan behaves, never the inverter.
+ *
+ * What learns, and from what:
+ *   solar forecast calibration   Learn.gs   forecast vs actual solar, every reading
+ *   house load profile           Forecast.gs  recent days count more, pulled towards the all-days average
+ *   solar caution ("hedge")      this file   once a week, replay the last two weeks at a few caution settings
+ *                                            and step towards the one that would have cost least
+ *
+ * Guard rails for the hedge, because winter data is thin and noisy:
+ *   - it only ever looks at a step either side of the current value (0.1), so it cannot jump
+ *   - it needs at least 7 usable days, and the gain must be clear (2% of cost and 15p over the window)
+ *   - it stays between 0.5 and 1.0
+ *   - every run, changed or not, is written to the Tuning sheet with the numbers it was based on
+ * Learning only uses days that are already over, and the saved forecasts hold the hedge that was used at the time,
+ * so a change can only affect future days. It can never improve the score of a day that has already been scored.
+ */
+
+function learnedHedge_() {
+  var v = Number(prop_('HEDGE_LEARNED', CONFIG.pvHedge));
+  return isNaN(v) ? CONFIG.pvHedge : Math.max(0.5, Math.min(1.0, v));
+}
+
+/**
+ * Pure core. days: [{ act, snaps, ctx }] (see dayInputs_). cands: hedge values to try.
+ * Replays our planner for every day at every candidate. Returns { cost: {cand: pence}, days: n, aborted }.
+ * Cost is cash plus wear minus the value of the energy left in the battery, the same as the daily score.
+ * nowFn/budgetMs stop it before Apps Script's six-minute limit.
+ */
+function tuneCore_(days, cands, over, budgetMs, nowFn) {
+  var t0 = nowFn(), cost = {}, used = 0, aborted = false, p = plannerParams_(over), ci, di;
+  cands.forEach(function (c) { cost[c] = 0; });
+  for (di = 0; di < days.length && !aborted; di++) {
+    var d = days[di], soc0 = d.act.socPct[0] / 100 * p.capKwh, ev0 = endValueP(soc0, over), part = {};
+    for (ci = 0; ci < cands.length; ci++) {
+      if (nowFn() - t0 > budgetMs) { aborted = true; break; }
+      var ctx = Object.assign({}, d.ctx, { hedge: cands[ci] });
+      var fc = makeForecastAt_(d.snaps, d.act.slots, ctx);
+      var r = replayMPC(d.act.slots, soc0, over, fc.at);
+      part[cands[ci]] = r.costP - endValueP(r.socEnd, over) + ev0;
+    }
+    if (aborted) break;            // never mix a half-finished day into the totals
+    cands.forEach(function (c) { cost[c] += part[c]; });
+    used++;
+  }
+  return { cost: cost, days: used, aborted: aborted };
+}
+
+/** Pure decision. Returns { hedge, changed, why }. */
+function chooseHedge_(cur, res, rules) {
+  var keys = Object.keys(res.cost).map(Number), best = cur, bestCost = res.cost[cur];
+  if (res.aborted || res.days < rules.minDays || bestCost === undefined)
+    return { hedge: cur, changed: false, why: res.aborted ? 'ran out of time; nothing changed' : 'only ' + res.days + ' usable days (need ' + rules.minDays + '); nothing changed' };
+  keys.forEach(function (k) { if (res.cost[k] < res.cost[best] - 1e-9) best = k; });
+  var gain = bestCost - res.cost[best], need = Math.max(rules.minGainFrac * Math.abs(bestCost), rules.minGainP);
+  if (best !== cur && gain >= need) return { hedge: best, changed: true, why: 'would have saved ' + gain.toFixed(0) + 'p over ' + res.days + ' days (needed ' + need.toFixed(0) + 'p)' };
+  return { hedge: cur, changed: false, why: 'best alternative gained ' + (best === cur ? 0 : gain).toFixed(0) + 'p over ' + res.days + ' days, needed ' + need.toFixed(0) + 'p' };
+}
+
+/** Weekly job. Replays up to the last 14 usable days. */
+function tuneHedge() {
+  var cur = learnedHedge_(), cands = [], todayStart = dayStartMs_(localDate_(new Date().getTime()));
+  [cur - 0.1, cur, cur + 0.1].forEach(function (c) { c = Math.round(c * 100) / 100; if (c >= 0.5 && c <= 1.0 && cands.indexOf(c) < 0) cands.push(c); });
+  // usable days: status ok in the Daily sheet
+  var sh = sheet_('Daily'), last = sh.getLastRow(), dates = [];
+  if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
+    var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+    if (r[1] === 'ok') dates.push(ds);
+  });
+  dates = dates.slice(-14);
+  var days = dates.map(function (ds) { var s = dayStartMs_(ds); return dayInputs_(s, nextDayStartMs_(s)); })
+    .filter(function (d) { return d.snaps.length; });   // days whose saved forecasts have been tidied away are skipped
+  var over = Object.assign({}, plannerOverrides_(), { levels: CONFIG.shadow.tuneLevels });   // a coarser grid keeps this inside the time limit
+  var res = tuneCore_(days, cands, over, 240000, function () { return new Date().getTime(); });
+  var rules = { minDays: CONFIG.shadow.tuneMinDays, minGainFrac: CONFIG.shadow.tuneMinGainFrac, minGainP: CONFIG.shadow.tuneMinGainP };
+  var dec = chooseHedge_(cur, res, rules);
+  var basis = Object.keys(res.cost).map(function (k) { return k + ': ' + (res.cost[k] / 100).toFixed(2) + ' GBP'; }).join(', ') + ' | ' + dec.why;
+  sheet_('Tuning').appendRow([new Date(), 'solar hedge', cur, dec.hedge, basis]);
+  if (dec.changed) PropertiesService.getScriptProperties().setProperty('HEDGE_LEARNED', String(dec.hedge));
+  return dec;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = Object.assign(module.exports || {}, { tuneCore_: tuneCore_, chooseHedge_: chooseHedge_ });
+}
+
+
+// ======== Rates.gs ========
+/**
+ * Rates.gs - once a day, compares the import rates in Config.gs with Octopus's PUBLIC rates (no key needed).
+ * Best effort: product names and the way Octopus lists time-of-use rates can change, so when the answer is
+ * unclear it says so rather than guessing. The result shows on the dashboard.
+ * Read-only: it never changes Config.gs; you do that after a mismatch.
+ */
+
+function octopusPublicGet_(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Octopus HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 150));
+  return JSON.parse(res.getContentText());
+}
+
+/** Every variable product whose code starts with prefix (old and new versions: customers stay on the version they signed up to). */
+function findProducts_(prefix) {
+  var url = 'https://api.octopus.energy/v1/products/?brand=OCTOPUS_ENERGY&page_size=100', found = [], pages = 0;
+  while (url && pages++ < 6) {
+    var j = octopusPublicGet_(url);
+    (j.results || []).forEach(function (p) {
+      if (String(p.code).indexOf(prefix) !== 0 || p.is_business || p.is_prepay) return;
+      found.push(p);
+    });
+    url = j.next;
+  }
+  found.sort(function (a, b) { return String(b.available_from) > String(a.available_from) ? 1 : -1; });
+  return found.slice(0, 5);
+}
+
+function currentTariff_() {
+  var day = localDate_(new Date().getTime()), t = CONFIG.tariffs[0];
+  CONFIG.tariffs.forEach(function (x) { if (x.from <= day) t = x; });
+  return t;
+}
+
+/** Returns { ok: true|false|null, text }. ok null means "could not tell". */
+function compareRates_(t, values) {
+  var distinct = [];
+  values.forEach(function (v) { v = Math.round(v * 100) / 100; if (distinct.indexOf(v) < 0) distinct.push(v); });
+  distinct.sort(function (a, b) { return a - b; });
+  if (distinct.length < 2) return { ok: null, night: distinct[0], day: distinct[0], text: 'Octopus listed one rate (' + (distinct[0] === undefined ? 'none' : distinct[0] + 'p') + '), so night and day could not be compared. Check your bill.' };
+  var night = distinct[0], day = distinct[distinct.length - 1];
+  var ok = Math.abs(night - t.night) <= 0.15 && Math.abs(day - t.day) <= 0.15;
+  return { ok: ok, night: night, day: day, text: ok ? 'Config rates match Octopus.' : 'DIFFERENT: config has ' + t.night + 'p night / ' + t.day + 'p day, Octopus lists ' + night + 'p / ' + day + 'p.' };
+}
+
+function checkRates() {
+  var t = currentTariff_(), now = new Date(), out;
+  try {
+    var prods = findProducts_(t.productPrefix), best = null, tried = 0;
+    if (!prods.length) { out = { ok: null, text: 'Could not find an Octopus product starting ' + t.productPrefix + '.' }; }
+    else {
+      for (var i = 0; i < prods.length; i++) {
+        var prod = prods[i], r;
+        try {
+          var url = 'https://api.octopus.energy/v1/products/' + prod.code + '/electricity-tariffs/E-1R-' + prod.code + '-' + CONFIG.octopus.region +
+            '/standard-unit-rates/?page_size=100&period_from=' + new Date(now.getTime() - 24 * 3600e3).toISOString() + '&period_to=' + new Date(now.getTime() + 48 * 3600e3).toISOString();
+          var j = octopusPublicGet_(url), vals = (j.results || []).map(function (x) { return Number(x.value_inc_vat); });
+          if (!vals.length) continue;
+          r = compareRates_(t, vals);
+        } catch (e) { continue; }
+        tried++;
+        r.product = prod.code;
+        if (r.ok) { best = r; r.text = 'Config rates match Octopus (' + prod.code + ').'; break; }
+        if (!best) best = r;
+      }
+      out = best || { ok: null, text: 'Octopus listed no current rates for ' + t.productPrefix + ' products, so nothing to compare.' };
+      if (best && best.ok === false && tried > 1) out.text += ' (No other ' + t.productPrefix + ' version matches either.)';
+    }
+  } catch (e) { out = { ok: null, text: 'Rate check failed: ' + e.message }; }
+  sheet_('Rates').appendRow([now, t.name, t.night, out.night === undefined ? '' : out.night, t.day, out.day === undefined ? '' : out.day, out.text]);
+  PropertiesService.getScriptProperties().setProperty('RATES_CHECK', JSON.stringify({ time: now.toISOString(), tariff: t.name, ok: out.ok, text: out.text }));
+  if (out.ok === false) alert_('Tariff rates differ from Octopus', out.text + '\nUpdate Config.gs so the cost scores use the right prices.');
+  return out;
+}
+
+
+// ======== Reconcile.gs ========
+/**
+ * Reconcile.gs - the live numbers come from Solis's counters; Octopus's meter data arrives about two days late.
+ * When it does, this compares the two for each finished day, so you can see how far Solis's import figure
+ * can be trusted. Needs Script Properties OCTOPUS_API_KEY, OCTOPUS_MPAN and OCTOPUS_METER_SERIAL (all on Dad's
+ * Octopus account; the key must be a new one, not the one that was exposed). Without them it quietly does nothing.
+ * Read-only: it never changes any scored result. It only reports the drift.
+ */
+
+function octopusConsumption_(fromMs, toMs) {
+  var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN'), sn = prop_('OCTOPUS_METER_SERIAL');
+  var url = 'https://api.octopus.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=250&order_by=period' +
+    '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString();
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
+  if (res.getResponseCode() !== 200) throw new Error('Octopus consumption HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 150));
+  var out = [], j = JSON.parse(res.getContentText());
+  (j.results || []).forEach(function (r) { out.push({ t: new Date(r.interval_start).getTime(), kwh: Number(r.consumption) }); });
+  return out;
+}
+
+function reconcile() {
+  if (!prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) return 'no Octopus account details set';
+  var sh = sheet_('Reconcile'), have = {}, last = sh.getLastRow(), done = 0;
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
+  var todayStart = dayStartMs_(localDate_(new Date().getTime()));
+  for (var back = 7; back >= 1; back--) {
+    var s = dayStartMs_(localDate_(todayStart - (back * 24 - 12) * 3600e3)), ds = localDate_(s), e = nextDayStartMs_(s);
+    if (have[ds]) continue;
+    var rows = octopusConsumption_(s, e);
+    if (rows.length < 46) continue;                       // Octopus has not delivered that whole day yet
+    var kwh = 0, cost = 0;
+    rows.forEach(function (r) { kwh += r.kwh; cost += r.kwh * importRate_(new Date(r.t)); });
+    var solis = 0;
+    readingObjs_(s).forEach(function (r) { if (r.t >= s && r.t < e && r.importToday !== '' && Number(r.importToday) > solis) solis = Number(r.importToday); });
+    var diff = kwh > 0.5 ? (solis - kwh) / kwh * 100 : null;
+    sh.appendRow([ds, Math.round(kwh * 100) / 100, Math.round(solis * 100) / 100, diff === null ? '' : Math.round(diff * 10) / 10, Math.round(cost)]);
+    done++;
+  }
+  var vals = lastRows_('Reconcile', 5, 0).filter(function (r) { return r[3] !== '' && !isNaN(Number(r[3])); }).slice(-7).map(function (r) { return Number(r[3]); });
+  var avg = vals.length ? vals.reduce(function (a, v) { return a + Math.abs(v); }, 0) / vals.length : null;
+  PropertiesService.getScriptProperties().setProperty('RECON_STATUS', JSON.stringify({ time: new Date().toISOString(), days: vals.length, avgAbsPct: avg === null ? null : Math.round(avg * 10) / 10 }));
+  return 'reconciled ' + done + ' new days';
+}
+
+/**
+ * Octopus meter days: the smart meter is what Dad is billed on, so for every finished day Octopus has delivered we keep
+ * the meter's grid import and its cheap-rate part, and the Daily log uses those instead of the inverter's counters.
+ * Read-only, one request for the whole range, never scored. Octopus data arrives about a day late, so the newest day or two stay on Solis figures.
+ */
+var OCT_HEAD = ['date', 'import_kwh', 'cheap_kwh', 'halfhours', 'loaded'];
+
+function octopusRange_(fromMs, toMs) {
+  var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN'), sn = prop_('OCTOPUS_METER_SERIAL');
+  var url = 'https://api.octopus.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=2000&order_by=period' +
+    '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString(), out = [], pages = 0;
+  while (url && pages < 6) {
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
+    if (res.getResponseCode() !== 200) throw new Error('Octopus consumption HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 150));
+    var j = JSON.parse(res.getContentText());
+    (j.results || []).forEach(function (r) { out.push({ t: new Date(r.interval_start).getTime(), kwh: Number(r.consumption) }); });
+    url = j.next || null; pages++;
+  }
+  return out;
+}
+
+/** Pure: half-hour readings -> per local day { imp, cheap, n }. Only days with a (nearly) complete set are returned. */
+function octopusDaySums_(rows) {
+  var by = {};
+  rows.forEach(function (r) {
+    var ds = localDate_(r.t), t = tariffAt_(ds), h = (r.t - dayStartMs_(ds)) / 3600e3;
+    var night = t.nightFrom > t.nightTo ? (h >= t.nightFrom || h < t.nightTo) : (h >= t.nightFrom && h < t.nightTo);
+    var o = by[ds] || (by[ds] = { imp: 0, cheap: 0, n: 0 });
+    o.imp += r.kwh; if (night) o.cheap += r.kwh; o.n++;
+  });
+  var out = {}; Object.keys(by).forEach(function (d) { if (by[d].n >= 46) out[d] = by[d]; });
+  return out;
+}
+
+function octopusDaysLoad() {
+  if (!prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) throw new Error('Save the Octopus key, MPAN and meter serial in Setup first');
+  var have = {}, sh = sheet_('OctopusDays'), first = CONFIG.tariffs[0].from, todayStart = dayStartMs_(localDate_(new Date().getTime()));
+  lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = 1; });
+  var fromMs = dayStartMs_(first), d = first, any = false;
+  for (var i = 0; i < 400 && dayStartMs_(d) < todayStart; i++) { if (!have[d]) { fromMs = dayStartMs_(d); any = true; break; } d = localDate_(dayStartMs_(d) + 36 * 3600e3); }
+  if (!any) return 'Octopus meter days are all up to date.';
+  var sums = octopusDaySums_(octopusRange_(fromMs, todayStart)), added = 0, days = Object.keys(sums).sort();
+  days.forEach(function (ds) {
+    if (have[ds] || dayStartMs_(ds) < dayStartMs_(first)) return;
+    sh.appendRow([ds, Math.round(sums[ds].imp * 100) / 100, Math.round(sums[ds].cheap * 100) / 100, sums[ds].n, new Date()]); added++;
+  });
+  log_('INFO', 'Octopus meter days: added ' + added);
+  return 'Added ' + added + ' day' + (added === 1 ? '' : 's') + ' of Octopus meter data' + (days.length ? ' (' + days[0] + ' to ' + days[days.length - 1] + ')' : '') + '. The newest day or two may not be available yet; they stay on Solis figures until Octopus delivers them.';
+}
+
+
+// ======== Github.gs ========
+/**
+ * Github.gs - hands finished days to a free GitHub Action that replays Predbat's real planner, and collects the answers.
+ * Needs Script Properties GITHUB_TOKEN (a fine-grained token for ONE private repo, "Contents: read and write") and
+ * GITHUB_REPO ("owner/name"). Without them everything here quietly does nothing and the dashboard just has no Predbat line.
+ *
+ * Flow: closeDay -> pushPredbatInputs() writes inbox/<date>.json -> the Action runs predbat/run_pending.py and commits
+ * outbox/<date>.json -> dailyChecks -> pullPredbat() reads it into the Predbat sheet.
+ * READ-ONLY with respect to the inverter: this file only talks to api.github.com.
+ * The inputs hold only what was known at the time (saved forecasts), so Predbat gets no hindsight either.
+ */
+var PREDBAT_HEAD = ['date', 'cost_p', 'soc_end_pct', 'soc_cheap_end_pct', 'predbat_version', 'made'];
+
+function ghConfigured_() { return !!(prop_('GITHUB_TOKEN') && prop_('GITHUB_REPO')); }
+
+function ghFetch_(method, path, body) {
+  var opt = { method: method, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('GITHUB_TOKEN'), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
+  if (body) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
+  var res = UrlFetchApp.fetch('https://api.github.com/repos/' + prop_('GITHUB_REPO') + '/contents/' + path, opt);
+  return { code: res.getResponseCode(), text: res.getContentText() };
+}
+
+function ghList_(dir) {
+  var r = ghFetch_('GET', dir);
+  if (r.code === 404) return [];
+  if (r.code !== 200) throw new Error('GitHub list ' + dir + ' HTTP ' + r.code + ': ' + r.text.slice(0, 120));
+  return JSON.parse(r.text).filter(function (f) { return /\.json$/.test(f.name); }).map(function (f) { return f.name.replace(/\.json$/, ''); });
+}
+
+function ghReadJson_(path) {
+  var r = ghFetch_('GET', path);
+  if (r.code !== 200) throw new Error('GitHub read ' + path + ' HTTP ' + r.code);
+  var j = JSON.parse(r.text);
+  return JSON.parse(Utilities.newBlob(Utilities.base64Decode(j.content.replace(/\s/g, ''))).getDataAsString());
+}
+
+function ghWriteJson_(path, obj, message, overwrite) {
+  var body = { message: message, content: Utilities.base64Encode(JSON.stringify(obj)) };
+  if (overwrite) { var cur = ghFetch_('GET', path); if (cur.code === 200) { var sha = JSON.parse(cur.text).sha; if (sha) body.sha = sha; } }   // replacing a file needs its current version id
+  var r = ghFetch_('PUT', path, body);
+  if (r.code !== 201 && r.code !== 200) throw new Error('GitHub write ' + path + ' HTTP ' + r.code + ': ' + r.text.slice(0, 120));
+}
+
+/** The exact inputs a finished day gives Predbat: what really happened, and what was known at every half hour. */
+function predbatInputs_(dateStr) {
+  var start = dayStartMs_(dateStr);
+  return predbatInputsRange_(start, nextDayStartMs_(start), dateStr);
+}
+
+/** The same inputs for any window of a day (a finished day, or today so far for the live line). */
+function predbatInputsRange_(start, end, dateStr) {
+  var inp = dayInputs_(start, end), over = plannerOverrides_(), p = plannerParams_(over);
+  var fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx), n = inp.act.slots.length, k;
+  if (!n || inp.act.socPct[0] === null || inp.act.socPct[n] === null) return null;
+  function trim(s) { return { load: round_(s.load, 3), pv: round_(s.pv, 3), imp: round_(s.imp, 3), exp: round_(s.exp, 3) }; }
+  var actual = inp.act.slots.map(trim), horizons = [], minImp = 1e9;
+  inp.act.slots.forEach(function (s) { if (s.imp < minImp) minImp = s.imp; });
+  for (k = 0; k < n; k++) horizons.push(fc.at(k).slice(0, 48).map(trim));
+  var first = -1, cheapEnd = -1;
+  for (k = 0; k < n; k++) if (inp.act.slots[k].imp <= minImp + 1e-9) { first = k; break; }
+  if (first >= 0) { cheapEnd = first; while (cheapEnd < n && inp.act.slots[cheapEnd].imp <= minImp + 1e-9) cheapEnd++; }
+  return { date: dateStr, endMs: end, soc0Kwh: inp.act.socPct[0] / 100 * p.capKwh, cheapEndSlot: cheapEnd, actual: actual, horizons: horizons,
+    params: { capKwh: p.capKwh, reserveFrac: p.reserveFrac, maxChargeKw: p.maxChargeKw, maxDischargeKw: p.maxDischargeKw, etaCharge: p.etaCharge, etaDischarge: p.etaDischarge,
+      exportLimitKw: p.exportLimitKw, exportEnabled: !!p.exportEnabled, wearPencePerKwh: p.wearPencePerKwh, terminalPencePerKwh: p.terminalPencePerKwh, dt: p.dt } };
+}
+
+/** Send up to 3 finished, good days that Predbat has not been given yet. Called after the day is scored. */
+function pushPredbatInputs() {
+  if (!ghConfigured_()) return 'GitHub not set up';
+  var sent = 0, have = {}, known = {}, rows = lastRows_('Daily', DAILY_HEAD.length, 0);
+  ghList_('inbox').forEach(function (d) { have[d] = true; });
+  lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { known[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
+  var cutoff = localDate_(new Date().getTime() - 14 * 86400e3);
+  rows.slice().reverse().forEach(function (r) {
+    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+    if (sent >= 3 || r[1] !== 'ok' || d < cutoff || have[d] || known[d]) return;
+    var inp = predbatInputs_(d);
+    if (!inp) return;
+    ghWriteJson_('inbox/' + d + '.json', inp, 'Predbat input ' + d);
+    sent++;
+  });
+  return 'sent ' + sent;
+}
+
+/** Collect finished Predbat replays into the Predbat sheet, costing them exactly as the other runs are costed. */
+function pullPredbat() {
+  if (!ghConfigured_()) return 'GitHub not set up';
+  var known = {}, added = 0, sh = sheet_('Predbat'), over = plannerOverrides_(), p = plannerParams_(over);
+  lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { known[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
+  ghList_('outbox').forEach(function (d) {
+    if (known[d] || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    var out = ghReadJson_('outbox/' + d + '.json'), inp = ghReadJson_('inbox/' + d + '.json');
+    var path = out.socPathKwh;
+    if (!out || out.date !== d || !isFinite(out.costP) || !path || path.length !== inp.actual.length + 1) { log_('WARN', 'Predbat result for ' + d + ' looks wrong; skipped'); return; }
+    var soc0 = inp.soc0Kwh, socN = path[path.length - 1];
+    var cost = out.costP - endValueP(socN, over) + endValueP(soc0, over);
+    var ce = inp.cheapEndSlot;
+    sh.appendRow([d, round_(cost, 1), round_(socN / p.capKwh * 100, 1), ce >= 0 ? round_(path[ce] / p.capKwh * 100, 0) : '', out.predbatVersion || '', new Date()]);
+    added++;
+  });
+  return 'added ' + added;
+}
+
+
+/**
+ * LIVE Predbat for today so far. Called at the end of scoreToday (every 30 minutes), so it needs no extra timer.
+ * About once an hour it hands "today so far" to the GitHub replay (live/in.json); a later call collects the answer
+ * (live/out.json) and keeps it next to the other runs' costs at the SAME moment, so the comparison is fair.
+ * Uses only the forecasts saved at the time, like everything else. Never touches the inverter.
+ */
+function predbatLiveStep_(pack) {
+  if (!ghConfigured_() || !pack) return;
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), st = parseJson_(props.getProperty('PREDBAT_LIVE_STATE'), null);
+  if (st && st.date !== pack.date) st = null;     // a new day starts clean
+  try {
+    if (st && !st.done) {
+      var out = ghReadJson_('live/out.json');
+      if (out && out.date === st.date && out.endMs === st.endMs && out.socPathKwh && isFinite(out.costP)) {
+        var over = plannerOverrides_(), p = plannerParams_(over), path = out.socPathKwh, soc0 = path[0], socN = path[path.length - 1];
+        var cost = out.costP - endValueP(socN, over) + endValueP(soc0, over);
+        var costs = {}; Object.keys(st.ref).forEach(function (k) { costs[k] = st.ref[k]; }); costs.predbat = round_(cost, 1);
+        props.setProperty('PREDBAT_LIVE', JSON.stringify({ date: st.date, endMs: st.endMs, costP: costs, pathPct: path.map(function (v) { return round_(v / p.capKwh * 100, 1); }), version: out.predbatVersion || '', time: new Date(now).toISOString() }));
+        st.done = true; props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify(st));
+      }
+    }
+  } catch (e) { log_('WARN', 'Predbat live collect: ' + e.message); }
+  try {
+    if (!st || now - st.pushedAt >= 55 * 60e3) {
+      var inp = predbatInputsRange_(pack.startMs, pack.endMs, pack.date);
+      if (!inp) return;
+      ghWriteJson_('live/in.json', inp, 'Predbat live input ' + pack.date, true);
+      props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify({ date: pack.date, endMs: pack.endMs, pushedAt: now, ref: pack.costP, done: false }));
+    }
+  } catch (e2) { log_('WARN', 'Predbat live send: ' + e2.message); }
+}
+
+
+// ======== Solcast.gs ========
+/**
+ * Solcast.gs - an extra solar forecast, saved as it arrives, and a daily scorecard: Solcast vs our Open-Meteo forecast.
+ * READ-ONLY and free: needs a Solcast "hobbyist" account with one rooftop site per roof array (east, west).
+ * Script Properties: SOLCAST_API_KEY and SOLCAST_SITE_IDS (comma separated, e.g. "abcd-1234,efgh-5678"). Without them this does nothing.
+ * Hobbyist accounts allow only a few calls a day (believed 10; unconfirmed), so we cap at CONFIG.solcast.maxCallsPerDay (default 8).
+ *
+ * No hindsight: each fetch is stored with the moment it was made, and the scorecard only uses forecasts made before the time
+ * being predicted (day-ahead = last forecast made before midnight; "3 h ahead" = last made 3 h before each half hour).
+ * Fairness note: our Open-Meteo forecast already includes our learned correction for Dad's panels; Solcast is used as it arrives.
+ */
+var SOLCAST_HEAD = ['slot_start_ms', 'made', 'pv_kw_json', 'pv10_kw_json'];
+var COMPARE_HEAD = ['date', 'actual_kwh', 'om_dayahead_kwh', 'sc_dayahead_kwh', 'om_dayahead_mae_kw', 'sc_dayahead_mae_kw', 'om_3h_mae_kw', 'sc_3h_mae_kw', 'slots'];
+
+function solcastConfigured_() { return !!(prop_('SOLCAST_API_KEY') && prop_('SOLCAST_SITE_IDS')); }
+
+function solcastFetch() { return jobRun_('solcastFetch', solcastFetchBody_); }
+function solcastFetchBody_() {
+  if (!solcastConfigured_()) return 'Solcast not set up';
+  var ids = String(prop_('SOLCAST_SITE_IDS')).split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  var key = 'SOLCAST_CALLS_' + localDate_(new Date().getTime()), props = PropertiesService.getScriptProperties(), used = Number(props.getProperty(key) || 0);
+  var cap = (CONFIG.solcast && CONFIG.solcast.maxCallsPerDay) || 8;
+  if (used + ids.length > cap) return 'daily call cap reached (' + used + ' of ' + cap + ')';
+  var kw = {}, kw10 = {}, got = 0;
+  ids.forEach(function (id) {
+    props.setProperty(key, String(Number(props.getProperty(key) || 0) + 1));
+    var res = UrlFetchApp.fetch('https://api.solcast.com.au/rooftop_sites/' + encodeURIComponent(id) + '/forecasts?format=json&hours=48', { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('SOLCAST_API_KEY') } });
+    if (res.getResponseCode() !== 200) throw new Error('Solcast HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 120));
+    (JSON.parse(res.getContentText()).forecasts || []).forEach(function (f) {
+      var end = Date.parse(String(f.period_end).replace(/(\.\d{3})\d*Z$/, '$1Z')), s = end - SLOT_MS;
+      if (isNaN(end) || f.period !== 'PT30M' && f.period !== undefined) return;
+      kw[s] = (kw[s] || 0) + Number(f.pv_estimate); kw10[s] = (kw10[s] || 0) + Number(f.pv_estimate10 === undefined ? f.pv_estimate : f.pv_estimate10);
+    });
+    got++;
+  });
+  var now = new Date(), start = slotStart_(now) + SLOT_MS, a = [], b = [];   // the first half hour not yet over
+  for (var i = 0; i < 96; i++) { var t = start + i * SLOT_MS; if (kw[t] === undefined) break; a.push(Math.round(kw[t] * 1000) / 1000); b.push(Math.round(kw10[t] * 1000) / 1000); }
+  if (!a.length) throw new Error('Solcast returned no usable half hours');
+  sheet_('SolcastSnaps').appendRow([start, now, JSON.stringify(a), JSON.stringify(b)]);
+  return 'saved ' + a.length + ' half hours from ' + got + ' sites';
+}
+
+function solcastSnapObjs_(sinceMs) {
+  var out = [];
+  lastRows_('SolcastSnaps', 4, sinceMs).forEach(function (r) {
+    try { out.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), pv: JSON.parse(r[2]) }); } catch (e) { /* skip */ }
+  });
+  return out.sort(function (a, b) { return a.made - b.made; });
+}
+
+/** Latest forecast value for slotMs from a snapshot made no later than madeBy. null if none. Pure. */
+function fcValueAt_(snaps, slotMs, madeBy) {
+  var best = null;
+  for (var i = 0; i < snaps.length; i++) { var s = snaps[i]; if (s.made <= madeBy && s.t <= slotMs && slotMs < s.t + s.pv.length * SLOT_MS) best = s; }
+  return best ? best.pv[Math.round((slotMs - best.t) / SLOT_MS)] : null;
+}
+
+/**
+ * Pure scorecard for one day. actualKw[k] is the real solar power in half hour k. Only half hours where BOTH forecasts exist are used,
+ * so neither side is scored on an easier set. Returns null when too little overlaps.
+ */
+function compareForecasts_(actualKw, omSnaps, scSnaps, startMs) {
+  function run(lead) {
+    var n = 0, act = 0, om = 0, sc = 0, omErr = 0, scErr = 0;
+    for (var k = 0; k < actualKw.length; k++) {
+      var t = startMs + k * SLOT_MS, madeBy = lead === 'day' ? startMs : t - 3 * 3600e3;
+      var o = fcValueAt_(omSnaps, t, madeBy), s = fcValueAt_(scSnaps, t, madeBy);
+      if (o === null || s === null) continue;
+      if (actualKw[k] < 0.05 && o < 0.05 && s < 0.05) continue;   // night
+      n++; act += actualKw[k] * 0.5; om += o * 0.5; sc += s * 0.5; omErr += Math.abs(o - actualKw[k]); scErr += Math.abs(s - actualKw[k]);
+    }
+    return n >= 8 ? { n: n, act: act, om: om, sc: sc, omMae: omErr / n, scMae: scErr / n } : null;
+  }
+  var d = run('day'), h = run('3h');
+  if (!d) return null;
+  return { slots: d.n, actualKwh: d.act, omKwh: d.om, scKwh: d.sc, omMaeDay: d.omMae, scMaeDay: d.scMae, omMae3h: h ? h.omMae : null, scMae3h: h ? h.scMae : null };
+}
+
+function compareDay_(dateStr) {
+  var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), inp = dayInputs_(start, end);
+  var sc = solcastSnapObjs_(start - 4 * 24 * 3600e3);
+  if (!sc.length) return null;
+  var om = snapshotObjs_(start - 3 * 3600e3 - 3600e3).filter(function (x) { return x.t < end; });   // pv here is our forecast without the later caution factor
+  var c = compareForecasts_(inp.act.slots.map(function (s) { return s.pv; }), om, sc, start);
+  if (!c) return null;
+  var r = function (v) { return v === null ? '' : Math.round(v * 1000) / 1000; };
+  var row = [dateStr, r(c.actualKwh), r(c.omKwh), r(c.scKwh), r(c.omMaeDay), r(c.scMaeDay), r(c.omMae3h), r(c.scMae3h), c.slots];
+  var sh = sheet_('ForecastCompare'), last = sh.getLastRow(), at = -1;
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (x, i) { if (String(x[0]).slice(0, 10) === dateStr || (x[0] instanceof Date && localDate_(x[0].getTime()) === dateStr)) at = i + 2; });
+  if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  return row;
+}
+
+
+// ======== SolisHistory.gs ========
+/**
+ * SolisHistory.gs - one-off, gentle backfill of finished days from SolisCloud, for the Daily log tab only.
+ * READ-ONLY: it uses the history read call (inverterDay) and writes to our own sheet. It is never scored.
+ * Kind to Solis: at most 5 days per click, a 2 second pause between calls, a cap of 30 history calls a day,
+ * and it stops at the first error (including "too many requests") instead of retrying.
+ */
+
+var HIST_HEAD = ['date', 'pv_kwh', 'load_kwh', 'import_kwh', 'import_cheap_kwh', 'export_kwh', 'records', 'loaded'];
+var HIST_MAX_PER_RUN = 5, HIST_DAILY_CAP = 30, HIST_PAUSE_MS = 2000;
+
+function tariffAt_(dateStr) {
+  var t = CONFIG.tariffs[0];
+  CONFIG.tariffs.forEach(function (x) { if (x.from <= dateStr) t = x; });
+  return t;
+}
+
+function histRecords_(data) {
+  if (Object.prototype.toString.call(data) === '[object Array]') return data;
+  if (data && data.records) return data.records;
+  if (data && data.page && data.page.records) return data.page.records;
+  if (data && data.data) return histRecords_(data.data);
+  return [];
+}
+
+function histTimeMs_(r) {
+  var v = Number(r.dataTimestamp || r.time || r.timeStamp);
+  if (v && !isNaN(v)) return v < 1e11 ? v * 1000 : v;
+  var s = r.dataTimeStr || r.timeStr || r.dateStr;
+  if (s) { try { return Utilities.parseDate(String(s).slice(0, 19), CONFIG.tz, 'yyyy-MM-dd HH:mm:ss').getTime(); } catch (e) {} }
+  return null;
+}
+
+/** Pure: turns one day's records into totals. Uses the inverter's own running "today" counters, never power signs. */
+function summariseHistoryDay_(recs, dateStr) {
+  var rows = [];
+  recs.forEach(function (r) { var ms = histTimeMs_(r); if (ms === null) return; var m = mapDetail_(r); rows.push({ ms: ms, m: m }); });
+  if (!rows.length) return { ok: false, reason: 'no readable records' + (recs.length ? ' (fields seen: ' + Object.keys(recs[0]).slice(0, 25).join(', ') + ')' : '') };
+  rows.sort(function (a, b) { return a.ms - b.ms; });
+  function at(field, ms) { var best = null; rows.forEach(function (r) { var v = r.m[field]; if (v === null || v === undefined) return; if (r.ms <= ms && (best === null || v > best)) best = v; }); return best; }
+  var end = rows[rows.length - 1].ms + 1;
+  var pv = at('pvTodayKwh', end), imp = at('importTodayKwh', end), exp = at('exportTodayKwh', end), load = at('loadTodayKwh', end);
+  if (pv === null || imp === null || load === null) return { ok: false, reason: 'the day records had no daily energy counters (fields seen: ' + Object.keys(recs[0]).slice(0, 25).join(', ') + ')' };
+  var t = tariffAt_(dateStr), start = dayStartMs_(dateStr), a = start + t.nightFrom * 3600e3, b = start + t.nightTo * 3600e3, cheap;
+  var ca = at('importTodayKwh', a) || 0, cb = at('importTodayKwh', b) || 0;
+  cheap = t.nightFrom < t.nightTo ? cb - ca : cb + (imp - ca);
+  cheap = Math.max(0, Math.min(imp, cheap));
+  return { ok: true, pv: pv, load: load, imp: imp, cheap: cheap, exp: exp === null ? 0 : exp, records: rows.length };
+}
+
+/** Hours the local day starts after UTC midnight, reversed: UK winter 0, summer +1 (computed, so it needs no formatting codes). */
+function tzHours_(dateStr) { var p = dateStr.split('-'); return Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - dayStartMs_(dateStr)) / 3600e3); }
+
+/**
+ * Which days need SolisCloud's day records (newest first). Two reasons, and one call serves both:
+ *   gap     our own readings cover too little of the day (the app started part way through it, or was down), so the half-hour
+ *           picture is incomplete. The records fill ONLY the missing stretches of ReadingsHist; live readings are never replaced.
+ *   totals  a finished day we hold no day figures for at all (it feeds the Daily log).
+ * A day is only filled once (today again after 2 hours), so a day Solis itself has gaps for is not asked for again and again.
+ */
+function histPlan_(now) {
+  var today = localDate_(now), from = CONFIG.tariffs[0].from, have = {}, tot = {}, cov = {}, filled = parseJson_(prop_('HIST_FILLED', '{}'), {}), out = [], d, i;
+  function key(v) { return v instanceof Date ? localDate_(v.getTime()) : String(v).slice(0, 10); }
+  lastRows_('Daily', DAILY_HEAD.length, 0).forEach(function (r) { have[key(r[0])] = 1; });
+  lastRows_('SolisHistory', HIST_HEAD.length, 0).forEach(function (r) { tot[key(r[0])] = 1; });
+  lastRows_('Readings', 1, dayStartMs_(from)).forEach(function (r) {
+    var ms = new Date(r[0]).getTime(), dd = localDate_(ms), k = Math.floor((ms - dayStartMs_(dd)) / SLOT_MS);
+    (cov[dd] = cov[dd] || {})[k] = 1;
+  });
+  for (d = from, i = 0; d <= today && i < 400; i++) {
+    var elapsed = d === today ? Math.floor((now - dayStartMs_(d)) / SLOT_MS) : 48, got = Object.keys(cov[d] || {}).length;
+    var needGap = got < elapsed - 2 && (!filled[d] || (d === today && now - filled[d] > 2 * 3600e3));
+    var needTot = d !== today && !have[d] && !tot[d];
+    if (needGap || needTot) out.push({ date: d, gap: needGap, totals: needTot, hasDaily: !!have[d], got: got, elapsed: elapsed });
+    d = localDate_(dayStartMs_(d) + 36 * 3600e3);
+  }
+  return out.reverse();
+}
+
+/** Keeps ReadingsHist in time order, because the rest of the code reads it that way. */
+function sortHist_() {
+  var sh = sheet_('ReadingsHist'), last = sh.getLastRow(); if (last < 3) return;
+  var rows = sh.getRange(2, 1, last - 1, 13).getValues().sort(function (a, b) { return new Date(a[0]).getTime() - new Date(b[0]).getTime(); });
+  sh.getRange(2, 1, rows.length, 13).setValues(rows);
+}
+
+/** Pure: the backfill rows for one day. Skips records outside the day and any within 6 minutes of a live reading. */
+function histGapRows_(recs, dateStr, liveMs) {
+  var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), rows = [], live = liveMs.slice().sort(function (a, b) { return a - b; });
+  function nearLive(ms) { for (var i = 0; i < live.length; i++) if (Math.abs(live[i] - ms) < 6 * 60e3) return true; return false; }
+  function v(x) { return x === null || x === undefined ? '' : x; }
+  recs.forEach(function (r) {
+    var ms = histTimeMs_(r); if (ms === null || ms < start || ms >= end || nearLive(ms)) return;
+    var m = mapDetail_(r);
+    rows.push([new Date(ms), v(m.socPct), v(m.pvKw), v(m.acKw), v(m.loadKw), v(m.gridKw), v(m.battKw), v(m.pvTodayKwh), v(m.importTodayKwh), v(m.exportTodayKwh), v(m.loadTodayKwh), v(m.chargeTodayKwh), v(m.dischargeTodayKwh)]);
+  });
+  return rows;
+}
+
+function solisHistoryLoad() {
+  var sn = prop_('SOLIS_INVERTER_SN');
+  if (!sn) throw new Error('Save the inverter serial first (use Test Solis)');
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), today = localDate_(now);
+  var bud = parseJson_(props.getProperty('SOLIS_HIST_BUDGET'), { date: today, n: 0 });
+  if (bud.date !== today) bud = { date: today, n: 0 };
+  var todo = histPlan_(now), done = [], filledDays = [], addedRows = 0, note = '', first = true;
+  for (var i = 0; i < todo.length && done.length < HIST_MAX_PER_RUN; i++) {
+    var job = todo[i];
+    if (bud.n >= HIST_DAILY_CAP) { note = ' Stopped at today\'s cap of ' + HIST_DAILY_CAP + ' history requests; carry on tomorrow.'; break; }
+    if (!first) Utilities.sleep(HIST_PAUSE_MS);
+    first = false;
+    var data;
+    bud.n++; props.setProperty('SOLIS_HIST_BUDGET', JSON.stringify(bud));
+    try { data = solisPost_('/v1/api/inverterDay', { sn: sn, money: 'GBP', time: job.date, timeZone: tzHours_(job.date) }); }
+    catch (e) { note = ' Stopped at ' + job.date + ': ' + String(e.message).slice(0, 160); break; }
+    var recs = histRecords_(data);
+    if (job.gap) {
+      var s0 = dayStartMs_(job.date), live = lastRows_('Readings', 1, s0).map(function (r) { return new Date(r[0]).getTime(); }).filter(function (ms) { return ms < nextDayStartMs_(s0); });
+      var rows = histGapRows_(recs, job.date, live);
+      if (rows.length) { var sh = sheet_('ReadingsHist'); sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows); sortHist_(); addedRows += rows.length; }
+      var filled = parseJson_(props.getProperty('HIST_FILLED'), {}); filled[job.date] = now; props.setProperty('HIST_FILLED', JSON.stringify(filled));
+      filledDays.push(job.date);
+      var cache = sheet_('DayPacks'), cl = cache.getLastRow();   // the saved picture of this day is now out of date
+      if (cl > 1) cache.getRange(2, 1, cl - 1, 1).getValues().forEach(function (r, k) { if (String(r[0]).slice(0, 10) === job.date) cache.getRange(k + 2, 2).setValue(0); });
+      if (job.date !== today && rows.length && job.hasDaily) { try { scoreDay_(job.date); } catch (e2) { log_('WARN', 'Re-score ' + job.date + ': ' + e2.message); } }
+    }
+    if (job.totals) {
+      var s = summariseHistoryDay_(recs, job.date);
+      if (!s.ok) { note = ' Stopped at ' + job.date + ': ' + s.reason + '.'; break; }
+      sheet_('SolisHistory').appendRow([job.date, s.pv, s.load, s.imp, s.cheap, s.exp, s.records, new Date()]);
+    }
+    done.push(job.date);
+  }
+  var left = Math.max(0, todo.length - done.length);
+  log_('INFO', 'Solis history: ' + done.length + ' day(s) fetched, ' + filledDays.length + ' filled in, ' + left + ' left');
+  return 'Fetched ' + done.length + ' day' + (done.length === 1 ? '' : 's') + (done.length ? ' (' + done[done.length - 1] + (done.length > 1 ? ' to ' + done[0] : '') + ')' : '') +
+    (filledDays.length ? '; filled the missing half hours of ' + filledDays.length + ' (' + addedRows + ' readings added; days we had already scored were scored again)' : '') + '. ' + left + ' day' + (left === 1 ? '' : 's') + ' still to do.' +
+    (left && !note ? ' Click again to do the next few.' : '') + note;
+}
+
+
+// ======== Activity.gs ========
+/**
+ * Activity.gs - records every timed job run (a small row in the Runs sheet) so the Activity tab can show, visually, what
+ * the schedule has been doing. Nothing here talks to Solis or changes anything; it only notes when jobs ran and whether they worked.
+ */
+var RUNS_HEAD = ['time', 'job', 'ok', 'ms', 'note'];
+
+function recordJob_(name, t0, ok, note) {
+  try {
+    var sh = sheet_('Runs');
+    if (sh.getLastRow() === 0) sh.appendRow(RUNS_HEAD);
+    sh.appendRow([new Date(t0), name, ok ? 1 : 0, new Date().getTime() - t0, String(note || '').slice(0, 120)]);
+  } catch (e) { /* a note about a run must never stop the run itself */ }
+}
+
+/** Run a job body, note how it went, and pass the result (or the error) straight through. okFn can judge success for jobs that handle their own errors. */
+function jobRun_(name, fn, okFn) {
+  var t0 = new Date().getTime(), res;
+  try { res = fn(); }
+  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }
+  var ok = okFn ? okFn() : true;
+  recordJob_(name, t0, ok, ok ? '' : 'see the Log tab');
+  return res;
+}
+
+function jobDefs_() {
+  var every = CONFIG.readEveryMin;
+  return [
+    { id: 'tick', label: 'Read the inverter', what: 'Reads the battery, solar, house and grid figures from SolisCloud (read-only), and makes a plan every half hour.', every: 'every ' + every + ' min', lateMin: every * 2.5 + 5 },
+    { id: 'scoreToday', label: 'Update today\'s scoreboard', what: 'Re-scores today so far, and hands today to Predbat about once an hour.', every: 'every 30 min', lateMin: 75 },
+    { id: 'summerhouse', label: 'Read the summerhouse heater', what: 'Notes the room and outside temperature and whether the heater is heating (read-only).', every: 'every ' + every + ' min', lateMin: every * 2.5 + 5, optional: 'tuya' },
+    { id: 'solcastFetch', label: 'Fetch Solcast forecast', what: 'Saves a second solar forecast to compare with ours.', every: '4 times a day', times: [6.1, 10.1, 15.1, 21.1], lateMin: 9 * 60, optional: 'solcast' },
+    { id: 'closeDay', label: 'Score yesterday', what: 'Scores the finished day for good and sends it to Predbat.', every: 'daily about 00:20', times: [0.35], lateMin: 26 * 60 },
+    { id: 'dailyChecks', label: 'Morning checks', what: 'Compares Octopus meter data, checks the tariff rates, collects Predbat answers.', every: 'daily about 06:40', times: [6.7], lateMin: 26 * 60 },
+    { id: 'weeklyLearn', label: 'Learn and tidy up', what: 'Tunes the solar caution and clears out old data.', every: 'Sundays about 03:00', lateMin: 8 * 24 * 60 }
+  ];
+}
+
+function getActivity(key) {
+  requireView_(key);
+  var now = new Date().getTime(), start = dayStartMs_(localDate_(now)), rows = lastRows_('Runs', 5, now - 8 * 86400e3), last = {}, today = [], counts = {};
+  rows.forEach(function (r) {
+    var t = new Date(r[0]).getTime(), id = String(r[1]);
+    last[id] = { t: t, ok: Number(r[2]) === 1, note: String(r[4] || '') };
+    if (t >= start) { today.push([t, id, Number(r[2]) === 1 ? 1 : 0]); counts[id] = (counts[id] || 0) + 1; }
+  });
+  var defs = jobDefs_(), anyLate = false, anyFail = false;
+  var jobs = defs.map(function (d) {
+    var l = last[d.id] || null, status = 'ok', note = '';
+    if ((d.optional === 'solcast' && !solcastConfigured_()) || (d.optional === 'tuya' && !summerhouseConfigured_())) status = 'off';
+    else if (!l) status = 'wait';
+    else if (!l.ok) status = 'fail';
+    else if ((now - l.t) / 60000 > d.lateMin) status = 'late';
+    if (status === 'late') anyLate = true; if (status === 'fail') anyFail = true;
+    return { id: d.id, label: d.label, what: d.what, every: d.every, times: d.times || null, last: l ? l.t : null, ok: l ? l.ok : null, status: status, runsToday: counts[d.id] || 0 };
+  });
+  var live = parseJson_(PropertiesService.getScriptProperties().getProperty('PREDBAT_LIVE'), null);
+  return { now: now, tz: CONFIG.tz, dayStartMs: start, jobs: jobs, runs: today, summary: anyFail ? 'fail' : (anyLate ? 'late' : 'ok'),
+    predbatLiveAt: live && live.date === localDate_(now) ? live.endMs : null };
+}
+
+
+// ======== Summerhouse.gs ========
+/**
+ * Summerhouse.gs - READ-ONLY monitor for Dad's summerhouse heater (Smart Life, signed in with the account's User Code).
+ * Every inverter read (10 min) it also notes the room temperature and whether the heater is heating, plus the outside temperature,
+ * then learns two things from the history: how fast the room cools for a given inside/outside gap, and how fast the heater warms it.
+ * It switches NOTHING. Only GET requests are made (home list, device list, the ONE configured heater), apart from the "ask the heater to report" nudge (automatic before each reading unless TUYA_AUTO_REFRESH is off, or by the Setup button), which can only re-send the heater's own current target unchanged.
+ * Needs Setup: the Smart Life User Code, a one-off QR sign-in (two buttons) and the heater's device ID.
+ */
+var SH_HEAD = ['time', 'temp_c', 'heating', 'power_w', 'outside_c', 'switch_on', 'wind_ms', 'sun_wm2', 'cloud_pct', 'wind_dir', 'rain_mm', 'humidity_pct'];
+var TUYA_PATHS = [/^\/v1\.0\/m\/life\/users\/homes$/, /^\/v1\.0\/m\/life\/ha\/home\/devices$/, /^\/v1\.0\/m\/life\/ha\/devices\/detail$/, /^\/v1\.1\/m\/life\/[A-Za-z0-9]+\/specifications$/, /^\/v1\.1\/m\/thing\/[A-Za-z0-9]+\/commands$/, /^\/v1\.0\/m\/token\/[A-Za-z0-9]+$/];
+
+function summerhouseConfigured_() { return !!(prop_('TUYA_USER_CODE') && prop_('TUYA_DEVICE_ID') && PropertiesService.getScriptProperties().getProperty('TUYA_SESSION')); }
+
+/** One heater reading from the Smart Life cloud. */
+function heaterNow_() { return summerhouseMap_(tuyaStatus_(), summerhouseOverrides_()); }
+
+// ---- AES-128-GCM in plain JavaScript (Apps Script has none). Checked against Python's cryptography library in the tests. ----
+var AES_SBOX_ = null;
+function aesInit_() {
+  if (AES_SBOX_) return;
+  var sb = [], p = 1, q = 1, i;
+  function rot(x, n) { return ((x << n) | (x >> (8 - n))) & 255; }
+  do {
+    p = (p ^ ((p << 1) & 255) ^ (p & 128 ? 27 : 0)) & 255;
+    q ^= (q << 1) & 255; q ^= (q << 2) & 255; q ^= (q << 4) & 255; if (q & 128) q ^= 9;
+    sb[p] = (q ^ rot(q, 1) ^ rot(q, 2) ^ rot(q, 3) ^ rot(q, 4) ^ 99) & 255;
+  } while (p !== 1);
+  sb[0] = 99; AES_SBOX_ = sb;
+}
+function aesKeys_(key) {
+  aesInit_();
+  var w = [], i, t, rc = 1;
+  for (i = 0; i < 16; i++) w[i] = key[i];
+  for (i = 16; i < 176; i += 4) {
+    t = [w[i - 4], w[i - 3], w[i - 2], w[i - 1]];
+    if (i % 16 === 0) { t = [AES_SBOX_[t[1]] ^ rc, AES_SBOX_[t[2]], AES_SBOX_[t[3]], AES_SBOX_[t[0]]]; rc = ((rc << 1) ^ (rc & 128 ? 27 : 0)) & 255; }
+    for (var j = 0; j < 4; j++) w[i + j] = w[i - 16 + j] ^ t[j];
+  }
+  return w;
+}
+function aesBlock_(w, inp) {
+  var s = inp.slice(), r, i, t;
+  function xt(x) { return ((x << 1) ^ (x & 128 ? 27 : 0)) & 255; }
+  for (i = 0; i < 16; i++) s[i] ^= w[i];
+  for (r = 1; r <= 10; r++) {
+    for (i = 0; i < 16; i++) s[i] = AES_SBOX_[s[i]];
+    t = s.slice(); // shift rows (column-major state)
+    for (i = 0; i < 16; i++) s[i] = t[(i + 4 * (i % 4)) % 16];
+    if (r < 10) {
+      for (var c = 0; c < 16; c += 4) {
+        var a0 = s[c], a1 = s[c + 1], a2 = s[c + 2], a3 = s[c + 3], x = a0 ^ a1 ^ a2 ^ a3;
+        s[c] = a0 ^ x ^ xt(a0 ^ a1); s[c + 1] = a1 ^ x ^ xt(a1 ^ a2); s[c + 2] = a2 ^ x ^ xt(a2 ^ a3); s[c + 3] = a3 ^ x ^ xt(a3 ^ a0);
+      }
+    }
+    for (i = 0; i < 16; i++) s[i] ^= w[16 * r + i];
+  }
+  return s;
+}
+function gcmMul_(x, h) {
+  var z = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], v = h.slice(), i, j, lsb;
+  for (i = 0; i < 128; i++) {
+    if (x[i >> 3] & (128 >> (i & 7))) for (j = 0; j < 16; j++) z[j] ^= v[j];
+    lsb = v[15] & 1;
+    for (j = 15; j > 0; j--) v[j] = ((v[j] >> 1) | ((v[j - 1] & 1) << 7)) & 255;
+    v[0] >>= 1; if (lsb) v[0] ^= 225;
+  }
+  return z;
+}
+function gcmTag_(w, h, nonce, ct) {
+  var y = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i, j, blk;
+  for (i = 0; i < ct.length; i += 16) { blk = y.slice(); for (j = 0; j < 16 && i + j < ct.length; j++) blk[j] ^= ct[i + j]; y = gcmMul_(blk, h); }
+  var bits = ct.length * 8;
+  blk = y.slice(); blk[12] ^= (bits >>> 24) & 255; blk[13] ^= (bits >>> 16) & 255; blk[14] ^= (bits >>> 8) & 255; blk[15] ^= bits & 255; y = gcmMul_(blk, h);
+  var ek = aesBlock_(w, nonce.concat([0, 0, 0, 1])), tag = [];
+  for (i = 0; i < 16; i++) tag[i] = y[i] ^ ek[i];
+  return tag;
+}
+function gcmCtr_(w, nonce, data) {
+  var out = [], ctr = 2, i, j, ks;
+  for (i = 0; i < data.length; i += 16) {
+    ks = aesBlock_(w, nonce.concat([(ctr >>> 24) & 255, (ctr >>> 16) & 255, (ctr >>> 8) & 255, ctr & 255])); ctr++;
+    for (j = 0; j < 16 && i + j < data.length; j++) out.push(data[i + j] ^ ks[j]);
+  }
+  return out;
+}
+/** key, nonce (12) and data are arrays of byte numbers. Returns ciphertext + 16-byte tag. */
+function aesGcmEncrypt_(key, nonce, data) {
+  var w = aesKeys_(key), h = aesBlock_(w, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ct = gcmCtr_(w, nonce, data);
+  return ct.concat(gcmTag_(w, h, nonce, ct));
+}
+function aesGcmDecrypt_(key, nonce, data) {
+  if (data.length < 16) throw new Error('Smart Life reply was too short to decrypt');
+  var w = aesKeys_(key), h = aesBlock_(w, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ct = data.slice(0, data.length - 16), tag = data.slice(data.length - 16), t2 = gcmTag_(w, h, nonce, ct), bad = 0;
+  for (var i = 0; i < 16; i++) bad |= tag[i] ^ t2[i];
+  if (bad) throw new Error('Smart Life reply could not be decrypted (login out of date? sign in again in Setup)');
+  return gcmCtr_(w, nonce, ct);
+}
+function bytesOf_(str) { return Utilities.newBlob(str).getBytes().map(function (b) { return b & 255; }); }
+function bytesToStr_(arr) { return Utilities.newBlob(arr.map(function (b) { return b > 127 ? b - 256 : b; })).getDataAsString('UTF-8'); }
+function b64Bytes_(str) { return Utilities.base64Decode(str).map(function (b) { return b & 255; }); }
+function b64Of_(arr) { return Utilities.base64Encode(arr.map(function (b) { return b > 127 ? b - 256 : b; })); }
+function hexLower_(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += ((bytes[i] & 255) + 256).toString(16).slice(1); return s; }
+
+/** Pure: the per-request key and signature Smart Life's app protocol uses (same as the tuya_sharing library). */
+function tuyaSecret_(rid, refreshToken) {
+  var hashKey = hexLower_(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, rid + refreshToken));
+  return { hashKey: hashKey, secret: hexLower_(Utilities.computeHmacSha256Signature(hashKey, rid)).slice(0, 16) };
+}
+function tuyaSign_(hashKey, headers, queryEnc, bodyEnc) {
+  var order = ['X-appKey', 'X-requestId', 'X-sid', 'X-time', 'X-token'], parts = [];
+  order.forEach(function (k) { var v = headers[k] || ''; if (v !== '') parts.push(k + '=' + v); });
+  return hexLower_(Utilities.computeHmacSha256Signature(parts.join('||') + (queryEnc || '') + (bodyEnc || ''), hashKey));
+}
+function tuyaEncrypt_(text, secret, nonceStr) {
+  var nonce = nonceStr || (function () { var a = 'ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678', n = ''; for (var i = 0; i < 12; i++) n += a.charAt(Math.floor(Math.random() * a.length)); return n; })();
+  return b64Of_(bytesOf_(nonce).concat(aesGcmEncrypt_(bytesOf_(secret), bytesOf_(nonce), bytesOf_(text))));
+}
+function tuyaDecrypt_(b64, secret) { var raw = b64Bytes_(b64); return bytesToStr_(aesGcmDecrypt_(bytesOf_(secret), raw.slice(0, 12), raw.slice(12))); }
+
+var TUYA_LOGIN_HOST = 'https://apigw.iotbing.com', TUYA_CLIENT_ID = 'HA_3y9q4ak7g4ephrvke';
+
+/** Plain (unencrypted) sign-in calls. Only these two ever use anything but GET, and neither touches a device. */
+function tuyaLoginFetch_(method, path) {
+  var res = UrlFetchApp.fetch(TUYA_LOGIN_HOST + path, { method: method, muteHttpExceptions: true });
+  var j; try { j = JSON.parse(res.getContentText()); } catch (e) { throw new Error('Smart Life HTTP ' + res.getResponseCode() + ' (not understood)'); }
+  return j;
+}
+/** Step 1 of signing in: ask Smart Life for a QR code to scan with the app. The page draws it. */
+function tuyaLoginStart() {
+  var code = prop_('TUYA_USER_CODE');
+  if (!code) throw new Error('Save your Smart Life User Code first (Smart Life app: Me, Settings, Account and Security, User Code)');
+  var j = tuyaLoginFetch_('post', '/v1.0/m/life/home-assistant/qrcode/tokens?clientid=' + TUYA_CLIENT_ID + '&usercode=' + encodeURIComponent(code) + '&schema=haauthorize');
+  if (!j.success || !j.result || !j.result.qrcode) throw new Error('Smart Life refused that User Code: ' + (j.msg || 'no reason given'));
+  PropertiesService.getScriptProperties().setProperty('TUYA_PENDING', JSON.stringify({ token: j.result.qrcode, code: code, at: new Date().getTime() }));
+  return 'Scan this QR code in the Smart Life app (Me, then the scan icon at the top right) and approve it. Then press "Finish Smart Life sign-in".\ntuyaSmart--qrLogin?token=' + j.result.qrcode;
+}
+/** Step 2: after the scan, collect the login and keep it. */
+function tuyaLoginFinish() {
+  var props = PropertiesService.getScriptProperties(), p = parseJson_(props.getProperty('TUYA_PENDING'), null);
+  if (!p) throw new Error('Press "Start Smart Life sign-in" first');
+  if (p.code !== prop_('TUYA_USER_CODE')) throw new Error('The User Code changed. Press "Start Smart Life sign-in" again');
+  var j = tuyaLoginFetch_('get', '/v1.0/m/life/home-assistant/qrcode/tokens/' + encodeURIComponent(p.token) + '?clientid=' + TUYA_CLIENT_ID + '&usercode=' + encodeURIComponent(p.code));
+  if (!j.success || !j.result) return 'Not scanned yet (' + (j.msg || 'waiting') + '). Scan the QR code in the Smart Life app, approve, then press this again. If it has been a few minutes, press "Start Smart Life sign-in" for a new one.';
+  var r = j.result;
+  if (!r.refresh_token || !r.endpoint) throw new Error('Smart Life gave an unexpected reply');
+  props.setProperty('TUYA_SESSION', JSON.stringify({ code: p.code, endpoint: String(r.endpoint).replace(/\/+$/, ''), access: r.access_token, refresh: r.refresh_token, exp: Number(j.t || new Date().getTime()) + Number(r.expire_time || 0) * 1000 }));
+  props.deleteProperty('TUYA_PENDING');
+  return 'Signed in to Smart Life. Now press "Show my Smart Life devices", copy the heater\'s ID into Setup, then "Test Smart Life heater".';
+}
+
+function tuyaSession_() {
+  var s = parseJson_(PropertiesService.getScriptProperties().getProperty('TUYA_SESSION'), null);
+  if (!s || !s.refresh || !s.endpoint || s.code !== prop_('TUYA_USER_CODE')) throw new Error('Not signed in to Smart Life. In Setup: save the User Code, press "Start Smart Life sign-in", scan the QR code, then press "Finish Smart Life sign-in".');
+  return s;
+}
+
+/** One signed, encrypted GET. Only the lock-listed paths are ever sent, and device details only for the configured heater. */
+function tuyaCall_(path, params, sess, body) {
+  if (!TUYA_PATHS.some(function (re) { return re.test(path); })) throw new Error('READ-ONLY lock: ' + path + ' is not allowed');
+  if (/\/commands$/.test(path)) {
+    var cm = path.match(/^\/v1\.1\/m\/thing\/([A-Za-z0-9]+)\/commands$/), cs = body && body.commands;
+    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || cs[0].code !== 'temp_set' || typeof cs[0].value !== 'number' || params) throw new Error('READ-ONLY lock: only the heater target may be re-sent, and only unchanged');
+  } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
+  if (/\/devices\/detail$/.test(path) && (!params || params.devIds !== prop_('TUYA_DEVICE_ID'))) throw new Error('READ-ONLY lock: only the configured heater may be read');
+  var sm = path.match(/^\/v1\.1\/m\/life\/([A-Za-z0-9]+)\/specifications$/);
+  if (sm && sm[1] !== prop_('TUYA_DEVICE_ID')) throw new Error('READ-ONLY lock: only the configured heater may be read');
+  var s = sess || tuyaSession_();
+  var rid = Utilities.getUuid(), ks = tuyaSecret_(rid, s.refresh), headers = { 'X-appKey': TUYA_CLIENT_ID, 'X-requestId': rid, 'X-time': String(new Date().getTime()) };
+  if (s.access) headers['X-token'] = s.access;
+  var enc = '', url = s.endpoint + path;
+  if (params && Object.keys(params).length) { enc = tuyaEncrypt_(JSON.stringify(params), ks.secret); url += '?encdata=' + encodeURIComponent(enc); }
+  var benc = '', opts = { method: 'get', muteHttpExceptions: true, headers: headers };
+  if (body) { benc = tuyaEncrypt_(JSON.stringify(body), ks.secret); opts.method = 'post'; opts.contentType = 'application/json'; opts.payload = JSON.stringify({ encdata: benc }); }
+  headers['X-sign'] = tuyaSign_(ks.hashKey, headers, enc, benc);
+  var res = UrlFetchApp.fetch(url, opts);
+  var j; try { j = JSON.parse(res.getContentText()); } catch (e) { throw new Error('Smart Life HTTP ' + res.getResponseCode() + ' (not understood)'); }
+  if (j.success !== true) throw new Error('Smart Life said: ' + (j.msg || 'error') + ' (code ' + j.code + ')' + (/1010|1011|2017|token/i.test(j.code + ' ' + j.msg) ? '. The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in).' : ''));
+  if (!j.result) return { result: j.result, t: j.t };
+  var txt = tuyaDecrypt_(j.result, ks.secret);
+  try { return { result: JSON.parse(txt), t: j.t }; } catch (e) { return { result: txt, t: j.t }; }
+}
+
+/** Gets a fresh access token when the current one is nearly out of date. The refresh token changes each time, so it is saved straight away. */
+function tuyaFresh_() {
+  var s = tuyaSession_();
+  if (s.exp - 120000 > new Date().getTime()) return s;
+  var r = tuyaCall_('/v1.0/m/token/' + s.refresh, null, s);
+  if (!r || !r.result || !r.result.accessToken) throw new Error('Smart Life would not renew the login. Sign in again in Setup (Start, then Finish Smart Life sign-in).');
+  var n = { code: s.code, endpoint: s.endpoint, access: r.result.accessToken, refresh: r.result.refreshToken, exp: Number(r.t) + Number(r.result.expireTime) * 1000 };
+  PropertiesService.getScriptProperties().setProperty('TUYA_SESSION', JSON.stringify(n));
+  return n;
+}
+function tuyaGet_(path, params) { return tuyaCall_(path, params, tuyaFresh_()).result; }
+
+
+function tuyaDetail_() {
+  var r = tuyaGet_('/v1.0/m/life/ha/devices/detail', { devIds: prop_('TUYA_DEVICE_ID') }), d = (r || [])[0];
+  if (!d) throw new Error('Smart Life does not show a device with that ID on this account. Use "Show my Smart Life devices" and copy the ID again.');
+  if (d.online === false) throw new Error('The heater is offline in Smart Life');
+  return d;
+}
+function tuyaStatus_() { return tuyaDetail_().status || []; }
+
+/**
+ * Asks the heater to report by re-sending its own current target temperature, unchanged (a no-op for the heater).
+ * The lock allows exactly one command: temp_set, to the configured heater, and the value is read from the heater a moment before.
+ */
+function summerhouseRefresh() {
+  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
+  var before = summerhouseMap_(tuyaDetail_().status || [], summerhouseOverrides_());
+  var cur = summerhouseResend_();
+  Utilities.sleep(6000);
+  var after = summerhouseMap_(tuyaDetail_().status || [], summerhouseOverrides_());
+  return 'Re-sent the heater\'s current target (' + cur + '°C, unchanged). Room temperature reading before: ' + (before.temp === null ? '?' : before.temp) + '°C, after: ' + (after.temp === null ? '?' : after.temp) + '°C.' + (before.temp !== null && after.temp !== null && before.temp === after.temp ? ' It did not change, which can simply mean the room has not moved a degree.' : '');
+}
+
+/** Re-sends the heater's OWN current target temperature, unchanged (read just before, so it can never alter the setting). Returns the value. */
+function summerhouseResend_() {
+  var cur = null;
+  (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); });
+  if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature, so there is nothing safe to re-send');
+  tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: cur }] });
+  return cur;
+}
+
+/**
+ * Automatic version, run just before each saved reading: the heater only refreshes its room temperature in the cloud when it is
+ * "woken", and re-sending its own target does that. On unless TUYA_AUTO_REFRESH is "off". After a failure it waits 30 minutes
+ * before trying again so a problem can never turn into a stream of requests. Never throws. Returns true if it sent something.
+ */
+function summerhouseAutoNudge_() {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  if (String(prop_('TUYA_AUTO_REFRESH') || '').toLowerCase() === 'off') return false;
+  if (now - Number(props.getProperty('TUYA_NUDGE_FAIL_AT') || 0) < 30 * 60e3) return false;
+  try { var v = summerhouseResend_(); props.setProperty('TUYA_NUDGE_AT', String(now)); props.deleteProperty('TUYA_NUDGE_FAIL_AT'); return v !== null; }
+  catch (e) { props.setProperty('TUYA_NUDGE_FAIL_AT', String(now)); log_('WARN', 'Heater refresh: ' + e.message + ' (will try again in 30 minutes)'); return false; }
+}
+
+/** Read-only: what the heater says it can report and be told to do. Nothing is sent to it. */
+function summerhouseCapabilities() {
+  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
+  var d = tuyaDetail_(), sp = tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null) || {};
+  function line(x) { return x.code + ' (' + x.type + (x.values ? ' ' + String(x.values).slice(0, 90) : '') + ')'; }
+  return 'Heater: ' + (d.name || '?') + ', ' + (d.product_name || d.category || '?') + '. Online.\n' +
+    'It reports: ' + ((sp.status || []).map(line).join('; ') || 'nothing listed') + '.\n' +
+    'It can be told: ' + ((sp.functions || []).map(line).join('; ') || 'nothing listed') + '.\n' +
+    'Values now: ' + (d.status || []).map(function (x) { return x.code + '=' + x.value; }).join(', ') + '.';
+}
+
+/** Pure: turn the heater's list of {code, value} into temperature, heating state and power. Codes and scaling can be overridden in Setup. */
+function summerhouseMap_(list, overrides) {
+  var o = overrides || {}, m = {}, seen = [];
+  (list || []).forEach(function (x) { m[x.code] = x.value; seen.push(x.code + '=' + x.value); });
+  function pick(code, names) { if (code && m[code] !== undefined) return code; for (var i = 0; i < names.length; i++) if (m[names[i]] !== undefined) return names[i]; return null; }
+  var tc = pick(o.tempCode, ['temp_current', 'va_temperature', 'temp_indoor', 'current_temp', 'temperature', 'temp_value']);
+  var pc = pick(o.powerCode, ['cur_power', 'power_w', 'power']);
+  var sc = pick(o.switchCode, ['switch', 'switch_1', 'power_switch', 'Power']);
+  var temp = tc === null ? null : Number(m[tc]);
+  if (temp !== null) { if (Number(o.tempDiv) > 0) temp = temp / Number(o.tempDiv); else if (Math.abs(temp) > 60) temp = temp / 10; }
+  var power = pc === null ? null : Number(m[pc]) / (Number(o.powerDiv) > 0 ? Number(o.powerDiv) : 1);
+  var on = sc === null ? null : (m[sc] === true || m[sc] === 'on' || m[sc] === 1 || m[sc] === 'true');
+  var heating = power !== null && !isNaN(power) ? power > 50 : on;
+  return { temp: temp === null || isNaN(temp) ? null : temp, powerW: power === null || isNaN(power) ? null : power, on: on, heating: heating === null ? null : !!heating, codes: { temp: tc, power: pc, sw: sc }, seen: seen };
+}
+
+function summerhouseOverrides_() {
+  return { tempCode: prop_('TUYA_TEMP_CODE'), tempDiv: prop_('TUYA_TEMP_DIVISOR'), powerCode: prop_('TUYA_POWER_CODE'), powerDiv: prop_('TUYA_POWER_DIVISOR'), switchCode: prop_('TUYA_SWITCH_CODE') };
+}
+
+/**
+ * Outside weather at a moment, from the Open-Meteo copy we already hold: temperature (C), wind (m/s), sun on a flat surface (W/m2, mean of that hour)
+ * and cloud cover (%). Temperature, wind and cloud are blended between the hour marks; the sun value is Open-Meteo's mean of the hour just gone.
+ * Returns null fields for anything we do not hold.
+ */
+function weatherAt_(ms, cache) {
+  var c = cache === undefined ? weatherCache_() : cache;
+  var out = { temp: null, wind: null, sun: null, cloud: null, dir: null, rain: null, hum: null };
+  if (!c || !c.temps) return out;
+  var h = Math.floor(ms / 3600e3) * 3600e3, f = (ms - h) / 3600e3, a = c.temps[h], b = c.temps[h + 3600e3];
+  if (a !== undefined) out.temp = b !== undefined ? Number(a) + (Number(b) - Number(a)) * f : Number(a); else if (b !== undefined) out.temp = Number(b);
+  var wa = c.wx ? c.wx[h] : null, wb = c.wx ? c.wx[h + 3600e3] : null;
+  function has(x, i) { return x && x[i] !== null && x[i] !== undefined; }
+  function mix(i) { if (!has(wa, i)) return has(wb, i) ? Number(wb[i]) : null; if (!has(wb, i)) return Number(wa[i]); return Number(wa[i]) + (Number(wb[i]) - Number(wa[i])) * f; }
+  out.wind = mix(0); out.cloud = mix(2); out.hum = mix(5);
+  out.dir = f < 0.5 ? (has(wa, 3) ? Number(wa[3]) : (has(wb, 3) ? Number(wb[3]) : null)) : (has(wb, 3) ? Number(wb[3]) : (has(wa, 3) ? Number(wa[3]) : null));   // a compass bearing cannot be averaged: take the nearer hour
+  out.sun = has(wb, 1) ? Number(wb[1]) : null;      // Open-Meteo gives the mean of the hour just gone
+  out.rain = has(wb, 4) ? Number(wb[4]) : null;
+  return out;
+}
+/** The weather copy we hold: Open-Meteo's when we have it, otherwise the MET Norway one below. */
+function weatherCache_() {
+  var props = PropertiesService.getScriptProperties(), c = parseJson_(props.getProperty('OM_CACHE'), null);
+  return c && c.temps ? c : parseJson_(props.getProperty('WX_CACHE'), null);
+}
+
+/**
+ * Backup weather (free, no key) from MET Norway when Open-Meteo is refusing us: temperature, wind, cloud, humidity and rain for the next 3 days.
+ * Kept in its own copy so it never touches the solar forecast. Tried at most every 3 hours (every 30 minutes after a failure).
+ */
+function metWeather_() {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), c = parseJson_(props.getProperty('WX_CACHE'), null);
+  if (c && now - c.time < 3 * 3600e3) return c;
+  var failAt = Number(props.getProperty('WX_FAIL_AT') || 0);
+  if (failAt && now - failAt < 30 * 60e3) throw new Error('paused after a refusal, retrying soon');
+  var url = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=' + (Math.round(CONFIG.lat * 10000) / 10000) + '&lon=' + (Math.round(CONFIG.lon * 10000) / 10000);
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'solar-shadow-run/1.0 personal read-only home monitor' } });
+  if (res.getResponseCode() !== 200) { props.setProperty('WX_FAIL_AT', String(now)); throw new Error('MET Norway HTTP ' + res.getResponseCode()); }
+  var ts = JSON.parse(res.getContentText()).properties.timeseries.slice(0, 74), temps = {}, wx = {};
+  ts.forEach(function (e) {
+    var t = Date.parse(e.time), d = e.data && e.data.instant && e.data.instant.details; if (!d || t % 3600e3 !== 0 || d.air_temperature === undefined) return;
+    temps[t] = d.air_temperature; wx[t] = [d.wind_speed === undefined ? null : d.wind_speed, null, d.cloud_area_fraction === undefined ? null : d.cloud_area_fraction, d.wind_from_direction === undefined ? null : d.wind_from_direction, null, d.relative_humidity === undefined ? null : d.relative_humidity];
+  });
+  ts.forEach(function (e) {   // rain over the hour that ENDS at a mark = the previous entry's next hour
+    var n = e.data && e.data.next_1_hours, t = Date.parse(e.time) + 3600e3;
+    if (n && n.details && n.details.precipitation_amount !== undefined && wx[t]) wx[t][4] = n.details.precipitation_amount;
+  });
+  var out = { time: now, temps: temps, wx: wx, src: 'MET Norway' };
+  props.setProperty('WX_CACHE', JSON.stringify(out)); props.deleteProperty('WX_FAIL_AT');
+  return out;
+}
+
+function outsideTempNow_() { return weatherAt_(new Date().getTime()).temp; }
+
+/** Owner-only helper: lists the devices on the linked Smart Life account (names and IDs) so the heater can be picked. Reads only. */
+function tuyaListDevices() {
+  tuyaSession_();
+  var homes = tuyaGet_('/v1.0/m/life/users/homes') || [], out = [];
+  homes.forEach(function (h) { (tuyaGet_('/v1.0/m/life/ha/home/devices', { homeId: String(h.ownerId) }) || []).forEach(function (d) { out.push(d); }); });
+  if (!out.length) return 'No devices found on this Smart Life account.';
+  return out.length + ' device' + (out.length === 1 ? '' : 's') + ' found. Copy the ID of the heater into "Heater device ID" (the others are never read): ' +
+    out.map(function (d) { return (d.name || 'unnamed') + (d.category ? ' [' + d.category + ']' : '') + (d.online === false ? ' (offline)' : '') + ' = ' + d.id; }).join('; ');
+}
+
+function summerhouseTest() {
+  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
+  var d = tuyaDetail_(), mp = summerhouseMap_(d.status || [], summerhouseOverrides_()), st = mp.seen;
+  return 'The heater reports ' + st.length + ' values. Room temperature: ' + (mp.temp === null ? 'NOT FOUND (set the temperature code in Setup)' : mp.temp.toFixed(1) + '°C') +
+    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is judged from the switch)' : Math.round(mp.powerW) + ' W') +
+    '. Everything it sends: ' + mp.seen.join(', ');
+}
+
+function summerhouseSample_() {
+  if (!summerhouseConfigured_()) return 'not set up';
+  if (summerhouseAutoNudge_()) Utilities.sleep(6000);   // wake the heater so the room temperature is current
+  var mp = heaterNow_();
+  if (mp.temp === null) throw new Error('No room temperature found in what the heater sends: ' + mp.seen.join(', ').slice(0, 160));
+  if (weatherAt_(new Date().getTime()).temp === null) { try { metWeather_(); } catch (e) { log_('WARN', 'Backup weather: ' + e.message); } }
+  var wx = weatherAt_(new Date().getTime()), out = wx.temp, sh = sheet_('Summerhouse');
+  function r1(v) { return v === null ? '' : Math.round(v * 10) / 10; }
+  if (sh.getLastRow() === 0) sh.appendRow(SH_HEAD);
+  sh.appendRow([new Date(), Math.round(mp.temp * 10) / 10, mp.heating ? 1 : 0, mp.powerW === null ? '' : Math.round(mp.powerW), out === null ? '' : Math.round(out * 10) / 10, mp.on === null ? '' : (mp.on ? 1 : 0), r1(wx.wind), wx.sun === null ? '' : Math.round(wx.sun), wx.cloud === null ? '' : Math.round(wx.cloud), wx.dir === null ? '' : Math.round(wx.dir), r1(wx.rain), wx.hum === null ? '' : Math.round(wx.hum)]);
+  return 'saved ' + mp.temp.toFixed(1) + '°C';
+}
+
+/** Called after every inverter read. Never allowed to break the read. */
+function summerhouseSampleSafe_() {
+  if (!summerhouseConfigured_()) return;
+  try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); }
+}
+
+/** Pure. Least squares through the origin: y ~ sum(coef[i] * X[i]). Returns coefficients (tiny ridge keeps it stable), or null. */
+function lsq_(X, y) {
+  var p = X[0].length, A = [], b = [], i, j, k;
+  for (i = 0; i < p; i++) { A.push([]); for (j = 0; j < p; j++) A[i].push(0); b.push(0); }
+  X.forEach(function (row, n) { for (i = 0; i < p; i++) { b[i] += row[i] * y[n]; for (j = 0; j < p; j++) A[i][j] += row[i] * row[j]; } });
+  for (i = 0; i < p; i++) A[i][i] += 1e-9 + A[i][i] * 1e-9;
+  for (i = 0; i < p; i++) {
+    var piv = i; for (k = i + 1; k < p; k++) if (Math.abs(A[k][i]) > Math.abs(A[piv][i])) piv = k;
+    if (Math.abs(A[piv][i]) < 1e-12) return null;
+    var tr = A[i]; A[i] = A[piv]; A[piv] = tr; var tb = b[i]; b[i] = b[piv]; b[piv] = tb;
+    for (k = i + 1; k < p; k++) { var f = A[k][i] / A[i][i]; for (j = i; j < p; j++) A[k][j] -= f * A[i][j]; b[k] -= f * b[i]; }
+  }
+  var x = []; for (i = p - 1; i >= 0; i--) { var s = b[i]; for (j = i + 1; j < p; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
+  return x;
+}
+
+function windQuad_(deg) { var d = ((Number(deg) % 360) + 360) % 360; return d >= 315 || d < 45 ? 0 : d < 135 ? 1 : d < 225 ? 2 : 3; }   // 0 north, 1 east, 2 south, 3 west (where the wind comes from)
+
+/**
+ * Pure. rows: chronological [{t, temp, heat, out, wind, dir, rain, sun}]. Looks at stretches of about 40 minutes where the heater state did not
+ * change and the readings were regular, and fits
+ *   rate of change = (heater on ? h : 0) - (k + kw*wind + kr*rain) * (inside - outside) + s * sun
+ * k = heat loss per degree of gap (per hour), kw = extra loss per m/s of wind (one figure, or one per compass quarter once there is enough
+ * data from every direction), kr = extra loss per mm/h of rain, s = degrees per hour per W/m2 of sunshine, h = degrees per hour from the heater.
+ * A term that comes out the wrong way round is dropped and the rest refitted.
+ */
+function thermalFit_(rows) {
+  var WIN = 40 * 60e3, MAXGAP = 25 * 60e3, offs = [], ons = [], i, j, k, ok, q;
+  function has(v) { return v !== null && v !== undefined; }
+  for (i = 0; i < rows.length - 1; i++) {
+    if (rows[i].out === null || rows[i].temp === null) continue;
+    ok = true; j = i;
+    while (j < rows.length - 1 && rows[j].t - rows[i].t < WIN) {
+      j++;
+      if (rows[j].t - rows[j - 1].t > MAXGAP || rows[j].heat !== rows[i].heat || rows[j].out === null) { ok = false; break; }
+    }
+    if (!ok || rows[j].t - rows[i].t < WIN) continue;
+    var n = 0, sg = 0, sgw = 0, ss = 0, sgr = 0, nw = 0, nsun = 0, nr = 0, gq = [0, 0, 0, 0], cq = [0, 0, 0, 0], nd = 0;
+    for (k = i; k <= j; k++) {
+      var g = rows[k].temp - rows[k].out, r = rows[k]; sg += g; n++;
+      if (has(r.wind)) { sgw += g * r.wind; nw++; if (has(r.dir)) { gq[windQuad_(r.dir)] += g * r.wind; cq[windQuad_(r.dir)]++; nd++; } }
+      if (has(r.sun)) { ss += r.sun; nsun++; }
+      if (has(r.rain)) { sgr += g * r.rain; nr++; }
+    }
+    var dt = (rows[j].t - rows[i].t) / 3600e3;
+    var w = { g: sg / n, gw: nw === n ? sgw / n : null, s: nsun === n ? ss / n : null, gr: nr === n ? sgr / n : null, r: (rows[j].temp - rows[i].temp) / dt,
+      gq: nd === n && nw === n ? gq.map(function (v) { return v / n; }) : null, wd: nw === n ? sgw / n : 0 };
+    (rows[i].heat ? ons : offs).push(w);
+  }
+  var offUse = offs.filter(function (w) { return Math.abs(w.g) >= 2; });
+  function count(f) { return offUse.filter(f).length; }
+  var useWind = count(function (w) { return w.gw !== null; }) >= 40, useSun = count(function (w) { return w.s !== null; }) >= 40;
+  var useRain = count(function (w) { return w.gr !== null && w.gr > 0.05; }) >= 12;
+  // one wind figure per compass quarter, only once every quarter has windy stretches behind it
+  var quadN = [0, 1, 2, 3].map(function (q) { return count(function (w) { return w.gq !== null && w.gq[q] > 1; }); });
+  var useQuad = useWind && quadN.every(function (x) { return x >= 15; });
+  var cols = ['g']; if (useQuad) cols.push('q0', 'q1', 'q2', 'q3'); else if (useWind) cols.push('gw'); if (useRain) cols.push('gr'); if (useSun) cols.push('s');
+  function feat(w, c) { return c === 'g' || c === 'gw' || c === 'gr' ? (w[c]) : c === 's' ? w.s : (w.gq === null ? null : w.gq[Number(c.slice(1))]); }
+  function sgn(c) { return c === 's' ? 1 : -1; }
+  var coef = null, tries = 0;
+  while (tries++ < 8) {
+    var pool = offUse.filter(function (w) { return cols.every(function (c) { return feat(w, c) !== null; }); });
+    if (pool.length < 8) { coef = null; break; }
+    var sol = lsq_(pool.map(function (w) { return cols.map(function (c) { return sgn(c) * feat(w, c); }); }), pool.map(function (w) { return w.r; }));
+    if (!sol) { coef = null; break; }
+    var bad = -1; cols.forEach(function (c, p) { if (sol[p] < 0 && bad < 0) bad = p; });   // every fitted term must act the physical way round
+    if (bad < 0) { coef = {}; cols.forEach(function (c, p) { coef[c] = sol[p]; }); break; }
+    if (cols[bad] === 'g') { coef = null; break; }
+    cols.splice(bad, 1);
+  }
+  var kk = coef ? coef.g : null, hh = null, kwq = null, kw = 0, kr = coef && coef.gr !== undefined ? coef.gr : 0, sun = coef && coef.s !== undefined ? coef.s : 0;
+  if (coef) {
+    if (coef.gw !== undefined) kw = coef.gw;
+    if (cols.some(function (c) { return /^q\d$/.test(c); })) kwq = [0, 1, 2, 3].map(function (p) { return coef['q' + p] || 0; });
+  }
+  if (kk !== null && kk > 0 && ons.length) {
+    var tot = 0, cnt = 0;
+    ons.forEach(function (w) {
+      var pred = -(kk * w.g) + (w.s !== null ? sun * w.s : 0) - (w.gr !== null ? kr * w.gr : 0);
+      if (kwq) { if (w.gq !== null) for (q = 0; q < 4; q++) pred -= kwq[q] * w.gq[q]; } else if (w.gw !== null) pred -= kw * w.gw;
+      tot += w.r - pred; cnt++;
+    });
+    hh = tot / cnt; if (hh <= 0) hh = null;
+  } else kk = null;
+  return { k: kk, kw: kw, kwq: kwq, kr: kr, s: sun, h: hh, nOff: offUse.length, nOn: ons.length, tauH: kk ? 1 / kk : null,
+    usesWind: kw > 0 || (kwq !== null && kwq.some(function (v) { return v > 0; })), usesDirection: kwq !== null, usesRain: kr > 0, usesSun: sun > 0,
+    ready: kk !== null && hh !== null && offUse.length >= 24 && ons.length >= 12 };
+}
+
+/** The saved heater samples of the last 60 days as plain objects. */
+function summerhouseRows_(now) {
+  return lastRows_('Summerhouse', 12, now - 60 * 86400e3).map(function (r) {
+    function num(v) { return v === '' || v === null || v === undefined ? null : Number(v); }
+    return { t: new Date(r[0]).getTime(), temp: num(r[1]), heat: Number(r[2]) === 1, power: num(r[3]), out: num(r[4]), wind: num(r[6]), sun: num(r[7]), cloud: num(r[8]), dir: num(r[9]), rain: num(r[10]), hum: num(r[11]) };
+  });
+}
+
+function getSummerhouse(key) {
+  requireView_(key);
+  if (!summerhouseConfigured_()) return { configured: false };
+  var now = new Date().getTime(), rows = summerhouseRows_(now);
+  var last = rows.length ? rows[rows.length - 1] : null, fit = thermalFit_(rows);
+  var since = now - 48 * 3600e3, series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { return [r.t, r.temp, r.out, r.heat ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
+  var cache = weatherCache_(), fc = [];
+  for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
+  return { configured: true, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
+    latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
+    series: series, forecast: fc, model: fit };
+}
+
+
+// ======== Brain.gs ========
+/**
+ * Brain.gs - the "Our software" page: what the app is doing right now, why, what it has learned, what information is reaching it, and what has changed.
+ * Read-only. It only reads sheets and saved values, and sends nothing anywhere. Everything is plain text and numbers for the page to show.
+ */
+var BRAIN_SAYS = { GRID_CHARGE: 'charge the battery from the grid', SOLAR_CHARGE: 'charge the battery from the sun', DISCHARGE: 'run the house from the battery', EXPORT: 'sell to the grid', HOLD: 'leave the battery alone' };
+var BRAIN_SHORT = { GRID_CHARGE: 'Charge (grid)', SOLAR_CHARGE: 'Charge (sun)', DISCHARGE: 'Use battery', EXPORT: 'Sell', HOLD: 'Hold' };
+var BRAIN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function brainClock_(ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'EEE HH:mm'); }
+function brainAgo_(ms, now) { var m = Math.round((now - ms) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : m < 2880 ? Math.round(m / 6) / 10 + ' hours ago' : Math.round(m / 1440) + ' days ago'; }
+function brainP_(v) { return Math.round(v * 10) / 10 + 'p'; }
+
+/** Pure: groups consecutive half hours with the same action into blocks. */
+function brainBlocks_(plan) {
+  var out = [];
+  plan.forEach(function (r) {
+    var b = out.length ? out[out.length - 1] : null;
+    if (b && b.a === r.a) { b.to = r.t + SLOT_MS; b.n++; b.bs += r.b; b.imp += r.imp; }
+    else out.push({ from: r.t, to: r.t + SLOT_MS, a: r.a, n: 1, bs: r.b, imp: r.imp });
+  });
+  return out.map(function (b) { return { from: b.from, to: b.to, a: b.a, battKw: Math.round(b.bs / b.n * 100) / 100, impP: Math.round(b.imp / b.n * 10) / 10 }; });
+}
+
+/** Pure: one plain sentence for why the plan does what it does in the current half hour. */
+function brainWhy_(plan) {
+  if (!plan.length) return 'There is no plan yet.';
+  var r = plan[0], imps = plan.map(function (x) { return x.imp; }), cheaper = imps.filter(function (v) { return v < r.imp - 0.01; }).length, share = Math.round(cheaper / imps.length * 100);
+  var lo = plan.reduce(function (a, x) { return x.imp < a.imp ? x : a; }, plan[0]), hi = plan.reduce(function (a, x) { return x.imp > a.imp ? x : a; }, plan[0]);
+  var prices = 'Price now ' + brainP_(r.imp) + '; cheapest coming up ' + brainP_(lo.imp) + ' at ' + brainClock_(lo.t) + '; dearest ' + brainP_(hi.imp) + ' at ' + brainClock_(hi.t) + '.';
+  if (r.a === 'GRID_CHARGE') return 'It would buy from the grid now: only ' + share + '% of the next 24 hours is cheaper than now, and stored cheap energy replaces dearer buying later. ' + prices;
+  if (r.a === 'SOLAR_CHARGE') return 'It would let the sun fill the battery: the roof is expected to make about ' + Math.round(r.pv * 100) / 100 + ' kW against a house need of ' + Math.round(r.load * 100) / 100 + ' kW. ' + prices;
+  if (r.a === 'DISCHARGE') return 'It would run the house from the battery: ' + share + '% of the next 24 hours is cheaper than now, so using stored energy avoids buying at ' + brainP_(r.imp) + '. ' + prices;
+  if (r.a === 'EXPORT') return 'It would sell to the grid: the export price (' + brainP_(r.exp) + ') beats keeping the energy for later. ' + prices;
+  return 'It would leave the battery alone: nothing it can see beats the current plan at these prices. ' + prices;
+}
+
+function brainNow_(status, last, plan, now) {
+  var it = [], p0 = plan[0];
+  it.push({ state: last && (now - msOf_(last.time)) < 40 * 60e3 ? 'ok' : 'warn', head: 'Latest inverter reading', text: last ? brainAgo_(msOf_(last.time), now) + '. Battery ' + last.m.socPct + '%, solar ' + last.m.pvKw + ' kW, house ' + last.m.loadKw + ' kW, grid ' + last.m.gridKw + ' kW.' : 'None yet.' });
+  if (!plan.length) { it.push({ state: 'wait', head: 'Plan', text: 'No plan yet. It is made once every half hour after a reading.' }); return { title: 'What it is doing now', items: it }; }
+  it.push({ state: 'info', head: 'If it were in charge right now', text: 'It would ' + (BRAIN_SAYS[p0.a] || p0.a) + ' (plan made ' + (status.time ? brainAgo_(msOf_(status.time), now) : '?') + '). It is not in charge: the inverter keeps following Solis AI.' });
+  it.push({ state: 'info', head: 'Why', text: brainWhy_(plan) });
+  var sol = 0, load = 0, imp = 0, exp = 0, mn = 1e9, mx = -1e9;
+  plan.forEach(function (r) { sol += r.pv * 0.5; load += r.load * 0.5; if (r.g > 0) imp += r.g * 0.5; else exp -= r.g * 0.5; mn = Math.min(mn, r.soc); mx = Math.max(mx, r.soc); });
+  it.push({ state: 'info', head: 'Next ' + Math.round(plan.length / 2) + ' hours it expects', text: 'Solar ' + (Math.round(sol * 10) / 10) + ' kWh (after the learned correction x' + (Math.round(Number(status.pvCal || 1) * 1000) / 1000) + ' and caution x' + status.hedge + '), house use ' + (Math.round(load * 10) / 10) + ' kWh, buying ' + (Math.round(imp * 10) / 10) + ' kWh from the grid, selling ' + (Math.round(exp * 10) / 10) + ' kWh. Battery between ' + Math.round(mn * 10) / 10 + ' and ' + Math.round(mx * 10) / 10 + ' kWh.' });
+  it.push({ state: 'info', head: 'Cost of the whole plan', text: 'About ' + (Math.round(Number(status.costP || 0)) / 100).toFixed(2) + ' GBP over the planning window (about 2 days), including wear on the battery.' });
+  return { title: 'What it is doing now', items: it, table: { cols: ['From', 'Until', 'Plan', 'kW', 'p/kWh'], rows: brainBlocks_(plan).slice(0, 14).map(function (b) { return [brainClock_(b.from), brainClock_(b.to), BRAIN_SHORT[b.a] || b.a, b.battKw, b.impP]; }) } };
+}
+
+function brainHeaterText_() {
+  var h = CONFIG.heater; if (!h || !h.schedule || !h.schedule.length) return 'none';
+  return h.kw + ' kW ' + h.schedule.map(function (s) { return s.days.map(function (d) { return BRAIN_DAYS[d % 7]; }).join('/') + ' ' + s.from + ':00-' + s.to + ':00'; }).join(', ');
+}
+
+function brainLearned_(status, now, plan) {
+  var it = [], L = learnedCal_();
+  it.push({ state: L.days >= 2 ? 'ok' : 'wait', head: 'Solar forecast correction', text: 'Currently x' + (Math.round(Number(status.pvCal || 1) * 1000) / 1000) + ' on the forecast sun. ' + (L.days >= 2 ? 'Learned from ' + L.days + ' recent days of forecast versus real solar; newer days count more (half life 7 days).' : 'Learning: it needs 2 days with usable readings, so it stays at 1.0 until then.') + ' Updates with every reading.' });
+  var tl = sheet_('Tuning'), tn = tl.getLastRow(), lastT = tn > 1 ? tl.getRange(tn, 1, 1, 5).getValues()[0] : null;
+  it.push({ state: lastT ? 'ok' : 'wait', head: 'Solar caution (how much of the forecast sun it trusts)', text: 'Now ' + (status.hedge === undefined ? learnedHedge_() : status.hedge) + '. ' + (lastT ? 'Last weekly check ' + brainAgo_(msOf_(lastT[0]), now) + ': ' + (Number(lastT[2]) === Number(lastT[3]) ? 'kept it' : 'moved it ' + lastT[2] + ' to ' + lastT[3]) + ' (' + String(lastT[4]).slice(-110) + ').' : 'It re-tests itself once a week on the last 14 finished days and needs 7 usable days first.') });
+  var days = {}, rd = lastRows_('Readings', 6, now - 28 * 86400e3); rd.forEach(function (r) { days[localDate_(new Date(r[0]).getTime())] = 1; });
+  var nd = Object.keys(days).length, learnedKwh = 0, priorKwh = 0;
+  plan.forEach(function (r) { learnedKwh += r.load * 0.5; priorKwh += fallbackLoad_(new Date(r.t)) * 0.5; });
+  it.push({ state: nd >= 7 ? 'ok' : 'wait', head: 'House use pattern', text: nd + ' days of readings so far (it uses up to 28, recent days counting more, each weekday and half hour separately). ' + (plan.length ? 'For the next ' + Math.round(plan.length / 2) + ' hours it now expects ' + Math.round(learnedKwh * 10) / 10 + ' kWh; the built-in starting guess would have said ' + Math.round(priorKwh * 10) / 10 + ' kWh.' : '') + ' Updates with every reading.' });
+  it.push({ state: 'warn', head: 'Weather and the planner', text: 'The solar plan uses the forecast sun and cloud (corrected by what it learned). It does NOT yet use outside temperature or wind to predict house use, so a very cold or windy day will not change its guess. The house pattern above learns from what really happened instead.' });
+  it.push({ state: 'warn', head: 'Summerhouse heater in the plan', text: 'The planner still uses a fixed guess for the heater: ' + brainHeaterText_() + '. The summerhouse monitor is learning the real behaviour but is not feeding the planner yet.' });
+  if (summerhouseConfigured_()) {
+    var rows = summerhouseRows_(now), fit = thermalFit_(rows);
+    var used = [fit.usesWind ? 'wind' : null, fit.usesDirection ? 'wind direction' : null, fit.usesRain ? 'rain' : null, fit.usesSun ? 'sunshine' : null].filter(function (x) { return x; });
+    it.push({ state: fit.ready ? 'ok' : 'wait', head: 'Summerhouse: how it heats and cools', text: rows.length + ' readings. ' + (fit.ready ? 'Model ready' + (fit.tauH ? ': the room loses heat with a time constant of about ' + Math.round(fit.tauH * 10) / 10 + ' hours' : '') + '. Weather it has found to matter: ' + (used.length ? used.join(', ') : 'none yet (it only adds a factor when the data clearly supports it)') + '.' : 'Still learning: it has ' + fit.nOff + ' cooling and ' + fit.nOn + ' heating spells and needs about 24 and 12. It refits from all the data each time the page is opened, and adds wind, direction, rain and sun only when the data supports them.') });
+  } else it.push({ state: 'na', head: 'Summerhouse: how it heats and cools', text: 'Not set up yet (Setup, Summerhouse heater).' });
+  return { title: 'What it has learned, and is it adapting', items: it };
+}
+
+function brainSources_(props, now) {
+  var it = [], last = parseJson_(props.getProperty('LAST_READING'), null), fails = Number(props.getProperty('FAILS') || 0);
+  it.push({ state: last && now - msOf_(last.time) < 40 * 60e3 && !fails ? 'ok' : 'warn', head: 'Solis inverter', text: (last ? 'Last reading ' + brainAgo_(msOf_(last.time), now) : 'No reading yet') + (fails ? '; ' + fails + ' failed in a row' : '') + '.' });
+  var pm = priceMap_(), ks = Object.keys(pm).map(Number), maxP = ks.length ? Math.max.apply(null, ks) : 0, ahead = (maxP + SLOT_MS - now) / 3600e3;
+  it.push({ state: ahead >= 6 ? 'ok' : 'warn', head: 'Octopus prices', text: ks.length ? 'Prices known until ' + brainClock_(maxP + SLOT_MS) + ' (' + Math.max(0, Math.round(ahead)) + ' hours ahead). Tomorrow\'s arrive about 4pm.' : 'None held yet.' });
+  var om = parseJson_(props.getProperty('OM_CACHE'), null), failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
+  it.push({ state: om && now - om.time < OM_FRESH_MS ? 'ok' : failAt ? 'warn' : 'wait', head: 'Open-Meteo (weather and sun forecast)', text: om ? 'Forecast fetched ' + brainAgo_(om.time, now) + '.' : 'No copy held.' + (failAt ? ' It refused us ' + brainAgo_(failAt, now) + ' (a shared-address limit); we pause 30 minutes between tries and use backups meanwhile.' : '') });
+  var wx = parseJson_(props.getProperty('WX_CACHE'), null);
+  it.push({ state: wx ? 'ok' : 'na', head: 'MET Norway (backup weather)', text: wx ? 'Used when Open-Meteo is unavailable: copy from ' + brainAgo_(wx.time, now) + ' (temperature, wind, cloud, humidity, rain; no sunshine).' : 'Not needed so far.' });
+  if (solcastConfigured_()) { var sn = solcastSnapObjs_(now - 36 * 3600e3), ls = sn.length ? sn[sn.length - 1].made : 0; it.push({ state: ls && now - ls < 14 * 3600e3 ? 'ok' : 'warn', head: 'Solcast (second solar forecast)', text: ls ? 'Latest forecast ' + brainAgo_(ls, now) + '.' : 'None in the last 36 hours.' }); }
+  var od = lastRows_('OctopusDays', OCT_HEAD.length, 0); if (prop_('OCTOPUS_API_KEY')) it.push({ state: od.length ? 'ok' : 'wait', head: 'Octopus smart meter days', text: od.length ? od.length + ' finished days held, newest ' + String(od[od.length - 1][0] instanceof Date ? localDate_(od[od.length - 1][0].getTime()) : od[od.length - 1][0]).slice(0, 10) + '.' : 'None loaded yet (Setup, Load meter data from Octopus).' });
+  if (summerhouseConfigured_()) { var sr = summerhouseRows_(now), sl = sr.length ? sr[sr.length - 1] : null; it.push({ state: sl && now - sl.t < 40 * 60e3 ? 'ok' : 'warn', head: 'Smart Life heater', text: sl ? 'Last sample ' + brainAgo_(sl.t, now) + ': ' + sl.temp + '°C (the heater only refreshes its temperature now and then, so a flat line can mean it has not updated).' : 'No samples yet.' }); }
+  return { title: 'Where its information comes from', items: it };
+}
+
+function brainWeather_(now) {
+  if (!summerhouseConfigured_()) return null;
+  var rows = summerhouseRows_(now).filter(function (r) { return r.t >= now - 48 * 3600e3; }), n = rows.length, wxc = weatherCache_();
+  var F = [['Outside temperature', 'out'], ['Wind speed', 'wind'], ['Wind direction', 'dir'], ['Sunshine', 'sun'], ['Cloud', 'cloud'], ['Rain', 'rain'], ['Humidity', 'hum']];
+  return { title: 'Weather it has kept (last 48 hours of heater samples)', intro: n ? 'Each heater sample is stored with the weather at that moment, so the model can learn from it. Missing values are left blank, never guessed.' : 'No samples in the last 48 hours.', items: [],
+    table: { cols: ['Weather', 'Have', 'Share', 'Latest'], rows: n ? F.map(function (f) { var have = rows.filter(function (r) { return r[f[1]] !== null; }), lastV = have.length ? have[have.length - 1][f[1]] : null; return [f[0], have.length + ' of ' + n, Math.round(have.length / n * 100) + '%', lastV === null ? '-' : Math.round(lastV * 10) / 10]; }) : [] }, source: wxc ? (wxc.src || 'Open-Meteo') : 'none yet' };
+}
+
+function brainChanges_() {
+  var it = [], tl = sheet_('Tuning'), tn = tl.getLastRow();
+  if (tn > 1) tl.getRange(Math.max(2, tn - 3), 1, Math.min(4, tn - 1), 5).getValues().reverse().forEach(function (r) { it.push({ state: 'info', head: Utilities.formatDate(new Date(r[0]), CONFIG.tz, 'd MMM') + ': ' + r[1], text: (Number(r[2]) === Number(r[3]) ? 'kept at ' + r[2] : 'changed ' + r[2] + ' to ' + r[3]) + '. ' + String(r[4]).slice(-160) }); });
+  var lg = sheet_('Log'), ln = lg.getLastRow(), seen = 0;
+  if (ln > 1) lg.getRange(Math.max(2, ln - 80), 1, Math.min(81, ln - 1), 3).getValues().reverse().forEach(function (r) {
+    if (seen >= 8 || (r[1] !== 'WARN' && r[1] !== 'ERROR')) return; seen++;
+    var msg = String(r[2]); ['SOLIS_KEY_SECRET', 'SOLIS_KEY_ID', 'OCTOPUS_API_KEY', 'SOLCAST_API_KEY', 'GITHUB_TOKEN', 'TUYA_USER_CODE'].forEach(function (k) { var sv = prop_(k); if (sv && sv.length > 3) msg = msg.split(sv).join('[hidden]'); });
+    it.push({ state: r[1] === 'ERROR' ? 'crit' : 'warn', head: Utilities.formatDate(new Date(r[0]), CONFIG.tz, 'EEE HH:mm') + ' ' + r[1].toLowerCase(), text: msg.slice(0, 220) });
+  });
+  if (!it.length) it.push({ state: 'ok', head: 'Nothing to report', text: 'No self-tuning changes and no recent warnings.' });
+  return { title: 'Recent changes and warnings', items: it };
+}
+
+/** Everything the "Our software" page shows. */
+function getBrain(key) {
+  requireView_(key);
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  var status = parseJson_(props.getProperty('STATUS'), {}), last = parseJson_(props.getProperty('LAST_READING'), null);
+  var ps = sheet_('PlanLatest'), n = Math.min(Math.max(ps.getLastRow() - 1, 0), 48), plan = [];
+  if (n > 0) plan = ps.getRange(2, 1, n, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: r[1], b: Number(r[2]), g: Number(r[3]), soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; });
+  var secs = [brainNow_(status, last, plan, now), brainLearned_(status, now, plan), brainSources_(props, now), brainWeather_(now), brainChanges_()].filter(function (x) { return x; });
+  return { generated: now, tz: CONFIG.tz, sections: secs };
+}
+
+
+// ======== Day.gs ========
+/**
+ * Day.gs - the day picker on the dashboard. For any day since the system was commissioned it gives, half hour by half hour:
+ * the real solar, house use, grid and battery flows, the price, what our planner would have done with what it knew at the time,
+ * and what the saved solar forecast had said. READ-ONLY: it reads our own sheets and writes only a saved copy of the picture (DayPacks).
+ * Finished days are worked out once and kept; today is refreshed every 10 minutes.
+ */
+var DAYPACK_TODAY_MS = 10 * 60e3;
+
+function dayCacheGet_(dateStr) {
+  var sh = sheet_('DayPacks'), last = sh.getLastRow(); if (last < 2) return null;
+  var vals = sh.getRange(2, 1, last - 1, 3).getValues();
+  for (var i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][0] instanceof Date ? localDate_(vals[i][0].getTime()) : vals[i][0]).slice(0, 10) === dateStr) {
+      var p = parseJson_(vals[i][2], null); return p ? { row: i + 2, made: new Date(vals[i][1]).getTime() || Number(vals[i][1]) || 0, pack: p } : null;
+    }
+  }
+  return null;
+}
+function dayCachePut_(dateStr, now, pack) {
+  var sh = sheet_('DayPacks'), old = dayCacheGet_(dateStr), json = JSON.stringify(pack);
+  if (json.length > 45000) return;
+  if (old) sh.getRange(old.row, 1, 1, 3).setValues([[dateStr, now, json]]); else sh.appendRow([dateStr, now, json]);
+}
+
+function dayArr_(a, d, have) { return a.map(function (v, i) { return (have && !have[i]) || v === null || v === undefined || isNaN(v) ? null : round_(v, d); }); }
+
+/** Builds the whole picture for one day. Pure of side effects. */
+function dayPackBuild_(dateStr, now) {
+  var start = dayStartMs_(dateStr), full = nextDayStartMs_(start), end = Math.min(full, slotStart_(new Date(now)));
+  var out = { date: dateStr, startMs: start, fullDay: end >= full, tz: CONFIG.tz, capKwh: CONFIG.planner.capKwh };
+  var filled = parseJson_(prop_('HIST_FILLED', '{}'), {});
+  out.filled = !!filled[dateStr];
+  if (end - start < 2 * SLOT_MS) { out.error = 'Nothing to show for this day yet.'; return out; }
+  var inp = dayInputs_(start, end), act = inp.act, fc = makeForecastAt_(inp.snaps, act.slots, inp.ctx), res = scoreWindow_(act, fc.at, plannerOverrides_());
+  out.coverage = round_(act.coverage, 3);
+  out.histReadings = histReadings_(start).filter(function (r) { return new Date(r[0]).getTime() < full; }).length;
+  out.canFill = act.coverage < 0.95 && !out.filled;
+  if (act.coverage === 0) { out.error = 'No readings for this day' + (out.canFill ? '. Press "Load past days from Solis" in Setup to fill it in.' : '.'); return out; }
+  if (res.error) { out.error = res.error + (out.canFill ? '. Press "Load past days from Solis" in Setup to fill it in.' : ''); return out; }
+  out.forecastCoverage = round_(forecastCoverage_(fc, act.slots), 3);
+  out.oursReliable = out.forecastCoverage >= CONFIG.shadow.minForecastCoverage;
+  var s = act.slots, minImp = 1e9; s.forEach(function (x) { if (x.imp < minImp) minImp = x.imp; });
+  out.n = s.length;
+  var have = s.map(function (x) { return !!x.ok; });
+  out.have = have.map(function (b) { return b ? 1 : 0; });
+  out.pvKw = dayArr_(s.map(function (x) { return x.pv; }), 2, have);
+  out.loadKw = dayArr_(s.map(function (x) { return x.load; }), 2, have);
+  out.importKwh = dayArr_(s.map(function (x) { return x.importKwh; }), 3, have);
+  out.exportKwh = dayArr_(s.map(function (x) { return x.exportKwh; }), 3, have);
+  out.chargeKwh = dayArr_(s.map(function (x) { return x.chargeKwh; }), 3, have);
+  out.dischargeKwh = dayArr_(s.map(function (x) { return x.dischargeKwh; }), 3, have);
+  out.impP = dayArr_(s.map(function (x) { return x.imp; }), 2);
+  out.expP = dayArr_(s.map(function (x) { return x.exp; }), 2);
+  out.cheap = s.map(function (x) { return x.imp <= minImp + 1e-9 ? 1 : 0; });
+  var pvF = [], ldF = [];
+  s.forEach(function (x) {
+    var sn = fc.pick(x.t), off = sn ? Math.round((x.t - sn.t) / SLOT_MS) : -1;
+    pvF.push(sn && sn.pv[off] !== undefined ? sn.pv[off] : null); ldF.push(sn && sn.load[off] !== undefined ? sn.load[off] : null);
+  });
+  out.pvFcKw = dayArr_(pvF, 2); out.loadFcKw = dayArr_(ldF, 2);
+  var pathHave = []; for (var q = 0; q <= s.length; q++) pathHave.push((q < s.length && have[q]) || (q > 0 && have[q - 1]));   // a battery level is shown where a neighbouring half hour was really read
+  out.paths = { actual: dayArr_(res.paths.actual, 1, pathHave), ours: dayArr_(res.paths.ours, 1), perfect: dayArr_(res.paths.perfect, 1), plain: dayArr_(res.paths.plain, 1) };
+  out.oursActions = res.oursActions;
+  out.costP = { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) };
+  out.totals = { pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2), exportKwh: round_(res.exportKwh, 2), socStartPct: round_(res.socStartPct, 0), socEndPct: round_(res.socEndPct, 0) };
+  return out;
+}
+
+/** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
+function getDay(key, dateStr) {
+  requireView_(key);
+  var now = new Date().getTime(), today = localDate_(now), first = CONFIG.tariffs[0].from;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) dateStr = today;
+  if (dateStr > today) dateStr = today;
+  if (dateStr < first) dateStr = first;
+  var c = dayCacheGet_(dateStr), start = dayStartMs_(dateStr), full = nextDayStartMs_(start);
+  var fresh = c && (dateStr < today ? c.made >= full : now - c.made < DAYPACK_TODAY_MS);
+  var pack = fresh ? c.pack : dayPackBuild_(dateStr, now);
+  if (!fresh && !pack.error) dayCachePut_(dateStr, now, pack);
+  pack.minDate = first; pack.maxDate = today; pack.generated = now;
+  return pack;
+}
+
+
+// ======== Tariffs.gs ========
+/**
+ * Tariffs.gs - the Tariffs tab. Scans Octopus's public product list (no key, no login) for the region of the postcode
+ * (or the configured region), takes our real half-hour grid purchases from the last couple of weeks, and works out what
+ * those same purchases would have cost on each tariff, next to what the current deal actually cost.
+ * READ-ONLY: it only reads public prices and our own sheets. The result is kept in the TariffScan sheet so Dad's
+ * view-only link can show it without scanning.
+ *
+ * Honest limits, shown on the page too:
+ *  - only Octopus, EDF and E.ON Next publish prices openly (EDF/E.ON one-rate deals come from Tariff Tracker, CC BY 4.0); for anyone else type rows into the OtherTariffs sheet;
+ *  - the battery was run for the CURRENT tariff, so time-of-use and Agile rows would do better with their own schedule;
+ *  - export earnings are left out of the comparison (they are the same on every row).
+ */
+var TARIFF_API = 'https://api.octopus.energy/v1';
+var TARIFF_WINDOW_DAYS = 14;
+var TARIFF_BUDGET_MS = 240e3;
+
+function tariffFetchMany_(urls) {
+  var reqs = urls.map(function (u) { return { url: u, muteHttpExceptions: true }; });
+  var res = typeof UrlFetchApp.fetchAll === 'function' ? UrlFetchApp.fetchAll(reqs) : reqs.map(function (r) { return UrlFetchApp.fetch(r.url, r); });
+  return res.map(function (r) { return r.getResponseCode() === 200 ? parseJson_(r.getContentText(), null) : null; });
+}
+function tariffGet_(url) { return tariffFetchMany_([url])[0]; }
+
+/** { region:'_A', label, source } from the postcode setting (looked up once and remembered) or from CONFIG. */
+function tariffRegion_() {
+  var pc = String(prop_('TARIFF_POSTCODE') || '').replace(/\s+/g, '').toUpperCase();
+  if (!pc) return { region: '_' + CONFIG.octopus.region, label: 'region ' + CONFIG.octopus.region + ' (from the settings file)', source: 'config' };
+  var saved = parseJson_(prop_('TARIFF_REGION'), null);
+  if (saved && saved.pc === pc) return { region: saved.region, label: 'postcode ' + pc + ' (region ' + saved.region.slice(1) + ')', source: 'postcode' };
+  var j = tariffGet_(TARIFF_API + '/industry/grid-supply-points/?postcode=' + encodeURIComponent(pc));
+  var g = j && j.results && j.results[0] && j.results[0].group_id;
+  if (!g) throw new Error('Could not find the region for postcode ' + pc + '. Check it in Setup, or clear it to use the default region.');
+  PropertiesService.getScriptProperties().setProperty('TARIFF_REGION', JSON.stringify({ pc: pc, region: g }));
+  return { region: g, label: 'postcode ' + pc + ' (region ' + g.slice(1) + ')', source: 'postcode' };
+}
+
+var TARIFF_REGION_NAMES = { A: 'Eastern England', B: 'East Midlands', C: 'London', D: 'Merseyside and Northern Wales', E: 'West Midlands', F: 'North Eastern England', G: 'North Western England', H: 'Southern England', J: 'South Eastern England', K: 'South Wales', L: 'South Western England', M: 'Yorkshire', N: 'Southern Scotland', P: 'Northern Scotland' };
+
+/**
+ * Other suppliers' published one-rate deals from Tariff Tracker (tarifftracker.io): free, no key, CC BY 4.0, refreshed nightly from
+ * each supplier's own price endpoint. Today that covers EDF and E.ON Next (British Gas and Scottish Power do not publish prices).
+ * Returns { rows, error }.
+ */
+function tariffTrackerRows_(regionLetter) {
+  var name = TARIFF_REGION_NAMES[regionLetter];
+  if (!name) return { rows: [], error: 'unknown region' };
+  var j = tariffGet_('https://tarifftracker.io/api/v1/energy/tariffs?region=' + encodeURIComponent(name) + '&fuel=electricity');
+  if (!j) return { rows: [], error: 'Tariff Tracker did not answer' };
+  var arr = Array.isArray(j) ? j : null, k;
+  if (!arr) for (k in j) if (Array.isArray(j[k]) && j[k].length && typeof j[k][0] === 'object') { arr = j[k]; break; }
+  if (!arr) return { rows: [], error: 'Tariff Tracker answered in a shape we do not know' };
+  var rows = arr.filter(function (r) { return r && r.source !== 'octopus' && /^electric/i.test(r.fuel || 'electricity') && r.region === name && /direct/i.test(r.payment || 'direct debit') && !isNaN(Number(r.unit_p_kwh)) && !isNaN(Number(r.standing_p_day)) && (!r.closes || new Date(r.closes).getTime() > new Date().getTime()); });
+  return { rows: rows, error: '' };
+}
+
+/**
+ * Octopus, EDF and E.ON Next all run on the same Kraken platform, which publishes the same open REST product list.
+ * Returns { rows, diag } where diag says what happened so a first real scan shows exactly what worked.
+ */
+var TARIFF_SOURCES = [
+  { id: 'octopus', label: 'Octopus', base: 'https://api.octopus.energy/v1', query: 'brand=OCTOPUS_ENERGY&' },
+  { id: 'edf', label: 'EDF', base: 'https://api.edfgb-kraken.energy/v1', query: '' },
+  { id: 'eonnext', label: 'E.ON Next', base: 'https://api.eonnext-kraken.energy/v1', query: '' }
+];
+function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
+  var diag = { id: src.id, label: src.label, products: 0, priced: 0, skippedMeter: 0, noRates: 0, error: '' };
+  var prods = [], url = src.base + '/products/?' + src.query + 'is_business=false&page_size=100', pages = 0;
+  while (url && pages++ < 5) { var j = tariffGet_(url); if (!j) break; prods = prods.concat(j.results || []); url = j.next; }
+  if (!prods.length) { diag.error = 'did not return a product list'; return { rows: [], diag: diag }; }
+  prods = prods.filter(function (p) { return p.direction !== 'EXPORT' && !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now); });
+  diag.products = prods.length;
+  var details = tariffFetchMany_(prods.map(function (p) { return src.base + '/products/' + p.code + '/'; })), cands = [];
+  prods.forEach(function (p, i) {
+    var d = details[i], reg1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
+    if (!reg1) { diag.skippedMeter++; return; }
+    var pay = reg1.direct_debit_monthly || reg1[Object.keys(reg1)[0]]; if (!pay || !pay.code) { diag.skippedMeter++; return; }
+    cands.push({ p: d, code: pay.code, standing: Number(pay.standing_charge_inc_vat) });
+  });
+  var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(to).toISOString(); });
+  var res = [], B = 15;
+  for (var k = 0; k < urls.length; k += B) {
+    if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { diag.error = 'ran out of time'; break; }
+    res = res.concat(tariffFetchMany_(urls.slice(k, k + B)));
+  }
+  var rows = [];
+  cands.forEach(function (c, i) {
+    var rr = res[i]; if (!rr || !rr.results || !rr.results.length || isNaN(c.standing)) { diag.noRates++; return; }
+    var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
+    var cost = 0, ok = true, lo = 1e9, hi = -1e9;
+    days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } cost += s.kwh * v; if (v < lo) lo = v; if (v > hi) hi = v; }); cost += c.standing; });
+    if (!ok) { diag.noRates++; return; }
+    var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
+    rows.push({ name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    diag.priced++;
+  });
+  return { rows: rows, diag: diag };
+}
+
+/** Our real grid purchases, half hour by half hour, over the last complete days that have enough readings. */
+function tariffUsage_(now) {
+  var today = localDate_(now), first = CONFIG.tariffs[0].from, days = [], d = today, guard = 0;
+  while (guard++ < 60 && days.length < TARIFF_WINDOW_DAYS) {
+    d = localDate_(dayStartMs_(d) - 12 * 3600e3);
+    if (d < first) break;
+    var st = dayStartMs_(d), en = nextDayStartMs_(st), act = dayInputs_(st, en).act;
+    if (act.coverage >= CONFIG.shadow.minReadingCoverage) days.unshift({ date: d, startMs: st, slots: act.slots.map(function (s) { return { t: s.t, kwh: s.ok ? s.importKwh : 0, cur: s.imp }; }) });
+  }
+  return days;
+}
+
+/** Price (p/kWh) at time t from rate periods sorted by validFrom. Before the tariff existed it borrows the same time of a later day. */
+function tariffRateAt_(rates, t) {
+  function find(ms) {
+    var lo = 0, hi = rates.length - 1, hit = null;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (rates[mid].f <= ms) { hit = rates[mid]; lo = mid + 1; } else hi = mid - 1; }
+    return hit && (hit.to === null || ms < hit.to) ? hit.v : null;
+  }
+  var v = find(t), k;
+  for (k = 1; v === null && k <= 90; k++) v = find(t + k * 86400e3);
+  return v;
+}
+
+function tariffKind_(p, rates) {
+  var s = {}, n = 0; rates.forEach(function (r) { if (!s[r.v]) { s[r.v] = 1; n++; } });
+  var nm = String(p.display_name || p.full_name || '');
+  if (/agile/i.test(nm)) return 'Half-hourly prices (Agile)';
+  if (p.is_tracker) return 'Tracker (changes daily)';
+  if (n >= 3 && rates.length > 40) return 'Half-hourly or daily prices';
+  if (n >= 2) return 'Cheap and peak rates by time of day';
+  return p.is_variable ? 'One rate, can change' : 'One rate, fixed';
+}
+
+function tariffScan() {
+  requireOwner_();
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) throw new Error('A scan is already running. Try again in a minute.');
+  try { return tariffScanRun_(new Date().getTime()); } finally { lock.releaseLock(); }
+}
+
+function tariffScanRun_(now) {
+  var t0 = new Date().getTime(), reg = tariffRegion_(), days = tariffUsage_(now);
+  if (!days.length) throw new Error('Needs at least one full day of readings (80% covered). Press "Load past days from Solis" in Setup if the days exist in SolisCloud.');
+  var from = days[0].startMs, to = nextDayStartMs_(days[days.length - 1].startMs), nDays = days.length;
+  var kwhTotal = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhTotal += s.kwh; }); });
+  // current deal: what the settings say was charged
+  var stand = function (date) { var p = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= date) p = x.p; }); return p; };
+  var cur = 0; days.forEach(function (d) { d.slots.forEach(function (s) { cur += s.kwh * s.cur; }); cur += stand(d.date); });
+  var curName = CONFIG.tariffs.filter(function (t) { return t.from <= days[days.length - 1].date; }).pop().name;
+  var out = [], sources = [], partial = false, skipped = 0;
+  TARIFF_SOURCES.forEach(function (src) {
+    var r;
+    try { r = tariffKraken_(src, reg.region, days, from, to, cur, nDays, t0, now); } catch (e) { r = { rows: [], diag: { id: src.id, label: src.label, products: 0, priced: 0, error: e.message } }; }
+    out = out.concat(r.rows); sources.push(r.diag); if (r.diag.error === 'ran out of time') partial = true; skipped += r.diag.skippedMeter || 0;
+  });
+  if (!sources[0].priced && sources[0].error) throw new Error('Octopus ' + sources[0].error + '. Try again later.');
+  // other suppliers: rates typed into the OtherTariffs sheet (no free public price feed exists for them)
+  tariffOthers_().forEach(function (o) {
+    var c = 0, lo = 1e9, hi = -1e9;
+    days.forEach(function (d) { d.slots.forEach(function (s) { var h = hourOf_(new Date(s.t)), night = o.night !== null && (o.nightFrom > o.nightTo ? (h >= o.nightFrom || h < o.nightTo) : (h >= o.nightFrom && h < o.nightTo)), v = night ? o.night : o.day; c += s.kwh * v; if (v < lo) lo = v; if (v > hi) hi = v; }); c += o.standing; });
+    out.push({ name: o.name, code: '', kind: o.night !== null ? 'Cheap and peak rates by time of day (entered by hand)' : 'One rate (entered by hand)', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(o.standing, 1), term: o.term, exitFeeP: 0, ev: false, manual: true });
+  });
+  // EDF and E.ON Next one-rate deals from Tariff Tracker
+  var tt = { rows: [], error: '' };
+  try { tt = tariffTrackerRows_(reg.region.slice(1)); } catch (e) { tt.error = e.message; }
+  var haveNative = {}; sources.forEach(function (d) { if (d.priced) haveNative[d.id] = true; });
+  tt.rows.filter(function (r) { return !haveNative[r.source]; }).forEach(function (r) {
+    var u = Number(r.unit_p_kwh), st = Number(r.standing_p_day), c = kwhTotal * u + st * nDays, sup = r.source === 'eonnext' ? 'E.ON Next' : r.source === 'edf' ? 'EDF' : String(r.supplier || r.source || '');
+    out.push({ name: sup + ' ' + r.tariff, code: String(r.product_code || ''), kind: (r.kind === 'fixed' ? 'One rate, fixed' : 'One rate, can change') + ' (' + sup + ')', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: u, highP: u, standingP: st, term: Number(r.term_months) || 0, exitFeeP: r.exit_fee_gbp ? Number(r.exit_fee_gbp) * 100 : 0, ev: false, other: true });
+  });
+  var fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
+  if (fx && !isNaN(fs)) { var fc = kwhTotal * fx + fs * nDays; out.push({ name: prop_('FIXED_LABEL') || 'Rate you entered in Setup', code: '', kind: 'One rate (entered by hand)', costP: round_(fc, 0), dayP: round_(fc / nDays, 1), diffDayP: round_((fc - cur) / nDays, 1), lowP: fx, highP: fx, standingP: fs, term: 0, exitFeeP: 0, ev: false, manual: true }); }
+  out.sort(function (a, b) { return a.costP - b.costP; });
+  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { name: curName, costP: round_(cur, 0), dayP: round_(cur / nDays, 1) }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, sources: sources, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var json = JSON.stringify(res), sh = sheet_('TariffScan');
+  if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
+  if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
+  return res;
+}
+
+/** Rows of the OtherTariffs sheet: name, standing p/day, day p/kWh, then optionally night p/kWh with night start and end hours (24h, e.g. 0.5 and 5.5). */
+function tariffOthers_() {
+  var sh = sheet_('OtherTariffs'), last = sh.getLastRow(), out = [];
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 7).getValues().forEach(function (r) {
+    var name = String(r[0] || '').trim(), st = Number(r[1]), day = Number(r[2]), nt = r[3] === '' || r[3] === null ? null : Number(r[3]);
+    if (!name || isNaN(st) || r[1] === '' || isNaN(day) || r[2] === '') return;
+    var nf = Number(r[4]), nto = Number(r[5]);
+    if (nt !== null && (isNaN(nt) || r[4] === '' || r[5] === '' || isNaN(nf) || isNaN(nto))) return;
+    out.push({ name: name, standing: st, day: day, night: nt, nightFrom: nf, nightTo: nto, term: Number(r[6]) || 0 });
+  });
+  return out;
+}
+
+/** The dashboard's Tariffs tab: the last scan (anyone with the link may read it). */
+function getTariffs(key) {
+  requireView_(key);
+  var sh = sheet_('TariffScan'), r = null;
+  if (sh.getLastRow() >= 2) r = parseJson_(sh.getRange(2, 2, 1, 1).getValues()[0][0], null);
+  return { scan: r, owner: isOwner_(), postcode: prop_('TARIFF_POSTCODE') || '', generated: new Date().getTime() };
+}
+
+
+// ======== WebApp.gs ========
+/**
+ * WebApp.gs - the dashboard. Deploy as a web app: execute as you, access only you.
+ * READ-ONLY: the page only shows readings, plans and scores. It has no buttons that change anything.
+ */
+/**
+ * Access: deploy as "Execute as me" and "Anyone with a Google account".
+ *  - The owner (Billy, recognised by his Google sign-in) sees everything, including the Setup tab.
+ *  - Anyone else needs the private view link (?k=...), which the owner creates in Setup. It shows the dashboard only: no keys, no buttons.
+ *  - Everyone else gets a blank "not available" page.
+ */
+function isOwner_() {
+  try {
+    var a = Session.getActiveUser().getEmail(), e = Session.getEffectiveUser().getEmail();
+    return !!a && a === e;
+  } catch (err) { return false; }
+}
+function keyOk_(key) {
+  var k = prop_('VIEW_KEY'), g = String(key || '');
+  if (!k || g.length !== k.length) return false;
+  var d = 0; for (var i = 0; i < k.length; i++) d |= k.charCodeAt(i) ^ g.charCodeAt(i);
+  return d === 0;
+}
+function canView_(key) { return isOwner_() || keyOk_(key); }
+function requireView_(key) { if (!canView_(key)) throw new Error('Not allowed'); }
+function requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }
+
+function doGet(e) {
+  var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
+  if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
+  var t = HtmlService.createTemplateFromFile('Index');
+  t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
+  return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Owner only: create (or replace) the private view-only link to share with Dad. Replacing it cancels the old link. */
+function createViewLink() {
+  requireOwner_();
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(Math.random()) + new Date().getTime() + String(Math.random()));
+  var key = ''; for (var i = 0; i < bytes.length; i++) key += ((bytes[i] & 255) + 256).toString(16).slice(1);
+  key += Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('VIEW_KEY', key);
+  log_('INFO', 'View link created');
+  return { url: ScriptApp.getService().getUrl() + '?k=' + key };
+}
+function removeViewLink() {
+  requireOwner_();
+  PropertiesService.getScriptProperties().deleteProperty('VIEW_KEY'); log_('INFO', 'View link removed'); return true;
+}
+
+function parseJson_(s, fallback) { try { return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; } }
+function msOf_(v) { return v instanceof Date ? v.getTime() : (typeof v === 'number' ? v : new Date(v).getTime()); }
+
+/** Kept for the earlier phone page and the tests. */
+function getStatus(key) {
+  requireView_(key);
+  var s = parseJson_(PropertiesService.getScriptProperties().getProperty('STATUS'), {});
+  var sh = sheet_('PlanLatest'), n = Math.min(Math.max(sh.getLastRow() - 1, 0), 24), plan = [];
+  if (n > 0) plan = sh.getRange(2, 1, n, 9).getValues().map(function (r) {
+    return { t: Utilities.formatDate(new Date(r[0]), CONFIG.tz, 'EEE HH:mm'), action: r[1], batt: r[2], grid: r[3], soc: r[4], imp: r[7], exp: r[8] };
+  });
+  s.plan = plan;
+  s.fails = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0);
+  return s;
+}
+
+/** Everything the dashboard shows, in one call. Plain numbers and strings only (no Date objects). */
+function getDashboard(key) {
+  requireView_(key);
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  var status = parseJson_(props.getProperty('STATUS'), {}), last = parseJson_(props.getProperty('LAST_READING'), null);
+  var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
+  var out = { generated: now, tz: CONFIG.tz, mode: 'READ-ONLY', sample: false };
+
+  out.live = last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
+    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh } : null;
+  out.rateNowP = importRate_(new Date(now));
+  out.tariff = currentTariff_().name;
+  out.capKwh = CONFIG.planner.capKwh;
+  out.exportEnabled = !!status.exportEnabled;
+
+  // our plan for the next 24 hours (what it would do if it were in charge)
+  var ps = sheet_('PlanLatest'), n = Math.min(Math.max(ps.getLastRow() - 1, 0), 48), plan = [];
+  if (n > 0) plan = ps.getRange(2, 1, n, 9).getValues().map(function (r) {
+    return { t: msOf_(r[0]), action: r[1], battKw: r[2], gridKw: r[3], socKwh: r[4], loadKw: r[5], pvKw: r[6], impP: r[7], expP: r[8] };
+  });
+  out.plan = plan;
+  out.planNow = status.time ? { time: msOf_(status.time), action: status.action, battKw: status.battKw, gridKw: status.gridKw, costP: status.costP } : null;
+
+  out.today = today;
+  var pl = parseJson_(props.getProperty('PREDBAT_LIVE'), null);
+  if (today && !today.error && pl && pl.date === today.date) today.predbat = pl;
+
+  // finished days
+  var ds = sheet_('Daily'), dl = ds.getLastRow(), daily = [];
+  if (dl > 1) {
+    var from = Math.max(2, dl - 119);
+    ds.getRange(from, 1, dl - from + 1, DAILY_HEAD.length).getValues().forEach(function (r) {
+      var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; });
+      o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+      daily.push(o);
+    });
+  }
+  // Daily log: every finished day we hold (our own scored days, plus any loaded from SolisCloud history), costed as a real bill
+  var logDays = {}, hist = lastRows_('SolisHistory', HIST_HEAD.length, 0);
+  hist.forEach(function (r) {
+    var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+    logDays[ds] = { date: ds, status: 'history', pv_kwh: r[1], load_kwh: r[2], import_kwh: r[3], import_cheap_kwh: r[4], export_kwh: r[5], notes: 'Loaded from SolisCloud history' };
+  });
+  daily.forEach(function (o) { logDays[o.date] = o; });
+  var oct = {};
+  lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  var logRows = Object.keys(logDays).sort().map(function (k) {
+    var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
+    (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
+    (CONFIG.standing || []).forEach(function (x) { if (x.from <= o.date) st = x.p; });
+    var om = oct[o.date], src = om ? 'meter' : 'inverter';
+    var imp = om ? Number(om[1]) : Number(o.import_kwh), ch = om ? Number(om[2]) : Number(o.import_cheap_kwh), load = Number(o.load_kwh);
+    var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
+    var ns = Number(o.nosolar_cost_p), fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
+    return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
+      fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
+      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null };
+  });
+  var pr = {};
+  lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
+  out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
+  out.predbatEnabled = ghConfigured_();
+  out.predbatDays = Object.keys(pr).length;
+  var cmp = lastRows_('ForecastCompare', COMPARE_HEAD.length, 0).slice(0, 14).map(function (r) {
+    var o = {}; COMPARE_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); return o; }).reverse();
+  out.forecast = { enabled: solcastConfigured_(), days: cmp };
+  out.daily = daily;
+  out.log = logRows;
+  out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
+
+  // data quality and learning
+  var cov = today && !today.error ? today.coverage : null, fcov = today && !today.error ? today.forecastCoverage : null;
+  var pc = lastRows_('PVCheck', 3, now - 7 * 86400e3), sf = 0, sa = 0;
+  pc.forEach(function (r) { var f = Number(r[1]), a = Number(r[2]); if (f > 0.1 && !isNaN(a)) { sf += f; sa += a; } });
+  var cal = Number(status.pvCal || 1);
+  out.quality = {
+    fails: Number(props.getProperty('FAILS') || 0), readEveryMin: CONFIG.readEveryMin,
+    coverageToday: cov, forecastCoverageToday: fcov,
+    solarBiasPct: sf >= 3 && sa > 0 && cal > 0 ? Math.round((sa / (sf * cal) - 1) * 1000) / 10 : null,
+    pvCal: status.pvCal === undefined ? null : Math.round(Number(status.pvCal) * 1000) / 1000,
+    hedge: status.hedge === undefined ? learnedHedge_() : status.hedge,
+    rates: parseJson_(props.getProperty('RATES_CHECK'), null),
+    reconcile: parseJson_(props.getProperty('RECON_STATUS'), null)
+  };
+  var tl = sheet_('Tuning'), tn = tl.getLastRow(), tuning = [];
+  if (tn > 1) tl.getRange(Math.max(2, tn - 4), 1, Math.min(5, tn - 1), 5).getValues().forEach(function (r) {
+    tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
+  });
+  out.tuning = tuning.reverse();
+  return out;
+}
+
+
+// ======== Setup.gs ========
+/**
+ * Setup.gs - lets the dashboard's Setup tab enter keys and run checks, so nobody has to edit Script Properties or run functions by hand.
+ * READ-ONLY with respect to the inverter. Everything here either stores a setting, or runs a function that only reads.
+ * Secrets are write-only: once saved they are never sent back to the page, never logged, and never put in an error message.
+ */
+var SETTINGS = [
+  { name: 'SOLIS_KEY_ID', label: 'Solis API KeyID', group: 'Solis (the inverter readings)', secret: true, help: 'From SolisCloud, API Management, after the API request is approved.' },
+  { name: 'SOLIS_KEY_SECRET', label: 'Solis API KeySecret', group: 'Solis (the inverter readings)', secret: true, help: 'Same place. Treat it like a password.' },
+  { name: 'SOLIS_INVERTER_SN', label: 'Inverter serial number', group: 'Solis (the inverter readings)', help: 'Use "Test Solis" below: it finds this for you.' },
+  { name: 'OCTOPUS_API_KEY', label: 'Octopus API key', group: 'Octopus meter check (optional)', secret: true, help: 'A NEW key from Dad\'s Octopus account (the earlier one was exposed and must be replaced).' },
+  { name: 'OCTOPUS_MPAN', label: 'Electricity MPAN', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: '13 digits, on the Octopus account page.' },
+  { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
+  { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
+  { name: 'SOLCAST_SITE_IDS', label: 'Solcast site IDs', group: 'Solcast forecast (optional, free)', pattern: '^[\\w-]+(\\s*,\\s*[\\w-]+)*$', help: 'One per roof, comma separated (east then west).' },
+  { name: 'GITHUB_TOKEN', label: 'GitHub token', group: 'Predbat replay (optional, free)', secret: true, help: 'Fine-grained token for ONE private repo, Contents read and write.' },
+  { name: 'GITHUB_REPO', label: 'GitHub repo', group: 'Predbat replay (optional, free)', pattern: '^[\\w.-]+/[\\w.-]+$', help: 'owner/name, for example billy/solar-shadow.' },
+  { name: 'TARIFF_POSTCODE', label: 'Postcode for the tariff search', group: 'Tariff comparison (optional)', pattern: '^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$', help: 'The postcode of the house whose tariffs to search (it only picks the region). Leave empty to use region A, Eastern England.' },
+  { name: 'FIXED_UNIT_P', label: 'Best fixed rate: unit rate (p/kWh)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'The unit rate of the best fixed tariff Dad could have taken instead, for the "best fixed" comparison. Pence, for example 24.5.' },
+  { name: 'FIXED_STANDING_P', label: 'Best fixed rate: standing charge (p/day)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'Its standing charge in pence a day, for example 52.' },
+  { name: 'FIXED_LABEL', label: 'Best fixed rate: name and date', group: 'Daily log comparison (optional)', help: 'For example "Octopus 12M fixed, 24 Nov 2026".' },
+  { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional, read-only)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
+  { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional, read-only)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
+  { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional, read-only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },
+  { name: 'TUYA_TEMP_CODE', label: 'Temperature value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'Leave empty unless "Test Smart Life heater" says it could not find the room temperature. Use the name it lists.' },
+  { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
+  { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
+  { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
+  { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
+  { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
+  { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
+  { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
+];
+
+var SETUP_ACTIONS = {
+  testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
+  tick:        { label: 'Take a reading now', help: 'One read of the inverter, then a plan. Reads only.' },
+  scoreToday:  { label: 'Score today so far', help: 'Refreshes the scoreboard.' },
+  checkRates:  { label: 'Check tariff rates', help: 'Compares our configured rates with the published ones.' },
+  solcastFetch: { label: 'Fetch Solcast now', help: 'Uses 2 of the daily Solcast calls.' },
+  pushPredbatInputs: { label: 'Send days to Predbat', help: 'Hands finished days to the GitHub replay.' },
+  pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
+  solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
+  octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
+  tuyaLoginStart: { label: 'Start Smart Life sign-in', help: 'Shows a QR code. Scan it in the Smart Life app (Me, scan icon, top right) and approve. This only signs the app in to read.' },
+  tuyaLoginFinish: { label: 'Finish Smart Life sign-in', help: 'Press after scanning. Saves the login; the app renews it by itself.' },
+  tuyaListDevices: { label: 'Show my Smart Life devices', help: 'Lists the devices on the Smart Life account (names and IDs) so you can pick the heater. Only the one you pick is ever read.' },
+  summerhouseCapabilities: { label: 'Show what the heater can report', help: 'Lists every value the heater can report and be told, and how old its last report is. Reads only; sends nothing.' },
+  summerhouseRefresh: { label: 'Ask heater to report now', help: 'Re-sends the heater\'s own current target temperature, unchanged, which makes it report its real room temperature. This now also happens automatically before every reading (turn that off with the "Refresh the heater reading automatically" setting). Check once that the heater still shows its schedule.' },
+  summerhouseTest: { label: 'Test Smart Life heater', help: 'Reads the heater once and shows everything it reports. Reads only; it switches nothing.' },
+  installTriggers: { label: 'Start the schedule', help: 'Creates the timers (read every 10 min, scoring, learning). Safe to run again.' }
+};
+
+function setting_(name) { for (var i = 0; i < SETTINGS.length; i++) if (SETTINGS[i].name === name) return SETTINGS[i]; return null; }
+
+function getSetup() {
+  requireOwner_();
+  var props = PropertiesService.getScriptProperties(), items = SETTINGS.map(function (s) {
+    var v = props.getProperty(s.name), set = v !== null && v !== '';
+    return { name: s.name, label: s.label, group: s.group, help: s.help, secret: !!s.secret, toggle: !!s.toggle, isSet: set,
+      value: set && !s.secret ? v : (s.toggle ? 'false' : '') };
+  });
+  // Only problems from the last 3 hours are listed; older ones drop off by themselves (the full history stays in the Log tab).
+  var lr = parseJson_(props.getProperty('LAST_READING'), null), lrMs = lr ? msOf_(lr.time) : 0, cutoff = new Date().getTime() - 3 * 3600e3;
+  var recent = [], sh = sheet_('Log'), last = sh.getLastRow();
+  if (last > 1) sh.getRange(Math.max(2, last - 29), 1, Math.min(30, last - 1), 3).getValues().forEach(function (r) {
+    var t = msOf_(r[0]);
+    if ((r[1] === 'WARN' || r[1] === 'ERROR') && t >= cutoff) recent.push({ time: t, level: r[1], msg: String(r[2]).slice(0, 200), recovered: lrMs > t });
+  });
+  return { viewLinkSet: !!prop_('VIEW_KEY'), items: items, triggers: ScriptApp.getProjectTriggers().length, triggersExpected: 9, recent: recent.slice(-6).reverse(),
+    lastReadingMs: lr ? msOf_(lr.time) : null, actions: Object.keys(SETUP_ACTIONS).map(function (k) { return { name: k, label: SETUP_ACTIONS[k].label, help: SETUP_ACTIONS[k].help }; }),
+    config: { tariff: currentTariff_().name, capKwh: CONFIG.planner.capKwh, exportLimitKw: CONFIG.planner.exportLimitKw, maxChargeKw: CONFIG.planner.maxChargeKw,
+      arrays: CONFIG.arrays.map(function (a) { return a.name + ' ' + a.kwp + ' kWp, tilt ' + a.tilt + ', azimuth ' + a.azimuth; }), lat: CONFIG.lat, lon: CONFIG.lon } };
+}
+
+/** Store one setting. Returns the refreshed setup (never the secret). An empty value clears the setting. */
+function saveSetting(name, value) {
+  requireOwner_();
+  var s = setting_(name);
+  if (!s) throw new Error('Unknown setting');
+  var v = String(value === null || value === undefined ? '' : value).trim(), props = PropertiesService.getScriptProperties();
+  if (v === '') { props.deleteProperty(s.name); log_('INFO', 'Setting cleared: ' + s.name); return getSetup(); }
+  if (v.length > 300) throw new Error('That value is too long');
+  if (s.toggle) { if (v !== 'true' && v !== 'false') throw new Error('Must be on or off'); }
+  else if (s.pattern) { if (!new RegExp(s.pattern).test(v)) throw new Error(s.label + ' does not look right. ' + (s.help || '')); }
+  else if (/\s/.test(v)) throw new Error(s.label + ' should not contain spaces');
+  props.setProperty(s.name, v);
+  log_('INFO', 'Setting saved: ' + s.name + (s.secret ? ' (secret, not shown)' : ''));
+  return getSetup();
+}
+
+/** A readable report of what Solis returns, for the Setup tab. Reads only. */
+function solisTestReport_() {
+  var list = solisPost_('/v1/api/inverterList', { pageNo: 1, pageSize: 20 }), recs = (list.page && list.page.records) || list.records || [];
+  var out = { inverters: recs.map(function (r) { return { sn: r.sn, station: r.stationName }; }), mapped: null, missing: [], technical: '' };
+  if (recs.length) {
+    var d = solisPost_('/v1/api/inverterDetail', { sn: recs[0].sn }), m = mapDetail_(d);
+    rawSheet_().appendRow([new Date(), JSON.stringify(d)]);
+    out.mapped = m; Object.keys(m).forEach(function (k) { if (m[k] === null || m[k] === '' || m[k] === undefined) out.missing.push(k); });
+    out.technical = JSON.stringify(d).slice(0, 2500);
+  }
+  return out;
+}
+
+/** Run one allowed check. Only the functions in SETUP_ACTIONS can be run; none of them can write to the inverter. */
+function runSetupAction(name) {
+  requireOwner_();
+  if (!SETUP_ACTIONS.hasOwnProperty(name)) throw new Error('Unknown action');
+  var t0 = new Date().getTime(), res;
+  try {
+    if (name === 'testSolis') { if (!prop_('SOLIS_KEY_ID') || !prop_('SOLIS_KEY_SECRET')) throw new Error('Save the Solis KeyID and KeySecret first'); res = solisTestReport_(); }
+    else if (name === 'tick') { if (!prop_('SOLIS_INVERTER_SN')) throw new Error('Save the inverter serial first (use Test Solis)'); var f0 = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0); tick();
+      var f1 = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0);
+      if (f1 > f0) { var lg = sheet_('Log'), ln = lg.getLastRow(), why = 'unknown, see the Log tab in the Google Sheet'; for (var q = ln; q > 1 && q > ln - 8; q--) { var rr = lg.getRange(q, 1, 1, 3).getValues()[0]; if (rr[1] === 'ERROR') { why = String(rr[2]); break; } } throw new Error('The reading did not complete. ' + why); }
+      res = 'Reading taken and saved. Latest battery level: ' + ((parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), {}).m || {}).socPct) + '%.'; }
+    else if (name === 'scoreToday') { scoreToday(); res = 'Scoreboard refreshed.'; }
+    else if (name === 'checkRates') { checkRates(); var rc = parseJson_(PropertiesService.getScriptProperties().getProperty('RATES_CHECK'), null); res = rc ? rc.text : 'Checked.'; }
+    else if (name === 'solcastFetch') res = solcastFetch();
+    else if (name === 'pushPredbatInputs') res = pushPredbatInputs();
+    else if (name === 'pullPredbat') res = pullPredbat();
+    else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
+    else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
+    else if (name === 'summerhouseTest') res = summerhouseTest();
+    else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
+    else if (name === 'summerhouseCapabilities') res = summerhouseCapabilities();
+    else if (name === 'tuyaLoginStart') res = tuyaLoginStart();
+    else if (name === 'tuyaLoginFinish') res = tuyaLoginFinish();
+    else if (name === 'tuyaListDevices') res = tuyaListDevices();
+    else if (name === 'installTriggers') { installTriggers(); res = 'Schedule started: ' + ScriptApp.getProjectTriggers().length + ' timers.'; }
+  } catch (e) {
+    var msg = String(e && e.message ? e.message : e);
+    ['SOLIS_KEY_SECRET', 'SOLIS_KEY_ID', 'OCTOPUS_API_KEY', 'SOLCAST_API_KEY', 'GITHUB_TOKEN', 'TUYA_USER_CODE'].forEach(function (k) { var sv = prop_(k); if (sv && sv.length > 3) msg = msg.split(sv).join('[hidden]'); });
+    return { ok: false, name: name, message: msg.slice(0, 300) };
+  }
+  return { ok: true, name: name, result: res, ms: new Date().getTime() - t0 };
+}
