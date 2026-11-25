@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = '461df0d57c';
-var BUILD_TIME = '2026-11-25 17:55 UTC';
+var BUILD_ID = '667b53a850';
+var BUILD_TIME = '2026-11-25 18:51 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2080,6 +2080,7 @@ function getActivity(key) {
  * It switches NOTHING. Only GET requests are made (home list, device list, the ONE configured heater), apart from the "ask the heater to report" nudge (automatic before each reading unless TUYA_AUTO_REFRESH is off, or by the Setup button), which can only re-send the heater's own current target unchanged.
  * Needs Setup: the Smart Life User Code, a one-off QR sign-in (two buttons) and the heater's device ID.
  */
+var SH_RELIABLE_FROM = Date.UTC(2026, 10, 25, 19, 0); // earlier rows without a power reading treated 'on' as 'heating'
 var SH_HEAD = ['time', 'temp_c', 'heating', 'power_w', 'outside_c', 'switch_on', 'wind_ms', 'sun_wm2', 'cloud_pct', 'wind_dir', 'rain_mm', 'humidity_pct'];
 var TUYA_PATHS = [/^\/v1\.0\/m\/life\/users\/homes$/, /^\/v1\.0\/m\/life\/ha\/home\/devices$/, /^\/v1\.0\/m\/life\/ha\/devices\/detail$/, /^\/v1\.1\/m\/life\/[A-Za-z0-9]+\/specifications$/, /^\/v1\.1\/m\/thing\/[A-Za-z0-9]+\/commands$/, /^\/v1\.0\/m\/token\/[A-Za-z0-9]+$/];
 
@@ -2333,12 +2334,24 @@ function summerhouseMap_(list, overrides) {
   if (temp !== null) { if (Number(o.tempDiv) > 0) temp = temp / Number(o.tempDiv); else if (Math.abs(temp) > 60) temp = temp / 10; }
   var power = pc === null ? null : Number(m[pc]) / (Number(o.powerDiv) > 0 ? Number(o.powerDiv) : 1);
   var on = sc === null ? null : (m[sc] === true || m[sc] === 'on' || m[sc] === 1 || m[sc] === 'true');
-  var heating = power !== null && !isNaN(power) ? power > 50 : on;
+  // "On" only means powered: the heater is always on. Heating is real draw when reported, else judged from the mode:
+  // Comfort heats while the room is below the set temperature, Antifrost only at 7 C or below, Eco is unknown, so null.
+  var mc = pick(o.modeCode, ['mode', 'work_mode', 'preset', 'preset_mode', 'eco_mode']), stc = pick(o.setCode, ['temp_set', 'set_temp', 'target_temp', 'temp_target']);
+  var mode = mc === null ? null : String(m[mc]).toLowerCase();
+  var setT = stc === null ? null : Number(m[stc]); if (setT !== null && !isNaN(setT) && Math.abs(setT) > 60) setT = setT / 10;
+  var heating = null;
+  if (on === false) heating = false;
+  else if (power !== null && !isNaN(power)) heating = power > 50;
+  else if (mode !== null && temp !== null && !isNaN(temp)) {
+    if (/comfort|manual|hot|heat|on/.test(mode) && !/eco|anti|frost/.test(mode)) heating = setT !== null && !isNaN(setT) ? temp < setT : null;
+    else if (/anti|frost/.test(mode)) heating = temp <= 7;
+    else heating = null;
+  }
   return { temp: temp === null || isNaN(temp) ? null : temp, powerW: power === null || isNaN(power) ? null : power, on: on, heating: heating === null ? null : !!heating, codes: { temp: tc, power: pc, sw: sc }, seen: seen };
 }
 
 function summerhouseOverrides_() {
-  return { tempCode: prop_('TUYA_TEMP_CODE'), tempDiv: prop_('TUYA_TEMP_DIVISOR'), powerCode: prop_('TUYA_POWER_CODE'), powerDiv: prop_('TUYA_POWER_DIVISOR'), switchCode: prop_('TUYA_SWITCH_CODE') };
+  return { tempCode: prop_('TUYA_TEMP_CODE'), tempDiv: prop_('TUYA_TEMP_DIVISOR'), powerCode: prop_('TUYA_POWER_CODE'), powerDiv: prop_('TUYA_POWER_DIVISOR'), switchCode: prop_('TUYA_SWITCH_CODE'), modeCode: prop_('TUYA_MODE_CODE'), setCode: prop_('TUYA_SET_CODE') };
 }
 
 /**
@@ -2409,7 +2422,7 @@ function summerhouseTest() {
   if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
   var d = tuyaDetail_(), mp = summerhouseMap_(d.status || [], summerhouseOverrides_()), st = mp.seen;
   return 'The heater reports ' + st.length + ' values. Room temperature: ' + (mp.temp === null ? 'NOT FOUND (set the temperature code in Setup)' : mp.temp.toFixed(1) + '°C') +
-    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is judged from the switch)' : Math.round(mp.powerW) + ' W') +
+    '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is judged from the mode, never from the switch)' : Math.round(mp.powerW) + ' W') +
     '. Everything it sends: ' + mp.seen.join(', ');
 }
 
@@ -2422,7 +2435,7 @@ function summerhouseSample_() {
   var wx = weatherAt_(new Date().getTime()), out = wx.temp, sh = sheet_('Summerhouse');
   function r1(v) { return v === null ? '' : Math.round(v * 10) / 10; }
   if (sh.getLastRow() === 0) sh.appendRow(SH_HEAD);
-  sh.appendRow([new Date(), Math.round(mp.temp * 10) / 10, mp.heating ? 1 : 0, mp.powerW === null ? '' : Math.round(mp.powerW), out === null ? '' : Math.round(out * 10) / 10, mp.on === null ? '' : (mp.on ? 1 : 0), r1(wx.wind), wx.sun === null ? '' : Math.round(wx.sun), wx.cloud === null ? '' : Math.round(wx.cloud), wx.dir === null ? '' : Math.round(wx.dir), r1(wx.rain), wx.hum === null ? '' : Math.round(wx.hum)]);
+  sh.appendRow([new Date(), Math.round(mp.temp * 10) / 10, mp.heating === null ? '' : (mp.heating ? 1 : 0), mp.powerW === null ? '' : Math.round(mp.powerW), out === null ? '' : Math.round(out * 10) / 10, mp.on === null ? '' : (mp.on ? 1 : 0), r1(wx.wind), wx.sun === null ? '' : Math.round(wx.sun), wx.cloud === null ? '' : Math.round(wx.cloud), wx.dir === null ? '' : Math.round(wx.dir), r1(wx.rain), wx.hum === null ? '' : Math.round(wx.hum)]);
   return 'saved ' + mp.temp.toFixed(1) + '°C';
 }
 
@@ -2462,11 +2475,11 @@ function thermalFit_(rows) {
   var WIN = 40 * 60e3, MAXGAP = 25 * 60e3, offs = [], ons = [], i, j, k, ok, q;
   function has(v) { return v !== null && v !== undefined; }
   for (i = 0; i < rows.length - 1; i++) {
-    if (rows[i].out === null || rows[i].temp === null) continue;
+    if (rows[i].out === null || rows[i].temp === null || rows[i].heat === null) continue;
     ok = true; j = i;
     while (j < rows.length - 1 && rows[j].t - rows[i].t < WIN) {
       j++;
-      if (rows[j].t - rows[j - 1].t > MAXGAP || rows[j].heat !== rows[i].heat || rows[j].out === null) { ok = false; break; }
+      if (rows[j].t - rows[j - 1].t > MAXGAP || rows[j].heat === null || rows[j].heat !== rows[i].heat || rows[j].out === null) { ok = false; break; }
     }
     if (!ok || rows[j].t - rows[i].t < WIN) continue;
     var n = 0, sg = 0, sgw = 0, ss = 0, sgr = 0, nw = 0, nsun = 0, nr = 0, gq = [0, 0, 0, 0], cq = [0, 0, 0, 0], nd = 0;
@@ -2525,7 +2538,7 @@ function thermalFit_(rows) {
 function summerhouseRows_(now) {
   return lastRows_('Summerhouse', 12, now - 60 * 86400e3).map(function (r) {
     function num(v) { return v === '' || v === null || v === undefined ? null : Number(v); }
-    return { t: new Date(r[0]).getTime(), temp: num(r[1]), heat: Number(r[2]) === 1, power: num(r[3]), out: num(r[4]), wind: num(r[6]), sun: num(r[7]), cloud: num(r[8]), dir: num(r[9]), rain: num(r[10]), hum: num(r[11]) };
+    return { t: new Date(r[0]).getTime(), temp: num(r[1]), heat: (r[2] === '' || r[2] === null || (new Date(r[0]).getTime() < SH_RELIABLE_FROM && (r[3] === '' || r[3] === null))) ? null : Number(r[2]) === 1, power: num(r[3]), out: num(r[4]), wind: num(r[6]), sun: num(r[7]), cloud: num(r[8]), dir: num(r[9]), rain: num(r[10]), hum: num(r[11]) };
   });
 }
 
@@ -2964,7 +2977,7 @@ function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
     var nm = String(c.p.display_name || c.p.full_name), blocked = [];
     if (c.p.is_restricted) blocked.push('restricted offer (special customers only)');
     if (/\bzero\b|staff|employee|pilot|trial|loyalty/i.test(nm)) blocked.push('special offer, not open to everyone');
-    out.push({ name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, sid: src.id, supplier: src.label, kind: /agile/i.test(nm) ? 'Half-hourly prices (Agile)' : (lo === hi ? 'One rate' : 'Rate changes by time of day'), earnP: round_(earn, 0), lowP: round_(lo, 1), highP: round_(hi, 1), avgP: kwh > 0 ? round_(earn / kwh, 1) : round_(lo, 1), term: Number(c.p.term) || 0, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, flux: /flux/i.test(nm), blocked: blocked.join('; ') });
+    out.push({ name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, sid: src.id, supplier: src.label, kind: /agile/i.test(nm) ? 'Half-hourly prices (Agile)' : (lo === hi ? 'One rate' : 'Rate changes by time of day'), earnP: round_(earn, 0), lowP: round_(lo, 1), highP: round_(hi, 1), avgP: kwh > 0 ? round_(earn / kwh, 1) : round_(lo, 1), term: Number(c.p.term) || 0, variable: !!c.p.is_variable, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, flux: /flux/i.test(nm), blocked: blocked.join('; ') });
   });
   return out;
 }
@@ -2999,7 +3012,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     if (!ok) { diag.noRates++; return; }
     var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
     var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
-    rows.push({ sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    rows.push({ sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
   });
   return { rows: rows, diag: diag };
@@ -3106,7 +3119,7 @@ function tariffScanRun_(now) {
   var haveNative = {}; sources.forEach(function (d) { if (d.priced) haveNative[d.id] = true; });
   tt.rows.filter(function (r) { return !haveNative[r.source]; }).forEach(function (r) {
     var u = Number(r.unit_p_kwh), st = Number(r.standing_p_day), c = kwhTotal * u + st * nDays, sup = r.source === 'eonnext' ? 'E.ON Next' : r.source === 'edf' ? 'EDF' : String(r.supplier || r.source || '');
-    out.push({ name: sup + ' ' + r.tariff, code: String(r.product_code || ''), kind: (r.kind === 'fixed' ? 'One rate, fixed' : 'One rate, can change') + ' (' + sup + ')', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: u, highP: u, standingP: st, term: Number(r.term_months) || 0, exitFeeP: r.exit_fee_gbp ? Number(r.exit_fee_gbp) * 100 : 0, ev: false, other: true });
+    out.push({ name: sup + ' ' + r.tariff, code: String(r.product_code || ''), kind: (r.kind === 'fixed' ? 'One rate, fixed' : 'One rate, can change') + ' (' + sup + ')', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: u, highP: u, standingP: st, term: Number(r.term_months) || 0, exitFeeP: r.exit_fee_gbp ? Number(r.exit_fee_gbp) * 100 : 0, variable: r.kind !== 'fixed', ev: false, other: true });
   });
   var fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
   if (fx && !isNaN(fs)) { var fc = kwhTotal * fx + fs * nDays; out.push({ name: prop_('FIXED_LABEL') || 'Rate you entered in Setup', code: '', kind: 'One rate (entered by hand)', costP: round_(fc, 0), dayP: round_(fc / nDays, 1), diffDayP: round_((fc - cur) / nDays, 1), lowP: fx, highP: fx, standingP: fs, term: 0, exitFeeP: 0, ev: false, manual: true }); }
@@ -3272,6 +3285,8 @@ function projPath_(model) {
   });
 }
 
+/** A deal is only held flat for its term if it really is fixed: a variable deal (like Octopus Go) can have a "term" in the feed but its prices still move, so it follows the same price outlook as the current deal. */
+function projTerm_(row) { return row && row.variable ? 0 : (row && row.term) || 0; }
 function projFixed_(term, kind) { return term > 0 && !/tracker|agile|half-hourly/i.test(String(kind || '')); }
 
 /**
@@ -3293,12 +3308,12 @@ function projCum_(model, path, perDay, unitP, standP, term, kind, horizons) {
 function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal) {
   var daily = projDaily_(now), model = projModel_(daily, now), path = projPath_(model), i;
   var hs = {}; PROJ_BASE_HORIZONS.forEach(function (x) { hs[x] = 1; });
-  out.forEach(function (r) { if (projFixed_(r.term, r.kind) && r.term >= 3 && r.term <= PROJ_MAX_MONTHS) hs[Math.round(r.term)] = 1; });
-  exps.forEach(function (e) { if (projFixed_(e.term, e.kind) && e.term >= 3 && e.term <= PROJ_MAX_MONTHS) hs[Math.round(e.term)] = 1; });
+  out.forEach(function (r) { var tm = projTerm_(r); if (projFixed_(tm, r.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
+  exps.forEach(function (e) { var tm = projTerm_(e); if (projFixed_(tm, e.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
   var horizons = Object.keys(hs).map(Number).sort(function (a, b) { return a - b; });
   var kwh = Math.max(kwhTotal, 0.001), names = [];
   var exCum = exps.map(function (e) {
-    var c = projCum_(model, path, 'expDay', e.avgP || 0, 0, e.term, e.kind, horizons);
+    var c = projCum_(model, path, 'expDay', e.avgP || 0, 0, projTerm_(e), e.kind, horizons);
     return c;
   });
   function best(row, hz) {
@@ -3320,7 +3335,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   }
   out.forEach(function (r) {
     var unit = (r.costP - r.standingP * nDays) / kwh;
-    r.proj = one(r, projCum_(model, path, 'impDay', unit, r.standingP, r.term, r.kind, horizons));
+    r.proj = one(r, projCum_(model, path, 'impDay', unit, r.standingP, projTerm_(r), r.kind, horizons));
   });
   var curImp = projCum_(model, path, 'impDay', curUnit, curStandPerDay, 0, 'variable', horizons), curRes = {};
   horizons.forEach(function (hz) {
