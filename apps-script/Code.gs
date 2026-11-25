@@ -826,8 +826,9 @@ function omFetchAll_() {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon +
       '&hourly=global_tilted_irradiance,temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,wind_direction_10m,precipitation,relative_humidity_2m&wind_speed_unit=ms&tilt=' + a.tilt + '&azimuth=' + a.azimuth +
       '&forecast_days=3&timezone=GMT';
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) throw new Error('Open-Meteo HTTP ' + res.getResponseCode());
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }), code = res.getResponseCode();
+    if (code === 429 || code >= 500) { Utilities.sleep(2500); res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); code = res.getResponseCode(); }   // one polite retry
+    if (code !== 200) { var why = ''; try { var eb = JSON.parse(res.getContentText()); why = eb.reason || eb.error || ''; } catch (e0) { why = String(res.getContentText()).slice(0, 120); } throw new Error('Open-Meteo HTTP ' + code + (why ? ': ' + String(why).slice(0, 160) : '')); }
     var j = JSON.parse(res.getContentText()), t = j.hourly.time, g = j.hourly.global_tilted_irradiance, m = {};
     for (var i = 0; i < t.length; i++) m[Date.parse(t[i] + ':00Z')] = Math.round((g[i] || 0) * 10) / 10;   // W/m2, mean of the PRECEDING hour
     arrays[a.name] = m;
@@ -1754,9 +1755,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '107';
-var BUILD_ID = '226a59dc21';
-var BUILD_TIME = '2026-11-25 21:25 UTC';
+var BUILD_NO = '109';
+var BUILD_ID = 'd4a133bcaf';
+var BUILD_TIME = '2026-11-25 21:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
