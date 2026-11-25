@@ -1749,8 +1749,8 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_ID = 'ef069ac048';
-var BUILD_TIME = '2026-11-25 20:21 UTC';
+var BUILD_ID = 'eecb256541';
+var BUILD_TIME = '2026-11-25 20:25 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3393,11 +3393,11 @@ function carsList_(todayStr) {
   var cars = [];
   (CONFIG.cars || []).forEach(function (c) {
     if (c.owner !== 'Billy') return;
-    cars.push({ id: 'billy', owner: 'Billy', model: c.model, kwh: c.batteryKwh, mpk: Number(prop_('CAR_BILLY_MPKWH')) || c.milesPerKwh || 3.8, from: c.from || '2000-01-01', week: Number(prop_('CAR_BILLY_WEEK_MILES')) || 140, lfp: /lfp/i.test(c.model) });
+    cars.push({ id: 'billy', owner: 'Billy', model: c.model, kwh: c.batteryKwh, mpk: Number(prop_('CAR_BILLY_MPKWH')) || c.milesPerKwh || 3.8, from: c.from || '2000-01-01', week: Number(prop_('CAR_BILLY_WEEK_MILES')) || 154, lfp: /lfp/i.test(c.model) });
   });
   if (String(prop_('CAR_DAD', 'off')).toLowerCase() === 'on') {
     var model = prop_('CAR_DAD_MODEL', 'Dad\'s electric car');
-    cars.push({ id: 'dad', owner: 'Dad', model: model, kwh: Number(prop_('CAR_DAD_KWH')) || 60, mpk: Number(prop_('CAR_DAD_MPKWH')) || 3.5, from: '2000-01-01', week: Number(prop_('CAR_DAD_WEEK_MILES')) || 140, lfp: /lfp/i.test(model) });
+    cars.push({ id: 'dad', owner: 'Dad', model: model, kwh: Number(prop_('CAR_DAD_KWH')) || 60, mpk: Number(prop_('CAR_DAD_MPKWH')) || 3.5, from: '2000-01-01', week: Number(prop_('CAR_DAD_WEEK_MILES')) || 154, lfp: /lfp/i.test(model) });
   }
   cars.forEach(function (c) { c.started = c.from <= todayStr; });
   return cars;
@@ -3813,9 +3813,9 @@ var SETTINGS = [
   { name: 'CAR_DAD_MODEL', label: 'Dad\'s car: model', group: 'Electric cars (advisor only)', help: 'For example Tesla Model 3 LFP.' },
   { name: 'CAR_DAD_KWH', label: 'Dad\'s car: battery size (kWh)', group: 'Electric cars (advisor only)', pattern: '^\\d{2,3}(\\.\\d)?$', help: 'Usable battery in kWh, for example 60.' },
   { name: 'CAR_DAD_MPKWH', label: 'Dad\'s car: miles per kWh', group: 'Electric cars (advisor only)', pattern: '^\\d(\\.\\d{1,2})?$', help: 'Real-world efficiency, for example 3.5. Leave empty for 3.5.' },
-  { name: 'CAR_DAD_WEEK_MILES', label: 'Dad\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 140, about the UK average.' },
+  { name: 'CAR_DAD_WEEK_MILES', label: 'Dad\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 154, which is 8,000 miles a year.' },
   { name: 'CAR_BILLY_MPKWH', label: 'Billy\'s car: miles per kWh', group: 'Electric cars (advisor only)', pattern: '^\\d(\\.\\d{1,2})?$', help: 'Real-world efficiency of the Tesla, for example 3.8. Leave empty for 3.8.' },
-  { name: 'CAR_BILLY_WEEK_MILES', label: 'Billy\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 140.' },
+  { name: 'CAR_BILLY_WEEK_MILES', label: 'Billy\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 154, which is 8,000 miles a year.' },
   { name: 'CAR_MIN_PCT', label: 'Never let a car drop below (%)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,2}$', help: 'The advisor plans charging so neither car falls below this. Leave empty for 20.' },
   { name: 'CAR_TARGET_PCT', label: 'Normal charge level (%)', group: 'Electric cars (advisor only)', pattern: '^\\d{2,3}$', help: 'How high a normal charge goes. Leave empty for 90.' },
   { name: 'FIXED_UNIT_P', label: 'Best fixed rate: unit rate (p/kWh)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'The unit rate of the best fixed tariff Dad could have taken instead, for the "best fixed" comparison. Pence, for example 24.5.' },
