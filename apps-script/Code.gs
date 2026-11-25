@@ -1754,9 +1754,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '104';
-var BUILD_ID = '33dd0321df';
-var BUILD_TIME = '2026-11-25 21:11 UTC';
+var BUILD_NO = '106';
+var BUILD_ID = '3ba69c6230';
+var BUILD_TIME = '2026-11-25 21:17 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3239,9 +3239,9 @@ function tariffScanRun_(now) {
   // 12 / 18 / 24 / 36 month projection of every deal, import minus export (Projection.gs)
   var exSum = 0, exN = 0; days.forEach(function (d) { d.slots.forEach(function (s) { exSum += s.expP; exN++; }); });
   var curExAvg = exKwh > 0.5 ? curEx / exKwh : (exN ? exSum / exN : 0);
-  var pj = projApply_(now, out, exps, (cur - standSum) / Math.max(kwhTotal, 0.001), stand(days[days.length - 1].date), curExAvg, nDays, kwhTotal);
+  var pj = projApplyAll_(now, out, exps, (cur - standSum) / Math.max(kwhTotal, 0.001), stand(days[days.length - 1].date), curExAvg, nDays, kwhTotal);
   out.sort(function (a, b) { return a.proj[12][2] - b.proj[12][2]; });
-  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var res = { made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, curScen: pj.curScen, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
@@ -3365,12 +3365,13 @@ function projModel_(daily, now) {
 }
 
 /** Price level against today's rates, per month: base, low and high (widening with distance). */
-function projPath_(model) {
+function projPath_(model, levelOver) {
   var sh = sheet_('PriceOutlook');
   if (sh.getLastRow() < 2) sh.getRange(2, 1, 2, 3).setValues([
     ['2027-01', 26, 'Bill-level forecast (Cornwall Insight, 18 Nov 2026: 26% rise to £2,166 a year). The electricity-only change is not published, so check it. Edit freely.'],
     ['2027-04', 26, 'Held flat: forecasts disagree about April (small fall to about +2.5%). Edit when Ofgem announces it in February.']]);
   var pts = []; sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 2).getValues().forEach(function (r) { var ym = String(r[0]).slice(0, 7), v = Number(r[1]); if (/^\d{4}-\d{2}$/.test(ym) && r[1] !== '' && !isNaN(v)) pts.push({ ym: ym, v: v }); });
+  if (levelOver !== undefined && levelOver !== null) pts = [{ ym: '2027-01', v: levelOver }];   // what-if: one step up in January 2027, then flat
   pts.sort(function (a, b) { return a.ym < b.ym ? -1 : 1; });
   var cfg = projCfg_();
   return model.months.map(function (mm, i) {
@@ -3412,8 +3413,8 @@ function projCurCheapP_(now) {
 }
 
 /** Adds .proj to every import deal and the current deal, and returns the horizons, the model summary and the export names used. */
-function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal) {
-  var daily = projDaily_(now), model = projModel_(daily, now), path = projPath_(model), i, carKwh = projCarKwhPerDay_(now);
+function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal, levelOver) {
+  var daily = projDaily_(now), model = projModel_(daily, now), path = projPath_(model, levelOver), i, carKwh = projCarKwhPerDay_(now);
   var hs = {}; PROJ_BASE_HORIZONS.forEach(function (x) { hs[x] = 1; });
   out.forEach(function (r) { var tm = projTerm_(r); if (projFixed_(tm, r.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
   exps.forEach(function (e) { var tm = projTerm_(e); if (projFixed_(tm, e.kind) && tm >= 3 && tm <= PROJ_MAX_MONTHS) hs[Math.round(tm)] = 1; });
@@ -3452,6 +3453,22 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
     months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs]; }),
     path: path.slice(0, 12).map(function (p) { return round_(p.base, 3); }) } };
+}
+
+
+/** What-if price rises: the same projection with one rise in January 2027 (then flat), kept as [import, export, net] per horizon so the page can switch without another scan. */
+var PROJ_WHATIF = [0, 10, 26, 40];
+function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal) {
+  var scen = {}, curScen = {}, k;
+  out.forEach(function (r) { r.scen = {}; });
+  PROJ_WHATIF.forEach(function (L) {
+    var r0 = projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal, L);
+    out.forEach(function (r) { var o = {}; Object.keys(r.proj).forEach(function (h) { o[h] = r.proj[h].slice(0, 3); }); r.scen[L] = o; });
+    var c = {}; Object.keys(r0.curProj).forEach(function (h) { c[h] = r0.curProj[h].slice(0, 3); }); curScen[L] = c;
+  });
+  var base = projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, kwhTotal);
+  base.curScen = curScen; base.whatIf = PROJ_WHATIF;
+  return base;
 }
 
 
