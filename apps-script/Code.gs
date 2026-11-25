@@ -1907,13 +1907,16 @@ function histPlan_(now) {
   function key(v) { return v instanceof Date ? localDate_(v.getTime()) : String(v).slice(0, 10); }
   lastRows_('Daily', DAILY_HEAD.length, 0).forEach(function (r) { have[key(r[0])] = 1; });
   lastRows_('SolisHistory', HIST_HEAD.length, 0).forEach(function (r) { tot[key(r[0])] = 1; });
-  lastRows_('Readings', 1, dayStartMs_(from)).forEach(function (r) {
-    var ms = new Date(r[0]).getTime(), dd = localDate_(ms), k = Math.floor((ms - dayStartMs_(dd)) / SLOT_MS);
-    (cov[dd] = cov[dd] || {})[k] = 1;
+  ['Readings', 'ReadingsHist'].forEach(function (nm) {
+    lastRows_(nm, 1, dayStartMs_(from)).forEach(function (r) {
+      var ms = new Date(r[0]).getTime(), dd = localDate_(ms), k = Math.floor((ms - dayStartMs_(dd)) / SLOT_MS);
+      (cov[dd] = cov[dd] || {})[k] = 1;
+    });
   });
+  var tries = parseJson_(prop_('HIST_TRIES', '{}'), {});
   for (d = from, i = 0; d <= today && i < 400; i++) {
     var elapsed = d === today ? Math.floor((now - dayStartMs_(d)) / SLOT_MS) : 48, got = Object.keys(cov[d] || {}).length;
-    var needGap = got < elapsed - 2 && (!filled[d] || (d === today && now - filled[d] > 2 * 3600e3));
+    var needGap = got < elapsed - 2 && ((tries[d] || 0) < 3 || (d === today && now - (filled[d] || 0) > 2 * 3600e3));
     var needTot = d !== today && !have[d] && !tot[d];
     if (needGap || needTot) out.push({ date: d, gap: needGap, totals: needTot, hasDaily: !!have[d], got: got, elapsed: elapsed });
     d = localDate_(dayStartMs_(d) + 36 * 3600e3);
@@ -1947,7 +1950,7 @@ function solisHistoryLoad() {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), today = localDate_(now);
   var bud = parseJson_(props.getProperty('SOLIS_HIST_BUDGET'), { date: today, n: 0 });
   if (bud.date !== today) bud = { date: today, n: 0 };
-  var todo = histPlan_(now), done = [], filledDays = [], addedRows = 0, note = '', first = true;
+  var todo = histPlan_(now), done = [], filledDays = [], addedRows = 0, note = '', first = true, gapNotes = [];
   for (var i = 0; i < todo.length && done.length < HIST_MAX_PER_RUN; i++) {
     var job = todo[i];
     if (bud.n >= HIST_DAILY_CAP) { note = ' Stopped at today\'s cap of ' + HIST_DAILY_CAP + ' history requests; carry on tomorrow.'; break; }
@@ -1963,6 +1966,9 @@ function solisHistoryLoad() {
       var rows = histGapRows_(recs, job.date, live);
       if (rows.length) { var sh = sheet_('ReadingsHist'); sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows); sortHist_(); addedRows += rows.length; }
       var filled = parseJson_(props.getProperty('HIST_FILLED'), {}); filled[job.date] = now; props.setProperty('HIST_FILLED', JSON.stringify(filled));
+      var tr = parseJson_(props.getProperty('HIST_TRIES'), {}); tr[job.date] = (tr[job.date] || 0) + 1; props.setProperty('HIST_TRIES', JSON.stringify(tr));
+      var firstRec = null, lastRec = null; recs.forEach(function (r) { var t0 = histTimeMs_(r); if (t0 === null) return; if (firstRec === null || t0 < firstRec) firstRec = t0; if (lastRec === null || t0 > lastRec) lastRec = t0; });
+      gapNotes.push(job.date + ': Solis sent ' + recs.length + ' records' + (firstRec !== null ? ' (' + Utilities.formatDate(new Date(firstRec), CONFIG.tz, 'HH:mm') + ' to ' + Utilities.formatDate(new Date(lastRec), CONFIG.tz, 'HH:mm') + ')' : '') + ', ' + rows.length + ' added, we had ' + job.got + ' of ' + job.elapsed + ' half hours');
       filledDays.push(job.date);
       var cache = sheet_('DayPacks'), cl = cache.getLastRow();   // the saved picture of this day is now out of date
       if (cl > 1) cache.getRange(2, 1, cl - 1, 1).getValues().forEach(function (r, k) { if (String(r[0]).slice(0, 10) === job.date) cache.getRange(k + 2, 2).setValue(0); });
@@ -1979,7 +1985,7 @@ function solisHistoryLoad() {
   log_('INFO', 'Solis history: ' + done.length + ' day(s) fetched, ' + filledDays.length + ' filled in, ' + left + ' left');
   return 'Fetched ' + done.length + ' day' + (done.length === 1 ? '' : 's') + (done.length ? ' (' + done[done.length - 1] + (done.length > 1 ? ' to ' + done[0] : '') + ')' : '') +
     (filledDays.length ? '; filled the missing half hours of ' + filledDays.length + ' (' + addedRows + ' readings added; days we had already scored were scored again)' : '') + '. ' + left + ' day' + (left === 1 ? '' : 's') + ' still to do.' +
-    (left && !note ? ' Click again to do the next few.' : '') + note;
+    (left && !note ? ' Click again to do the next few.' : '') + note + (gapNotes.length ? ' | ' + gapNotes.join(' | ') : '');
 }
 
 
