@@ -1747,6 +1747,28 @@ function predbatLiveStep_(pack) {
   } catch (e2) { log_('WARN', 'Predbat live send: ' + e2.message); }
 }
 
+// ---------------------------------------------------------------- is this the newest code?
+// make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
+var BUILD_ID = '7d9f0805a4';
+var BUILD_TIME = '2026-11-25 14:19 UTC';
+
+/** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
+function getAppVersion() {
+  requireOwner_();
+  var out = { live: BUILD_ID, liveTime: BUILD_TIME, latest: '', state: 'unknown', note: '' };
+  if (!ghConfigured_()) { out.note = 'GitHub is not connected yet (needs the GitHub token and repo in Setup).'; return out; }
+  try {
+    var r = ghFetch_('get', 'apps-script/Code.gs');
+    if (r.code !== 200) { out.note = 'Could not read the code on GitHub (error ' + r.code + ').'; return out; }
+    var j = JSON.parse(r.text), text = Utilities.newBlob(Utilities.base64Decode(String(j.content || '').replace(/\s/g, ''))).getDataAsString();
+    var m = text.match(/var BUILD_ID = '([0-9a-z]+)'/), t = text.match(/var BUILD_TIME = '([^']*)'/);
+    if (!m) { out.note = 'The code on GitHub has no version stamp yet.'; return out; }
+    out.latest = m[1]; out.latestTime = t ? t[1] : '';
+    out.state = m[1] === BUILD_ID ? 'current' : 'pending';
+  } catch (e) { out.note = 'Could not check: ' + String(e && e.message ? e.message : e).slice(0, 120); }
+  return out;
+}
+
 
 // ======== Solcast.gs ========
 /**
@@ -3408,7 +3430,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSetup', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
