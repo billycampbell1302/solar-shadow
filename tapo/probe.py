@@ -21,7 +21,8 @@ try:
     api = TPLinkApi(cloud_type="tapo")
     r = api.login(email, pw)
     tapo_tok = (r or {}).get("token")
-    print("Tapo login OK, token:", bool(tapo_tok))
+    print("Tapo login returned:", mask(r)[:300] if r else r)
+    print("token present:", bool(tapo_tok))
 except Exception as e:
     print("Tapo login FAILED:", type(e).__name__, "error_code=", getattr(e, "error_code", None), "|", mask(str(e))[:300])
 
@@ -32,30 +33,31 @@ async def main():
     mgr = TPLinkDeviceManager(email, pw, include_tapo=True)
     devs = await mgr.get_devices()
     for d in devs:
-        print(" -", alias(d.get_alias()), "|", getattr(d.device_info, "device_model", "?"), "| listed via", getattr(d, "cloud_type", "?"))
+        i = d.device_info
+        print(" -", alias(d.get_alias()), "|", getattr(i, "device_model", "?"), "| listed via", getattr(d, "cloud_type", "?"), "| cloud status:", getattr(i, "status", "?"), "| fields:", sorted(vars(i).keys()) if d is devs[0] else "")
     plugs = [d for d in devs if "TP11" in str(getattr(d.device_info, "device_model", ""))]
     if not plugs:
         print("no TP11 found"); return
-    d = plugs[0]
-    print("\n== 3. Reading one plug:", alias(d.get_alias()))
-    for m in READ:
-        if m not in READ: continue
-        # (a) the way the Kasa cloud passes requests through
-        body = {"method": "passthrough", "params": {"deviceId": d.device_id, "requestData": json.dumps({"method": m})}}
-        try:
-            r = await d._client._request_post(body)
-            print(f"[kasa-path {m}]", mask(r._response)[:500])
-        except Exception as e:
-            print(f"[kasa-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
-        # (b) the Tapo cloud way, using the Tapo token if we got one
-        if tapo_tok:
-            from tplinkcloud.device_client import TPLinkDeviceClient
-            from tplinkcloud.signing import TAPO_ACCESS_KEY, TAPO_SECRET_KEY
-            c = TPLinkDeviceClient(d.device_info.app_server_url, tapo_tok, access_key=TAPO_ACCESS_KEY, secret_key=TAPO_SECRET_KEY, app_name="TP-Link_Tapo_Android", cloud_type="tapo")
-            try:
-                r = await c._request_post({"deviceId": d.device_id, "requestData": json.dumps({"method": m})}, url_path="/api/v2/common/passthrough")
-                print(f"[tapo-path {m}]", mask(r._response)[:500])
-            except Exception as e:
-                print(f"[tapo-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
+    for d in plugs:
+      print("\n== 3. Reading plug:", alias(d.get_alias()))
+      for m in READ:
+          if m not in READ: continue
+          # (a) the way the Kasa cloud passes requests through
+          body = {"method": "passthrough", "params": {"deviceId": d.device_id, "requestData": json.dumps({"method": m})}}
+          try:
+              r = await d._client._request_post(body)
+              print(f"[kasa-path {m}]", mask(r._response)[:500])
+          except Exception as e:
+              print(f"[kasa-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
+          # (b) the Tapo cloud way, using the Tapo token if we got one
+          if tapo_tok:
+              from tplinkcloud.device_client import TPLinkDeviceClient
+              from tplinkcloud.signing import TAPO_ACCESS_KEY, TAPO_SECRET_KEY
+              c = TPLinkDeviceClient(d.device_info.app_server_url, tapo_tok, access_key=TAPO_ACCESS_KEY, secret_key=TAPO_SECRET_KEY, app_name="TP-Link_Tapo_Android", cloud_type="tapo")
+              try:
+                  r = await c._request_post({"deviceId": d.device_id, "requestData": json.dumps({"method": m})}, url_path="/api/v2/common/passthrough")
+                  print(f"[tapo-path {m}]", mask(r._response)[:500])
+              except Exception as e:
+                  print(f"[tapo-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
 
 asyncio.run(main())
