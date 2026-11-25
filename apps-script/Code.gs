@@ -2750,6 +2750,17 @@ function getDay(key, dateStr) {
   return pack;
 }
 
+/** Several finished days in one request (the phone asks for these in the background so the day buttons feel instant). */
+function getDays(key, dates) {
+  requireView_(key);
+  var out = {};
+  (Array.isArray(dates) ? dates : []).slice(0, 8).forEach(function (d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return;
+    try { out[d] = getDay(key, d); } catch (e) {}
+  });
+  return out;
+}
+
 
 // ======== Tariffs.gs ========
 /**
@@ -3391,7 +3402,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getSetup', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSetup', 'getSummerhouse', 'getTariffs', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
