@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '138';
-var BUILD_ID = 'f57aa91260';
-var BUILD_TIME = '2026-11-25 23:40 UTC';
+var BUILD_NO = '139';
+var BUILD_ID = '3c6b1a28d1';
+var BUILD_TIME = '2026-11-25 23:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3184,7 +3184,7 @@ function tariffLiveRefresh_(now) {
   if (!ag) throw new Error('No current agreement on the meter point');
   var m = String(ag.tariff_code).match(/^E-[12]R-(.+)-([A-P])$/); if (!m) throw new Error('Unexpected tariff code ' + ag.tariff_code);
   var base = TARIFF_API + '/products/' + m[1] + '/', tcode = ag.tariff_code;
-  var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(now - 2 * 86400e3).toISOString() + '&period_to=' + new Date(now + 400 * 86400e3).toISOString(), base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
+  var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(now - 2 * 86400e3).toISOString() + '&period_to=' + new Date(now + 150 * 86400e3).toISOString(), base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
   var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
   if (live) { live.rates = ((rs[1] && rs[1].results) || []).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
     var keep = {}; Object.keys(live).forEach(function (k) { if (k !== 'rates') keep[k] = live[k]; });   // the rate list is too big for a property
@@ -3223,13 +3223,13 @@ function tariffCurRates_(date) {
 function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
   var prods = tariffLatest_(tariffProducts_(src).filter(function (p) { return p.direction === 'EXPORT' && tariffOpen_(p, now); })), details = [], cands = [], out = [];
   var dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
-  for (var q = 0; q < dUrls.length; q += 20) { if (q) Utilities.sleep(300); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 20))); }
+  for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(800); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
   prods.forEach(function (p, i) {
     var d = details[i], r1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
     var pay = r1 && (r1.direct_debit_monthly || r1[Object.keys(r1)[0]]); if (pay && pay.code) cands.push({ p: d, code: pay.code });
   });
   var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(to).toISOString(); }), res = [];
-  for (var k = 0; k < urls.length; k += 20) { if (k) Utilities.sleep(300); if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) break; res = res.concat(tariffFetchMany_(urls.slice(k, k + 20))); }
+  for (var k = 0; k < urls.length; k += 10) { if (k) Utilities.sleep(800); if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) break; res = res.concat(tariffFetchMany_(urls.slice(k, k + 10))); }
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length) return;
     var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
@@ -3260,17 +3260,17 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   prods = tariffLatest_(prods.filter(function (p) { return p.direction !== 'EXPORT' && tariffOpen_(p, now); }));
   diag.older = prods.dropped; diag.products = prods.length;
   var details = [], cands = [], dUrls = prods.map(function (p) { return src.base + '/products/' + p.code + '/'; });
-  for (var q = 0; q < dUrls.length; q += 20) { if (q) Utilities.sleep(300); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 20))); }
+  for (var q = 0; q < dUrls.length; q += 10) { if (q) Utilities.sleep(800); details = details.concat(tariffFetchMany_(dUrls.slice(q, q + 10))); }
   prods.forEach(function (p, i) {
     var d = details[i], reg1 = d && d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode];
     if (!reg1) { diag.skippedMeter++; return; }
     var pay = reg1.direct_debit_monthly || reg1[Object.keys(reg1)[0]]; if (!pay || !pay.code) { diag.skippedMeter++; return; }
     cands.push({ p: d, code: pay.code, standing: Number(pay.standing_charge_inc_vat) });
   });
-  var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(Math.max(to, t0) + 400 * 86400e3).toISOString(); });   // runs on into the future so a rate change Octopus has already published is seen
-  var res = [], B = 20;
+  var urls = cands.map(function (c) { return src.base + '/products/' + c.p.code + '/electricity-tariffs/' + c.code + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(Math.max(to, t0) + 150 * 86400e3).toISOString(); });   // runs on into the future so a rate change Octopus has already published is seen
+  var res = [], B = 10;
   for (var k = 0; k < urls.length; k += B) {
-    if (k) Utilities.sleep(300);
+    if (k) Utilities.sleep(800);
     if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { diag.error = 'ran out of time'; break; }
     res = res.concat(tariffFetchMany_(urls.slice(k, k + B)));
   }
@@ -3377,7 +3377,7 @@ function tariffScan() {
 }
 
 function tariffScanRun_(now) {
-  var T = [], tl = new Date().getTime(), lap = function (label) { var n = new Date().getTime(); T.push([label, Math.round((n - tl) / 100) / 10]); tl = n; };   // where the time goes, shown on the page
+  var T = [], tl = new Date().getTime(), lap = function (label) { var n = new Date().getTime(); T.push([label, Math.round((n - tl) / 100) / 10]); tl = n; try { var s0 = parseJson_(prop_('TARIFF_SCAN_STATE'), null); if (s0 && s0.state === 'running') { s0.note = 'done: ' + label; PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify(s0)); } } catch (eN) { /* progress note only */ } };   // where the time goes, shown on the page
   var liveCur = tariffApplyLive_(now), outlook = null; lap('Your Octopus account');
   try { outlook = outlookRefresh_(now); } catch (eO) { log_('WARN', 'Cap outlook not refreshed: ' + eO.message); outlook = parseJson_(prop_('OUTLOOK_AUTO'), null); }
   lap('Cap forecast');
@@ -3531,22 +3531,21 @@ function tariffScanPoll(key) { requireView_(key); return { state: tariffScanStat
 function tariffScanBg_() {
   var props = PropertiesService.getScriptProperties(), t0 = new Date().getTime(), st0 = parseJson_(prop_('TARIFF_SCAN_STATE'), null) || {}, attempt = st0.attempt || 0, began = st0.t || t0;
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
-  var lock = LockService.getScriptLock();
   try {
-    if (!lock.tryLock(60000)) throw new Error('Too many simultaneous invocations: another job was busy for a minute');
+    // No script lock here: holding it for minutes blocked the readings, and the state flag already stops two scans running at once.
     tariffScanRun_(new Date().getTime());
     props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), ms: new Date().getTime() - t0 }));
   } catch (e) {
     // Google refuses a call when too many jobs touch the spreadsheet at once (the readings run every 10 minutes): wait a minute and try again, up to three times
     if (/simultaneous|too many|try again|service invoked too many/i.test(String(e.message)) && attempt < 3) {
       log_('INFO', 'tariff scan: Google was busy (' + e.message + '), trying again in a minute (' + (attempt + 1) + ' of 3)');
-      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: began, attempt: attempt + 1, note: 'Google was busy, trying again' }));
+      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: began, attempt: attempt + 1, note: 'Google was busy (' + String(e.message).slice(0, 90) + '), trying again' }));
       try { ScriptApp.newTrigger('tariffScanBg_').timeBased().after(60 * 1000).create(); } catch (e3) { props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) })); }
     } else {
       log_('WARN', 'tariff scan: ' + e.message);
       props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) }));
     }
-  } finally { try { lock.releaseLock(); } catch (e2) { /* not held */ } }
+  }
 }
 
 function getTariffs(key) {
