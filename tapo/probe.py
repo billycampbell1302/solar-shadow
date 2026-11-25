@@ -58,30 +58,36 @@ for t in things:
     print(" -", alias(t.get("nickname") or t.get("alias")), "|", t.get("model") or t.get("deviceModel"), "| status:", t.get("status"))
 if things: print("keys:", sorted(things[0].keys()))
 
-print("\n== 4. Cloud gateway WebSocket: connect and listen only")
-import asyncio, ssl
-import websockets
+print("\n== 4. What is the cloud gateway? (TLS handshake, ALPN, first bytes)")
+import socket, ssl
 t = next(t for t in things if str(t.get("model")) == "TP11")
-ctx = ssl.create_default_context(cafile=CA)
-hdrs = {k: v for k, v in H.items() if k.lower() not in ("content-type", "accept")}
-
-async def try_ws(url):
+host = re.sub(r'^wss?://', '', t.get("newCloudGatewayUrlV2") or "").strip("/")
+print("host fields present:", bool(host))
+def probe(port, alpn, send=None):
+    ctx = ssl.create_default_context(cafile=CA)
+    try: ctx.set_alpn_protocols(alpn)
+    except Exception: pass
     try:
-        async with websockets.connect(url, ssl=ctx, additional_headers=hdrs, open_timeout=15, max_size=2**20) as ws:
-            print(f"[{re.sub(r'^wss://[^/]*', '<gw>', url)}] CONNECTED; subprotocol:", ws.subprotocol)
-            try:
-                for _ in range(3):
-                    m = await asyncio.wait_for(ws.recv(), 6)
-                    print("   server says:", mask(m if isinstance(m, str) else repr(m[:200]))[:500])
-            except asyncio.TimeoutError:
-                print("   (no message in 6s)")
+        raw = socket.create_connection((host, port), timeout=8)
+        s = ctx.wrap_socket(raw, server_hostname=host)
+        cert = s.getpeercert()
+        sans = [v for k, v in cert.get("subjectAltName", [])][:3]
+        print(f"port {port} alpn={alpn}: TLS OK {s.version()} | negotiated ALPN: {s.selected_alpn_protocol()} | cert names: {sans}")
+        s.settimeout(5)
+        if send: s.sendall(send)
+        try:
+            d = s.recv(600)
+            print("   bytes back:", repr(d[:300]))
+        except socket.timeout:
+            print("   (silent for 5s)")
+        s.close()
     except Exception as e:
-        print(f"[{re.sub(r'^wss://[^/]*', '<gw>', url)}] FAILED", type(e).__name__, mask(str(e))[:300])
-
-async def main():
-    for key in ("newCloudGatewayUrlV2", "cloudGatewayUrlV2"):
-        base = (t.get(key) or "").rstrip("/")
-        for path in ("", "/", "/v1/ws", "/ws", "/v1/connect", "/app"):
-            await try_ws(base + path)
-
-asyncio.run(main())
+        print(f"port {port} alpn={alpn}: FAILED {type(e).__name__} {str(e)[:120]}")
+for port in (443, 8883, 8443):
+    probe(port, ["http/1.1"])
+probe(443, ["h2", "http/1.1"])
+probe(443, ["mqtt"])
+up = ("GET / HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n" % host).encode()
+probe(443, ["http/1.1"], up)
+probe(443, ["http/1.1"], b"GET / HTTP/1.1\r\nHost: " + host.encode() + b"\r\n\r\n")
+probe(8883, ["mqtt"], bytes([0x10, 0x0c, 0x00, 0x04]) + b"MQTT" + bytes([0x04, 0x02, 0x00, 0x3c, 0x00, 0x00]))
