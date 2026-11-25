@@ -29,35 +29,24 @@ except Exception as e:
 READ = ["get_device_info", "get_current_power", "get_energy_usage"]
 
 async def main():
-    print("\n== 2. Devices via the account")
-    mgr = TPLinkDeviceManager(email, pw, include_tapo=True)
-    devs = await mgr.get_devices()
-    for d in devs:
-        i = d.device_info
-        print(" -", alias(d.get_alias()), "|", getattr(i, "device_model", "?"), "| listed via", getattr(d, "cloud_type", "?"), "| cloud status:", getattr(i, "status", "?"), "| fields:", sorted(vars(i).keys()) if d is devs[0] else "")
-    plugs = [d for d in devs if "TP11" in str(getattr(d.device_info, "device_model", ""))]
-    if not plugs:
-        print("no TP11 found"); return
-    for d in plugs:
-      print("\n== 3. Reading plug:", alias(d.get_alias()))
-      for m in READ:
-          if m not in READ: continue
-          # (a) the way the Kasa cloud passes requests through
-          body = {"method": "passthrough", "params": {"deviceId": d.device_id, "requestData": json.dumps({"method": m})}}
-          try:
-              r = await d._client._request_post(body)
-              print(f"[kasa-path {m}]", mask(r._response)[:500])
-          except Exception as e:
-              print(f"[kasa-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
-          # (b) the Tapo cloud way, using the Tapo token if we got one
-          if tapo_tok:
-              from tplinkcloud.device_client import TPLinkDeviceClient
-              from tplinkcloud.signing import TAPO_ACCESS_KEY, TAPO_SECRET_KEY
-              c = TPLinkDeviceClient(d.device_info.app_server_url, tapo_tok, access_key=TAPO_ACCESS_KEY, secret_key=TAPO_SECRET_KEY, app_name="TP-Link_Tapo_Android", cloud_type="tapo")
-              try:
-                  r = await c._request_post({"deviceId": d.device_id, "requestData": json.dumps({"method": m})}, url_path="/api/v2/common/passthrough")
-                  print(f"[tapo-path {m}]", mask(r._response)[:500])
-              except Exception as e:
-                  print(f"[tapo-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
+    if not tapo_tok:
+        print("no Tapo token, stopping"); return
+    print("\n== 2. Devices on the TAPO cloud itself")
+    lst = api.get_device_info_list(tapo_tok)
+    print("count:", len(lst))
+    for x in lst:
+        print(" -", alias(x.get("alias", "")), "|", x.get("deviceModel") or x.get("deviceName"), "| status:", x.get("status"), "| keys:", sorted(x.keys())[:30] if x is lst[0] else "")
+    from tplinkcloud.device_client import TPLinkDeviceClient
+    from tplinkcloud.signing import TAPO_ACCESS_KEY, TAPO_SECRET_KEY
+    plugs = [x for x in lst if "TP11" in str(x.get("deviceModel", "")) or "P1" in str(x.get("deviceModel", ""))]
+    for x in plugs:
+        print("\n== 3. Reading plug:", alias(x.get("alias", "")), "| server:", mask({"appServerUrl": x.get("appServerUrl")})[:60])
+        c = TPLinkDeviceClient(x.get("appServerUrl") or api.host, tapo_tok, access_key=TAPO_ACCESS_KEY, secret_key=TAPO_SECRET_KEY, app_name="TP-Link_Tapo_Android", cloud_type="tapo")
+        for m in READ:
+            try:
+                r = await c._request_post({"deviceId": x["deviceId"], "requestData": json.dumps({"method": m})}, url_path="/api/v2/common/passthrough")
+                print(f"[tapo-path {m}]", mask(r._response)[:600])
+            except Exception as e:
+                print(f"[tapo-path {m}] ERROR", type(e).__name__, mask(str(e))[:200])
 
 asyncio.run(main())
