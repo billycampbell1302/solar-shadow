@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '196';
-var BUILD_ID = '000ea8d448';
-var BUILD_TIME = '2026-11-26 14:37 UTC';
+var BUILD_NO = '197';
+var BUILD_ID = 'bb51a778f9';
+var BUILD_TIME = '2026-11-26 15:12 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3798,6 +3798,7 @@ function tariffBlockedBy_(p, nm, avgP, isAgile) {
   var eq = CONFIG.equipment || {}, why = [];
   if (p.is_restricted) why.push('restricted offer (special customers only)');
   if (/\bzero\b|staff|employee|pilot|trial|loyalty|existing customer/i.test(nm)) why.push('special offer, not open to everyone');
+  if (/\bOEV\b|EV saver/i.test(nm + ' ' + String((p && p.description) || ''))) why.push('only for Octopus Electric Vehicles (OEV) customers');
   if (/intelligent|\bIOG\b|go ?electric|\bEV\b|electric driver|pod power|pod point|charger|drive/i.test(nm) && !eq.ev) why.push('needs an electric car or charger (none yet)');
   if (/heat ?pump/i.test(nm) && !eq.heatPump) why.push('needs a heat pump');
   if (/\bsnug\b|storage heat|night storage/i.test(nm) && !eq.storageHeaters) why.push('designed for electric storage heaters (none here)');
