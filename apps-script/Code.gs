@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '145';
-var BUILD_ID = '952b5d9526';
-var BUILD_TIME = '2026-11-26 08:46 UTC';
+var BUILD_NO = '146';
+var BUILD_ID = '574dd59aff';
+var BUILD_TIME = '2026-11-26 09:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3006,6 +3006,35 @@ function getSolarAccuracy(key) {
 }
 
 
+/** The house's base load, learned from every finished day we hold: for each day the average of its eight quietest half hours (what the house uses just ticking over),
+ *  then the average of those days. Also a typical load for each half hour of the day. Reads our own saved days only. */
+function getBaseLoad(key) {
+  requireView_(key);
+  var sh = sheet_('DayPacks'), last = sh.getLastRow(), days = [], seen = {}, slotVals = [], i;
+  for (i = 0; i < 48; i++) slotVals.push([]);
+  if (last >= 2) {
+    sh.getRange(Math.max(2, last - 120), 1, Math.min(121, last - 1), 3).getValues().forEach(function (r) {
+      var date = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), p = parseJson_(r[2], null);
+      if (!p || !p.fullDay || !p.loadKw || seen[date]) return;
+      var v = [], j; for (j = 0; j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) v.push(p.loadKw[j]);
+      if (v.length < 36) return;   // a day with big gaps would give a false low
+      seen[date] = 1;
+      var s = v.slice().sort(function (a, b) { return a - b; }), base = 0; for (j = 0; j < 8; j++) base += s[j] / 8;
+      var tot = 0; v.forEach(function (x) { tot += x * 0.5; }); tot = tot * 48 / v.length;
+      days.push({ date: date, base: round_(base, 3), kwh: round_(tot, 1) });
+      for (j = 0; j < 48 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) slotVals[j].push(p.loadKw[j]);
+    });
+  }
+  days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  if (!days.length) return { days: 0 };
+  var med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+  var bases = days.map(function (x) { return x.base; }), mean = 0, kw = 0; bases.forEach(function (b) { mean += b / bases.length; }); days.forEach(function (x) { kw += x.kwh / days.length; });
+  return { days: days.length, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
+    baseKwhDay: round_(mean * 24, 1), avgKwhDay: round_(kw, 1), sharePct: kw > 0 ? Math.round(mean * 24 / kw * 100) : null,
+    profile: slotVals.map(function (a) { var m = med(a); return m === null ? null : round_(m, 2); }), recent: days.slice(-14) };
+}
+
+
 // ======== Tariffs.gs ========
 /**
  * Tariffs.gs - the Tariffs tab. Scans Octopus's public product list (no key, no login) for the region of the postcode
@@ -4146,7 +4175,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

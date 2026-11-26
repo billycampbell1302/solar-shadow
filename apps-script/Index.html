@@ -579,6 +579,17 @@
     <div class="card scroll" style="margin-top:10px"><div id="fcVerdict" class="sub" style="margin-bottom:6px"></div><table id="tblFc"></table></div>
   </section>
 
+  <section aria-label="Base load">
+    <h2>Base load</h2>
+    <div class="sub" id="blSum">Loading…</div>
+    <div class="card" id="blCard" hidden>
+      <div class="grid2" id="blNums"></div>
+      <div class="sub" style="margin:10px 0 4px">Typical house use through the day (median of every day saved). The line is the base load.</div>
+      <div id="blBars" style="position:relative;display:flex;align-items:flex-end;gap:2px;height:90px"></div>
+      <div style="display:flex;justify-content:space-between" class="sub"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    </div>
+  </section>
+
   <section aria-label="Solar accuracy">
     <h2>Solar forecast against actual</h2>
     <div class="sub" id="accSum">Loading…</div>
@@ -1948,6 +1959,27 @@
   function load() { if (!window.__gs) return setTimeout(load, 800); window.__gs('getSolarAccuracy', [(window.__ACCESS__ || {}).key || ''], render, function (e) { var s = $('accSum'); if (s) s.textContent = 'Could not load: ' + e; }); }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.seg button'); if (b && /accurate/i.test(b.textContent)) load(); });
   setTimeout(load, 1500);
+})();
+</script>
+
+<script>
+/* Base load: learned from every finished day */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function tile(h, big, sub) { var c = document.createElement('div'); c.className = 'card'; var a = document.createElement('div'); a.className = 'sub'; a.textContent = h; var b = document.createElement('div'); b.className = 'num'; b.style.cssText = 'font-size:28px;font-weight:650'; b.textContent = big; var s = document.createElement('div'); s.className = 'sub'; s.textContent = sub; c.appendChild(a); c.appendChild(b); c.appendChild(s); return c; }
+  function render(r) {
+    var sum = $('blSum'), card = $('blCard'); if (!sum || !card) return;
+    if (!r || !r.days) { sum.textContent = 'Learning: needs a finished day with readings.'; card.hidden = true; return; }
+    sum.textContent = 'Learned from ' + r.days + ' finished day' + (r.days === 1 ? '' : 's') + ' (' + r.from + ' to ' + r.to + '). Each day counts its eight quietest half hours; the figure is the average of those days.';
+    card.hidden = false; var n = $('blNums'); n.textContent = '';
+    n.appendChild(tile('Base load', r.baseKw.toFixed(2) + ' kW', 'Typical day ' + r.lowKw.toFixed(2) + ' to ' + r.highKw.toFixed(2) + ' kW'));
+    n.appendChild(tile('Ticking over', r.baseKwhDay.toFixed(1) + ' kWh a day', (r.sharePct === null ? '' : r.sharePct + '% of ') + 'the ' + r.avgKwhDay.toFixed(1) + ' kWh a day the house uses'));
+    var bars = $('blBars'); bars.textContent = ''; var mx = Math.max.apply(null, r.profile.filter(function (v) { return v !== null; }).concat([r.baseKw, 0.5]));
+    r.profile.forEach(function (v, i) { var b = document.createElement('div'); b.style.cssText = 'flex:1;border-radius:2px 2px 0 0;background:var(--ours);opacity:.85;height:' + (v === null ? 0 : Math.max(2, v / mx * 100)) + '%'; b.title = (i < 20 ? '0' : '') + Math.floor(i / 2) + ':' + (i % 2 ? '30' : '00') + '  ' + (v === null ? 'no data' : v.toFixed(2) + ' kW'); bars.appendChild(b); });
+    var ln = document.createElement('div'); ln.style.cssText = 'position:absolute;left:0;right:0;border-top:2px dashed var(--axis);bottom:' + (r.baseKw / mx * 100) + '%;pointer-events:none'; bars.appendChild(ln);
+  }
+  function load() { if (!window.__gs) return setTimeout(load, 800); window.__gs('getBaseLoad', [(window.__ACCESS__ || {}).key || ''], render, function (e) { var s = $('blSum'); if (s) s.textContent = 'Could not load: ' + e; }); }
+  setTimeout(load, 2000);
 })();
 </script>
 
