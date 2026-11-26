@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '197';
-var BUILD_ID = 'bb51a778f9';
-var BUILD_TIME = '2026-11-26 15:12 UTC';
+var BUILD_NO = '199';
+var BUILD_ID = '4cc86524eb';
+var BUILD_TIME = '2026-11-26 15:28 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4443,6 +4443,142 @@ function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays
 }
 
 
+// ======== Gas.gs ========
+/**
+ * Gas.gs - the Gas tab of the Tariffs section. Reads Dad's smart gas meter through the Octopus key, then prices that real use on every gas deal
+ * open to him (prices come from live/gas.json, saved by the same GitHub job as the electricity prices). Read-only.
+ *
+ * Gas use is very seasonal, so a few weeks of winter readings are scaled to a year with a UK monthly shape before pricing. Each month is priced at
+ * the rate in force in the middle of it, so a price step that a supplier has already published is counted. Gas price changes that nobody has
+ * published yet are NOT forecast (the electricity outlook is not applied to gas).
+ */
+
+var GAS_GH_FILE = 'live/gas.json';
+var GAS_SHAPE = [14.5, 13, 11.5, 7.5, 4.5, 3, 2.5, 2.5, 3.5, 7, 11.5, 14];   // share of a year's gas by month, Jan to Dec (any scale; it is normalised)
+var GAS_M3_TO_KWH = 11.22;                                                       // m3 x 1.02264 (volume correction) x 39.5 MJ/m3 / 3.6
+
+/** The gas meter on Dad's account and the deal he is on now: { mprn, serial, code } (cached 12 hours). */
+function gasMeter_(now) {
+  var props = PropertiesService.getScriptProperties(), c = parseJson_(props.getProperty('GAS_METER'), null);
+  if (c && now - c.at < 12 * 3600e3) return c;
+  var key = prop_('OCTOPUS_API_KEY'); if (!key) throw new Error('Needs the Octopus API key in Setup.');
+  var acct = tariffAccountNumber_(key);
+  var r = UrlFetchApp.fetch(TARIFF_API + '/accounts/' + encodeURIComponent(acct) + '/', { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
+  if (r.getResponseCode() !== 200) throw new Error('Octopus account HTTP ' + r.getResponseCode());
+  var pts = []; (parseJson_(r.getContentText(), {}).properties || []).forEach(function (p) { (p.gas_meter_points || []).forEach(function (m) { pts.push(m); }); });
+  if (!pts.length) throw new Error('No gas meter on the Octopus account.');
+  var mp = pts.filter(function (m) { return String(m.mprn) === String(prop_('OCTOPUS_GAS_MPRN') || ''); })[0] || pts[0];
+  var meter = (mp.meters || [])[0] || {}, serial = prop_('OCTOPUS_GAS_SERIAL') || meter.serial_number;
+  var ag = (mp.agreements || []).filter(function (a) { return new Date(a.valid_from).getTime() <= now && (!a.valid_to || new Date(a.valid_to).getTime() > now); }).pop();
+  var out = { at: now, mprn: String(mp.mprn), serial: serial, code: ag ? ag.tariff_code : '' };
+  props.setProperty('GAS_METER', JSON.stringify(out));
+  return out;
+}
+
+/** Half-hourly gas readings between two times: [{ t, v }] in the meter's own units. */
+function gasRange_(mprn, serial, fromMs, toMs) {
+  var key = prop_('OCTOPUS_API_KEY');
+  var url = TARIFF_API + '/gas-meter-points/' + mprn + '/meters/' + serial + '/consumption/?page_size=2000&order_by=period&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString(), out = [], pages = 0;
+  while (url && pages < 5) {
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
+    if (res.getResponseCode() !== 200) throw new Error('Octopus gas consumption HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 120));
+    var j = JSON.parse(res.getContentText());
+    (j.results || []).forEach(function (r) { out.push({ t: new Date(r.interval_start).getTime(), v: Number(r.consumption) }); });
+    url = j.next || null; pages++;
+  }
+  return out;
+}
+
+/** Pure: half-hour readings -> { 'YYYY-MM-DD': raw units used } for days with nearly all their half hours. */
+function gasDaySums_(rows) {
+  var by = {}; rows.forEach(function (r) { if (isNaN(r.v)) return; var d = localDate_(r.t), o = by[d] || (by[d] = { v: 0, n: 0 }); o.v += r.v; o.n++; });
+  var out = {}; Object.keys(by).forEach(function (d) { if (by[d].n >= 46) out[d] = by[d].v; }); return out;
+}
+
+function gasShareOfDay_(dateStr) {
+  var tot = 0; GAS_SHAPE.forEach(function (x) { tot += x; });
+  var y = Number(dateStr.slice(0, 4)), m = Number(dateStr.slice(5, 7)) - 1, dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return GAS_SHAPE[m] / tot / dim;
+}
+
+/** Pure: price at a moment from rate rows [[from, to|null, p]] (the last one that has started). */
+function gasRateAt_(rows, t) {
+  var v = null; (rows || []).forEach(function (r) { if (r[0] <= t && (r[1] === null || r[1] === undefined || t < r[1])) v = r[2]; });
+  if (v === null && rows && rows.length) v = rows[rows.length - 1][2];
+  return v;
+}
+
+/** Pure: cost in pence of a year of gas (annual kWh spread by the monthly shape) from `now`, standing charge included. */
+function gasYearCost_(annualKwh, rows, standingP, now) {
+  var tot = 0, sum = 0; GAS_SHAPE.forEach(function (x) { sum += x; });
+  var d0 = new Date(now), y = d0.getUTCFullYear(), m0 = d0.getUTCMonth(), cost = 0, i;
+  for (i = 0; i < 12; i++) {
+    var m = (m0 + i) % 12, yy = y + Math.floor((m0 + i) / 12), dim = new Date(Date.UTC(yy, m + 1, 0)).getUTCDate(), mid = Date.UTC(yy, m, 15);
+    var kwh = annualKwh * GAS_SHAPE[m] / sum, rate = gasRateAt_(rows, Math.max(mid, now));
+    cost += kwh * rate + standingP * dim;
+  }
+  return cost;
+}
+
+/** Pure: every deal priced on this house's gas use. */
+function gasCompute_(daily, sources, cur, unit, now) {
+  var days = Object.keys(daily).sort(), kwh = 0, share = 0, rawTot = 0;
+  days.forEach(function (d) { rawTot += daily[d]; });
+  var perRaw = days.length ? rawTot / days.length : 0;
+  if (!unit) unit = perRaw && perRaw < 4 ? 'm3' : 'kwh';   // 1 to 3 m3 is a normal winter day; 10 to 60 is kWh
+  var f = unit === 'm3' ? GAS_M3_TO_KWH : 1;
+  days.forEach(function (d) { kwh += daily[d] * f; share += gasShareOfDay_(d); });
+  var annual = share > 0 ? kwh / share : 0;
+  var label = { octopus: 'Octopus', edf: 'EDF', eonnext: 'E.ON Next' }, deals = [];
+  Object.keys(sources || {}).forEach(function (sid) {
+    (sources[sid] || []).forEach(function (g) {
+      var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false);
+      deals.push({ sid: sid, supplier: label[sid] || sid, name: sid === 'octopus' ? nm : label[sid] + ' ' + nm, code: g.code, product: g.product, variable: !!g.variable, tracker: !!g.tracker, term: g.term || 0, exitFeeP: g.exitP || 0,
+        unitP: Math.round(avg * 100) / 100, standingP: Math.round(g.standing * 100) / 100, costP: Math.round(gasYearCost_(annual, g.rows, g.standing, now)), blocked: blocked });
+    });
+  });
+  var curDeal = null;
+  if (cur && cur.code) { curDeal = deals.filter(function (d) { return d.code === cur.code; })[0] || (cur.rows ? { name: cur.name || cur.code, code: cur.code, unitP: gasRateAt_(cur.rows, now), standingP: cur.standing, costP: Math.round(gasYearCost_(annual, cur.rows, cur.standing, now)), term: 0, variable: true } : null); }
+  deals.forEach(function (d) { d.diffP = curDeal ? d.costP - curDeal.costP : null; });
+  deals.sort(function (a, b) { return a.costP - b.costP; });
+  return { usage: { days: days.length, from: days[0] || '', to: days[days.length - 1] || '', kwh: Math.round(kwh), perDay: days.length ? Math.round(kwh / days.length * 10) / 10 : 0, annualKwh: Math.round(annual), unit: unit }, current: curDeal, deals: deals };
+}
+
+/** The Gas tab: real use priced on every gas deal. Cached 30 minutes; the owner can force a fresh read. */
+function getGasTariffs(key, force) {
+  requireView_(key);
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), c = parseJson_(props.getProperty('GAS_RESULT'), null);
+  if (c && !force && now - c.at < 30 * 60e3) return c.r;
+  var r;
+  try {
+    var m = gasMeter_(now), dc = parseJson_(props.getProperty('GAS_DAILY'), null);
+    if (!dc || force || now - dc.at > 3 * 3600e3) {
+      dc = { at: now, days: gasDaySums_(gasRange_(m.mprn, m.serial, now - 40 * 86400e3, now)) };
+      props.setProperty('GAS_DAILY', JSON.stringify(dc));
+    }
+    var file = null, note = '';
+    try { file = JSON.parse(ghReadText_(GAS_GH_FILE)); } catch (e) { note = 'No gas prices from GitHub yet (the price job saves them every two hours).'; }
+    var cur = { code: m.code };
+    if (m.code && !(file && Object.keys(file.sources || {}).some(function (s) { return (file.sources[s] || []).some(function (g) { return g.code === m.code; }); }))) {
+      try {   // his own deal may be closed to new customers, so it is not in the open list: ask Octopus for just that one
+        var pm = /^G-1R-(.+)-([A-P])$/.exec(m.code);
+        if (pm) {
+          var base = TARIFF_API + '/products/' + pm[1] + '/', rs = tariffFetchMany_([base, base + 'gas-tariffs/' + m.code + '/standard-unit-rates/?page_size=100', base + 'gas-tariffs/' + m.code + '/standing-charges/?page_size=5']);
+          var p0 = rs[0] || {}, rr = (rs[1] && rs[1].results) || [], st = (rs[2] && rs[2].results) || [];
+          cur.name = p0.display_name || pm[1]; cur.standing = st.length ? Number(st[0].value_inc_vat) : 0;
+          cur.rows = rr.map(function (x) { return [new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : null, Number(x.value_inc_vat)]; }).sort(function (a, b) { return a[0] - b[0]; });
+        }
+      } catch (e2) { note += ' Could not read his current gas deal: ' + String(e2.message).slice(0, 100); }
+    }
+    r = gasCompute_(dc.days, file ? file.sources : {}, cur, prop_('GAS_UNIT') || '', now);
+    r.made = now; r.pricesMade = file ? file.made : 0; r.note = note; r.meter = String(m.serial || '').slice(-4);
+    if (!r.usage.days) r.note = (r.note + ' No complete days of gas readings yet.').trim();
+  } catch (e) { r = { error: String(e.message).slice(0, 200), made: now, deals: [], usage: { days: 0 } }; }
+  if (!r.error) props.setProperty('GAS_RESULT', JSON.stringify({ at: now, r: r }));
+  return r;
+}
+
+
 // ======== Cars.gs ========
 /**
  * Cars.gs - the electric car advisor. ADVICE ONLY: it never talks to a car or a charger.
@@ -4654,7 +4790,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -4876,6 +5012,7 @@ var SETTINGS = [
   { name: 'OCTOPUS_API_KEY', label: 'Octopus API key', group: 'Octopus meter check (optional)', secret: true, help: 'A NEW key from Dad\'s Octopus account (the earlier one was exposed and must be replaced).' },
   { name: 'OCTOPUS_ACCOUNT', label: 'Octopus account number (optional)', group: 'Octopus meter check (optional)', pattern: '^A-[A-Za-z0-9]{6,10}$', help: 'Looks like A-1234ABCD. Only needed if the app cannot find it itself from the API key.' },
   { name: 'OCTOPUS_MPAN', label: 'Electricity MPAN', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: '13 digits, on the Octopus account page.' },
+  { name: 'GAS_UNIT', label: 'Gas meter units (optional)', group: 'Octopus meter check (optional)', pattern: '^(m3|kwh)$', help: 'm3 or kwh. Leave empty and the app guesses from the size of the readings; set it if the gas use looks wrong.' },
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
   { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
   { name: 'SOLCAST_SITE_IDS', label: 'Solcast site IDs', group: 'Solcast forecast (optional, free)', pattern: '^[\\w-]+(\\s*,\\s*[\\w-]+)*$', help: 'One per roof, comma separated (east then west).' },
