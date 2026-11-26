@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '140';
-var BUILD_ID = '3aff624df6';
-var BUILD_TIME = '2026-11-25 23:57 UTC';
+var BUILD_NO = '141';
+var BUILD_ID = 'afbba8ebbe';
+var BUILD_TIME = '2026-11-26 00:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2654,7 +2654,7 @@ function shInferHeat_(rows) {
       if (r.power !== null) { r.heat = r.power > 50; prev = r.heat; continue; }
       if (r.on === false) { r.heat = false; prev = false; continue; }
       var rate = rateAt(i); if (rate === null) { r.heat = null; continue; }
-      if (rate < -0.05) { prev = false; r.heat = false; continue; }   // a room that is getting colder is not being heated, whatever the weather is doing
+      if (rate < 0.1) { prev = false; r.heat = false; continue; }   // a room that is not actually warming up is not shown as heating, however cold it is outside
       var ex = rate - passiveOf(r);
       if (ex > onMargin(r)) prev = true; else if (ex < offMargin(r)) prev = false;   // in between: keep what it was
       r.heat = prev;
