@@ -418,7 +418,7 @@ function adaptiveCorrect(horizon, recent, o) {
   var dl = 0, a = 0, f = 0;
   for (i = 0; i < recent.length; i++) { dl += recent[i].load - recent[i].loadFc; a += recent[i].pv; f += recent[i].pvFc; }
   dl /= recent.length;
-  var ratio = f * dt > 0.3 ? Math.max(0.3, Math.min(1.5, a / f)) : 1;
+  var ratio = f * dt > 0.3 ? Math.max(0.3, Math.min(o.maxPvRatio || 1.5, a / f)) : 1;
   for (i = 0; i < out.length; i++) {
     var h = i * dt;
     out[i].load = Math.max(0.05, out[i].load + dl * Math.exp(-(h + dt) / tauLoad));
@@ -610,9 +610,20 @@ function makeForecastAt_(snaps, slots, ctx) {
         var t = s + i * SCORE_SLOT_MS;
         out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made) });
       }
-      return out;
+      if (ctx.adapt === false || k < 1) return out;
+      // Learn from the last few half hours that have already happened: how far the real solar and load were from what was forecast for them.
+      // Only slots before k are read, so nothing from the future leaks in. The difference fades out over the next few hours.
+      var rec = [];
+      for (var j = Math.max(0, k - 4); j < k; j++) {
+        var sj = pick(slots[j].t); if (!sj) continue;
+        var oj = Math.round((slots[j].t - sj.t) / SCORE_SLOT_MS), hj = ctx.hedge !== undefined ? ctx.hedge : (sj.hedge !== undefined ? sj.hedge : 1);
+        if (sj.pv[oj] === undefined || sj.load[oj] === undefined) continue;
+        rec.push({ load: slots[j].load, pv: slots[j].pv, loadFc: sj.load[oj], pvFc: sj.pv[oj] * hedgeFix(hj) });
+      }
+      return rec.length ? adaptiveCorrect(out, rec, { maxPvRatio: 2.2 }) : out;
     }
   };
+  function hedgeFix(h) { return h; }
 }
 
 /** Share of slots that have a usable saved forecast. */
@@ -1895,9 +1906,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '169';
-var BUILD_ID = 'f6904f2cd6';
-var BUILD_TIME = '2026-11-26 11:10 UTC';
+var BUILD_NO = '170';
+var BUILD_ID = '41e3bc5d29';
+var BUILD_TIME = '2026-11-26 11:16 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2914,6 +2925,17 @@ function dayPackBuild_(dateStr, now) {
   });
   // today is only built up to now, but the forecast for the rest of the day is already known: carry it on to midnight so the chart shows the whole day
   if (!out.fullDay) for (var ft = end; ft < full; ft += SLOT_MS) { var fs = inp.snaps.length ? inp.snaps[inp.snaps.length - 1] : null, fo = fs ? Math.round((ft - fs.t) / SLOT_MS) : -1; pvF.push(fs && fs.pv[fo] !== undefined ? fs.pv[fo] : null); ldF.push(fs && fs.load[fo] !== undefined ? fs.load[fo] : null); }
+  // the rest of today's solar line learns from the last two hours of real output (same rule the planner uses), so a dull or bright morning carries on
+  if (!out.fullDay && s.length) {
+    var rc = [], nS = s.length;
+    for (var rj = Math.max(0, nS - 4); rj < nS; rj++) if (pvF[rj] !== null && have[rj]) rc.push({ load: 0, pv: s[rj].pv, loadFc: 0, pvFc: pvF[rj] });
+    if (rc.length) {
+      var fut = []; for (var fi = nS; fi < pvF.length; fi++) fut.push({ t: 0, load: 0.5, pv: pvF[fi] || 0, imp: 0, exp: 0 });
+      var adj = adaptiveCorrect(fut, rc, { maxPvRatio: 2.2 });
+      for (fi = 0; fi < adj.length; fi++) if (pvF[nS + fi] !== null) pvF[nS + fi] = adj[fi].pv;
+      out.pvAdapted = true;
+    }
+  }
   out.pvFcKw = dayArr_(pvF, 2); out.loadFcKw = dayArr_(ldF, 2);
   var pathHave = []; for (var q = 0; q <= s.length; q++) pathHave.push((q < s.length && have[q]) || (q > 0 && have[q - 1]));   // a battery level is shown where a neighbouring half hour was really read
   out.paths = { actual: dayArr_(res.paths.actual, 1, pathHave), ours: dayArr_(res.paths.ours, 1), perfect: dayArr_(res.paths.perfect, 1), plain: dayArr_(res.paths.plain, 1) };
