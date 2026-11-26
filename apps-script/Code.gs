@@ -1895,9 +1895,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '164';
-var BUILD_ID = '0cb83f8124';
-var BUILD_TIME = '2026-11-26 10:53 UTC';
+var BUILD_NO = '165';
+var BUILD_ID = '5bbe86f7dc';
+var BUILD_TIME = '2026-11-26 10:56 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3066,7 +3066,7 @@ function getSolarAccuracy(key) {
 }
 
 
-/** The house's base load, learned from every finished day we hold: for each day the average of its eight quietest half hours (what the house uses just ticking over),
+/** The house's base load, learned from every finished day we hold: for each day the night load (the middle value of its half hours from midnight to 06:00, what the house uses just ticking over),
  *  then the average of those days. Also a typical load for each half hour of the day. Reads our own saved days only. */
 function getBaseLoad(key) {
   requireView_(key);
@@ -3079,7 +3079,10 @@ function getBaseLoad(key) {
       var v = [], j; for (j = 0; j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) v.push(p.loadKw[j]);
       if (v.length < 36) return;   // a day with big gaps would give a false low
       seen[date] = 1;
-      var s = v.slice().sort(function (a, b) { return a - b; }), base = 0; for (j = 0; j < 8; j++) base += s[j] / 8;
+      // the NIGHT load: the middle value of the half hours from midnight to 06:00, when nobody is cooking or using much (a one-off spike overnight does not move a median)
+      var nt = []; for (j = 0; j < 12 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) nt.push(p.loadKw[j]);
+      if (nt.length < 8) return;
+      nt.sort(function (a, b) { return a - b; }); var base = nt.length % 2 ? nt[nt.length >> 1] : (nt[nt.length / 2 - 1] + nt[nt.length / 2]) / 2;
       var tot = 0; v.forEach(function (x) { tot += x * 0.5; }); tot = tot * 48 / v.length;
       days.push({ date: date, base: round_(base, 3), kwh: round_(tot, 1) });
       for (j = 0; j < 48 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) slotVals[j].push(p.loadKw[j]);
