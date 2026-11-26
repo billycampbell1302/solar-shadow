@@ -1929,9 +1929,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '173';
-var BUILD_ID = 'f99a5251cc';
-var BUILD_TIME = '2026-11-26 11:40 UTC';
+var BUILD_NO = '174';
+var BUILD_ID = 'cd97b8b992';
+var BUILD_TIME = '2026-11-26 11:45 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2916,7 +2916,7 @@ function dayArr_(a, d, have) { return a.map(function (v, i) { return (have && !h
 /** Builds the whole picture for one day. Pure of side effects. */
 function dayPackBuild_(dateStr, now) {
   var start = dayStartMs_(dateStr), full = nextDayStartMs_(start), end = Math.min(full, slotStart_(new Date(now)));
-  var out = { date: dateStr, startMs: start, fullDay: end >= full, tz: CONFIG.tz, capKwh: CONFIG.planner.capKwh };
+  var out = { date: dateStr, startMs: start, fullDay: end >= full, tz: CONFIG.tz, capKwh: plannerOverrides_().capKwh };
   var filled = parseJson_(prop_('HIST_FILLED', '{}'), {});
   out.filled = !!filled[dateStr];
   if (end - start < 2 * SLOT_MS) { out.error = 'Nothing to show for this day yet.'; return out; }
@@ -4088,7 +4088,7 @@ function projModel_(daily, now) {
     var days = new Date(Date.UTC(dt.getUTCFullYear(), m + 1, 0)).getUTCDate();
     var pvPrior = scalePv * PROJ_PV_FACTOR[m] * projKwp_(), ldPrior = scaleLd * PROJ_LOAD_FACTOR[m];
     var pv = (sPv[m] + k * pvPrior) / (n[m] + k), ld = (sLd[m] + k * ldPrior) / (n[m] + k) + cfg.extra, imp = 0, exp = 0, sur = 0;
-    var P0 = CONFIG.planner, battUse = (P0.capKwh || 14.4) * (1 - (P0.reserveFrac || 0.11)), arbOn = !(CONFIG.projection && CONFIG.projection.arbitrage === false), arb = 0, shift = 0;
+    var P0 = plannerOverrides_(), battUse = (P0.capKwh || 14.4) * (1 - (P0.reserveFrac || 0.11)), arbOn = !(CONFIG.projection && CONFIG.projection.arbitrage === false), arb = 0, shift = 0;
     PROJ_WEATHER.forEach(function (w) {
       var p = pv * w.k, spare = Math.max(0, p - ld), solEx = Math.min(cap, spare);
       imp += w.w * Math.max(0, ld - p); exp += w.w * solEx; sur += w.w * spare;
@@ -4250,7 +4250,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   });
   // Battery arbitrage: charge cheaply overnight, sell at the peak. Per kWh sold: the peak export price less the overnight import price grossed up for the
   // round trip, less wear. Fixed prices stay flat for their term; everything else follows the price path. Never negative.
-  var P1 = CONFIG.planner, ETA2 = 0.9, WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
+  var P1 = CONFIG.planner, ETA2 = (lossFit_() ? lossFit_().eta : 0.9), WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
   function arbCum(row, e, key) {
     if (arbMemo[key]) return arbMemo[key];
     var rpath = rowPath(row.known), out = {}, tot = 0, hzs = {}, ti = projTerm_(row), te = projTerm_(e), peak = e.peakP !== null && e.peakP !== undefined ? e.peakP : (e.avgP || 0), cheap = row.cheapP !== null && row.cheapP !== undefined ? row.cheapP : (row.unitP || 0);
@@ -4668,7 +4668,7 @@ function dashboardBuild_() {
     battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh } : null;
   out.rateNowP = importRate_(new Date(now));
   out.tariff = currentTariff_().name;
-  out.capKwh = CONFIG.planner.capKwh;
+  out.capKwh = plannerOverrides_().capKwh;
   out.exportEnabled = !!status.exportEnabled;
   out.sell = status.sell || null;   // best times to sell over the next day if export were on
 
