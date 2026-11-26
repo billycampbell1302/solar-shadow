@@ -53,7 +53,7 @@ var CONFIG = {
   ],
   // Deals that are only being compared, never assumed. The planner and the scores use the tariff above; when you do switch, add the new one to the list above with its start date.
   candidateTariffs: [
-    { name: 'Intelligent Octopus Go (rates from Config; not in Octopus\'s feed)', nightFrom: 23.5, nightTo: 5.5, night: 6.5, day: 38.62, standing: 51.67, productPrefix: 'INTELLI-VAR' }
+    { name: 'Intelligent Octopus Go (rates from Config; not in Octopus\'s feed)', nightFrom: 23.5, nightTo: 5.5, night: 9.9, day: 34.46, standing: 51.94, productPrefix: 'IOG-SMB-VAR' }
   ],
 
   // Standing charge (p/day, inc VAT) for each tariff above, by start date. Go figure is from Dad's Octopus account.
@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '195';
-var BUILD_ID = '2f4075f5ed';
-var BUILD_TIME = '2026-11-26 14:31 UTC';
+var BUILD_NO = '196';
+var BUILD_ID = '000ea8d448';
+var BUILD_TIME = '2026-11-26 14:37 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
