@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '194';
-var BUILD_ID = '779ba41e8d';
-var BUILD_TIME = '2026-11-26 14:19 UTC';
+var BUILD_NO = '195';
+var BUILD_ID = '2f4075f5ed';
+var BUILD_TIME = '2026-11-26 14:31 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4071,7 +4071,8 @@ function tariffScanKick_(warm) {
   if (s && s.state === 'running') return s;
   if (!warm) {   // pressed by hand: if the saved result is only minutes old and nothing it depends on has changed, there is nothing to redo
     var head = tariffHead_(), sc = PropertiesService.getScriptProperties();
-    if (head && sc.getProperty('TARIFF_SIG') === tariffSig_(head.made, now) && now - Number(sc.getProperty('TARIFF_SIG_AT') || 0) < 20 * 60e3) return { state: 'fresh', t: now };
+    var shx = sheet_('TariffScan'), madeSaved = shx.getLastRow() >= 2 ? Number(shx.getRange(2, 1, 1, 1).getValues()[0][0]) || 0 : 0;   // only "fresh" if the saved result really is that recent
+    if (head && sc.getProperty('TARIFF_SIG') === tariffSig_(head.made, now) && now - Number(sc.getProperty('TARIFF_SIG_AT') || 0) < 20 * 60e3 && now - madeSaved < 25 * 60e3) return { state: 'fresh', t: now };
   }
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
   PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: now, attempt: 0, warm: !!warm }));
