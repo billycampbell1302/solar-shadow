@@ -664,9 +664,9 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // plus the best the forecast allows for the rest of the day from the level it is at, minus the value of what is left at midnight. The same forecast is used for all of them.
   var projP = null;
   if (rest && rest.length) {
-    var socDay = function (soc) { var r = planWithWear_(rest, soc, over); return { c: r.costP, e: endValueP(r.socEnd, over) }; };
-    var pj = function (raw, soc) { var r = socDay(soc); return raw + r.c - r.e + ev0; };
-    projP = { solis: pj(cash + wear, socN), ours: pj(ours.costP, ours.socEnd), plain: pj(plain.costP, plain.socEnd) };
+    var part = function (raw, soc) { var r = planWithWear_(rest, soc, over); return { sofar: raw, rest: r.costP, left: r.socEnd, nowKwh: soc, total: raw + r.costP - endValueP(r.socEnd, over) + ev0 }; };
+    var ps0 = { solis: part(cash + wear, socN), ours: part(ours.costP, ours.socEnd), plain: part(plain.costP, plain.socEnd) };
+    projP = { solis: ps0.solis.total, ours: ps0.ours.total, plain: ps0.plain.total, parts: ps0, ev0: ev0 };
   }
   var actualPath = act.socPct.map(function (v) { return v; });
   // Battery % at the end of the first cheap-rate run of the window (for Go: 05:30). Shows each policy's habit,
@@ -1395,7 +1395,7 @@ function scoreTodayBody_() {
     var pack = {
       time: now.toISOString(), date: localDate_(start), startMs: start, endMs: end, slots: res.slots, ok: scoreOk_(res),
       costP: { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) },
-      projP: res.projP ? { solis: round_(res.projP.solis, 1), ours: round_(res.projP.ours, 1), plain: round_(res.projP.plain, 1) } : null,
+      projP: res.projP ? { solis: round_(res.projP.solis, 1), ours: round_(res.projP.ours, 1), plain: round_(res.projP.plain, 1), parts: ['solis', 'ours', 'plain'].reduce(function (m, k) { var q = res.projP.parts[k]; m[k] = { sofar: round_(q.sofar, 1), rest: round_(q.rest, 1), nowKwh: round_(q.nowKwh, 2), leftKwh: round_(q.left, 2) }; return m; }, {}) } : null,
       paths: {}, oursActions: res.oursActions, coverage: round_(res.coverage, 3), forecastCoverage: round_(res.forecastCoverage, 3),
       pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2),
       exportKwh: round_(res.exportKwh, 2), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
@@ -1895,9 +1895,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '166';
-var BUILD_ID = '36b8c9dd9b';
-var BUILD_TIME = '2026-11-26 10:59 UTC';
+var BUILD_NO = '169';
+var BUILD_ID = 'f6904f2cd6';
+var BUILD_TIME = '2026-11-26 11:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3080,7 +3080,11 @@ function getBaseLoad(key) {
       if (v.length < 36) return;   // a day with big gaps would give a false low
       seen[date] = 1;
       // the NIGHT load: the middle value of the half hours from midnight to 06:00, when nobody is cooking or using much (a one-off spike overnight does not move a median)
-      var nt = []; for (j = 0; j < 12 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) nt.push(p.loadKw[j]);
+      // the battery charging from the grid overnight can be counted inside the house load: take it off (only where the load is at least as big as the charge, so a load that already leaves it out is not cut twice)
+      var nt = []; for (j = 0; j < 12 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) {
+        var chk = p.chargeKwh && p.chargeKwh[j] !== null && p.chargeKwh[j] !== undefined ? p.chargeKwh[j] * 2 : 0;
+        nt.push(chk > 0.05 && p.loadKw[j] >= chk ? p.loadKw[j] - chk : p.loadKw[j]);
+      }
       if (nt.length < 8) return;
       nt.sort(function (a, b) { return a - b; });
       // take out the anomalies (a dishwasher, a kettle, the car): anything well above the typical night half hour is dropped, then the rest is averaged

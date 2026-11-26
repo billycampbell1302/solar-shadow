@@ -556,6 +556,7 @@
   <section aria-label="Plan">
     <h2>Next 24 hours: what our software would do</h2>
     <div class="sub" id="planSub">Not sent anywhere. This is the plan it would be following if it were in charge.</div>
+    <div class="card" id="projCard" style="margin-top:10px" hidden></div>
     <div class="grid2" style="margin-top:10px">
       <div class="card"><h2 style="font-size:14px">Planned battery level</h2><div class="chart" id="chPlanSoc"></div></div>
       <div class="card"><h2 style="font-size:14px">Planned battery power</h2><div class="legend"><span><i class="box" style="background:var(--ours)"></i>Charging</span><span><i class="box" style="background:var(--ours-soft)"></i>Discharging</span></div><div class="chart" id="chPlanPow"></div></div>
@@ -903,11 +904,12 @@
     }
     var PB = T.predbat, keys = PB ? ['solis', 'ours', 'predbat', 'perfect', 'plain'] : ['solis', 'ours', 'perfect', 'plain'], cost = PB ? PB.costP : T.costP, upTo = PB ? PB.endMs : T.endMs;
     var base = cost.perfect, max = Math.max.apply(null, keys.map(function (k) { return cost[k] - base; }).concat([1]));
-    var live = !T.past;   // today is not finished: a part-day cost total is not a fair comparison (leftover battery energy is under-valued mid-day), so none is shown
+    var live = false;   // today shows the cost so far as of now; the projection to midnight lives under Next 24 hours
     if (live && T.projP) {
       var pk = ['solis', 'ours', 'plain'], best = Math.min.apply(null, pk.map(function (k) { return T.projP[k]; })), mx2 = Math.max.apply(null, pk.map(function (k) { return T.projP[k] - best; }).concat([1]));
       pk.forEach(function (k) {
         var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
+        var pp = T.projP.parts && T.projP.parts[k]; if (pp) nm.appendChild(el('small', { style: 'display:block' }, 'so far ' + gbp(pp.sofar) + ' · battery now ' + fmt(pp.nowKwh, 1) + ' kWh · rest of day ' + gbp(pp.rest) + ' · left at midnight ' + fmt(pp.leftKwh, 1) + ' kWh'));
         var tr = el('div', { class: 'track' }), w = (T.projP[k] - best) / mx2 * 40, bar = el('div', { class: 'bar' });
         bar.style.width = Math.max(0, w) + '%'; bar.style.background = C[k];
         var val = el('div', { class: 'val' }, gbp(T.projP[k]) + (T.projP[k] - best < 0.05 ? '  (lowest)' : '  (+' + gbp(T.projP[k] - best) + ')')); val.style.left = 'calc(' + Math.max(0, w) + '% + 2px)';
@@ -1034,7 +1036,24 @@
     table($('tblDay'), ['From', 'Solar kWh', 'House kWh', 'Bought kWh', 'Sold kWh', 'Battery at start', 'Pay per unit'], rows);
   }
 
+  function renderProj() {
+    var c = $('projCard'); if (!c) return; clear(c);
+    var P = D && D.today && !D.today.error && D.today.projP; if (!P) { c.hidden = true; return; }
+    c.hidden = false; c.appendChild(el('h2', { style: 'font-size:14px' }, 'Projected cost for the whole of today'));
+    c.appendChild(el('div', { class: 'sub' }, 'What each way of running today has cost so far, plus the best the forecast allows for the rest of the day from the battery level it is at now. A prediction: it moves with the forecast and settles when the day finishes.'));
+    var bars = el('div', { class: 'bars' }); c.appendChild(bars);
+    var pk = ['solis', 'ours', 'plain'], best = Math.min.apply(null, pk.map(function (k) { return P[k]; })), mx2 = Math.max.apply(null, pk.map(function (k) { return P[k] - best; }).concat([1]));
+    pk.forEach(function (k) {
+      var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
+      var pp = P.parts && P.parts[k]; if (pp) nm.appendChild(el('small', { style: 'display:block' }, 'so far ' + gbp(pp.sofar) + ' · battery now ' + fmt(pp.nowKwh, 1) + ' kWh · rest of day ' + gbp(pp.rest) + ' · left at midnight ' + fmt(pp.leftKwh, 1) + ' kWh'));
+      var tr = el('div', { class: 'track' }), w = (P[k] - best) / mx2 * 40, bar = el('div', { class: 'bar' });
+      bar.style.width = Math.max(0, w) + '%'; bar.style.background = C[k];
+      var val = el('div', { class: 'val' }, gbp(P[k]) + (P[k] - best < 0.05 ? '  (lowest)' : '  (+' + gbp(P[k] - best) + ')')); val.style.left = 'calc(' + Math.max(0, w) + '% + 2px)';
+      tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
+    });
+  }
   function renderPlan() {
+    try { renderProj(); } catch (eP) { /* the projection card is optional */ }
     var P = D.plan || [];
     if (!P.length) { ['chPlanSoc', 'chPlanPow', 'chPrice'].forEach(function (id) { clear($(id)); $(id).appendChild(el('div', { class: 'empty' }, 'The first plan appears after the first reading.')); }); return; }
     var Q = P.slice(0, 48), x = Q.map(function (r) { return hhmm(r.t); }), tickIdx = [0, 8, 16, 24, 32, 40];
