@@ -45,7 +45,7 @@ for (const src of SOURCES) {
   prods.forEach((p, i) => {
     const d = details[i]; if (!d) return;
     const reg1 = d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[region], pay = reg1 && (reg1.direct_debit_monthly || reg1[Object.keys(reg1)[0]]);
-    const e = pay && pay.code ? { p: slim(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat) } : { none: true };
+    const e = pay && pay.code ? { p: slim(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat) } : { none: true, why: Object.keys(d).filter(k => /tariffs$/.test(k)).map(k => k + ':' + Object.keys(d[k] || {}).join('/')).join(' ') };
     S.cand[p.code] = e; if (!e.none) cands.push(e);
   });
   await pool(cands, 8, async c => {
