@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '141';
-var BUILD_ID = 'afbba8ebbe';
-var BUILD_TIME = '2026-11-26 00:01 UTC';
+var BUILD_NO = '142';
+var BUILD_ID = '6f29dbcda2';
+var BUILD_TIME = '2026-11-26 00:07 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2647,30 +2647,13 @@ function shInferHeat_(rows) {
     }
     return null;
   }
-  function label(passiveOf, onMargin, offMargin) {
-    var prev = null, i;
-    for (i = 0; i < rows.length; i++) {
-      var r = rows[i];
-      if (r.power !== null) { r.heat = r.power > 50; prev = r.heat; continue; }
-      if (r.on === false) { r.heat = false; prev = false; continue; }
-      var rate = rateAt(i); if (rate === null) { r.heat = null; continue; }
-      if (rate < 0.1) { prev = false; r.heat = false; continue; }   // a room that is not actually warming up is not shown as heating, however cold it is outside
-      var ex = rate - passiveOf(r);
-      if (ex > onMargin(r)) prev = true; else if (ex < offMargin(r)) prev = false;   // in between: keep what it was
-      r.heat = prev;
-    }
-  }
-  function rough(r) { var g = r.out === null ? 0 : r.temp - r.out; return -g / 24 + (r.sun || 0) / 1000; }
-  label(rough, function () { return 0.5; }, function () { return 0.25; });
-  var fit = thermalFit_(rows);
-  if (fit.ready) {
-    var q;
-    label(function (r) {
-      if (r.out === null) return rough(r);
-      var g = r.temp - r.out, p = -(fit.k * g) + (r.sun !== null && r.sun !== undefined ? fit.s * r.sun : 0) - (r.rain !== null && r.rain !== undefined ? fit.kr * r.rain * g : 0);
-      if (r.wind !== null && r.wind !== undefined) { if (fit.kwq && r.dir !== null && r.dir !== undefined) p -= fit.kwq[windQuad_(r.dir)] * g * r.wind; else p -= fit.kw * g * r.wind; }
-      return p;
-    }, function () { return fit.h * 0.55; }, function () { return fit.h * 0.35; });
+  // Billy's rule: the heater counts as on only when the room rose by 2°C or more within half an hour (4°C an hour).
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (r.power !== null) { r.heat = r.power > 50; continue; }
+    if (r.on === false) { r.heat = false; continue; }
+    var rate = rateAt(i);
+    r.heat = rate === null ? null : rate >= 4;
   }
   return rows;
 }
