@@ -905,10 +905,13 @@
     var PB = T.predbat, keys = PB ? ['solis', 'ours', 'predbat', 'perfect', 'plain'] : ['solis', 'ours', 'perfect', 'plain'], cost = PB ? PB.costP : T.costP, upTo = PB ? PB.endMs : T.endMs;
     // A day still going shows plain money: grid power paid for so far (Solis: the real import; the others: what they would have drawn on the same solar and house use) plus the standing charge.
     // No battery wear and no value for what is left in the battery; the battery each one holds is shown next to it instead.
-    var plainNow = !T.past && T.gridP && T.projP, stored = null, standP = T.standingP || 0;
+    var predLate = false, plainNow = !T.past && T.gridP && T.projP, stored = null, standP = T.standingP || 0;
     if (plainNow) {
-      var gsrc = PB && PB.gridP ? PB.gridP : T.gridP; cost = {}; keys.forEach(function (k) { cost[k] = (gsrc[k] !== undefined ? gsrc[k] : T.gridP[k]) + standP; });
+      // Predbat answers about once an hour, so it must not drag the other bars back to its time: they all run to the latest half hour, and Predbat is labelled with its own time.
+      upTo = T.endMs; cost = {}; keys.forEach(function (k) { cost[k] = T.gridP[k] !== undefined ? T.gridP[k] + standP : null; });
+      if (PB && PB.gridP && PB.gridP.predbat !== undefined) cost.predbat = PB.gridP.predbat + standP;
       stored = Object.assign({}, T.storedKwh); if (PB && PB.storedKwh !== undefined) stored.predbat = PB.storedKwh;
+      if (PB && PB.endMs < T.endMs) keys = keys.filter(function (k) { return k !== 'predbat'; }), predLate = true;
     }
     var base = cost.perfect, max = Math.max.apply(null, keys.map(function (k) { return cost[k] - base; }).concat([1]));
     var live = false;   // today shows the cost so far as of now; the projection to midnight lives under Next 24 hours
@@ -937,7 +940,7 @@
     });
     var d = cost.solis - cost.ours, was = T.past ? 'that day' : 'today';
     if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
-      'Figures in brackets are the extra cost over the perfect-hindsight benchmark. ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + (plainNow ? ' Grid power paid for up to ' + hhmm(upTo) + ' plus today\'s standing charge of ' + gbp(standP) + '. Battery wear and the energy left in the battery are not counted here, so compare the battery each one holds.' : ' Money for grid power plus battery wear, up to ' + hhmm(upTo)) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
+      'Figures in brackets are the extra cost over the perfect-hindsight benchmark. ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + (plainNow ? (predLate ? ' Predbat only reports about once an hour (its latest answer is to ' + hhmm(PB.endMs) + ' at ' + gbp(cost.predbat) + ' with ' + fmt(stored.predbat, 1) + ' kWh in the battery), so it is left out until it catches up.' : '') + ' Grid power paid for up to ' + hhmm(upTo) + ' plus today\'s standing charge of ' + gbp(standP) + '. Battery wear and the energy left in the battery are not counted here, so compare the battery each one holds.' : ' Money for grid power plus battery wear, up to ' + hhmm(upTo)) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
     $('todaySub').textContent = live ? 'Battery level so far today for each way of running it. Costs are compared once the day is finished.' : (PB ? 'Five' : 'Four') + ' ways of running ' + dayLabel(T.date) + ', on the same real solar, house use and prices.';
     var n = 49, xl = [], i; for (i = 0; i < n; i++) xl.push(hhmm(T.startMs + i * 1800e3));
     var ser = keys.map(function (k) { var p = k === 'predbat' ? PB.pathPct : (T.paths[k === 'solis' ? 'actual' : k] || []); var v = []; for (i = 0; i < n; i++) v.push(p[i] === undefined ? null : p[i]); return { name: NAMES[k].replace(/ \(.*\)/, ''), color: C[k], values: v }; });
