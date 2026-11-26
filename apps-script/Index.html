@@ -517,7 +517,7 @@
   <div id="banners"></div>
 
   <div id="viewDash">
-  <section class="card hero" aria-label="Headline">
+  <section class="card hero" aria-label="Headline" hidden>
     <div><div class="num" id="heroNum">–</div></div>
     <div><div class="lbl" id="heroLbl">Waiting for the first finished day.</div><div class="sub" id="heroSub"></div></div>
   </section>
@@ -536,7 +536,7 @@
     <div class="daynote" id="dayNotes"></div>
     <div class="sub" id="todaySub">Four ways of running today, on the same real solar, house use and prices.</div>
     <div class="grid2" style="margin-top:10px">
-      <div class="card"><div class="bars" id="scoreBars"></div><div class="sub" id="scoreNote" style="margin-top:6px"></div></div>
+      <div class="card"><div class="bars" id="scoreBars"></div><div class="sub" id="scoreNote" style="margin-top:6px"></div><div id="dayWhy" style="margin-top:10px" hidden></div></div>
       <div class="card"><h2 style="font-size:14px">Battery level through the day</h2><div class="legend" id="todayLegend"></div><div class="chart" id="chToday"></div><details><summary>View as table</summary><div class="scroll" id="tblToday"></div></details></div>
     </div>
     <div id="dayCharts">
@@ -923,6 +923,30 @@
     if (P.error) return { error: P.error, past: true };
     return { date: P.date, startMs: P.startMs, endMs: P.startMs + P.n * 1800e3, costP: P.costP, paths: P.paths, ok: P.oursReliable && P.coverage >= 0.9, coverage: P.coverage, forecastCoverage: P.forecastCoverage, past: true };
   }
+  function explainDay(T, cost, stored) {
+    var cap = D.capKwh || 14.4, ps = T.paths || {}, S = ps.actual || [], O = ps.ours || [], g = T.gridP || {};
+    function at(p, i) { return p && p[i] !== undefined ? p[i] : null; }
+    var ci = 11, si = Math.min(S.length, O.length) - 1;   // slot 11 = 05:30, the end of the cheap rate
+    var sC = at(S, ci), oC = at(O, ci), sE = at(S, si), oE = at(O, si), out = [];
+    var d = cost.solis - cost.ours, name = d >= 0 ? 'ours' : 'Solis AI', other = d >= 0 ? 'Solis AI' : 'ours';
+    out.push((d >= 0 ? 'Ours' : 'Solis AI') + ' cost ' + gbp(Math.abs(d)) + ' less than ' + other + ' on this day (' + gbp(cost.ours) + ' against ' + gbp(cost.solis) + ', both including the standing charge).');
+    if (sC !== null && oC !== null) {
+      var dk = (oC - sC) / 100 * cap;
+      if (Math.abs(dk) >= 0.3) out.push('By the end of the cheap rate (05:30) ours had charged the battery to ' + Math.round(oC) + '% and Solis AI to ' + Math.round(sC) + '%, so ours bought about ' + fmt(Math.abs(dk), 1) + ' kWh ' + (dk > 0 ? 'more' : 'less') + ' at the night rate.');
+      else out.push('Both charged the battery to about the same level by 05:30 (ours ' + Math.round(oC) + '%, Solis AI ' + Math.round(sC) + '%), so the night buying was almost the same.');
+    }
+    var gd = (g.ours !== undefined && g.solis !== undefined) ? g.ours - g.solis : null;
+    if (gd !== null) {
+      if (sC !== null && oC !== null && oC > sC + 3 && gd < 0) out.push('Even though it started the day with more in the battery, ours still spent ' + gbp(-gd) + ' less on grid power: the extra stored energy covered the house at the morning and daytime rates, so it did not have to buy then, and the saving was bigger than the cost of charging the extra at night.');
+      else if (sC !== null && oC !== null && oC > sC + 3 && gd >= 0) out.push('Starting with more in the battery cost ours ' + gbp(gd) + ' more on grid power, because the extra was not needed later in the day.');
+      else if (sC !== null && oC !== null && oC < sC - 3 && gd > 0) out.push('Ours charged less overnight but then had to buy ' + gbp(gd) + ' more at the higher daytime rate once the battery ran out, which is why Solis AI came out cheaper.');
+      else if (sC !== null && oC !== null && oC < sC - 3 && gd <= 0) out.push('Charging less overnight meant less cheap-rate energy bought, and the solar covered the rest, so ours spent ' + gbp(-gd) + ' less on grid power.');
+      else if (Math.abs(gd) >= 1) out.push('Grid power bought differed by ' + gbp(Math.abs(gd)) + ' (' + (gd < 0 ? 'ours less' : 'Solis AI less') + '), from the timing of when the battery charged and discharged against the solar.');
+    }
+    if (sE !== null && oE !== null && Math.abs(oE - sE) > 4) out.push('At midnight ours held ' + Math.round(oE) + '% and Solis AI ' + Math.round(sE) + '%. Energy left in the battery is already paid for and is not counted in either figure, so a fuller battery at the end does not make a plan look dearer or cheaper here.');
+    if (T.gridP && T.gridP.plain !== undefined && T.gridP.perfect !== undefined) out.push('For reference, plain self-use would have cost ' + gbp(T.gridP.plain + (T.standingP || 0)) + ' and perfect hindsight ' + gbp(T.gridP.perfect + (T.standingP || 0)) + ' (a benchmark, not a fair target).');
+    return out;
+  }
   function renderToday() {
     var T = viewT(), bars = $('scoreBars'); clear(bars);
     $('todayH').textContent = pastPack() || (dayPack && dayPack.error && selDate && selDate < dayPack.maxDate) ? dayLabel(selDate) : 'Today so far';
@@ -957,6 +981,14 @@
     } else if (live) {
       bars.appendChild(el('div', { class: 'empty' }, 'The projected cost for the day appears once there is a saved forecast for the rest of it. The final comparison appears at about 00:20.'));
     }
+    else if (solisOnly) {
+      var Lv = D.live || {};
+      bars.appendChild(el('div', { class: 'sub' }, 'Solis AI has cost so far today'));
+      bars.appendChild(el('div', { style: 'font-size:38px;font-weight:700;line-height:1.15;margin:2px 0 6px' }, gbp(cost.solis)));
+      bars.appendChild(el('div', { class: 'sub' }, 'Grid power bought ' + fmt(T.importKwh, 1) + ' kWh at the real rates, plus the standing charge of ' + gbp(standP) + '. Up to ' + hhmm(upTo) + '.'));
+      bars.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Battery now ' + fmt(stored.solis, 1) + ' kWh · solar made ' + fmt(T.pvKwh, 1) + ' kWh · house used ' + fmt(T.loadKwh, 1) + ' kWh'));
+      keys = ['solis', 'ours', 'plain', 'perfect'].filter(function (k) { return (T.paths[k === 'solis' ? 'actual' : k] || []).length; });   // the graph still shows every way of running the battery
+    }
     else order.concat(hasPerfect ? ['perfect'] : []).forEach(function (k) {
       if (k === 'perfect') bars.appendChild(el('div', { class: 'sub', style: 'margin:10px 0 2px' }, 'Benchmark only: the whole day known in advance, which nobody could run.'));
       var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
@@ -970,9 +1002,11 @@
     });
     if (plainNow && workSrc) { var W = workSrc; bars.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, 'Workings: Solis really bought ' + fmt(W.realKwh, 1) + ' kWh (' + gbp(gsrcAll.solis) + '). The model prices Solis\'s battery path at ' + gbp(W.modelP.solis) + ' (' + fmt(W.modelKwh.solis, 1) + ' kWh bought). It prices ours at ' + gbp(W.modelP.ours) + ' (' + fmt(W.modelKwh.ours, 1) + ' kWh) and plain fill at ' + gbp(W.modelP.plain) + ' (' + fmt(W.modelKwh.plain, 1) + ' kWh). Ours = Solis real + (ours - Solis path) = ' + gbp(gsrcAll.ours) + '.')); }
     var d = cost.solis - cost.ours, was = T.past ? 'that day' : 'today';
-    if (solisOnly) { $('scoreNote').textContent = 'Solis AI\'s real grid cost up to ' + hhmm(upTo) + ' (energy bought at the real rates) plus today\'s standing charge of ' + gbp(standP) + '. The comparison with our software is worked out once the day has finished.'; } else if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
+    if (solisOnly) { $('scoreNote').textContent = 'The comparison with our software is worked out once the day has finished, and appears on the Results tab and here for past days. The lines on the graph are what each way of running the battery would have done so far; the dotted line is our plan from now.'; } else if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
       'Figures in brackets are the cost against the cheapest of ' + (PB ? 'Solis AI, ours and Predbat' : 'Solis AI and ours') + ', not against perfect hindsight (shown separately as a benchmark). ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + (plainNow ? (predSnap ? ' Every run is cut at ' + hhmm(upTo) + ', the time of Predbat\'s latest answer (it reports about once an hour), so they all cover the same period.' : '') + ' Solis AI is the real grid cost up to ' + hhmm(upTo) + ' plus today\'s standing charge of ' + gbp(standP) + '. Ours and Predbat are that same real figure adjusted for the battery level each one reached: more stored means more grid energy at the rate it was charged, less means less, and any import not for the battery comes from the model. Where the battery levels match, the costs match. Wear is not counted.' : ' Money paid for grid power, up to ' + hhmm(upTo)) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
-    $('todaySub').textContent = live ? 'Battery level so far today for each way of running it. Costs are compared once the day is finished.' : (solisOnly ? 'What Solis AI has cost so far today.' : (PB ? 'Five' : 'Four') + ' ways of running ' + dayLabel(T.date) + ', on the same real solar, house use and prices.') + (plainNow ? ' Costs are as at ' + hhmm(upTo) + (predSnap ? ', the time of Predbat\'s latest answer (the slowest source): every run is worked out up to that same moment.' : ', the latest half hour.') : '');
+    var why = $('dayWhy'); clear(why); why.hidden = true;
+    if (T.past && !solisOnly) { try { var ex = explainDay(T, cost, stored); if (ex.length) { why.hidden = false; why.appendChild(el('b', null, 'Why the difference')); ex.forEach(function (s) { why.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, s)); }); } } catch (e) { /* explanation is optional */ } }
+    $('todaySub').textContent = live ? 'Battery level so far today for each way of running it. Costs are compared once the day is finished.' : (solisOnly ? 'The real cost so far, and how each way of running the battery compares on the graph.' : (PB ? 'Five' : 'Four') + ' ways of running ' + dayLabel(T.date) + ', on the same real solar, house use and prices.') + (plainNow ? ' Costs are as at ' + hhmm(upTo) + (predSnap ? ', the time of Predbat\'s latest answer (the slowest source): every run is worked out up to that same moment.' : ', the latest half hour.') : '');
     var n = 49, xl = [], i; for (i = 0; i < n; i++) xl.push(hhmm(T.startMs + i * 1800e3));
     var ser = keys.map(function (k) { var p = k === 'predbat' ? PB.pathPct : (T.paths[k === 'solis' ? 'actual' : k] || []); var v = []; for (i = 0; i < n; i++) v.push(p[i] === undefined ? null : p[i]); return { name: NAMES[k].replace(/ \(.*\)/, ''), color: C[k], values: v }; });
     legend($('todayLegend'), ser);
@@ -1140,7 +1174,11 @@
 
   var logBench = 'cap'; try { logBench = localStorage.getItem('logBench') || 'cap'; } catch (e) { logBench = 'cap'; }
   function renderLog() {
-    var BENCH = [{ key: 'cap', f: 'cap_bill_p', name: 'Ofgem price cap', note: 'the house\'s own use bought at the Ofgem cap (26.32p a unit, 54.83p a day; no VAT until March 2027), no solar or battery' },
+    var BENCH = [{ key: 'ours', f: 'ours_bill_p', name: 'Our plan (replayed)', note: 'our planner run on the same day with the forecasts it had at the time, starting from the real battery level at midnight, plus the standing charge' },
+      { key: 'predbat', f: 'predbat_bill_p', name: 'Predbat (replayed)', note: 'Predbat run on the same day, plus the standing charge' },
+      { key: 'plain', f: 'plain_bill_p', name: 'Plain self-use', note: 'battery charged only by solar, no cheap-rate charging' },
+      { key: 'perfect', f: 'perfect_bill_p', name: 'Perfect hindsight (benchmark)', note: 'the best that could have been done knowing the day in advance; not a fair target' },
+{ key: 'cap', f: 'cap_bill_p', name: 'Ofgem price cap', note: 'the house\'s own use bought at the Ofgem cap (26.32p a unit, 54.83p a day; no VAT until March 2027), no solar or battery' },
       { key: 'fixed', f: 'fixed_bill_p', name: 'Best fixed rate', note: D.fixedLabel ? 'the house\'s own use at ' + D.fixedLabel : 'not set: add a rate in Setup under "Daily log comparison"' },
       { key: 'nosolar', f: 'nosolar_bill_p', name: 'Same tariff, no solar or battery', note: 'the house\'s own use bought from the grid at the same tariff that day, with no solar and no battery. Only days our own readings cover' }];
     var rows = (D.log || []).filter(function (r) { return r.actual_bill_p !== null; }), t = $('tblLog'); clear(t);
