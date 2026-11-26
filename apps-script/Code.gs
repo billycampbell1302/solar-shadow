@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '146';
-var BUILD_ID = '574dd59aff';
-var BUILD_TIME = '2026-11-26 09:02 UTC';
+var BUILD_NO = '147';
+var BUILD_ID = 'b99f3ec827';
+var BUILD_TIME = '2026-11-26 09:08 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2863,7 +2863,7 @@ function dayPackBuild_(dateStr, now) {
     pvF.push(sn && sn.pv[off] !== undefined ? sn.pv[off] : null); ldF.push(sn && sn.load[off] !== undefined ? sn.load[off] : null);
   });
   // today is only built up to now, but the forecast for the rest of the day is already known: carry it on to midnight so the chart shows the whole day
-  if (!out.fullDay) for (var ft = end; ft < full; ft += SLOT_MS) { var fs = fc.pick(ft), fo = fs ? Math.round((ft - fs.t) / SLOT_MS) : -1; pvF.push(fs && fs.pv[fo] !== undefined ? fs.pv[fo] : null); ldF.push(fs && fs.load[fo] !== undefined ? fs.load[fo] : null); }
+  if (!out.fullDay) for (var ft = end; ft < full; ft += SLOT_MS) { var fs = inp.snaps.length ? inp.snaps[inp.snaps.length - 1] : null, fo = fs ? Math.round((ft - fs.t) / SLOT_MS) : -1; pvF.push(fs && fs.pv[fo] !== undefined ? fs.pv[fo] : null); ldF.push(fs && fs.load[fo] !== undefined ? fs.load[fo] : null); }
   out.pvFcKw = dayArr_(pvF, 2); out.loadFcKw = dayArr_(ldF, 2);
   var pathHave = []; for (var q = 0; q <= s.length; q++) pathHave.push((q < s.length && have[q]) || (q > 0 && have[q - 1]));   // a battery level is shown where a neighbouring half hour was really read
   out.paths = { actual: dayArr_(res.paths.actual, 1, pathHave), ours: dayArr_(res.paths.ours, 1), perfect: dayArr_(res.paths.perfect, 1), plain: dayArr_(res.paths.plain, 1) };
