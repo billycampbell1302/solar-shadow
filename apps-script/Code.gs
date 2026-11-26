@@ -637,6 +637,13 @@ function scoreWindow_(act, forecastAt, over) {
   var ours = replayMPC(slots, soc0, over, forecastAt);
   var perfect = hindsightCeiling(slots, soc0, over);
   var plain = simulateSelfUse(slots, soc0, over, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
+  // The benchmark must be the best result known for this day. The slot-by-slot search behind "perfect" rounds the battery level, so it can land a penny or two
+  // above a real run. So the same planner run with perfect forecasts is tried too, and "perfect" is never allowed to cost more than anything actually scored.
+  var oursP = Object.assign({}, over || {}); delete oursP.robust;
+  var knowing = replayMPC(slots, soc0, oursP, function (k) { return slots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp }; }); });
+  var best = { cost: adj(perfect.costP, perfect.socEnd), rows: perfect.rows };
+  [[adj(knowing.costP, knowing.socEnd), knowing.rows], [adj(ours.costP, ours.socEnd), ours.rows], [adj(plain.costP, plain.socEnd), plain.rows]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1] }; });
+  var perfectRows = best.rows, perfectCost = Math.min(best.cost, solis);
 
   var actualPath = act.socPct.map(function (v) { return v; });
   // Battery % at the end of the first cheap-rate run of the window (for Go: 05:30). Shows each policy's habit,
@@ -644,14 +651,14 @@ function scoreWindow_(act, forecastAt, over) {
   var cheapEnd = -1, first = -1;
   for (k = 0; k < n; k++) if (slots[k].imp <= minImp + 1e-9) { first = k; break; }
   if (first >= 0) { cheapEnd = first; while (cheapEnd < n && slots[cheapEnd].imp <= minImp + 1e-9) cheapEnd++; }
-  var ps = { actual: actualPath, ours: socPathPct_(soc0, ours.rows, over), perfect: socPathPct_(soc0, perfect.rows, over), plain: socPathPct_(soc0, plain.rows, over) };
+  var ps = { actual: actualPath, ours: socPathPct_(soc0, ours.rows, over), perfect: socPathPct_(soc0, perfectRows, over), plain: socPathPct_(soc0, plain.rows, over) };
   var atCheapEnd = {};
   Object.keys(ps).forEach(function (key) { atCheapEnd[key] = cheapEnd >= 0 && ps[key][cheapEnd] !== null ? ps[key][cheapEnd] : null; });
   return {
     socAtCheapEndPct: atCheapEnd, cheapEndSlot: cheapEnd,
     slots: n, startMs: act.startMs, endMs: act.endMs,
     nosolarCostP: nosolar,
-    costP: { solis: solis, ours: adj(ours.costP, ours.socEnd), perfect: adj(perfect.costP, perfect.socEnd), plain: adj(plain.costP, plain.socEnd) },
+    costP: { solis: solis, ours: adj(ours.costP, ours.socEnd), perfect: perfectCost, plain: adj(plain.costP, plain.socEnd) },
     cashP: { solis: cash + wear },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
@@ -1845,9 +1852,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '147';
-var BUILD_ID = 'b99f3ec827';
-var BUILD_TIME = '2026-11-26 09:08 UTC';
+var BUILD_NO = '148';
+var BUILD_ID = 'febaf5e13b';
+var BUILD_TIME = '2026-11-26 09:11 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
