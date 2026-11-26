@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '199';
-var BUILD_ID = '4cc86524eb';
-var BUILD_TIME = '2026-11-26 15:28 UTC';
+var BUILD_NO = '200';
+var BUILD_ID = '9cc8791338';
+var BUILD_TIME = '2026-11-26 15:33 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3552,7 +3552,9 @@ function tariffLiveParse_(agreement, product, unitRates, standing, now, tz) {
   function hrs(iso) { var d = new Date(iso), p = Utilities.formatDate(d, tz || 'Europe/London', 'HH:mm').split(':'); return +p[0] + (+p[1]) / 60; }
   if (cheap.length) { var c = cheap[0]; from = hrs(c.valid_from); to = c.valid_to ? hrs(c.valid_to) : null; }
   var st = null; (standing || []).forEach(function (s) { if (new Date(s.valid_from).getTime() <= now && (!s.valid_to || new Date(s.valid_to).getTime() > now)) st = s.value_inc_vat; });
-  return { code: code, product: m[1], region: m[2], name: String((product && product.display_name) || m[1]), variable: !!(product && product.is_variable), night: Math.round(lo * 100) / 100, day: Math.round(hi * 100) / 100, nightFrom: from, nightTo: to, standing: st === null ? null : Math.round(st * 100) / 100, agreementFrom: agreement.valid_from, at: now };
+  return { code: code, product: m[1], region: m[2], name: String((product && product.display_name) || m[1]), variable: !!(product && product.is_variable), night: Math.round(lo * 100) / 100, day: Math.round(hi * 100) / 100, nightFrom: from, nightTo: to, standing: st === null ? null : Math.round(st * 100) / 100, agreementFrom: agreement.valid_from, end: agreement.valid_to ? new Date(agreement.valid_to).getTime() : null, exitP: (function () {
+      var regs = (product && (product.single_register_electricity_tariffs || product.four_rate_ev_electricity_tariffs)) || {}, en = regs['_' + m[2]], py = en && (en.direct_debit_monthly || en[Object.keys(en)[0]]);
+      return py ? Number(py.exit_fees_inc_vat) || 0 : 0; })(), at: now };
 }
 
 /** Account number: typed in Setup (OCTOPUS_ACCOUNT) or asked of Octopus with the API key (GraphQL viewer). */
@@ -3988,7 +3990,7 @@ function tariffScanRun_(now) {
   lap('Other deals');
   var pj = projApplyAll_(now, out, exps, (cur - standSum) / Math.max(kwhTotal, 0.001), stand(days[days.length - 1].date), curExAvg, nDays, kwhTotal);
   out.sort(function (a, b) { return a.proj[12][2] - b.proj[12][2]; });
-  var res = { build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var res = { build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', endMs: liveCur && liveCur.end ? liveCur.end : 0, exitP: liveCur && liveCur.exitP ? liveCur.exitP : 0, variableDeal: liveCur ? !!liveCur.variable : true, name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   // a spreadsheet cell holds at most 50,000 characters and a full scan is longer than that, so the result is split over several cells of the same row (read back by tariffRead_)
   var parts = [now], CH = 40000, NC = 16; for (var pi = 0; pi < json.length; pi += CH) parts.push(json.slice(pi, pi + CH));
@@ -4470,7 +4472,7 @@ function gasMeter_(now) {
   var mp = pts.filter(function (m) { return String(m.mprn) === String(prop_('OCTOPUS_GAS_MPRN') || ''); })[0] || pts[0];
   var meter = (mp.meters || [])[0] || {}, serial = prop_('OCTOPUS_GAS_SERIAL') || meter.serial_number;
   var ag = (mp.agreements || []).filter(function (a) { return new Date(a.valid_from).getTime() <= now && (!a.valid_to || new Date(a.valid_to).getTime() > now); }).pop();
-  var out = { at: now, mprn: String(mp.mprn), serial: serial, code: ag ? ag.tariff_code : '' };
+  var out = { at: now, mprn: String(mp.mprn), serial: serial, code: ag ? ag.tariff_code : '', end: ag && ag.valid_to ? new Date(ag.valid_to).getTime() : 0 };
   props.setProperty('GAS_METER', JSON.stringify(out));
   return out;
 }
@@ -4520,6 +4522,17 @@ function gasYearCost_(annualKwh, rows, standingP, now) {
   return cost;
 }
 
+/** Pure: a year of gas where the first deal's rates apply until switchMs and the second deal's after (used for "wait until the fixed deal ends, then switch"). */
+function gasYearCostWait_(annualKwh, rowsA, stA, rowsB, stB, now, switchMs) {
+  var sum = 0; GAS_SHAPE.forEach(function (x) { sum += x; });
+  var d0 = new Date(now), y = d0.getUTCFullYear(), m0 = d0.getUTCMonth(), cost = 0, i;
+  for (i = 0; i < 12; i++) {
+    var m = (m0 + i) % 12, yy = y + Math.floor((m0 + i) / 12), dim = new Date(Date.UTC(yy, m + 1, 0)).getUTCDate(), mid = Math.max(Date.UTC(yy, m, 15), now), a = mid < switchMs;
+    cost += annualKwh * GAS_SHAPE[m] / sum * gasRateAt_(a ? rowsA : rowsB, mid) + (a ? stA : stB) * dim;
+  }
+  return cost;
+}
+
 /** Pure: every deal priced on this house's gas use. */
 function gasCompute_(daily, sources, cur, unit, now) {
   var days = Object.keys(daily).sort(), kwh = 0, share = 0, rawTot = 0;
@@ -4529,19 +4542,31 @@ function gasCompute_(daily, sources, cur, unit, now) {
   var f = unit === 'm3' ? GAS_M3_TO_KWH : 1;
   days.forEach(function (d) { kwh += daily[d] * f; share += gasShareOfDay_(d); });
   var annual = share > 0 ? kwh / share : 0;
-  var label = { octopus: 'Octopus', edf: 'EDF', eonnext: 'E.ON Next' }, deals = [];
+  var label = { octopus: 'Octopus', edf: 'EDF', eonnext: 'E.ON Next' }, deals = [], keep = {};
   Object.keys(sources || {}).forEach(function (sid) {
     (sources[sid] || []).forEach(function (g) {
-      var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false);
+      keep[g.code] = g; var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false);
       deals.push({ sid: sid, supplier: label[sid] || sid, name: sid === 'octopus' ? nm : label[sid] + ' ' + nm, code: g.code, product: g.product, variable: !!g.variable, tracker: !!g.tracker, term: g.term || 0, exitFeeP: g.exitP || 0,
         unitP: Math.round(avg * 100) / 100, standingP: Math.round(g.standing * 100) / 100, costP: Math.round(gasYearCost_(annual, g.rows, g.standing, now)), blocked: blocked });
     });
   });
-  var curDeal = null;
-  if (cur && cur.code) { curDeal = deals.filter(function (d) { return d.code === cur.code; })[0] || (cur.rows ? { name: cur.name || cur.code, code: cur.code, unitP: gasRateAt_(cur.rows, now), standingP: cur.standing, costP: Math.round(gasYearCost_(annual, cur.rows, cur.standing, now)), term: 0, variable: true } : null); }
-  deals.forEach(function (d) { d.diffP = curDeal ? d.costP - curDeal.costP : null; });
+  var curDeal = null, curRows = null, curStand = 0;
+  if (cur && cur.code) {
+    curDeal = deals.filter(function (d) { return d.code === cur.code; })[0];
+    if (curDeal) { curRows = keep[cur.code].rows; curStand = keep[cur.code].standing; }
+    else if (cur.rows) { curRows = cur.rows; curStand = cur.standing; curDeal = { name: cur.name || cur.code, code: cur.code, unitP: gasRateAt_(cur.rows, now), standingP: cur.standing, costP: Math.round(gasYearCost_(annual, cur.rows, cur.standing, now)), term: 0, variable: !!cur.variable, exitFeeP: cur.exitP || 0 }; }
+  }
+  // a fixed deal that has not ended yet charges its exit fee to leave early: it is added to every other deal's cost (waiting until it ends avoids it)
+  var endMs = cur && cur.end ? cur.end : 0, exitNow = curDeal && endMs > now && !curDeal.variable && curDeal.exitFeeP > 0 ? curDeal.exitFeeP : 0;
+  deals.forEach(function (d) {
+    var own = curDeal && d.code === curDeal.code;
+    d.feeP = own ? 0 : exitNow;
+    d.diffP = curDeal ? d.costP + d.feeP - curDeal.costP : null;
+    d.waitDiffP = null;
+    if (curDeal && curRows && endMs > now && !own && keep[d.code]) d.waitDiffP = Math.round(gasYearCostWait_(annual, curRows, curStand, keep[d.code].rows, keep[d.code].standing, now, endMs) - curDeal.costP);
+  });
   deals.sort(function (a, b) { return a.costP - b.costP; });
-  return { usage: { days: days.length, from: days[0] || '', to: days[days.length - 1] || '', kwh: Math.round(kwh), perDay: days.length ? Math.round(kwh / days.length * 10) / 10 : 0, annualKwh: Math.round(annual), unit: unit }, current: curDeal, deals: deals };
+  return { usage: { days: days.length, from: days[0] || '', to: days[days.length - 1] || '', kwh: Math.round(kwh), perDay: days.length ? Math.round(kwh / days.length * 10) / 10 : 0, annualKwh: Math.round(annual), unit: unit }, current: curDeal ? Object.assign({}, curDeal, { endMs: endMs, exitNowP: exitNow }) : null, deals: deals };
 }
 
 /** The Gas tab: real use priced on every gas deal. Cached 30 minutes; the owner can force a fresh read. */
@@ -4558,7 +4583,7 @@ function getGasTariffs(key, force) {
     }
     var file = null, note = '';
     try { file = JSON.parse(ghReadText_(GAS_GH_FILE)); } catch (e) { note = 'No gas prices from GitHub yet (the price job saves them every two hours).'; }
-    var cur = { code: m.code };
+    var cur = { code: m.code, end: m.end || 0 };
     if (m.code && !(file && Object.keys(file.sources || {}).some(function (s) { return (file.sources[s] || []).some(function (g) { return g.code === m.code; }); }))) {
       try {   // his own deal may be closed to new customers, so it is not in the open list: ask Octopus for just that one
         var pm = /^G-1R-(.+)-([A-P])$/.exec(m.code);
@@ -4566,6 +4591,7 @@ function getGasTariffs(key, force) {
           var base = TARIFF_API + '/products/' + pm[1] + '/', rs = tariffFetchMany_([base, base + 'gas-tariffs/' + m.code + '/standard-unit-rates/?page_size=100', base + 'gas-tariffs/' + m.code + '/standing-charges/?page_size=5']);
           var p0 = rs[0] || {}, rr = (rs[1] && rs[1].results) || [], st = (rs[2] && rs[2].results) || [];
           cur.name = p0.display_name || pm[1]; cur.standing = st.length ? Number(st[0].value_inc_vat) : 0;
+          cur.variable = !!p0.is_variable; var ge = (p0.single_register_gas_tariffs || {})['_' + pm[2]], gp = ge && (ge.direct_debit_monthly || ge[Object.keys(ge)[0]]); cur.exitP = gp ? Number(gp.exit_fees_inc_vat) || 0 : 0;
           cur.rows = rr.map(function (x) { return [new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : null, Number(x.value_inc_vat)]; }).sort(function (a, b) { return a[0] - b[0]; });
         }
       } catch (e2) { note += ' Could not read his current gas deal: ' + String(e2.message).slice(0, 100); }
