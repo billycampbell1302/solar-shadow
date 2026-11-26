@@ -687,16 +687,20 @@ function scoreWindow_(act, forecastAt, over, rest) {
 
   // Solis's own battery path, priced by the model (no wear), on the same slots the other runs use
   var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
-  var solisModel = 0;
-  for (k = 0; k < n; k++) {
-    var dE = (act.socPct[k + 1] - act.socPct[k]) / 100 * p.capKwh, bAc = powerFor_(dE, p);
-    solisModel += slotCostP_(simSlots[k], gridFor_(simSlots[k], bAc, p), p);
-  }
+  // Solis's battery movements come from its own charge and discharge counters, not from the change in battery percentage: the percentage moves by less than the house needs
+  // (losses, usable size), which would be read as grid import at the day rate and make Solis's path look dearer than it was. The percentage is only a fallback when no counters exist.
+  var cSum = 0, dSum = 0; slots.forEach(function (x) { cSum += x.chargeKwh || 0; dSum += x.dischargeKwh || 0; });
+  var haveFlows = cSum + dSum > 0.5;
+  var solisB = function (kk) {
+    if (haveFlows) return (slots[kk].chargeKwh || 0) / (p.etaCharge * p.dt) - (slots[kk].dischargeKwh || 0) * p.etaDischarge / p.dt;
+    return powerFor_((act.socPct[kk + 1] - act.socPct[kk]) / 100 * p.capKwh, p);
+  };
+  var solisModel = 0, solisModelKwh0 = 0;
+  for (k = 0; k < n; k++) { var gS = gridFor_(simSlots[k], solisB(k), p); solisModel += slotCostP_(simSlots[k], gS, p); if (gS > 0) solisModelKwh0 += gS * p.dt; }
   var gridPlain = { solis: cash, ours: cash + cashModel(ours.rows) - solisModel, plain: cash + cashModel(plain.rows) - solisModel };
   gridPlain.perfect = Math.min(cash, cash + cashModel(best.rows) - solisModel);
   gridPlain.solisModelP = solisModel;
-  var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = 0;
-  for (k = 0; k < n; k++) { var dE2 = (act.socPct[k + 1] - act.socPct[k]) / 100 * p.capKwh, g2 = gridFor_(simSlots[k], powerFor_(dE2, p), p); if (g2 > 0) solisModelKwh += g2 * p.dt; }
+  var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = solisModelKwh0;
   var workings = { modelP: { solis: solisModel, ours: cashModel(ours.rows), plain: cashModel(plain.rows) }, modelKwh: { solis: solisModelKwh, ours: kwhOf(ours.rows), plain: kwhOf(plain.rows) }, realKwh: impKwh };
 
   // A day still going: a part-day total is unfair because the policies end at different battery levels. So each one is carried to midnight: what it has cost so far,
@@ -1954,9 +1958,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '177';
-var BUILD_ID = '2fc6c44d95';
-var BUILD_TIME = '2026-11-26 12:06 UTC';
+var BUILD_NO = '178';
+var BUILD_ID = '0f67e3f31c';
+var BUILD_TIME = '2026-11-26 12:12 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
