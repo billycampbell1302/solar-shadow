@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '54c6a1a24e', u = new URL(location.href);
+    var id = '380c92e7c7', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -953,7 +953,10 @@
       stored = Object.assign({}, T.storedKwh); if (PB && PB.storedKwh !== undefined) stored.predbat = PB.storedKwh;
       if (PB && PB.endMs < T.endMs) keys = keys.filter(function (k) { return k !== 'predbat'; }), predLate = true;
     }
-    var base = cost.perfect, max = Math.max.apply(null, keys.map(function (k) { return cost[k] - base; }).concat([1]));
+    // "Best" means the cheapest of the real contenders: Solis AI, ours and Predbat. Perfect hindsight is a benchmark that nobody could have run, so it is shown on its own and never counts as best.
+    var cont = keys.filter(function (k) { return k === 'solis' || k === 'ours' || k === 'predbat'; }), base = Math.min.apply(null, cont.map(function (k) { return cost[k]; }));
+    var order = keys.filter(function (k) { return k !== 'perfect'; }), hasPerfect = keys.indexOf('perfect') >= 0;
+    var max = Math.max.apply(null, order.map(function (k) { return cost[k] - base; }).concat([1]));
     var live = false;   // today shows the cost so far as of now; the projection to midnight lives under Next 24 hours
     if (live && T.projP) {
       var pk = ['solis', 'ours', 'plain'], best = Math.min.apply(null, pk.map(function (k) { return T.projP[k]; })), mx2 = Math.max.apply(null, pk.map(function (k) { return T.projP[k] - best; }).concat([1]));
@@ -969,18 +972,20 @@
     } else if (live) {
       bars.appendChild(el('div', { class: 'empty' }, 'The projected cost for the day appears once there is a saved forecast for the rest of it. The final comparison appears at about 00:20.'));
     }
-    else keys.forEach(function (k) {
+    else order.concat(hasPerfect ? ['perfect'] : []).forEach(function (k) {
+      if (k === 'perfect') bars.appendChild(el('div', { class: 'sub', style: 'margin:10px 0 2px' }, 'Benchmark only: the whole day known in advance, which nobody could run.'));
       var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
-      var tr = el('div', { class: 'track' }), w = (cost[k] - base) / max * 40, bar = el('div', { class: 'bar' });
+      var tr = el('div', { class: 'track' }), w = k === 'perfect' ? 0 : (cost[k] - base) / max * 40, bar = el('div', { class: 'bar' });
       bar.style.width = Math.max(0, w) + '%'; bar.style.background = C[k];
       if (stored && stored[k] !== undefined) nm.appendChild(el('small', { style: 'display:block' }, 'battery now ' + fmt(stored[k], 1) + ' kWh'));
-      var val = el('div', { class: 'val' }, gbp(cost[k]) + (k === 'perfect' ? '  (best)' : '  (+' + gbp(cost[k] - base) + ')'));
+      var dlt = cost[k] - base, tag = k === 'perfect' ? '  (' + gbp(Math.abs(dlt)) + (dlt <= 0 ? ' below' : ' above') + ' the best)' : (cont.indexOf(k) >= 0 && Math.abs(dlt) < 0.05 ? '  (best)' : '  (' + (dlt < 0 ? '-' : '+') + gbp(Math.abs(dlt)) + ')');
+      var val = el('div', { class: 'val' }, gbp(cost[k]) + tag);
       val.style.left = 'calc(' + Math.max(0, w) + '% + 2px)';
       tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
     });
     var d = cost.solis - cost.ours, was = T.past ? 'that day' : 'today';
     if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
-      'Figures in brackets are the extra cost over the perfect-hindsight benchmark. ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + (plainNow ? (predLate ? ' Predbat only reports about once an hour (its latest answer is to ' + hhmm(PB.endMs) + ' at ' + gbp(cost.predbat) + ' with ' + fmt(stored.predbat, 1) + ' kWh in the battery), so it is left out until it catches up.' : '') + ' Grid power paid for up to ' + hhmm(upTo) + ' plus today\'s standing charge of ' + gbp(standP) + '. Battery wear and the energy left in the battery are not counted here, so compare the battery each one holds.' : ' Money for grid power plus battery wear, up to ' + hhmm(upTo)) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
+      'Figures in brackets are the cost against the cheapest of ' + (PB ? 'Solis AI, ours and Predbat' : 'Solis AI and ours') + ', not against perfect hindsight (shown separately as a benchmark). ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + (plainNow ? (predLate ? ' Predbat only reports about once an hour (its latest answer is to ' + hhmm(PB.endMs) + ' at ' + gbp(cost.predbat) + ' with ' + fmt(stored.predbat, 1) + ' kWh in the battery), so it is left out until it catches up.' : '') + ' Grid power paid for up to ' + hhmm(upTo) + ' plus today\'s standing charge of ' + gbp(standP) + '. Battery wear and the energy left in the battery are not counted here, so compare the battery each one holds.' : ' Money for grid power plus battery wear, up to ' + hhmm(upTo)) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
     $('todaySub').textContent = live ? 'Battery level so far today for each way of running it. Costs are compared once the day is finished.' : (PB ? 'Five' : 'Four') + ' ways of running ' + dayLabel(T.date) + ', on the same real solar, house use and prices.';
     var n = 49, xl = [], i; for (i = 0; i < n; i++) xl.push(hhmm(T.startMs + i * 1800e3));
     var ser = keys.map(function (k) { var p = k === 'predbat' ? PB.pathPct : (T.paths[k === 'solis' ? 'actual' : k] || []); var v = []; for (i = 0; i < n; i++) v.push(p[i] === undefined ? null : p[i]); return { name: NAMES[k].replace(/ \(.*\)/, ''), color: C[k], values: v }; });
