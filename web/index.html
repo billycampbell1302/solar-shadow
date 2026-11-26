@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a4706d94d4', u = new URL(location.href);
+    var id = '5f6d36c575', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -935,7 +935,11 @@
     var PB = T.predbat, keys = PB ? ['solis', 'ours', 'predbat', 'perfect', 'plain'] : ['solis', 'ours', 'perfect', 'plain'], cost = PB ? PB.costP : T.costP, upTo = PB ? PB.endMs : T.endMs;
     var base = cost.perfect, max = Math.max.apply(null, keys.map(function (k) { return cost[k] - base; }).concat([1]));
     var live = !T.past;   // today is not finished: a part-day cost total is not a fair comparison (leftover battery energy is under-valued mid-day), so none is shown
-    if (live) bars.appendChild(el('div', { class: 'empty' }, 'The cost comparison appears when the day is finished (about 00:20). The battery levels so far are shown below.'));
+    if (live) {
+      var facts = [['Solar made', T.pvKwh], ['House used', T.loadKwh], ['Bought from the grid', T.importKwh], ['of that at the cheap rate', T.importCheapKwh], ['Sold to the grid', T.exportKwh]];
+      facts.forEach(function (f) { if (f[1] === undefined || f[1] === null) return; var r = el('div', { class: 'row' }); r.appendChild(el('div', { class: 'name' }, f[0])); r.appendChild(el('div', { class: 'val', style: 'position:static;text-align:right' }, fmt(f[1], 1) + ' kWh')); bars.appendChild(r); });
+      bars.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, 'Energy so far today. The cost comparison between the four ways of running it appears when the day is finished (about 00:20).'));
+    }
     else keys.forEach(function (k) {
       var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
       var tr = el('div', { class: 'track' }), w = (cost[k] - base) / max * 40, bar = el('div', { class: 'bar' });
@@ -945,7 +949,7 @@
       tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
     });
     var d = cost.solis - cost.ours, was = T.past ? 'that day' : 'today';
-    if (live) $('scoreNote').textContent = 'Only finished days are compared, so every figure is for a whole day.'; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
+    if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
       'Figures in brackets are the extra cost over the perfect-hindsight benchmark. ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + ' Money for grid power plus battery wear, up to ' + hhmm(upTo) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
     $('todaySub').textContent = live ? 'Battery level so far today for each way of running it. Costs are compared once the day is finished.' : (PB ? 'Five' : 'Four') + ' ways of running ' + dayLabel(T.date) + ', on the same real solar, house use and prices.';
     var n = 49, xl = [], i; for (i = 0; i < n; i++) xl.push(hhmm(T.startMs + i * 1800e3));
