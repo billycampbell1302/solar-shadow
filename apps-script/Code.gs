@@ -695,6 +695,9 @@ function scoreWindow_(act, forecastAt, over, rest) {
   var gridPlain = { solis: cash, ours: cash + cashModel(ours.rows) - solisModel, plain: cash + cashModel(plain.rows) - solisModel };
   gridPlain.perfect = Math.min(cash, cash + cashModel(best.rows) - solisModel);
   gridPlain.solisModelP = solisModel;
+  var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = 0;
+  for (k = 0; k < n; k++) { var dE2 = (act.socPct[k + 1] - act.socPct[k]) / 100 * p.capKwh, g2 = gridFor_(simSlots[k], powerFor_(dE2, p), p); if (g2 > 0) solisModelKwh += g2 * p.dt; }
+  var workings = { modelP: { solis: solisModel, ours: cashModel(ours.rows), plain: cashModel(plain.rows) }, modelKwh: { solis: solisModelKwh, ours: kwhOf(ours.rows), plain: kwhOf(plain.rows) }, realKwh: impKwh };
 
   // A day still going: a part-day total is unfair because the policies end at different battery levels. So each one is carried to midnight: what it has cost so far,
   // plus the best the forecast allows for the rest of the day from the level it is at, minus the value of what is left at midnight. The same forecast is used for all of them.
@@ -726,7 +729,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     // Plain money so far. Solis is the real grid import less export. Every other run is Solis's real figure plus what the difference in battery makes: the same model prices both
     // Solis's own battery path and that run's path, and only the difference is added. So where two battery paths match, the costs match, and anything the model gets wrong
     // for both (losses, standby) cancels out. More stored means more grid energy at the rate it was charged; less means less; import that was not for the battery follows from the model.
-    gridP: gridPlain,
+    gridP: gridPlain, workings: workings,
     storedKwh: { solis: socN, ours: ours.socEnd, plain: plain.socEnd, perfect: best.socEnd },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
@@ -1441,6 +1444,7 @@ function scoreTodayBody_() {
       time: now.toISOString(), date: localDate_(start), startMs: start, endMs: end, slots: res.slots, ok: scoreOk_(res),
       costP: { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) },
       projP: res.projP ? { solis: round_(res.projP.solis, 1), ours: round_(res.projP.ours, 1), plain: round_(res.projP.plain, 1), parts: ['solis', 'ours', 'plain'].reduce(function (m, k) { var q = res.projP.parts[k]; m[k] = { sofar: round_(q.sofar, 1), rest: round_(q.rest, 1), nowKwh: round_(q.nowKwh, 2), leftKwh: round_(q.left, 2) }; return m; }, {}) } : null,
+      workings: { modelP: { solis: round_(res.workings.modelP.solis, 1), ours: round_(res.workings.modelP.ours, 1), plain: round_(res.workings.modelP.plain, 1) }, modelKwh: { solis: round_(res.workings.modelKwh.solis, 2), ours: round_(res.workings.modelKwh.ours, 2), plain: round_(res.workings.modelKwh.plain, 2) }, realKwh: round_(res.workings.realKwh, 2) },
       wearP: ['solis', 'ours', 'plain'].reduce(function (m, k) { m[k] = round_(res.wearP[k], 1); return m; }, {}),
       gridP: ['solis', 'ours', 'plain', 'perfect', 'solisModelP'].reduce(function (m, k) { m[k] = round_(res.gridP[k], 1); return m; }, {}),
       storedKwh: ['solis', 'ours', 'plain', 'perfect'].reduce(function (m, k) { m[k] = round_(res.storedKwh[k], 2); return m; }, {}),
@@ -1950,9 +1954,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '176';
-var BUILD_ID = 'fb2757fa2b';
-var BUILD_TIME = '2026-11-26 12:04 UTC';
+var BUILD_NO = '177';
+var BUILD_ID = '2fc6c44d95';
+var BUILD_TIME = '2026-11-26 12:06 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

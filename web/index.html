@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '003d603836', u = new URL(location.href);
+    var id = '27c46c9b14', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -983,6 +983,7 @@
       val.style.left = 'calc(' + Math.max(0, w) + '% + 2px)';
       tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
     });
+    if (plainNow && T.workings) { var W = T.workings; bars.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, 'Workings: Solis really bought ' + fmt(W.realKwh, 1) + ' kWh (' + gbp(T.gridP.solis) + '). The model prices Solis\'s battery path at ' + gbp(W.modelP.solis) + ' (' + fmt(W.modelKwh.solis, 1) + ' kWh bought). It prices ours at ' + gbp(W.modelP.ours) + ' (' + fmt(W.modelKwh.ours, 1) + ' kWh) and plain fill at ' + gbp(W.modelP.plain) + ' (' + fmt(W.modelKwh.plain, 1) + ' kWh). Ours = Solis real + (ours - Solis path) = ' + gbp(T.gridP.ours) + '.')); }
     var d = cost.solis - cost.ours, was = T.past ? 'that day' : 'today';
     if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
       'Figures in brackets are the cost against the cheapest of ' + (PB ? 'Solis AI, ours and Predbat' : 'Solis AI and ours') + ', not against perfect hindsight (shown separately as a benchmark). ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + (plainNow ? (predLate ? ' Predbat only reports about once an hour (its latest answer is to ' + hhmm(PB.endMs) + ' at ' + gbp(cost.predbat) + ' with ' + fmt(stored.predbat, 1) + ' kWh in the battery), so it is left out until it catches up.' : '') + ' Solis AI is the real grid cost up to ' + hhmm(upTo) + ' plus today\'s standing charge of ' + gbp(standP) + '. Ours and Predbat are that same real figure adjusted for the battery level each one reached: more stored means more grid energy at the rate it was charged, less means less, and any import not for the battery comes from the model. Where the battery levels match, the costs match. Wear is not counted.' : ' Money paid for grid power, up to ' + hhmm(upTo)) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
