@@ -1159,6 +1159,7 @@ function alert_(subject, body) {
 
 function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
+  try { ensureRescore_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
@@ -1852,9 +1853,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '148';
-var BUILD_ID = 'febaf5e13b';
-var BUILD_TIME = '2026-11-26 09:11 UTC';
+var BUILD_NO = '150';
+var BUILD_ID = 'eb49339f51';
+var BUILD_TIME = '2026-11-26 09:15 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2877,6 +2878,16 @@ function dayPackBuild_(dateStr, now) {
   out.oursActions = res.oursActions;
   out.costP = { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) };
   out.totals = { pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2), exportKwh: round_(res.exportKwh, 2), socStartPct: round_(res.socStartPct, 0), socEndPct: round_(res.socEndPct, 0) };
+  // A finished day has ONE set of figures: the row scored when the day closed (the same row the headline total adds up). The picture is built from the same
+  // readings, but a later tuning change must not make the two disagree, so the saved row wins for the cost and energy totals.
+  if (out.fullDay) {
+    var dr = dailyRowFor_(dateStr);
+    if (dr && dr.status === 'ok' && dr.solis_cost_p !== '' && dr.ours_cost_p !== '' && dr.perfect_cost_p !== '') {
+      out.costP = { solis: round_(Number(dr.solis_cost_p), 1), ours: round_(Number(dr.ours_cost_p), 1), perfect: round_(Number(dr.perfect_cost_p), 1), plain: round_(Number(dr.plain_cost_p), 1) };
+      out.totals.pvKwh = round_(Number(dr.pv_kwh), 2); out.totals.loadKwh = round_(Number(dr.load_kwh), 2); out.totals.importKwh = round_(Number(dr.import_kwh), 2);
+      out.totals.importCheapKwh = round_(Number(dr.import_cheap_kwh), 2); out.totals.exportKwh = round_(Number(dr.export_kwh), 2); out.fromDaily = true;
+    }
+  }
   out.live = dayLive_(out, s, start, full, now);
   return out;
 }
@@ -3039,6 +3050,29 @@ function getBaseLoad(key) {
   return { days: days.length, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
     baseKwhDay: round_(mean * 24, 1), avgKwhDay: round_(kw, 1), sharePct: kw > 0 ? Math.round(mean * 24 / kw * 100) : null,
     profile: slotVals.map(function (a) { var m = med(a); return m === null ? null : round_(m, 2); }), recent: days.slice(-14) };
+}
+
+
+/** The saved scored row for one finished day (sheet "Daily"), as an object, or null. */
+function dailyRowFor_(dateStr) {
+  var sh = sheet_('Daily'), last = sh.getLastRow(); if (last < 2) return null;
+  var rows = sh.getRange(Math.max(2, last - 150), 1, Math.min(151, last - 1), DAILY_HEAD.length).getValues(), hit = null;
+  rows.forEach(function (r) { var k = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); if (k === dateStr) { hit = {}; DAILY_HEAD.forEach(function (h, i) { hit[h] = r[i]; }); } });
+  return hit;
+}
+
+/** After scoring changes, re-score the last 14 finished days once (two per reading, so no reading is held up) and rebuild their pictures, so every figure comes from one scoring. */
+var RESCORE_TAG_ = 'audit-1';
+function ensureRescore_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('RESCORE_DONE') === RESCORE_TAG_) return;
+  var left = parseJson_(props.getProperty('RESCORE_LEFT'), null);
+  if (!left) {   // only days that already have a scored row (days that could not be scored are left alone, so nothing new is logged)
+    var sh = sheet_('Daily'), last = sh.getLastRow(); left = [];
+    if (last > 1) sh.getRange(Math.max(2, last - 13), 1, Math.min(14, last - 1), 1).getValues().forEach(function (r) { left.push(r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)); });
+  }
+  for (var k = 0; k < 2 && left.length; k++) { var ds = left.shift(); try { scoreDay_(ds); dayCacheDrop_(ds); } catch (e) { log_('WARN', 'rescore ' + ds + ': ' + e.message); } }
+  if (left.length) props.setProperty('RESCORE_LEFT', JSON.stringify(left)); else { props.deleteProperty('RESCORE_LEFT'); props.setProperty('RESCORE_DONE', RESCORE_TAG_); }
 }
 
 
