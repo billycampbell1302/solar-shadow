@@ -377,6 +377,14 @@ function replayMPC(actual, soc0, over, forecastAt) {
 /** Lowest import price in a horizon: a hold only makes the grid carry the house when this slot is at that cheap price. */
 function cheapImp_(horizon) { var m = Infinity; for (var i = 0; i < horizon.length; i++) if (horizon[i].imp < m) m = horizon[i].imp; return m; }
 
+/** Cost (cash plus wear) of running the best plan for the given slots from a starting battery level, and where the battery ends. Used for "what the rest of the day will cost from here". */
+function planWithWear_(slots, soc0, over) {
+  var o = Object.assign({}, over || {}); delete o.robust;
+  var pl = plan(slots, soc0, o), p = plannerParams_(o), prev = soc0, wear = 0;
+  pl.slots.forEach(function (r) { if (r.soc < prev) wear += (prev - r.soc) * p.wearPencePerKwh; prev = r.soc; });
+  return { costP: pl.costP + wear, socEnd: pl.socEnd };
+}
+
 /** Best possible cost with perfect knowledge of the whole period (the ceiling). */
 function hindsightCeiling(actual, soc0, over) {
   // The search rounds the battery level to a grid, which adds a little noise (a penny or two) that changes with the grid size. So it is run on several
@@ -430,7 +438,7 @@ function endValueP(socKwh, over) {
 
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
-    applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling,
+    applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
     gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect };
 }
 
@@ -624,7 +632,7 @@ function socPathPct_(startKwh, rows, over) {
  * Score one window. `act` comes from buildActualSlots_, `forecastAt(k)` from makeForecastAt_().at.
  * over: planner parameters (include robust:{} to use the two-stage planner exactly as the live one does).
  */
-function scoreWindow_(act, forecastAt, over) {
+function scoreWindow_(act, forecastAt, over, rest) {
   var p = plannerParams_(over), n = act.slots.length, slots = act.slots;
   if (!n || act.socPct[0] === null || act.socPct[n] === null) return { error: 'no battery readings for this window' };
   var soc0 = act.socPct[0] / 100 * p.capKwh, socN = act.socPct[n] / 100 * p.capKwh, ev0 = endValueP(soc0, over);
@@ -652,6 +660,14 @@ function scoreWindow_(act, forecastAt, over) {
   [[adj(knowing.costP, knowing.socEnd), knowing.rows], [adj(ours.costP, ours.socEnd), ours.rows], [adj(plain.costP, plain.socEnd), plain.rows]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1] }; });
   var perfectRows = best.rows, perfectCost = Math.min(best.cost, solis);
 
+  // A day still going: a part-day total is unfair because the policies end at different battery levels. So each one is carried to midnight: what it has cost so far,
+  // plus the best the forecast allows for the rest of the day from the level it is at, minus the value of what is left at midnight. The same forecast is used for all of them.
+  var projP = null;
+  if (rest && rest.length) {
+    var socDay = function (soc) { var r = planWithWear_(rest, soc, over); return { c: r.costP, e: endValueP(r.socEnd, over) }; };
+    var pj = function (raw, soc) { var r = socDay(soc); return raw + r.c - r.e + ev0; };
+    projP = { solis: pj(cash + wear, socN), ours: pj(ours.costP, ours.socEnd), plain: pj(plain.costP, plain.socEnd) };
+  }
   var actualPath = act.socPct.map(function (v) { return v; });
   // Battery % at the end of the first cheap-rate run of the window (for Go: 05:30). Shows each policy's habit,
   // such as Solis AI stopping at 71% instead of filling.
@@ -664,7 +680,7 @@ function scoreWindow_(act, forecastAt, over) {
   return {
     socAtCheapEndPct: atCheapEnd, cheapEndSlot: cheapEnd,
     slots: n, startMs: act.startMs, endMs: act.endMs,
-    nosolarCostP: nosolar,
+    nosolarCostP: nosolar, projP: projP,
     costP: { solis: solis, ours: adj(ours.costP, ours.socEnd), perfect: perfectCost, plain: adj(plain.costP, plain.socEnd) },
     cashP: { solis: cash + wear },
     paths: ps,
@@ -1347,7 +1363,12 @@ function dayInputs_(startMs, endMs) {
 function scoreRange_(startMs, endMs) {
   var inp = dayInputs_(startMs, endMs), fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx);
   var over = plannerOverrides_();
-  var res = scoreWindow_(inp.act, fc.at, over);
+  var rest = null;
+  if (endMs - startMs < 47 * SLOT_MS && inp.act.slots.length) {   // a day still going: the forecast for the rest of it, from the latest saved forecast
+    var hz = fc.at(inp.act.slots.length - 1), dayEnd = nextDayStartMs_(startMs);
+    rest = hz.slice(1).filter(function (x) { return x.t >= endMs && x.t < dayEnd; });
+  }
+  var res = scoreWindow_(inp.act, fc.at, over, rest);
   if (res.error) return res;
   res.forecastCoverage = forecastCoverage_(fc, inp.act.slots);
   res.hedgeUsed = inp.snaps.length ? inp.snaps.reduce(function (a, s) { return a + s.hedge; }, 0) / inp.snaps.length : null;
@@ -1374,6 +1395,7 @@ function scoreTodayBody_() {
     var pack = {
       time: now.toISOString(), date: localDate_(start), startMs: start, endMs: end, slots: res.slots, ok: scoreOk_(res),
       costP: { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) },
+      projP: res.projP ? { solis: round_(res.projP.solis, 1), ours: round_(res.projP.ours, 1), plain: round_(res.projP.plain, 1) } : null,
       paths: {}, oursActions: res.oursActions, coverage: round_(res.coverage, 3), forecastCoverage: round_(res.forecastCoverage, 3),
       pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2),
       exportKwh: round_(res.exportKwh, 2), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
@@ -1873,9 +1895,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '162';
-var BUILD_ID = '76080bf0d6';
-var BUILD_TIME = '2026-11-26 10:38 UTC';
+var BUILD_NO = '163';
+var BUILD_ID = '9c048a6a75';
+var BUILD_TIME = '2026-11-26 10:46 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

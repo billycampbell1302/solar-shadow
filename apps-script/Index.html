@@ -904,7 +904,19 @@
     var PB = T.predbat, keys = PB ? ['solis', 'ours', 'predbat', 'perfect', 'plain'] : ['solis', 'ours', 'perfect', 'plain'], cost = PB ? PB.costP : T.costP, upTo = PB ? PB.endMs : T.endMs;
     var base = cost.perfect, max = Math.max.apply(null, keys.map(function (k) { return cost[k] - base; }).concat([1]));
     var live = !T.past;   // today is not finished: a part-day cost total is not a fair comparison (leftover battery energy is under-valued mid-day), so none is shown
-    if (live) bars.appendChild(el('div', { class: 'empty' }, 'The cost comparison appears when the day is finished (about 00:20). The battery levels so far are shown below.'));
+    if (live && T.projP) {
+      var pk = ['solis', 'ours', 'plain'], best = Math.min.apply(null, pk.map(function (k) { return T.projP[k]; })), mx2 = Math.max.apply(null, pk.map(function (k) { return T.projP[k] - best; }).concat([1]));
+      pk.forEach(function (k) {
+        var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
+        var tr = el('div', { class: 'track' }), w = (T.projP[k] - best) / mx2 * 40, bar = el('div', { class: 'bar' });
+        bar.style.width = Math.max(0, w) + '%'; bar.style.background = C[k];
+        var val = el('div', { class: 'val' }, gbp(T.projP[k]) + (T.projP[k] - best < 0.05 ? '  (lowest)' : '  (+' + gbp(T.projP[k] - best) + ')')); val.style.left = 'calc(' + Math.max(0, w) + '% + 2px)';
+        tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
+      });
+      bars.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, 'Projected cost for the whole day: what each has cost so far, plus the best the forecast allows for the rest of the day from the battery level it is at now. It firms up through the day; the final figures (with perfect hindsight) appear at about 00:20.'));
+    } else if (live) {
+      bars.appendChild(el('div', { class: 'empty' }, 'The projected cost for the day appears once there is a saved forecast for the rest of it. The final comparison appears at about 00:20.'));
+    }
     else keys.forEach(function (k) {
       var row = el('div', { class: 'row' }), nm = el('div', { class: 'name' }, NAMES[k]); nm.appendChild(el('small', null, SUBS[k]));
       var tr = el('div', { class: 'track' }), w = (cost[k] - base) / max * 40, bar = el('div', { class: 'bar' });
@@ -914,7 +926,7 @@
       tr.appendChild(bar); tr.appendChild(val); row.appendChild(nm); row.appendChild(tr); bars.appendChild(row);
     });
     var d = cost.solis - cost.ours, was = T.past ? 'that day' : 'today';
-    if (live) $('scoreNote').textContent = 'Only finished days are compared, so every figure is for a whole day.'; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
+    if (live) $('scoreNote').textContent = ''; else $('scoreNote').textContent = (T.ok ? '' : 'Provisional: readings cover ' + Math.round((T.coverage || 0) * 100) + '% of ' + was + ' and saved forecasts ' + Math.round((T.forecastCoverage || 0) * 100) + '%. ') +
       'Figures in brackets are the extra cost over the perfect-hindsight benchmark. ' + (T.past ? 'That day: ' : 'So far today: ') + (d >= 0 ? 'ours is ' + gbp(d) + ' cheaper than Solis AI.' : 'Solis AI is ' + gbp(-d) + ' cheaper than ours.') + ' Money for grid power plus battery wear, up to ' + hhmm(upTo) + (PB ? ' (Predbat updates about once an hour, so all the bars stop at the time of its latest answer).' : '.');
     $('todaySub').textContent = live ? 'Battery level so far today for each way of running it. Costs are compared once the day is finished.' : (PB ? 'Five' : 'Four') + ' ways of running ' + dayLabel(T.date) + ', on the same real solar, house use and prices.';
     var n = 49, xl = [], i; for (i = 0; i < n; i++) xl.push(hhmm(T.startMs + i * 1800e3));
