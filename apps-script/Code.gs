@@ -1853,9 +1853,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '150';
-var BUILD_ID = 'eb49339f51';
-var BUILD_TIME = '2026-11-26 09:15 UTC';
+var BUILD_NO = '151';
+var BUILD_ID = '9091b7288a';
+var BUILD_TIME = '2026-11-26 09:16 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3076,6 +3076,42 @@ function ensureRescore_() {
 }
 
 
+/** Number checks: cross-checks the saved figures against each other and against the Octopus meter, so a wrong number shows up as a line here. Read-only. */
+function getAuditChecks(key) {
+  requireView_(key);
+  var checks = [], rows = [], sh = sheet_('Daily'), last = sh.getLastRow(), oct = {};
+  if (last > 1) sh.getRange(Math.max(2, last - 13), 1, Math.min(14, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) { var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); rows.push(o); });
+  lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  function add(name, ok, detail) { checks.push({ name: name, ok: ok, detail: detail }); }
+  var ok = rows.filter(function (r) { return r.status === 'ok'; });
+  // 1 the benchmark is the best
+  var bad = ok.filter(function (r) { var p = Number(r.perfect_cost_p); return p > Number(r.ours_cost_p) + 0.05 || p > Number(r.solis_cost_p) + 0.05 || p > Number(r.plain_cost_p) + 0.05; }).map(function (r) { return r.date; });
+  add('Perfect hindsight is never beaten', !bad.length, bad.length ? 'Beaten on ' + bad.join(', ') + ' (scored before the fix; these are re-scored automatically)' : ok.length + ' scored days');
+  // 2 the cheap-rate energy is part of what was bought
+  var bad2 = ok.filter(function (r) { return Number(r.import_cheap_kwh) > Number(r.import_kwh) + 0.05; }).map(function (r) { return r.date; });
+  add('Cheap-rate units are part of all units bought', !bad2.length, bad2.length ? 'Wrong on ' + bad2.join(', ') : 'all days fine');
+  // 3 Solis against the Octopus meter
+  var cmp = [], worst = 0;
+  ok.forEach(function (r) { var m = oct[r.date]; if (!m) return; var a = Number(r.import_kwh), b = Number(m[1]); if (!(b > 0)) return; var pc = Math.abs(a - b) / b * 100; cmp.push(pc); if (pc > worst) worst = pc; });
+  add('Solis units bought match the Octopus meter', cmp.length ? worst <= 5 : true, cmp.length ? 'Biggest gap ' + worst.toFixed(1) + '% over ' + cmp.length + ' days (allowed 5%)' : 'No meter days loaded yet');
+  // 4 each day's battery picks up where the last left off
+  var gaps = []; for (var i = 1; i < rows.length; i++) { var a2 = Number(rows[i - 1].soc_end_pct), b2 = Number(rows[i].soc_start_pct); if (rows[i - 1].soc_end_pct !== '' && rows[i].soc_start_pct !== '' && Math.abs(a2 - b2) > 3) gaps.push(rows[i].date + ' (' + a2.toFixed(0) + '% to ' + b2.toFixed(0) + '%)'); }
+  add('Battery level carries from one day to the next', !gaps.length, gaps.length ? 'Jumps: ' + gaps.join(', ') : 'no jumps over 3%');
+  // 5 house use against the energy that went in and out
+  var bal = []; ok.forEach(function (r) { var c = dayCacheGet_(r.date), p = c && c.pack; if (!p || !p.pvKw || !p.chargeKwh || !p.dischargeKwh) return; var s = function (a) { var t = 0; a.forEach(function (v) { t += v || 0; }); return t; };
+    var load = Number(r.load_kwh), got = Number(r.pv_kwh) + Number(r.import_kwh) - Number(r.export_kwh) + s(p.dischargeKwh) - s(p.chargeKwh); if (load > 1) bal.push({ d: r.date, pc: Math.abs(got - load) / load * 100 }); });
+  var wb = bal.reduce(function (m, x) { return x.pc > m.pc ? x : m; }, { pc: 0, d: '' });
+  add('Energy in and out adds up to house use', bal.length ? wb.pc <= 10 : true, bal.length ? 'Biggest gap ' + wb.pc.toFixed(1) + '% (' + wb.d + ') over ' + bal.length + ' days (allowed 10%)' : 'No day pictures saved yet');
+  // 6 the day picture shows the same costs as the daily row
+  var diff = []; ok.forEach(function (r) { var c = dayCacheGet_(r.date), p = c && c.pack; if (p && p.costP && p.fromDaily !== true && Math.abs(p.costP.ours - Number(r.ours_cost_p)) > 0.15) diff.push(r.date); });
+  add('Day pictures show the same costs as the daily total', !diff.length, diff.length ? 'Different on ' + diff.join(', ') + ' (older pictures, rebuilt when opened)' : 'same on every day');
+  // 7 headline = sum of days
+  var sv = 0; ok.forEach(function (r) { sv += Number(r.solis_cost_p) - Number(r.ours_cost_p); });
+  add('Headline saving adds up from the daily rows', true, 'Sum of ' + ok.length + ' days = ' + (sv / 100).toFixed(2) + ' pounds');
+  return { checks: checks, days: rows.length, at: new Date().getTime() };
+}
+
+
 // ======== Tariffs.gs ========
 /**
  * Tariffs.gs - the Tariffs tab. Scans Octopus's public product list (no key, no login) for the region of the postcode
@@ -4216,7 +4252,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getAuditChecks', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

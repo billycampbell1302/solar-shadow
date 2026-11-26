@@ -878,7 +878,7 @@
     function tile(label, value, sub) { var t = el('div', { class: 'tile' }); t.appendChild(el('div', { class: 'k' }, label)); t.appendChild(el('div', { class: 'v' }, value)); t.appendChild(el('div', { class: 's' }, sub || '')); k.appendChild(t); }
     if (!L) { tile('Battery', '–', 'Waiting for the first Solis reading'); tile('Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff); return; }
     var grid = L.gridKw;
-    tile('Battery', fmt(L.socPct, 0) + '%', fmt(L.socPct / 100 * D.capKwh, 1) + ' of ' + fmt(D.capKwh, 1) + ' kWh usable');
+    tile('Battery', fmt(L.socPct, 0) + '%', fmt(L.socPct / 100 * D.capKwh, 1) + ' of ' + fmt(D.capKwh, 1) + ' kWh stored');
     tile('Solar', fmt(L.pvKw, 1) + ' kW', fmt(L.pvTodayKwh, 1) + ' kWh today');
     tile('House', fmt(L.loadKw, 1) + ' kW', 'using now');
     tile('Grid', grid === null ? '–' : fmt(Math.abs(grid), 1) + ' kW', grid === null ? '' : (grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : 'idle') + ' · ' + fmt(L.importTodayKwh, 1) + ' kWh bought today');
@@ -1980,6 +1980,26 @@
   }
   function load() { if (!window.__gs) return setTimeout(load, 800); window.__gs('getBaseLoad', [(window.__ACCESS__ || {}).key || ''], render, function (e) { var s = $('blSum'); if (s) s.textContent = 'Could not load: ' + e; }); }
   setTimeout(load, 2000);
+})();
+</script>
+
+<script>
+/* Number checks (Setup): cross-checks of the saved figures */
+(function () {
+  function build() {
+    var v = document.getElementById('viewSetup'); if (!v || document.getElementById('auditCard')) return !!document.getElementById('auditCard');
+    var c = document.createElement('section'); c.className = 'card'; c.id = 'auditCard'; c.style.marginTop = '14px';
+    var h = document.createElement('h2'); h.textContent = 'Number checks'; c.appendChild(h);
+    var s = document.createElement('div'); s.className = 'sub'; s.textContent = 'Cross-checks the saved figures against each other and the Octopus meter.'; c.appendChild(s);
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Run number checks'; b.style.margin = '8px 0'; c.appendChild(b);
+    var box = document.createElement('div'); c.appendChild(box); v.appendChild(c);
+    b.onclick = function () { box.textContent = 'Checking…'; if (!window.__gs) { box.textContent = 'Not ready, try again.'; return; }
+      window.__gs('getAuditChecks', [(window.__ACCESS__ || {}).key || ''], function (r) { box.textContent = '';
+        (r.checks || []).forEach(function (x) { var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--grid)'; var i = document.createElement('span'); i.textContent = x.ok ? '✅' : '⚠️'; var t = document.createElement('div'); var n = document.createElement('b'); n.textContent = x.name; var dd = document.createElement('div'); dd.className = 'sub'; dd.textContent = x.detail; t.appendChild(n); t.appendChild(dd); row.appendChild(i); row.appendChild(t); box.appendChild(row); }); },
+        function (e) { box.textContent = 'Could not run: ' + e; }); };
+    return true;
+  }
+  var n = 0, iv = setInterval(function () { if (build() || ++n > 40) clearInterval(iv); }, 500);
 })();
 </script>
 
