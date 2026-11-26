@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '55d7c3da5a', u = new URL(location.href);
+    var id = '5701f05220', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2029,6 +2029,26 @@
         (r.checks || []).forEach(function (x) { var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--grid)'; var i = document.createElement('span'); i.textContent = x.ok ? '✅' : '⚠️'; var t = document.createElement('div'); var n = document.createElement('b'); n.textContent = x.name; var dd = document.createElement('div'); dd.className = 'sub'; dd.textContent = x.detail; t.appendChild(n); t.appendChild(dd); row.appendChild(i); row.appendChild(t); box.appendChild(row); }); },
         function (e) { box.textContent = 'Could not run: ' + e; }); };
     return true;
+  }
+  var n = 0, iv = setInterval(function () { if (build() || ++n > 40) clearInterval(iv); }, 500);
+})();
+</script>
+
+<script>
+/* Connection check (Setup): is each outside source working? */
+(function () {
+  function build() {
+    var v = document.getElementById('viewSetup'); if (!v) return false; if (document.getElementById('healthCard')) return true;
+    var c = document.createElement('section'); c.className = 'card'; c.id = 'healthCard'; c.style.marginTop = '14px';
+    var h = document.createElement('h2'); h.textContent = 'Is it working?'; c.appendChild(h);
+    var s = document.createElement('div'); s.className = 'sub'; s.textContent = 'Checks each outside source (weather, GitHub copies, Solis, the tariff comparison, the scheduled jobs) and says how fresh each one is.'; c.appendChild(s);
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Check connections'; b.style.margin = '8px 0'; c.appendChild(b);
+    var box = document.createElement('div'); c.appendChild(box); v.insertBefore(c, v.firstChild.nextSibling || null);
+    function run() { box.textContent = 'Checking…'; if (!window.__gs) { box.textContent = 'Not ready, try again.'; return; }
+      window.__gs('getHealth', [(window.__ACCESS__ || {}).key || ''], function (r) { box.textContent = '';
+        (r.items || []).forEach(function (x) { var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--grid)'; var i = document.createElement('span'); i.textContent = x.ok ? '✅' : '⚠️'; var t = document.createElement('div'); var n = document.createElement('b'); n.textContent = x.name; var dd = document.createElement('div'); dd.className = 'sub'; dd.textContent = x.detail; t.appendChild(n); t.appendChild(dd); row.appendChild(i); row.appendChild(t); box.appendChild(row); }); },
+        function (e) { box.textContent = 'Could not run: ' + e; }); }
+    b.onclick = run; return true;
   }
   var n = 0, iv = setInterval(function () { if (build() || ++n > 40) clearInterval(iv); }, 500);
 })();

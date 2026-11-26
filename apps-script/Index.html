@@ -2004,6 +2004,26 @@
 </script>
 
 <script>
+/* Connection check (Setup): is each outside source working? */
+(function () {
+  function build() {
+    var v = document.getElementById('viewSetup'); if (!v) return false; if (document.getElementById('healthCard')) return true;
+    var c = document.createElement('section'); c.className = 'card'; c.id = 'healthCard'; c.style.marginTop = '14px';
+    var h = document.createElement('h2'); h.textContent = 'Is it working?'; c.appendChild(h);
+    var s = document.createElement('div'); s.className = 'sub'; s.textContent = 'Checks each outside source (weather, GitHub copies, Solis, the tariff comparison, the scheduled jobs) and says how fresh each one is.'; c.appendChild(s);
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Check connections'; b.style.margin = '8px 0'; c.appendChild(b);
+    var box = document.createElement('div'); c.appendChild(box); v.insertBefore(c, v.firstChild.nextSibling || null);
+    function run() { box.textContent = 'Checking…'; if (!window.__gs) { box.textContent = 'Not ready, try again.'; return; }
+      window.__gs('getHealth', [(window.__ACCESS__ || {}).key || ''], function (r) { box.textContent = '';
+        (r.items || []).forEach(function (x) { var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--grid)'; var i = document.createElement('span'); i.textContent = x.ok ? '✅' : '⚠️'; var t = document.createElement('div'); var n = document.createElement('b'); n.textContent = x.name; var dd = document.createElement('div'); dd.className = 'sub'; dd.textContent = x.detail; t.appendChild(n); t.appendChild(dd); row.appendChild(i); row.appendChild(t); box.appendChild(row); }); },
+        function (e) { box.textContent = 'Could not run: ' + e; }); }
+    b.onclick = run; return true;
+  }
+  var n = 0, iv = setInterval(function () { if (build() || ++n > 40) clearInterval(iv); }, 500);
+})();
+</script>
+
+<script>
 /* Section icons: a small badge before each card title, the same on every page */
 (function () {
   var map = [[/learn|adapt/i, '🎓'], [/load|plug|appliance/i, '🔌'], [/hours|last 48|recent/i, '🕒'], [/doing now|right now/i, '📍'], [/car|tesla|charger/i, '🚗'], [/compare|against|versus/i, '⚖️'], [/reading|odometer|log/i, '📝'], [/battery|charge/i, '🔋'], [/solar|forecast|weather|sun/i, '☀️'], [/price|\brate|cost|money|saved|saving|\bearn/i, '💷'], [/grid|bought|import|export/i, '⚡'], [/accura|quality|learn|score/i, '🎯'], [/plan|schedule|next/i, '🧭'], [/car|tesla|charger/i, '🚗'], [/heat|temperature|summerhouse|warm|cool/i, '🌡️'], [/setting|setup|share|link|key|tool|check/i, '⚙️'], [/health|activity|log|status|error/i, '🩺'], [/how|work|reading|about/i, '💡'], [/month|year|day|history|past|total|running/i, '📅']];

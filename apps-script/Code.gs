@@ -940,17 +940,17 @@ function omForecast_() {
   if (cache && now - cache.time < OM_FRESH_MS) return cache;
   var failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
   if (failAt && now - failAt < 30 * 60e3) {            // Open-Meteo refused us a moment ago: do not hammer it every reading
-    var gh0 = omFromGithub_(now); if (gh0 && (!cache || gh0.time > cache.time)) { try { props.setProperty('OM_CACHE', JSON.stringify(gh0)); } catch (e) { /* too big */ } return gh0; }
+    var gh0 = omFromGithub_(now); if (gh0 && (!cache || gh0.time > cache.time)) { props.setProperty('OM_SRC', 'github|' + now); try { props.setProperty('OM_CACHE', JSON.stringify(gh0)); } catch (e) { /* too big */ } return gh0; }
     if (cache && now - cache.time < OM_STALE_MS) return cache;
     throw new Error('Open-Meteo HTTP 429 (paused, retrying soon)');
   }
   try {
-    var fresh = omFetchAll_(); props.deleteProperty('OM_FAIL_AT');
+    var fresh = omFetchAll_(); props.deleteProperty('OM_FAIL_AT'); props.setProperty('OM_SRC', 'direct|' + now);
     try { props.setProperty('OM_CACHE', JSON.stringify(fresh)); } catch (e) { /* too big for a property: just do without the cache */ }
     return fresh;
   } catch (e2) {
     props.setProperty('OM_FAIL_AT', String(now));
-    var gh1 = omFromGithub_(now); if (gh1 && (!cache || gh1.time > cache.time)) { log_('INFO', 'Open-Meteo refused us (' + e2.message + '); using the copy GitHub saved ' + Math.round((now - gh1.time) / 60000) + ' min ago'); try { props.setProperty('OM_CACHE', JSON.stringify(gh1)); } catch (e) { /* too big */ } return gh1; }
+    var gh1 = omFromGithub_(now); if (gh1 && (!cache || gh1.time > cache.time)) { props.setProperty('OM_SRC', 'github|' + now); log_('INFO', 'Open-Meteo refused us (' + e2.message + '); using the copy GitHub saved ' + Math.round((now - gh1.time) / 60000) + ' min ago'); try { props.setProperty('OM_CACHE', JSON.stringify(gh1)); } catch (e) { /* too big */ } return gh1; }
     if (cache && now - cache.time < OM_STALE_MS) { log_('WARN', 'Open-Meteo unavailable (' + e2.message + '), using the forecast from ' + Math.round((now - cache.time) / 60000) + ' min ago'); return cache; }
     throw e2;
   }
@@ -1873,9 +1873,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '160';
-var BUILD_ID = 'dd94c01800';
-var BUILD_TIME = '2026-11-26 10:14 UTC';
+var BUILD_NO = '161';
+var BUILD_ID = '15ca4b7b71';
+var BUILD_TIME = '2026-11-26 10:29 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3132,6 +3132,41 @@ function getAuditChecks(key) {
 }
 
 
+/** Connection check for the Setup page: is each outside source working, and how fresh is what we hold? Read-only; one small read per source. */
+function getHealth(key) {
+  requireView_(key);
+  var now = new Date().getTime(), props = PropertiesService.getScriptProperties(), items = [];
+  var ago = function (ms) { var m = Math.round((now - ms) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+  function add(name, ok, detail) { items.push({ name: name, ok: ok, detail: detail }); }
+  // weather
+  var src = String(props.getProperty('OM_SRC') || '').split('|'), cache = parseJson_(props.getProperty('OM_CACHE'), null), failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
+  if (!cache) add('Weather forecast', false, 'No forecast held yet');
+  else {
+    var age = now - cache.time, how = src[0] === 'direct' ? 'straight from Open-Meteo' : src[0] === 'github' ? 'from the copy GitHub fetched (Open-Meteo refused Google)' : 'source not recorded yet';
+    add('Weather forecast', age < 3 * 3600e3, 'Updated ' + ago(cache.time) + ', ' + how + (failAt && now - failAt < 6 * 3600e3 ? '. Open-Meteo refused us ' + ago(failAt) : ''));
+  }
+  // GitHub copies
+  if (!ghConfigured_()) add('GitHub link', false, 'Not set up (needs the GitHub token and repository in Setup)');
+  else {
+    var wj = null; try { wj = ghReadJson_('live/weather.json'); } catch (e) { /* shown below */ }
+    add('GitHub weather copy', !!wj && now - wj.made < 5 * 3600e3, wj ? 'Saved ' + ago(wj.made) + (now - wj.made < 5 * 3600e3 ? '' : ' (too old to be used)') : 'Could not read it');
+    var th = tariffHead_();
+    add('GitHub tariff prices', !!th && now - th.made < 6 * 3600e3, th ? 'Saved ' + ago(th.made) + ', region ' + th.region.replace('_', '') + (now - th.made < 6 * 3600e3 ? '' : ' (too old to be used)') : 'No copy yet: it is asked for when a scan runs');
+  }
+  // inverter
+  var st = parseJson_(props.getProperty('STATUS'), null), tm = st && st.time ? new Date(st.time).getTime() : 0;
+  add('Solis inverter readings', !!tm && now - tm < 30 * 60e3, tm ? 'Last reading ' + ago(tm) : 'No reading yet');
+  // tariff scan
+  var ss = tariffScanState_(), sh = sheet_('TariffScan'), made = 0; if (sh.getLastRow() >= 2) made = Number(sh.getRange(2, 1, 1, 1).getValues()[0][0]) || 0;
+  add('Tariff comparison', !!made && now - made < 4 * 3600e3 && !(ss && ss.state === 'error'), (made ? 'Result from ' + ago(made) : 'No result yet') + (ss && ss.state === 'running' ? ', a scan is running now' : ss && ss.state === 'error' ? '. Last scan failed: ' + String(ss.msg || '').slice(0, 100) : ''));
+  // schedule
+  var names = {}; ScriptApp.getProjectTriggers().forEach(function (tr) { names[tr.getHandlerFunction()] = 1; });
+  var need = ['tick', 'closeDay', 'tariffPeriodic'], miss = need.filter(function (n) { return !names[n]; });
+  add('Scheduled jobs', !miss.length, miss.length ? 'Missing: ' + miss.join(', ') : Object.keys(names).length + ' jobs set up (readings, day close, tariff check and more)');
+  return { items: items, at: now };
+}
+
+
 // ======== Tariffs.gs ========
 /**
  * Tariffs.gs - the Tariffs tab. Scans Octopus's public product list (no key, no login) for the region of the postcode
@@ -4356,7 +4391,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getAuditChecks', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
