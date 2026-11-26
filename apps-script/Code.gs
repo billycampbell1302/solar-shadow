@@ -1152,7 +1152,7 @@ function installTriggers() {
   ScriptApp.newTrigger('closeDay').timeBased().everyDays(1).atHour(0).nearMinute(20).create();   // score yesterday for good
   ScriptApp.newTrigger('dailyChecks').timeBased().everyDays(1).atHour(6).nearMinute(40).create(); // Octopus meter reconcile + rate check
   [6, 10, 15, 21].forEach(function (h) { ScriptApp.newTrigger('solcastFetch').timeBased().everyDays(1).atHour(h).nearMinute(5).create(); });   // Solcast forecasts (no-op without a key)
-  ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(3).create();   // refresh the saved prices and price every open deal against our usage, so the best tariff is always current
+  ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(1).create(); PropertiesService.getScriptProperties().setProperty('TARIFF_TRIGGER', 'hourly');   // hourly check: re-runs the tariff comparison only when something it depends on changed
   ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
   Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
 }
@@ -1873,9 +1873,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '159';
-var BUILD_ID = '08ede58804';
-var BUILD_TIME = '2026-11-26 09:53 UTC';
+var BUILD_NO = '160';
+var BUILD_ID = 'dd94c01800';
+var BUILD_TIME = '2026-11-26 10:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3705,6 +3705,7 @@ function tariffScanRun_(now) {
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
   if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
+  var sp = PropertiesService.getScriptProperties(); sp.setProperty('TARIFF_SIG', tariffSig_(ghInfo.used && ghInfo.file ? ghInfo.file.made : 0, now)); sp.setProperty('TARIFF_SIG_AT', String(now));   // what this result was built from, so the hourly check knows when to redo it
   return res;
 }
 
@@ -3743,23 +3744,46 @@ function tariffScanState_() {
 }
 function tariffScanStart() { requireOwner_(); return tariffScanKick_(false); }
 
-/** Runs by itself every 3 hours: refreshes the saved prices and rebuilds the comparison, so the best deal is always current and your own scan is quick. */
-function tariffPeriodic() { try { var s = tariffScanState_(); if (s && s.state === 'running') return; var r = tariffScanKick_(true); } catch (e) { log_('WARN', 'Periodic tariff scan could not start: ' + e.message); } }
+/**
+ * The scan is pre-run: every hour this checks whether anything it depends on has changed (a newer GitHub price copy, a new day, the export or postcode settings)
+ * and only then re-runs the whole comparison and saves the result. Opening the Tariffs tab just reads that saved result. When nothing changed, the hourly check
+ * costs one tiny read. It also asks GitHub for a fresh price copy when the one there is getting old.
+ */
+function tariffHead_() {
+  if (!ghConfigured_()) return null;
+  try { var tx = ghReadText_(TF_GH_FILE), h = /^\{"made":(\d+),"region":"([^"]*)","from":(\d+),"until":(\d+)/.exec(tx.slice(0, 200)); return h ? { made: Number(h[1]), region: h[2], from: Number(h[3]), until: Number(h[4]) } : null; } catch (e) { return null; }
+}
+function tariffSig_(made, now) { return [made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
+function tariffPeriodic() {
+  try {
+    var s = tariffScanState_(), now = new Date().getTime(); if (s && s.state === 'running') return;
+    var head = tariffHead_(), props = PropertiesService.getScriptProperties();
+    if (head && props.getProperty('TARIFF_SIG') === tariffSig_(head.made, now)) {
+      if (now - head.made > 100 * 60e3) tariffAskGithub_({ file: head }, now, head.region, head.from, Math.max(head.until, now + 160 * 86400e3));   // nothing to redo, but the copy is ageing
+      return;
+    }
+    tariffScanKick_(true);
+  } catch (e) { log_('WARN', 'Periodic tariff scan could not start: ' + e.message); }
+}
 function tariffDaily() { tariffPeriodic(); }   // the name older triggers still use
 
-/** Makes sure the every-3-hours trigger exists (and removes the old once-a-day one). Looks at the trigger list once a day at most. */
+/** Makes sure the hourly trigger exists (and removes the older once-a-day and every-3-hours ones). Looks at the trigger list once a day at most. */
 function ensureDailyScan_() {
   var props = PropertiesService.getScriptProperties(), day = localDate_(new Date().getTime());
-  if (props.getProperty('DAILY_SCAN_CHECKED') === 'v2-' + day) return;
-  var have = false;
-  ScriptApp.getProjectTriggers().forEach(function (tr) { var h = tr.getHandlerFunction(); if (h === 'tariffDaily') ScriptApp.deleteTrigger(tr); else if (h === 'tariffPeriodic') have = true; });
-  if (!have) ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(3).create();
-  props.setProperty('DAILY_SCAN_CHECKED', 'v2-' + day);
+  if (props.getProperty('DAILY_SCAN_CHECKED') === 'v3-' + day) return;
+  var have = props.getProperty('TARIFF_TRIGGER') === 'hourly';
+  ScriptApp.getProjectTriggers().forEach(function (tr) { var h = tr.getHandlerFunction(); if (h === 'tariffDaily' || (h === 'tariffPeriodic' && !have)) ScriptApp.deleteTrigger(tr); else if (h === 'tariffPeriodic') have = true; });
+  if (!have || props.getProperty('TARIFF_TRIGGER') !== 'hourly') { ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(1).create(); props.setProperty('TARIFF_TRIGGER', 'hourly'); }
+  props.setProperty('DAILY_SCAN_CHECKED', 'v3-' + day);
 }
 
 function tariffScanKick_(warm) {
   var s = tariffScanState_(), now = new Date().getTime();
   if (s && s.state === 'running') return s;
+  if (!warm) {   // pressed by hand: if the saved result is only minutes old and nothing it depends on has changed, there is nothing to redo
+    var head = tariffHead_(), sc = PropertiesService.getScriptProperties();
+    if (head && sc.getProperty('TARIFF_SIG') === tariffSig_(head.made, now) && now - Number(sc.getProperty('TARIFF_SIG_AT') || 0) < 20 * 60e3) return { state: 'fresh', t: now };
+  }
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'tariffScanBg_') ScriptApp.deleteTrigger(tr); });
   PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: now, attempt: 0, warm: !!warm }));
   ScriptApp.newTrigger('tariffScanBg_').timeBased().after(1000).create();

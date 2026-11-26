@@ -1338,7 +1338,7 @@
   }
   $('tfScan').addEventListener('click', function () {
     var b = $('tfScan'); b.disabled = true; $('tfMsg').textContent = 'Starting the scan…'; var tok = ++tfPoll, t0 = Date.now(); window.__force = true;
-    gs('tariffScanStart', [], function (s) { tfWatch(tok, t0); }, function (e) { b.disabled = false; $('tfMsg').textContent = 'Scan failed: ' + e; });
+    gs('tariffScanStart', [], function (s) { if (s && s.state === 'fresh') { b.disabled = false; $('tfMsg').textContent = 'Already up to date: prices and your usage have not changed since the last scan.'; loadTf(); return; } tfWatch(tok, t0); }, function (e) { b.disabled = false; $('tfMsg').textContent = 'Scan failed: ' + e; });
   });
   function pounds(p, sign) { var v = Math.abs(p) / 100; return (sign ? (p > 0 ? '+' : p < 0 ? '-' : '') : (p < 0 ? '-' : '')) + '£' + v.toFixed(2); }
   var TFMODE = 'own';

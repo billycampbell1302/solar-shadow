@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '91be0b952c', u = new URL(location.href);
+    var id = '55d7c3da5a', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1369,7 +1369,7 @@
   }
   $('tfScan').addEventListener('click', function () {
     var b = $('tfScan'); b.disabled = true; $('tfMsg').textContent = 'Starting the scan…'; var tok = ++tfPoll, t0 = Date.now(); window.__force = true;
-    gs('tariffScanStart', [], function (s) { tfWatch(tok, t0); }, function (e) { b.disabled = false; $('tfMsg').textContent = 'Scan failed: ' + e; });
+    gs('tariffScanStart', [], function (s) { if (s && s.state === 'fresh') { b.disabled = false; $('tfMsg').textContent = 'Already up to date: prices and your usage have not changed since the last scan.'; loadTf(); return; } tfWatch(tok, t0); }, function (e) { b.disabled = false; $('tfMsg').textContent = 'Scan failed: ' + e; });
   });
   function pounds(p, sign) { var v = Math.abs(p) / 100; return (sign ? (p > 0 ? '+' : p < 0 ? '-' : '') : (p < 0 ? '-' : '')) + '£' + v.toFixed(2); }
   var TFMODE = 'own';
