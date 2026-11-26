@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '190';
-var BUILD_ID = '07f7377ac8';
-var BUILD_TIME = '2026-11-26 13:59 UTC';
+var BUILD_NO = '191';
+var BUILD_ID = 'c7a5faa2ef';
+var BUILD_TIME = '2026-11-26 14:09 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3194,9 +3194,7 @@ function getBaseLoad(key) {
       var tot = 0; v.forEach(function (x) { tot += x * 0.5; }); tot = tot * 48 / v.length;
       days.push({ date: date, base: round_(base, 3), kwh: round_(tot, 1) });
       for (j = 0; j < 48 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) {
-        var hv = p.loadKw[j];
-        if (j < 12 && nightHouse[j] !== undefined) hv = nightHouse[j];   // overnight slots: house use only, never the battery's grid charging
-        slotVals[j].push(hv);
+        slotVals[j].push(p.loadKw[j]);   // the bars: everything the house used in that half hour, averaged over the days
       }
     });
   }
@@ -3209,7 +3207,7 @@ function getBaseLoad(key) {
   var bases = days.map(function (x) { return x.base; }), mean = 0, kw = 0; bases.forEach(function (b) { mean += b / bases.length; }); days.forEach(function (x) { kw += x.kwh / days.length; });
   return { days: days.length, oddDays: oddDays, skippedHalfHours: skipped, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
     baseKwhDay: round_(mean * 24, 1), avgKwhDay: round_(kw, 1), sharePct: kw > 0 ? Math.round(mean * 24 / kw * 100) : null,
-    profile: slotVals.map(function (a) { var m = med(a); return m === null ? null : round_(m, 2); }), recent: days.slice(-14) };
+    profile: slotVals.map(function (a) { if (!a.length) return null; var s = 0; a.forEach(function (x) { s += x; }); return round_(s / a.length, 2); }), recent: days.slice(-14) };
 }
 
 
