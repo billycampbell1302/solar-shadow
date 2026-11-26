@@ -591,6 +591,12 @@
     </div>
   </section>
 
+  <section aria-label="Long run">
+    <h2>The long run</h2>
+    <div class="sub" id="lrSum">Waiting for finished days.</div>
+    <div class="card scroll" id="lrCard" hidden><table id="tblLong"></table><div class="sub" id="lrNote" style="margin-top:8px"></div></div>
+  </section>
+
   <section aria-label="System losses">
     <h2>What the system loses</h2>
     <div class="sub" id="slSum">Loading…</div>
@@ -868,6 +874,19 @@
 
   // ---------------------------------------------------------------- sections
   function banner(kind, icon, text) { var b = el('div', { class: 'banner ' + kind }); b.appendChild(el('span', { class: 'ic' }, icon)); b.appendChild(el('span', null, text)); $('banners').appendChild(b); }
+
+  function renderLongRun() {
+    var ok = (D.daily || []).filter(function (r) { return r.status === 'ok'; }), sum = $('lrSum'), card = $('lrCard'); if (!sum || !card) return;
+    if (!ok.length) { sum.textContent = 'Waiting for finished days.'; card.hidden = true; return; }
+    var days = ok.length, rows = [], from = ok[ok.length - 1].date, to = ok[0].date; if (from > to) { var sw = from; from = to; to = sw; }
+    function add(name, key, only) { var set = only ? ok.filter(function (r) { return r[key] !== null && r[key] !== undefined && r[key] !== ''; }) : ok; if (!set.length) return;
+      var tot = 0, solis = 0; set.forEach(function (r) { tot += Number(r[key]); solis += Number(r.solis_cost_p); });
+      rows.push([name, set.length + (set.length === days ? '' : ' of ' + days), gbp(tot), gbp(tot / set.length), gbp(tot / set.length * 30), (name.indexOf('Solis') === 0 ? '–' : (solis - tot >= 0 ? 'saves ' : 'costs ') + gbp(Math.abs(solis - tot)) + ' over those days')]); }
+    add('Solis AI (real bill)', 'solis_cost_p'); add('Our software', 'ours_cost_p'); add('Predbat', 'predbat_cost_p', true); add('Plain overnight fill', 'plain_cost_p'); add('Perfect hindsight (benchmark only)', 'perfect_cost_p');
+    sum.textContent = days + ' finished day' + (days === 1 ? '' : 's') + ' (' + from + ' to ' + to + '). Energy-company money only, no standing charge, no battery wear.';
+    card.hidden = false; table($('tblLong'), ['', 'Days', 'Total', 'Per day', 'Per 30 days', 'Against Solis AI'], rows);
+    $('lrNote').textContent = 'Every day is run on a machine as lossy as that day\'s real Solis (its efficiency is found from its own bill and battery levels), starting from the real battery level at midnight, so losses are counted and errors cannot build up from one day to the next. Ours and Predbat decide only from the forecasts saved at the time.';
+  }
 
   function renderHero() {
     var ok = (D.daily || []).filter(function (r) { return r.status === 'ok'; });
@@ -1783,7 +1802,7 @@
     $('tariff').textContent = d.tariff || '–';
     $('fresh').textContent = d.live ? (window.matchMedia && matchMedia('(max-width:470px)').matches ? '' : 'Updated ') + ago(d.live.ageMin) : 'No readings yet';
     $('exportState').textContent = d.exportEnabled ? 'on' : 'off';
-    renderHero(); renderKpis(); renderToday(); if (!dayPack || !selDate) { if (!window.__noDay) loadDay(selDate); } else renderDay(); renderPlan(); renderHistory(); renderLog(); renderForecast(); renderQuality(); renderLearn();
+    renderHero(); try { renderLongRun(); } catch (eL) { /* the long run card must never stop the page */ } renderKpis(); renderToday(); if (!dayPack || !selDate) { if (!window.__noDay) loadDay(selDate); } else renderDay(); renderPlan(); renderHistory(); renderLog(); renderForecast(); renderQuality(); renderLearn();
     $('foot').textContent = 'Generated ' + new Intl.DateTimeFormat('en-GB', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d.generated)) + '. Refreshes every 5 minutes.';
   }
   // loading bar: counts requests to the server that the person is waiting on (background prefetching is quiet)

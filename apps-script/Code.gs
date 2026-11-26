@@ -356,6 +356,8 @@ function simulateSelfUse(actual, soc0, over, isCharge, targetFrac) {
  */
 function replayMPC(actual, soc0, over, forecastAt) {
   var p = plannerParams_(over), soc = soc0, total = 0, rows = [];
+  // physEta: how efficient the real machine is, used only to move the battery; the plan is still made with the belief in `over`
+  var pp = over && over.physEta ? plannerParams_(Object.assign({}, over, { etaCharge: over.physEta, etaDischarge: over.physEta })) : p;
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
     var pl = over && over.robust ? planRobust(horizon, soc, over) : plan(horizon, soc, over), first = pl.slots[0], f = horizon[0];
@@ -370,7 +372,7 @@ function replayMPC(actual, soc0, over, forecastAt) {
       // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
       b = netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw);
     }
-    var r = applySlot(soc, b, actual[k], p);
+    var r = applySlot(soc, b, actual[k], pp);
     soc = r.soc; total += r.costP; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: classify(f, first) });
   }
   return { costP: total, rows: rows, socEnd: soc };
@@ -650,6 +652,25 @@ function socPathPct_(startKwh, rows, over) {
   return out;
 }
 
+/** What the model says the real Solis bill would be, if it followed Solis's own battery levels, at a given round-trip efficiency. Pence. */
+function solisPathCost_(slots, socPct, over, eta, onKwh) {
+  var q = plannerParams_(Object.assign({}, over || {}, { etaCharge: eta, etaDischarge: eta })), t = 0;
+  for (var k = 0; k < slots.length; k++) {
+    var dE = (socPct[k + 1] - socPct[k]) / 100 * q.capKwh, g = gridFor_(slots[k], powerFor_(dE, q), q);
+    t += slotCostP_(slots[k], g, q); if (onKwh && g > 0) onKwh(g * q.dt);
+  }
+  return t;
+}
+
+/** The efficiency (each way) at which the model, following Solis's own battery levels, costs exactly Solis's real bill. Lower efficiency costs more, so it is found by halving. */
+function calibrateEta_(slots, socPct, over, targetP) {
+  var lo = 0.6, hi = 1.0;
+  if (solisPathCost_(slots, socPct, over, hi) >= targetP) return hi;   // even a lossless machine would cost more than the real bill: nothing more to learn
+  if (solisPathCost_(slots, socPct, over, lo) <= targetP) return lo;
+  for (var i = 0; i < 28; i++) { var mid = (lo + hi) / 2; if (solisPathCost_(slots, socPct, over, mid) > targetP) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
 /**
  * Score one window. `act` comes from buildActualSlots_, `forecastAt(k)` from makeForecastAt_().at.
  * over: planner parameters (include robust:{} to use the two-stage planner exactly as the live one does).
@@ -674,32 +695,29 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // The real system also draws a little for itself (inverter and battery standby) that the house-load counter does not show. The simulated runs carry it too, so they are not
   // judged on a machine with no running cost. The real Solis cost is untouched: its import counter already includes it.
   var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
-  var ours = replayMPC(simSlots, soc0, over, forecastAt);
-  var perfect = hindsightCeiling(simSlots, soc0, over);
-  var plain = simulateSelfUse(simSlots, soc0, over, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
+  // The model must be as lossy as the real machine before anything is compared. Solis's real bill is known, and so is its battery level every half hour, so the round-trip
+  // efficiency is found that makes the model, following Solis's own battery levels, cost exactly that bill. Ours, Predbat and plain fill then run on that same machine.
+  // Only the machine's efficiency is learned this way; every decision is still made from the forecasts saved at the time.
+  var etaCal = calibrateEta_(simSlots, act.socPct, over, cash);
+  var solisModel = solisPathCost_(simSlots, act.socPct, over, etaCal, null), solisModelKwh0 = 0;
+  solisPathCost_(simSlots, act.socPct, over, etaCal, function (kwh) { solisModelKwh0 += kwh; });
+  var overCal = Object.assign({}, over || {}, { etaCharge: etaCal, etaDischarge: etaCal });
+  var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  var ours = replayMPC(simSlots, soc0, Object.assign({}, over || {}, { physEta: etaCal }), forecastAt);
+  var perfect = hindsightCeiling(simSlots, soc0, overCal);
+  var plain = simulateSelfUse(simSlots, soc0, overCal, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
+  var oursP = Object.assign({}, over || {}); delete oursP.robust; oursP.physEta = etaCal;
+  var knowing = replayMPC(simSlots, soc0, oursP, function (k) { return simSlots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp }; }); });
   // The benchmark must be the best result known for this day. The slot-by-slot search behind "perfect" rounds the battery level, so it can land a penny or two
   // above a real run. So the same planner run with perfect forecasts is tried too, and "perfect" is never allowed to cost more than anything actually scored.
-  var oursP = Object.assign({}, over || {}); delete oursP.robust;
-  var knowing = replayMPC(simSlots, soc0, oursP, function (k) { return simSlots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp }; }); });
   var best = { cost: adj(perfect.costP, perfect.socEnd), rows: perfect.rows, raw: perfect.costP, socEnd: perfect.socEnd };
   [[adj(knowing.costP, knowing.socEnd), knowing.rows, knowing.costP, knowing.socEnd], [adj(ours.costP, ours.socEnd), ours.rows, ours.costP, ours.socEnd], [adj(plain.costP, plain.socEnd), plain.rows, plain.costP, plain.socEnd]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1], raw: c[2], socEnd: c[3] }; });
   var perfectRows = best.rows, perfectCost = Math.min(best.cost, solis);
 
-  // Solis's own battery path, priced by the model (no wear), on the same slots the other runs use
-  var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
-  // Solis's battery movements come from its own charge and discharge counters, not from the change in battery percentage: the percentage moves by less than the house needs
-  // (losses, usable size), which would be read as grid import at the day rate and make Solis's path look dearer than it was. The percentage is only a fallback when no counters exist.
-  var cSum = 0, dSum = 0; slots.forEach(function (x) { cSum += x.chargeKwh || 0; dSum += x.dischargeKwh || 0; });
-  var haveFlows = cSum + dSum > 0.5;
-  var solisB = function (kk) {
-    if (haveFlows) return (slots[kk].chargeKwh || 0) / (p.etaCharge * p.dt) - (slots[kk].dischargeKwh || 0) * p.etaDischarge / p.dt;
-    return powerFor_((act.socPct[kk + 1] - act.socPct[kk]) / 100 * p.capKwh, p);
-  };
-  var solisModel = 0, solisModelKwh0 = 0;
-  for (k = 0; k < n; k++) { var gS = gridFor_(simSlots[k], solisB(k), p); solisModel += slotCostP_(simSlots[k], gS, p); if (gS > 0) solisModelKwh0 += gS * p.dt; }
-  var gridPlain = { solis: cash, ours: cash + cashModel(ours.rows) - solisModel, plain: cash + cashModel(plain.rows) - solisModel };
-  gridPlain.perfect = Math.min(cash, cash + cashModel(best.rows) - solisModel);
-  gridPlain.solisModelP = solisModel;
+  // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
+  var gridPlain = { solis: cash, ours: cashModel(ours.rows), plain: cashModel(plain.rows) };
+  gridPlain.perfect = Math.min(cash, cashModel(best.rows));
+  gridPlain.solisModelP = solisModel;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
   var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = solisModelKwh0;
   var workings = { modelP: { solis: solisModel, ours: cashModel(ours.rows), plain: cashModel(plain.rows) }, modelKwh: { solis: solisModelKwh, ours: kwhOf(ours.rows), plain: kwhOf(plain.rows) }, realKwh: impKwh };
 
@@ -733,7 +751,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     // Plain money so far. Solis is the real grid import less export. Every other run is Solis's real figure plus what the difference in battery makes: the same model prices both
     // Solis's own battery path and that run's path, and only the difference is added. So where two battery paths match, the costs match, and anything the model gets wrong
     // for both (losses, standby) cancels out. More stored means more grid energy at the rate it was charged; less means less; import that was not for the battery follows from the model.
-    gridP: gridPlain, workings: workings,
+    gridP: gridPlain, workings: workings, etaCal: etaCal,
     storedKwh: { solis: socN, ours: ours.socEnd, plain: plain.socEnd, perfect: best.socEnd },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
@@ -744,7 +762,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
-    spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    calibrateEta_: calibrateEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }
@@ -1327,7 +1345,7 @@ function runPlan_(now, m) {
 
 var DAILY_HEAD = ['date', 'status', 'coverage_pct', 'forecast_cov_pct', 'soc_start_pct', 'soc_end_pct', 'pv_kwh', 'load_kwh',
   'import_kwh', 'import_cheap_kwh', 'export_kwh', 'solis_cost_p', 'ours_cost_p', 'perfect_cost_p', 'plain_cost_p',
-  'soc_cheap_end_solis', 'soc_cheap_end_ours', 'soc_cheap_end_perfect', 'hedge_used', 'notes', 'nosolar_cost_p', 'solis_model_p'];
+  'soc_cheap_end_solis', 'soc_cheap_end_ours', 'soc_cheap_end_perfect', 'hedge_used', 'notes', 'nosolar_cost_p', 'eta_cal'];
 
 function localDate_(ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'yyyy-MM-dd'); }
 function dayStartMs_(dateStr) { return Utilities.parseDate(dateStr + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime(); }
@@ -1449,6 +1467,7 @@ function scoreTodayBody_() {
       costP: { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) },
       projP: res.projP ? { solis: round_(res.projP.solis, 1), ours: round_(res.projP.ours, 1), plain: round_(res.projP.plain, 1), parts: ['solis', 'ours', 'plain'].reduce(function (m, k) { var q = res.projP.parts[k]; m[k] = { sofar: round_(q.sofar, 1), rest: round_(q.rest, 1), nowKwh: round_(q.nowKwh, 2), leftKwh: round_(q.left, 2) }; return m; }, {}) } : null,
       workings: { modelP: { solis: round_(res.workings.modelP.solis, 1), ours: round_(res.workings.modelP.ours, 1), plain: round_(res.workings.modelP.plain, 1) }, modelKwh: { solis: round_(res.workings.modelKwh.solis, 2), ours: round_(res.workings.modelKwh.ours, 2), plain: round_(res.workings.modelKwh.plain, 2) }, realKwh: round_(res.workings.realKwh, 2) },
+      etaCal: round_(res.etaCal, 3),
       wearP: ['solis', 'ours', 'plain'].reduce(function (m, k) { m[k] = round_(res.wearP[k], 1); return m; }, {}),
       gridP: ['solis', 'ours', 'plain', 'perfect', 'solisModelP'].reduce(function (m, k) { m[k] = round_(res.gridP[k], 1); return m; }, {}),
       storedKwh: ['solis', 'ours', 'plain', 'perfect'].reduce(function (m, k) { m[k] = round_(res.storedKwh[k], 2); return m; }, {}),
@@ -1473,7 +1492,7 @@ function dailyRow_(date, res) {
     round_(res.pvKwh, 2), round_(res.loadKwh, 2), round_(res.importKwh, 2), round_(res.importCheapKwh, 2), round_(res.exportKwh, 2),
     round_(res.costP.solis, 1), round_(res.costP.ours, 1), round_(res.costP.perfect, 1), round_(res.costP.plain, 1),
     round_(res.socAtCheapEndPct.actual, 0), round_(res.socAtCheapEndPct.ours, 0), round_(res.socAtCheapEndPct.perfect, 0),
-    round_(res.hedgeUsed, 2), notes.join('; '), round_(res.nosolarCostP, 1), round_(res.gridP.solisModelP, 1)];
+    round_(res.hedgeUsed, 2), notes.join('; '), round_(res.nosolarCostP, 1), round_(res.etaCal, 3)];
 }
 
 /** Score a whole finished day and write it to Daily. Safe to run again: it replaces that day's row. */
@@ -1861,11 +1880,12 @@ function ghWriteJson_(path, obj, message, overwrite) {
 /** The exact inputs a finished day gives Predbat: what really happened, and what was known at every half hour. */
 function predbatInputs_(dateStr) {
   var start = dayStartMs_(dateStr);
-  return predbatInputsRange_(start, nextDayStartMs_(start), dateStr);
+  var drE = null; try { drE = dailyRowFor_(dateStr); } catch (eE) { drE = null; }
+  return predbatInputsRange_(start, nextDayStartMs_(start), dateStr, drE && drE.eta_cal !== '' && drE.eta_cal !== undefined ? Number(drE.eta_cal) : 0);
 }
 
 /** The same inputs for any window of a day (a finished day, or today so far for the live line). */
-function predbatInputsRange_(start, end, dateStr) {
+function predbatInputsRange_(start, end, dateStr, etaCal) {
   var inp = dayInputs_(start, end), over = plannerOverrides_(), p = plannerParams_(over);
   var fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx), n = inp.act.slots.length, k;
   if (!n || inp.act.socPct[0] === null || inp.act.socPct[n] === null) return null;
@@ -1880,25 +1900,25 @@ function predbatInputsRange_(start, end, dateStr) {
   return { date: dateStr, endMs: end, soc0Kwh: inp.act.socPct[0] / 100 * p.capKwh, cheapEndSlot: cheapEnd, actual: actual, horizons: horizons,
     // what the real system did, half hour by half hour (for checking the pricing against reality; Predbat ignores it)
     real: { importKwh: inp.act.slots.map(function (s) { return round_(s.importKwh, 3); }), chargeKwh: inp.act.slots.map(function (s) { return round_(s.chargeKwh, 3); }), dischargeKwh: inp.act.slots.map(function (s) { return round_(s.dischargeKwh, 3); }), socPct: inp.act.socPct.map(function (v) { return round_(v, 1); }) },
-    params: { capKwh: p.capKwh, reserveFrac: p.reserveFrac, maxChargeKw: p.maxChargeKw, maxDischargeKw: p.maxDischargeKw, etaCharge: p.etaCharge, etaDischarge: p.etaDischarge,
+    params: { capKwh: p.capKwh, reserveFrac: p.reserveFrac, maxChargeKw: p.maxChargeKw, maxDischargeKw: p.maxDischargeKw, etaCharge: etaCal > 0 ? etaCal : p.etaCharge, etaDischarge: etaCal > 0 ? etaCal : p.etaDischarge,
       exportLimitKw: p.exportLimitKw, exportEnabled: !!p.exportEnabled, wearPencePerKwh: p.wearPencePerKwh, terminalPencePerKwh: p.terminalPencePerKwh, dt: p.dt } };
 }
 
 /** Send up to 3 finished, good days that Predbat has not been given yet. Called after the day is scored. */
 function pushPredbatInputs() {
   if (!ghConfigured_()) return 'GitHub not set up';
-  var sent = 0, have = {}, known = {}, rows = lastRows_('Daily', DAILY_HEAD.length, 0);
-  ghList_('inbox').forEach(function (d) { have[d] = true; });
-  lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { known[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
-  var cutoff = localDate_(new Date().getTime() - 14 * 86400e3);
+  var sent = 0, rows = lastRows_('Daily', DAILY_HEAD.length, 0), sp = PropertiesService.getScriptProperties(), pushed = parseJson_(sp.getProperty('PRED_ETA_SENT'), {});
+  var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 45 * 86400e3);
+  // a day is sent when Predbat has never had it, or when it was sent on a different efficiency (the day was recalibrated, so Predbat must be replayed on the same machine)
   rows.slice().reverse().forEach(function (r) {
-    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
-    if (sent >= 3 || r[1] !== 'ok' || d < cutoff || have[d] || known[d]) return;
+    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), eta = Number(r[iEta]);
+    if (sent >= 3 || r[1] !== 'ok' || d < cutoff || !(eta > 0) || Math.abs((pushed[d] || -1) - eta) < 0.0005) return;
     var inp = predbatInputs_(d);
     if (!inp) return;
-    ghWriteJson_('inbox/' + d + '.json', inp, 'Predbat input ' + d);
-    sent++;
+    ghWriteJson_('inbox/' + d + '.json', inp, 'Predbat input ' + d, true);
+    pushed[d] = eta; sent++;
   });
+  sp.setProperty('PRED_ETA_SENT', JSON.stringify(pushed));
   return 'sent ' + sent;
 }
 
@@ -1914,9 +1934,9 @@ function pullPredbat() {
     if (!out || out.date !== d || !isFinite(out.costP) || !path || path.length !== inp.actual.length + 1) { log_('WARN', 'Predbat result for ' + d + ' looks wrong; skipped'); return; }
     var soc0 = inp.soc0Kwh, socN = path[path.length - 1];
     // money only, like every other run: the day's real Solis cost plus what the battery difference makes (the model's price of Predbat's path less its price of Solis's own path)
-    var dr = dailyRowFor_(d), solisModel = dr ? Number(dr.solis_model_p) : NaN;
-    if (!dr || !isFinite(solisModel) || dr.solis_model_p === '' || dr.status !== 'ok') return;   // the day is not scored yet: try again on the next run
-    var cost = Number(dr.solis_cost_p) + (out.costP - wearFromPath_(path, over)) - solisModel;
+    var dr = dailyRowFor_(d);
+    if (!dr || dr.status !== 'ok' || dr.eta_cal === '' || dr.eta_cal === undefined || Math.abs(Number(out.etaUsed) - Number(dr.eta_cal)) > 0.0006) return;   // not scored yet, or Predbat has not been replayed on this day's recalibrated machine yet   // the day is not scored yet: try again on the next run
+    var cost = out.costP - wearFromPath_(path, over);
     var ce = inp.cheapEndSlot;
     sh.appendRow([d, round_(cost, 1), round_(socN / p.capKwh * 100, 1), ce >= 0 ? round_(path[ce] / p.capKwh * 100, 0) : '', out.predbatVersion || '', new Date()]);
     added++;
@@ -1941,7 +1961,7 @@ function predbatLiveStep_(pack) {
       if (out && out.date === st.date && out.endMs === st.endMs && out.socPathKwh && isFinite(out.costP)) {
         var over = plannerOverrides_(), p = plannerParams_(over), path = out.socPathKwh, soc0 = path[0], socN = path[path.length - 1];
         var costs = {}; Object.keys(st.ref).forEach(function (k) { costs[k] = st.ref[k]; }); 
-        var gridC = {}; Object.keys(st.refGrid || {}).forEach(function (k) { gridC[k] = st.refGrid[k]; }); gridC.predbat = round_((st.refGrid && st.refGrid.solis !== undefined ? st.refGrid.solis : 0) + (out.costP - wearFromPath_(path, over)) - (st.refGrid && st.refGrid.solisModelP !== undefined ? st.refGrid.solisModelP : 0), 1);   // same rule as the others: Solis's real figure plus what the battery difference makes
+        var gridC = {}; Object.keys(st.refGrid || {}).forEach(function (k) { gridC[k] = st.refGrid[k]; }); gridC.predbat = round_(out.costP - wearFromPath_(path, over), 1);   // Predbat ran on the same calibrated machine as the others, so its money is simply its own grid cost
         costs.predbat = gridC.predbat;   // money only, same as the others
         props.setProperty('PREDBAT_LIVE', JSON.stringify({ date: st.date, endMs: st.endMs, costP: costs, gridP: gridC, storedKwh: Object.assign({}, st.refStored || {}, { predbat: round_(socN, 2) }), wearP: st.refWear || null, workings: st.refWork || null, pathPct: path.map(function (v) { return round_(v / p.capKwh * 100, 1); }), version: out.predbatVersion || '', time: new Date(now).toISOString() }));
         st.done = true; props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify(st));
@@ -1949,8 +1969,10 @@ function predbatLiveStep_(pack) {
     }
   } catch (e) { log_('WARN', 'Predbat live collect: ' + e.message); }
   try {
-    if (!st || now - st.pushedAt >= 55 * 60e3) {
-      var inp = predbatInputsRange_(pack.startMs, pack.endMs, pack.date);
+    // Predbat is asked every 30 minutes through the day (05:00 to 21:00) and hourly overnight, so the comparison lags by less. Each ask is one short GitHub run; PREDBAT_LIVE_MIN (minutes, default 30) changes it.
+    var hr = hourOf_(new Date(now)), gap = (hr >= 5 && hr < 21 ? Math.max(10, Number(prop_('PREDBAT_LIVE_MIN', '30')) || 30) : 60) - 5;
+    if (!st || now - st.pushedAt >= gap * 60e3) {
+      var inp = predbatInputsRange_(pack.startMs, pack.endMs, pack.date, pack.etaCal);
       if (!inp) return;
       ghWriteJson_('live/in.json', inp, 'Predbat live input ' + pack.date, true);
       props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify({ date: pack.date, endMs: pack.endMs, pushedAt: now, ref: pack.costP, refGrid: pack.gridP, refStored: pack.storedKwh, refWear: pack.wearP, refWork: pack.workings, done: false }));
@@ -1960,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '182';
-var BUILD_ID = '47d293b428';
-var BUILD_TIME = '2026-11-26 12:26 UTC';
+var BUILD_NO = '183';
+var BUILD_ID = 'e770f820d6';
+var BUILD_TIME = '2026-11-26 12:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3195,14 +3217,14 @@ function dailyRowFor_(dateStr) {
 }
 
 /** After scoring changes, re-score the last 14 finished days once (two per reading, so no reading is held up) and rebuild their pictures, so every figure comes from one scoring. */
-var RESCORE_TAG_ = 'money-1';
+var RESCORE_TAG_ = 'money-2';
 function ensureRescore_() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('RESCORE_DONE') === RESCORE_TAG_) return;
   var left = parseJson_(props.getProperty('RESCORE_LEFT'), null);
   if (!left) {   // only days that already have a scored row (days that could not be scored are left alone, so nothing new is logged)
     var sh = sheet_('Daily'), last = sh.getLastRow(); left = [];
-    if (last > 1) sh.getRange(Math.max(2, last - 13), 1, Math.min(14, last - 1), 1).getValues().forEach(function (r) { left.push(r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)); });
+    if (last > 1) sh.getRange(Math.max(2, last - 59), 1, Math.min(60, last - 1), 1).getValues().forEach(function (r) { left.push(r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)); });
   }
   if (!props.getProperty('RESCORE_LEFT')) {   // first pass of the move to money-only costs: the new Daily column gets its heading, and Predbat's old (wear-adjusted) results are cleared so they are pulled again in money
     try { sheet_('Daily').getRange(1, DAILY_HEAD.length, 1, 1).setValues([[DAILY_HEAD[DAILY_HEAD.length - 1]]]); var psh = sheet_('Predbat'), pl = psh.getLastRow(); if (pl > 1) psh.getRange(2, 1, pl - 1, PREDBAT_HEAD.length).clearContent(); } catch (e1) { log_('WARN', 'money move: ' + e1.message); }
