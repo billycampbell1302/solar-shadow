@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '193';
-var BUILD_ID = '26e06cd710';
-var BUILD_TIME = '2026-11-26 14:15 UTC';
+var BUILD_NO = '194';
+var BUILD_ID = '779ba41e8d';
+var BUILD_TIME = '2026-11-26 14:19 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3163,6 +3163,44 @@ function getSolarAccuracy(key) {
   return { days: out.slice(-14) };
 }
 
+
+/** Pure: half-hourly meter readings from before the solar was fitted -> the house's own night base load (kW). Each night is midnight to 06:00 local; one-off spikes are dropped, as for the live figure. */
+function preSolarBaseFrom_(rows) {
+  var by = {}, med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+  rows.forEach(function (r) { var ds = localDate_(r.t), h = (r.t - dayStartMs_(ds)) / 3600e3; if (h >= 0 && h < 6 && !isNaN(r.kwh)) (by[ds] || (by[ds] = [])).push(r.kwh * 2); });
+  var nights = [];
+  Object.keys(by).sort().forEach(function (ds) {
+    var v = by[ds]; if (v.length < 10) return;
+    var m = med(v), dev = v.map(function (x) { return Math.abs(x - m); }), lim = m + Math.max(0.2, 3 * 1.4826 * med(dev));
+    var keep = v.filter(function (x) { return x <= lim; }), s = 0; keep.forEach(function (x) { s += x / keep.length; });
+    nights.push({ date: ds, kw: round_(s, 3) });
+  });
+  if (!nights.length) return { nights: 0 };
+  var all = nights.map(function (n) { return n.kw; }), mean = 0; all.forEach(function (x) { mean += x / all.length; });
+  return { nights: nights.length, from: nights[0].date, to: nights[nights.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(all), 3), lowKw: round_(Math.min.apply(null, all), 3), highKw: round_(Math.max.apply(null, all), 3), recent: nights.slice(-14) };
+}
+
+/** The night base load measured by the Octopus smart meter before the solar and battery were fitted (nothing but the house on the meter), the most reliable check on the live figure. Kept for six hours. */
+function getPreSolarBase(key) {
+  requireView_(key);
+  var props = PropertiesService.getScriptProperties(), c = parseJson_(props.getProperty('PRESOLAR_BASE'), null), now = new Date().getTime();
+  if (c && now - c.at < 6 * 3600e3) return c.r;
+  if (!(prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL'))) return { nights: 0, note: 'Needs the Octopus meter details in Setup.' };
+  // the day the solar was fitted: typed in Setup (SOLAR_INSTALL_DATE) or the first day the panels made anything in our records
+  var inst = prop_('SOLAR_INSTALL_DATE') || '', first = '';
+  if (!inst) {
+    [['SolisHistory', HIST_HEAD.length, 1], ['Daily', DAILY_HEAD.length, DAILY_HEAD.indexOf('pv_kwh')]].forEach(function (x) {
+      lastRows_(x[0], x[1], 0).forEach(function (r) { var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); if (Number(r[x[2]]) > 0.5 && (!first || ds < first)) first = ds; });
+    });
+    inst = first;
+  }
+  if (!inst) return { nights: 0, note: 'No solar days recorded yet, so the install date is unknown. Set SOLAR_INSTALL_DATE.' };
+  var to = dayStartMs_(inst), from = to - 56 * 86400e3, rows = [];
+  try { rows = octopusRange_(from, to); } catch (e) { return { nights: 0, note: String(e.message).slice(0, 160) }; }
+  var r = preSolarBaseFrom_(rows); r.install = inst; if (!r.nights) r.note = 'The meter has no half-hourly data for the 8 weeks before ' + inst + '.';
+  props.setProperty('PRESOLAR_BASE', JSON.stringify({ at: now, r: r }));
+  return r;
+}
 
 /** The house's base load, learned from every finished day we hold: for each day the night load (the middle value of its half hours from midnight to 06:00, what the house uses just ticking over),
  *  then the average of those days. Also a typical load for each half hour of the day. Reads our own saved days only. */
@@ -4614,7 +4652,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
