@@ -1895,9 +1895,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '163';
-var BUILD_ID = '9c048a6a75';
-var BUILD_TIME = '2026-11-26 10:46 UTC';
+var BUILD_NO = '164';
+var BUILD_ID = '0cb83f8124';
+var BUILD_TIME = '2026-11-26 10:53 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4528,6 +4528,8 @@ function getDashboard(key) {
 function dashboardBuild_() {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
   var status = parseJson_(props.getProperty('STATUS'), {}), last = parseJson_(props.getProperty('LAST_READING'), null);
+  // after an update, rebuild today's scoreboard once straight away rather than wait for the next half hour, so new figures appear at once
+  if (props.getProperty('TODAY_BUILD') !== String(BUILD_NO)) { props.setProperty('TODAY_BUILD', String(BUILD_NO)); try { scoreTodayBody_(); } catch (eT) { log_('WARN', 'scoreboard rebuild: ' + eT.message); } }
   var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
   var out = { generated: now, tz: CONFIG.tz, mode: 'READ-ONLY', sample: false };
 
