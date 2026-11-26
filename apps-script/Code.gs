@@ -1520,7 +1520,7 @@ function closeDayBody_() {
     var todayStart = dayStartMs_(localDate_(new Date().getTime())), yesterday = localDate_(todayStart - 3 * 3600e3);
     scoreDay_(yesterday);
     try { compareDay_(yesterday); } catch (e1) { log_('WARN', 'compareDay_: ' + e1.message); }
-    try { pushPredbatInputs(); } catch (e0) { log_('WARN', 'pushPredbatInputs: ' + e0.message); }
+    // Predbat replays paused until the comparison is reworked
   } catch (e) { log_('ERROR', 'closeDay: ' + e.message); fail_('closeDay failed: ' + e.message); }
   finally { lock.releaseLock(); }
 }
@@ -1533,7 +1533,7 @@ function rescoreRecent(n) {
 
 function dailyChecks() { return jobRun_('dailyChecks', dailyChecksBody_); }
 function dailyChecksBody_() {
-  try { pullPredbat(); } catch (e3) { log_('WARN', 'pullPredbat: ' + e3.message); }
+  // pullPredbat paused until the comparison is reworked
   try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
   try { checkRates(); } catch (e2) { log_('WARN', 'checkRates: ' + e2.message); }
@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '189';
-var BUILD_ID = '508436b293';
-var BUILD_TIME = '2026-11-26 13:54 UTC';
+var BUILD_NO = '190';
+var BUILD_ID = '07f7377ac8';
+var BUILD_TIME = '2026-11-26 13:59 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
