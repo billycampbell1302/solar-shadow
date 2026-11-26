@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '144';
-var BUILD_ID = '55af74124f';
-var BUILD_TIME = '2026-11-26 08:23 UTC';
+var BUILD_NO = '145';
+var BUILD_ID = '952b5d9526';
+var BUILD_TIME = '2026-11-26 08:46 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3021,7 +3021,7 @@ function getSolarAccuracy(key) {
  */
 var TARIFF_API = 'https://api.octopus.energy/v1';
 var TARIFF_WINDOW_DAYS = 14;
-var TARIFF_BUDGET_MS = 240e3;
+var TARIFF_BUDGET_MS = 150e3, TARIFF_INCOMPLETE_ = false;   // each run fetches for at most 2.5 minutes; a scan that needs more carries on in a fresh run (see tariffScanBg_)
 
 function tariffFetchMany_(urls) {
   var reqs = urls.map(function (u) { return { url: u, muteHttpExceptions: true }; }), res, tries = 0;
@@ -3252,7 +3252,7 @@ function tariffCands_(src, regionCode, prods, now, diag, t0) {
   prods.forEach(function (p) { var e = tcGet_('cand|' + src.id + '|' + regionCode + '|' + p.code, tcTtl_('cand'), now); if (e) ent[p.code] = e; else need.push(p); });
   for (var q = 0; q < need.length; q += 10) {
     if (q) Utilities.sleep(800);
-    if (t0 && new Date().getTime() - t0 > TARIFF_BUDGET_MS) { if (diag) diag.error = 'ran out of time'; break; }
+    if (t0 && new Date().getTime() - t0 > TARIFF_BUDGET_MS) { TARIFF_INCOMPLETE_ = true; if (diag) diag.error = 'ran out of time'; break; }
     var batch = need.slice(q, q + 10), got = tariffFetchMany_(batch.map(function (p) { return src.base + '/products/' + p.code + '/'; }));
     batch.forEach(function (p, i) {
       var d = got[i]; if (!d) return;   // not fetched this time: leave it out rather than remember a failure
@@ -3278,7 +3278,7 @@ function tariffRates_(src, cands, from, until, t0, now, diag) {
   });
   for (var k = 0; k < need.length; k += 10) {
     if (k) Utilities.sleep(800);
-    if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { if (diag) diag.error = 'ran out of time'; break; }
+    if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { TARIFF_INCOMPLETE_ = true; if (diag) diag.error = 'ran out of time'; break; }
     var idx = need.slice(k, k + 10), got = tariffFetchMany_(idx.map(function (i) { return urlOf(cands[i]); }));
     idx.forEach(function (i, j) {
       var g = got[j]; res[i] = g;
@@ -3427,7 +3427,7 @@ function tariffScan() {
 }
 
 function tariffScanRun_(now) {
-  var T = [], tl = new Date().getTime(), lap = function (label) { var n = new Date().getTime(); T.push([label, Math.round((n - tl) / 100) / 10]); tl = n; try { var s0 = parseJson_(prop_('TARIFF_SCAN_STATE'), null); if (s0 && s0.state === 'running') { s0.note = 'done: ' + label; PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify(s0)); } } catch (eN) { /* progress note only */ } };   // where the time goes, shown on the page
+  var T = [], tl = new Date().getTime(), lap = function (label) { var n = new Date().getTime(); T.push([label, Math.round((n - tl) / 100) / 10]); tl = n; try { var s0 = parseJson_(prop_('TARIFF_SCAN_STATE'), null); if (s0 && s0.state === 'running') { s0.note = 'done: ' + label; s0.u = n; PropertiesService.getScriptProperties().setProperty('TARIFF_SCAN_STATE', JSON.stringify(s0)); } } catch (eN) { /* progress note only */ } };   // where the time goes, shown on the page
   var liveCur = tariffApplyLive_(now), outlook = null; lap('Your Octopus account');
   try { outlook = outlookRefresh_(now); } catch (eO) { log_('WARN', 'Cap outlook not refreshed: ' + eO.message); outlook = parseJson_(prop_('OUTLOOK_AUTO'), null); }
   lap('Cap forecast');
@@ -3440,7 +3440,7 @@ function tariffScanRun_(now) {
   var stand = function (date) { var p = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= date) p = x.p; }); return p; };
   var cur = 0, standSum = 0; days.forEach(function (d) { d.slots.forEach(function (s) { cur += s.kwh * s.cur; }); cur += stand(d.date); standSum += stand(d.date); });
   var curName = CONFIG.tariffs.filter(function (t) { return t.from <= days[days.length - 1].date; }).pop().name;
-  TARIFF_LISTS = {};
+  TARIFF_LISTS = {}; TARIFF_INCOMPLETE_ = false;
   var exAct = 0, exEst = 0, curEx = 0; days.forEach(function (d) { d.slots.forEach(function (s) { exAct += s.ex; exEst += s.est; }); });
   var useEst = exAct < 2 && exEst > exAct;   // export not running yet (not approved): use the solar left over after the house and battery
   days.forEach(function (d) { d.slots.forEach(function (s) { curEx += (useEst ? s.est : s.ex) * s.expP; }); });
@@ -3451,6 +3451,7 @@ function tariffScanRun_(now) {
     try { r = tariffKraken_(src, reg.region, days, from, to, cur, nDays, t0, now); } catch (e) { r = { rows: [], diag: { id: src.id, label: src.label, products: 0, priced: 0, error: e.message } }; }
     lap(src.label + ' import prices'); out = out.concat(r.rows); sources.push(r.diag); if (r.diag.error === 'ran out of time') partial = true; skipped += r.diag.skippedMeter || 0;
   });
+  if (TARIFF_INCOMPLETE_) throw new Error('CONTINUE_FETCH');   // prices still missing: everything fetched so far is saved, so the next run carries on from there
   if (!sources[0].priced && sources[0].error) throw new Error('Octopus ' + sources[0].error + '. Try again later.');
   // export deals, per supplier, plus any typed into the OtherExports sheet
   var exps = [];
@@ -3459,6 +3460,7 @@ function tariffScanRun_(now) {
     try { exps = exps.concat(tariffExports_(src, reg.region, days, from, to, t0, now, useEst)); } catch (e) { sources[i].exportError = e.message; }
     lap(src.label + ' export prices');
   });
+  if (TARIFF_INCOMPLETE_) throw new Error('CONTINUE_FETCH');
   tariffOtherExports_().forEach(function (o) {
     var e = round_(exKwh * o.rate, 0); exps.push({ peakP: o.rate, name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
   });
@@ -3550,7 +3552,7 @@ function tariffOthers_() {
 /** The scan takes minutes, longer than a phone will wait, so it runs in the background: this starts it and returns at once; the page then asks getTariffs for progress. */
 function tariffScanState_() {
   var s = parseJson_(prop_('TARIFF_SCAN_STATE'), null), now = new Date().getTime();
-  if (s && s.state === 'running' && now - s.t > 9 * 60e3) s = { state: 'error', t: s.t, msg: 'The scan did not finish (it ran out of time). Press Scan again.' };
+  if (s && s.state === 'running' && now - (s.u || s.t) > 9 * 60e3) s = { state: 'error', t: s.t, msg: 'The scan did not finish (it ran out of time). Press Scan again.' };
   return s;
 }
 function tariffScanStart() { requireOwner_(); return tariffScanKick_(false); }
@@ -3589,9 +3591,15 @@ function tariffScanBg_() {
     props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), ms: new Date().getTime() - t0 }));
   } catch (e) {
     // Google refuses a call when too many jobs touch the spreadsheet at once (the readings run every 10 minutes): wait a minute and try again, up to three times
-    if (/simultaneous|too many|try again|service invoked too many/i.test(String(e.message)) && attempt < 3) {
+    var pass = st0.pass || 0;
+    if (/CONTINUE_FETCH/.test(String(e.message)) && pass < 8) {
+      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: began, u: new Date().getTime(), attempt: 0, pass: pass + 1, warm: !!st0.warm, note: 'Fetching prices, part ' + (pass + 2) + ' (saved so far is kept)' }));
+      try { ScriptApp.newTrigger('tariffScanBg_').timeBased().after(5 * 1000).create(); } catch (e4) { props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e4.message).slice(0, 300) })); }
+    } else if (/CONTINUE_FETCH/.test(String(e.message))) {
+      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: 'Prices were still being fetched after 8 parts. Press Scan again: what was saved is kept.' }));
+    } else if (/simultaneous|too many|try again|service invoked too many/i.test(String(e.message)) && attempt < 3) {
       log_('INFO', 'tariff scan: Google was busy (' + e.message + '), trying again in a minute (' + (attempt + 1) + ' of 3)');
-      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: began, attempt: attempt + 1, warm: !!st0.warm, note: 'Google was busy (' + String(e.message).slice(0, 90) + '), trying again' }));
+      props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'running', t: began, u: new Date().getTime(), pass: st0.pass || 0, attempt: attempt + 1, warm: !!st0.warm, note: 'Google was busy (' + String(e.message).slice(0, 90) + '), trying again' }));
       try { ScriptApp.newTrigger('tariffScanBg_').timeBased().after(60 * 1000).create(); } catch (e3) { props.setProperty('TARIFF_SCAN_STATE', JSON.stringify({ state: 'error', t: new Date().getTime(), msg: String(e.message).slice(0, 300) })); }
     } else {
       log_('WARN', 'tariff scan: ' + e.message);
