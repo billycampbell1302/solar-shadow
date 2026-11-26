@@ -379,12 +379,19 @@ function cheapImp_(horizon) { var m = Infinity; for (var i = 0; i < horizon.leng
 
 /** Best possible cost with perfect knowledge of the whole period (the ceiling). */
 function hindsightCeiling(actual, soc0, over) {
-  // finer battery grid than the live planner, so rounding does not make the benchmark look worse than it is
-  var fine = Object.assign({}, over || {}, { levels: Math.max((over && over.levels) || 60, 240) });
-  var pl = plan(actual, soc0, fine), p = plannerParams_(fine), prev = soc0, wear = 0;
-  pl.slots.forEach(function (r) { if (r.soc < prev) wear += (prev - r.soc) * p.wearPencePerKwh; prev = r.soc; });
-  // plan() reports pure cash cost; add wear so this is comparable with simulateSelfUse and replayMPC, which include it
-  return { costP: pl.costP + wear, rows: pl.slots, socEnd: pl.socEnd };
+  // The search rounds the battery level to a grid, which adds a little noise (a penny or two) that changes with the grid size. So it is run on several
+  // grid sizes and the best result is kept: the true best can only be at or below every one of them.
+  var best = null, sizes = [240, 360, 480, 720, 960], base = Math.max((over && over.levels) || 60, 240);
+  sizes.forEach(function (n, si) {
+    var fine = Object.assign({}, over || {}, { levels: si === 0 ? base : n });
+    var pl = plan(actual, soc0, fine), p = plannerParams_(fine), prev = soc0, wear = 0;
+    pl.slots.forEach(function (r) { if (r.soc < prev) wear += (prev - r.soc) * p.wearPencePerKwh; prev = r.soc; });
+    // plan() reports pure cash cost; add wear so this is comparable with simulateSelfUse and replayMPC, which include it
+    var cost = pl.costP + wear + 0;
+    var ev = endValueP(pl.socEnd, fine), adjCost = cost - ev;   // compare on the same footing: energy left in the battery is worth something
+    if (!best || adjCost < best.adj) best = { adj: adjCost, costP: cost, rows: pl.slots, socEnd: pl.socEnd };
+  });
+  return { costP: best.costP, rows: best.rows, socEnd: best.socEnd };
 }
 
 /**
@@ -1860,9 +1867,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '153';
-var BUILD_ID = '11ff4883ac';
-var BUILD_TIME = '2026-11-26 09:27 UTC';
+var BUILD_NO = '155';
+var BUILD_ID = '2d3f80e370';
+var BUILD_TIME = '2026-11-26 09:38 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3069,7 +3076,7 @@ function dailyRowFor_(dateStr) {
 }
 
 /** After scoring changes, re-score the last 14 finished days once (two per reading, so no reading is held up) and rebuild their pictures, so every figure comes from one scoring. */
-var RESCORE_TAG_ = 'audit-1';
+var RESCORE_TAG_ = 'audit-2';
 function ensureRescore_() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('RESCORE_DONE') === RESCORE_TAG_) return;
