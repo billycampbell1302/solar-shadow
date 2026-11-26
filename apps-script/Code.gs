@@ -115,6 +115,8 @@ function plannerOverrides_() {
   for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
   o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
+  var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
+  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; o.standbyKw = fit.standbyKw; }
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   return o;
 }
@@ -602,7 +604,7 @@ function makeForecastAt_(snaps, slots, ctx) {
       var s = slots[k].t, snap = pick(s), out = [], i;
       if (!snap) {   // nothing saved recently: a neutral guess, never the real values
         for (i = 0; i < (ctx.horizon || 96); i++) { var t0 = s + i * SCORE_SLOT_MS; out.push({ t: t0, load: 0.6, pv: 0, imp: ctx.rateAt(t0), exp: ctx.expAt(t0, s) }); }
-        return out;
+        return withStandby_(out);
       }
       var off = Math.round((s - snap.t) / SCORE_SLOT_MS);
       var hedge = ctx.hedge !== undefined ? ctx.hedge : (snap.hedge !== undefined ? snap.hedge : 1);
@@ -610,7 +612,7 @@ function makeForecastAt_(snaps, slots, ctx) {
         var t = s + i * SCORE_SLOT_MS;
         out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made) });
       }
-      if (ctx.adapt === false || k < 1) return out;
+      if (ctx.adapt === false || k < 1) return withStandby_(out);
       // Learn from the last few half hours that have already happened: how far the real solar and load were from what was forecast for them.
       // Only slots before k are read, so nothing from the future leaks in. The difference fades out over the next few hours.
       var rec = [];
@@ -620,10 +622,11 @@ function makeForecastAt_(snaps, slots, ctx) {
         if (sj.pv[oj] === undefined || sj.load[oj] === undefined) continue;
         rec.push({ load: slots[j].load, pv: slots[j].pv, loadFc: sj.load[oj], pvFc: sj.pv[oj] * hedgeFix(hj) });
       }
-      return rec.length ? adaptiveCorrect(out, rec, { maxPvRatio: 2.2 }) : out;
+      return withStandby_(rec.length ? adaptiveCorrect(out, rec, { maxPvRatio: 2.2 }) : out);
     }
   };
   function hedgeFix(h) { return h; }
+  function withStandby_(h) { var sb = ctx.standbyKw !== undefined ? ctx.standbyKw : (typeof plannerOverrides_ === 'function' ? (plannerOverrides_().standbyKw || 0) : 0); return sb ? h.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : h; }
 }
 
 /** Share of slots that have a usable saved forecast. */
@@ -668,13 +671,16 @@ function scoreWindow_(act, forecastAt, over, rest) {
   });
   var solis = adj(cash + wear, socN);
 
-  var ours = replayMPC(slots, soc0, over, forecastAt);
-  var perfect = hindsightCeiling(slots, soc0, over);
-  var plain = simulateSelfUse(slots, soc0, over, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
+  // The real system also draws a little for itself (inverter and battery standby) that the house-load counter does not show. The simulated runs carry it too, so they are not
+  // judged on a machine with no running cost. The real Solis cost is untouched: its import counter already includes it.
+  var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
+  var ours = replayMPC(simSlots, soc0, over, forecastAt);
+  var perfect = hindsightCeiling(simSlots, soc0, over);
+  var plain = simulateSelfUse(simSlots, soc0, over, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
   // The benchmark must be the best result known for this day. The slot-by-slot search behind "perfect" rounds the battery level, so it can land a penny or two
   // above a real run. So the same planner run with perfect forecasts is tried too, and "perfect" is never allowed to cost more than anything actually scored.
   var oursP = Object.assign({}, over || {}); delete oursP.robust;
-  var knowing = replayMPC(slots, soc0, oursP, function (k) { return slots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp }; }); });
+  var knowing = replayMPC(simSlots, soc0, oursP, function (k) { return simSlots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp }; }); });
   var best = { cost: adj(perfect.costP, perfect.socEnd), rows: perfect.rows, raw: perfect.costP, socEnd: perfect.socEnd };
   [[adj(knowing.costP, knowing.socEnd), knowing.rows, knowing.costP, knowing.socEnd], [adj(ours.costP, ours.socEnd), ours.rows, ours.costP, ours.socEnd], [adj(plain.costP, plain.socEnd), plain.rows, plain.costP, plain.socEnd]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1], raw: c[2], socEnd: c[3] }; });
   var perfectRows = best.rows, perfectCost = Math.min(best.cost, solis);
@@ -1206,7 +1212,7 @@ function alert_(subject, body) {
 
 function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
-  try { ensureRescore_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
+  try { ensureRescore_(); ensureLossFit_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
@@ -1254,7 +1260,7 @@ function maybeRefreshPrices_(now) {
 
 function runPlan_(now, m) {
   var p = plannerOverrides_();
-  var socKwh = m.socPct / 100 * CONFIG.planner.capKwh;
+  var socKwh = m.socPct / 100 * (p.capKwh || CONFIG.planner.capKwh);
   var pv = solarForecast_(); logPvCheck_(now, pv, m);
   var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm);
   var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [];
@@ -1262,7 +1268,7 @@ function runPlan_(now, m) {
     var s = start + k * SLOT_MS, d = new Date(s);
     var rawPv = pv[s] === undefined ? 0 : pv[s], ld = loadAt(d);
     pvRaw.push(Math.round(rawPv * 1000) / 1000); loadFc.push(Math.round(ld * 1000) / 1000);
-    slots.push({ t: s, load: ld, pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d) });
+    slots.push({ t: s, load: ld + (p.standbyKw || 0), pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d) });
   }
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
   sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw), JSON.stringify(loadFc)]);
@@ -1923,9 +1929,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '172';
-var BUILD_ID = '3941fb0b89';
-var BUILD_TIME = '2026-11-26 11:24 UTC';
+var BUILD_NO = '173';
+var BUILD_ID = 'f99a5251cc';
+var BUILD_TIME = '2026-11-26 11:40 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3243,6 +3249,77 @@ function getHealth(key) {
 }
 
 
+/**
+ * What the real system loses, learned from every finished day. Pure: days = [{ date, imp, exp, pv, load, chg, dis, socS, socE }] (kWh and battery %), capNominal in kWh.
+ *  1 Usable battery size: the energy the battery counters say went in less out, against how far the battery percentage moved.
+ *  2 What is left of each day's energy books is the loss: grid in + solar - export - house use - (charged - discharged).
+ *  3 That loss is explained by a steady standby draw (kW, all day) plus a share of everything moved through the battery.
+ * Returns null when there is too little to go on.
+ */
+function fitLosses_(days, capNominal) {
+  var i, d, sxy = 0, sxx = 0, nCap = 0;
+  days = days.filter(function (x) { return x.load > 1 && x.imp !== null && isFinite(x.socS) && isFinite(x.socE) && (x.chg + x.dis) > 0.5; });
+  if (days.length < 5) return null;
+  days.forEach(function (x) { var dx = (x.socE - x.socS) / 100, dy = x.chg - x.dis; if (Math.abs(dx) >= 0.2) { sxy += dx * dy; sxx += dx * dx; nCap++; } });
+  var cap = nCap >= 4 && sxx > 0 ? sxy / sxx : capNominal, capFrom = nCap >= 4 ? 'measured' : 'nominal';
+  if (!(cap >= 8 && cap <= 20)) { cap = capNominal; capFrom = 'nominal'; }
+  var rows = days.map(function (x) { return { date: x.date, loss: x.imp + x.pv - x.exp - x.load - (x.chg - x.dis), thr: x.chg + x.dis }; });
+  // least squares  loss = a * 24 + b * thr
+  var s11 = 0, s12 = 0, s22 = 0, t1 = 0, t2 = 0;
+  rows.forEach(function (r) { s11 += 24 * 24; s12 += 24 * r.thr; s22 += r.thr * r.thr; t1 += 24 * r.loss; t2 += r.thr * r.loss; });
+  var det = s11 * s22 - s12 * s12, a, b;
+  if (Math.abs(det) > 1e-6 * s11 * s22) { a = (t1 * s22 - t2 * s12) / det; b = (s11 * t2 - s12 * t1) / det; } else { b = 0.05; a = 0; }
+  if (a < 0 || b < 0) { if (a < 0) { a = 0; b = Math.max(0, t2 / s22); } else { b = 0; a = Math.max(0, t1 / s11); } }
+  var se = 0, tot = 0; rows.forEach(function (r) { var e = r.loss - (a * 24 + b * r.thr); se += e * e; tot += r.loss; });
+  var eta = Math.max(0.8, Math.min(0.99, 1 - b));
+  return { days: rows.length, capKwh: Math.round(cap * 100) / 100, capFrom: capFrom, standbyKw: Math.round(a * 1000) / 1000, eta: Math.round(eta * 1000) / 1000, lossPerKwh: Math.round(b * 1000) / 1000,
+    avgLossKwhDay: Math.round(tot / rows.length * 100) / 100, residKwhDay: Math.round(Math.sqrt(se / rows.length) * 100) / 100, to: days[days.length - 1].date, from: days[0].date,
+    recent: rows.slice(-7).map(function (r) { return { date: r.date, lossKwh: Math.round(r.loss * 100) / 100, movedKwh: Math.round(r.thr * 10) / 10 }; }) };
+}
+
+/** The saved fit (cheap: a stored value). Used by the planner settings. Null until there are enough days, or when the fit looks wrong. */
+var LOSS_FIT_MEM_ = undefined;
+function lossFit_() {
+  if (LOSS_FIT_MEM_ !== undefined) return LOSS_FIT_MEM_;
+  var f = null;
+  try { f = parseJson_(PropertiesService.getScriptProperties().getProperty('LOSS_FIT'), null); } catch (e) { f = null; }
+  if (f && !(f.days >= 5 && f.eta >= 0.8 && f.eta <= 0.99 && f.standbyKw >= 0 && f.standbyKw <= 0.4 && f.capKwh >= 8 && f.capKwh <= 20)) f = null;
+  LOSS_FIT_MEM_ = f; return f;
+}
+
+function lossDays_() {
+  var sh = sheet_('DayPacks'), last = sh.getLastRow(), out = [], seen = {};
+  if (last < 2) return out;
+  sh.getRange(Math.max(2, last - 150), 1, Math.min(151, last - 1), 3).getValues().forEach(function (r) {
+    var date = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), p = parseJson_(r[2], null);
+    if (!p || !p.fullDay || !p.pvKw || !p.loadKw || !p.chargeKwh || !p.dischargeKwh || !p.paths || !p.paths.actual || (p.coverage !== undefined && p.coverage < 0.9) || seen[date]) return;
+    var sum = function (a, m) { var t = 0; a.forEach(function (v) { t += (v || 0) * m; }); return t; };
+    var act = p.paths.actual.filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    var T = p.totals; if (act.length < 2 || !T || T.importKwh === undefined || T.importKwh === null) return;
+    seen[date] = 1;
+    out.push({ date: date, imp: Number(T.importKwh), exp: Number(T.exportKwh) || 0, pv: Number(T.pvKwh) || sum(p.pvKw, 0.5), load: Number(T.loadKwh) || sum(p.loadKw, 0.5), chg: sum(p.chargeKwh, 1), dis: sum(p.dischargeKwh, 1), socS: act[0], socE: act[act.length - 1] });
+  });
+  out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  return out;
+}
+
+/** Re-learn the losses when there is a new finished day (at most every 6 hours). Called from the hourly tick. */
+function ensureLossFit_() {
+  var sp = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  if (now - Number(sp.getProperty('LOSS_FIT_AT') || 0) < 6 * 3600e3) return;
+  sp.setProperty('LOSS_FIT_AT', String(now));
+  var fit = fitLosses_(lossDays_(), CONFIG.planner.capKwh);
+  if (fit) { sp.setProperty('LOSS_FIT', JSON.stringify(fit)); LOSS_FIT_MEM_ = undefined; }
+}
+
+function getSystemLosses(key) {
+  requireView_(key);
+  var fit = fitLosses_(lossDays_(), CONFIG.planner.capKwh);
+  var used = lossFit_();
+  return { fit: fit, inUse: !!used && !!fit && used.eta === fit.eta, nominalCapKwh: CONFIG.planner.capKwh, assumedEta: 0.95 };
+}
+
+
 // ======== Tariffs.gs ========
 /**
  * Tariffs.gs - the Tariffs tab. Scans Octopus's public product list (no key, no login) for the region of the postcode
@@ -4467,7 +4544,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

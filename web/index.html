@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'ed291b7576', u = new URL(location.href);
+    var id = '54c6a1a24e', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -606,6 +606,15 @@
       <div class="sub" style="margin:10px 0 4px">Typical house use through the day (median of every day saved). The line is the base load.</div>
       <div id="blBars" style="position:relative;display:flex;align-items:flex-end;gap:2px;height:90px"></div>
       <div style="display:flex;justify-content:space-between" class="sub"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    </div>
+  </section>
+
+  <section aria-label="System losses">
+    <h2>What the system loses</h2>
+    <div class="sub" id="slSum">Loading…</div>
+    <div class="card" id="slCard" hidden>
+      <div class="grid2" id="slNums"></div>
+      <div class="sub" id="slNote" style="margin-top:8px"></div>
     </div>
   </section>
 
@@ -2095,6 +2104,26 @@
     b.onclick = run; return true;
   }
   var n = 0, iv = setInterval(function () { if (build() || ++n > 40) clearInterval(iv); }, 500);
+})();
+
+/* System losses: learned from the energy books of every finished day */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function tile(h, big, sub) { var c = document.createElement('div'); c.className = 'card'; var a = document.createElement('div'); a.className = 'sub'; a.textContent = h; var b = document.createElement('div'); b.className = 'num'; b.style.cssText = 'font-size:22px;font-weight:700'; b.textContent = big; var s = document.createElement('div'); s.className = 'sub'; s.textContent = sub; c.appendChild(a); c.appendChild(b); c.appendChild(s); return c; }
+  function render(r) {
+    var sum = $('slSum'), card = $('slCard'); if (!sum || !card) return;
+    var f = r && r.fit;
+    if (!f) { sum.textContent = 'Learning: needs about five finished days with battery readings.'; card.hidden = true; return; }
+    sum.textContent = 'Learned from ' + f.days + ' finished days (' + f.from + ' to ' + f.to + '). The energy that comes in (grid and solar) is compared with what the house used and what the battery gained; what is left is lost.';
+    card.hidden = false; var n = $('slNums'); n.textContent = '';
+    n.appendChild(tile('Lost each day', f.avgLossKwhDay.toFixed(1) + ' kWh', 'Typical day, off the energy books'));
+    n.appendChild(tile('Efficiency in and out', (f.eta * 100).toFixed(1) + '%', 'each way through the inverter and battery (the model used to assume 95%)'));
+    n.appendChild(tile('Standby draw', Math.round(f.standbyKw * 1000) + ' W', 'the system running itself all day'));
+    n.appendChild(tile('Usable battery', f.capKwh.toFixed(1) + ' kWh', (f.capFrom === 'measured' ? 'measured from the battery counters' : 'nominal; not enough big swings to measure') + ' (' + r.nominalCapKwh + ' kWh on the label)'));
+    $('slNote').textContent = (r.inUse ? 'These figures are in use: the simulated runs and the plans carry the same losses, so they are judged on the real machine. ' : 'These figures are not applied yet (they are saved within a few hours of a finished day). ') + 'Fit error about ' + f.residKwhDay.toFixed(2) + ' kWh a day.';
+  }
+  function load() { if (!window.__gs) return setTimeout(load, 800); window.__gs('getSystemLosses', [(window.__ACCESS__ || {}).key || ''], render, function (e) { var s = $('slSum'); if (s) s.textContent = 'Could not load: ' + e; }); }
+  setTimeout(load, 2500);
 })();
 </script>
 
