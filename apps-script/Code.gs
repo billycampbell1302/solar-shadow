@@ -633,6 +633,14 @@ function forecastCoverage_(fc, slots) {
   return ok / slots.length;
 }
 
+/** Battery wear in pence for a path of battery levels (kWh): only the energy taken out counts. */
+function wearFromPath_(path, over) {
+  var p = plannerParams_(over), w = 0;
+  for (var i = 1; i < path.length; i++) if (path[i] < path[i - 1]) w += (path[i - 1] - path[i]) * p.wearPencePerKwh;
+  return w;
+}
+function wearFromRows_(soc0, rows, over) { var path = [soc0]; rows.forEach(function (r) { path.push(r.soc); }); return wearFromPath_(path, over); }
+
 function socPathPct_(startKwh, rows, over) {
   var p = plannerParams_(over), out = [startKwh / p.capKwh * 100];
   rows.forEach(function (r) { out.push(r.soc / p.capKwh * 100); });
@@ -667,8 +675,8 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // above a real run. So the same planner run with perfect forecasts is tried too, and "perfect" is never allowed to cost more than anything actually scored.
   var oursP = Object.assign({}, over || {}); delete oursP.robust;
   var knowing = replayMPC(slots, soc0, oursP, function (k) { return slots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp }; }); });
-  var best = { cost: adj(perfect.costP, perfect.socEnd), rows: perfect.rows };
-  [[adj(knowing.costP, knowing.socEnd), knowing.rows], [adj(ours.costP, ours.socEnd), ours.rows], [adj(plain.costP, plain.socEnd), plain.rows]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1] }; });
+  var best = { cost: adj(perfect.costP, perfect.socEnd), rows: perfect.rows, raw: perfect.costP, socEnd: perfect.socEnd };
+  [[adj(knowing.costP, knowing.socEnd), knowing.rows, knowing.costP, knowing.socEnd], [adj(ours.costP, ours.socEnd), ours.rows, ours.costP, ours.socEnd], [adj(plain.costP, plain.socEnd), plain.rows, plain.costP, plain.socEnd]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1], raw: c[2], socEnd: c[3] }; });
   var perfectRows = best.rows, perfectCost = Math.min(best.cost, solis);
 
   // A day still going: a part-day total is unfair because the policies end at different battery levels. So each one is carried to midnight: what it has cost so far,
@@ -694,6 +702,11 @@ function scoreWindow_(act, forecastAt, over, rest) {
     nosolarCostP: nosolar, projP: projP,
     costP: { solis: solis, ours: adj(ours.costP, ours.socEnd), perfect: perfectCost, plain: adj(plain.costP, plain.socEnd) },
     cashP: { solis: cash + wear },
+    // What was actually paid for grid power so far, with no battery wear and no value put on what is left in the battery: the plain "so far" figure.
+    // Solis is the real import less export; the others are the grid power each one would have drawn on the same real solar and house use.
+    gridP: { solis: cash, ours: ours.costP - wearFromRows_(soc0, ours.rows, over), plain: plain.costP - wearFromRows_(soc0, plain.rows, over),
+             perfect: Math.min(cash, best.raw - wearFromRows_(soc0, best.rows, over)) },
+    storedKwh: { solis: socN, ours: ours.socEnd, plain: plain.socEnd, perfect: best.socEnd },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
     pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh,
@@ -1407,6 +1420,9 @@ function scoreTodayBody_() {
       time: now.toISOString(), date: localDate_(start), startMs: start, endMs: end, slots: res.slots, ok: scoreOk_(res),
       costP: { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) },
       projP: res.projP ? { solis: round_(res.projP.solis, 1), ours: round_(res.projP.ours, 1), plain: round_(res.projP.plain, 1), parts: ['solis', 'ours', 'plain'].reduce(function (m, k) { var q = res.projP.parts[k]; m[k] = { sofar: round_(q.sofar, 1), rest: round_(q.rest, 1), nowKwh: round_(q.nowKwh, 2), leftKwh: round_(q.left, 2) }; return m; }, {}) } : null,
+      gridP: ['solis', 'ours', 'plain', 'perfect'].reduce(function (m, k) { m[k] = round_(res.gridP[k], 1); return m; }, {}),
+      storedKwh: ['solis', 'ours', 'plain', 'perfect'].reduce(function (m, k) { m[k] = round_(res.storedKwh[k], 2); return m; }, {}),
+      standingP: (function () { var st = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= localDate_(start)) st = x.p; }); return st; })(),
       paths: {}, oursActions: res.oursActions, coverage: round_(res.coverage, 3), forecastCoverage: round_(res.forecastCoverage, 3),
       pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2),
       exportKwh: round_(res.exportKwh, 2), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
@@ -1889,7 +1905,8 @@ function predbatLiveStep_(pack) {
         var over = plannerOverrides_(), p = plannerParams_(over), path = out.socPathKwh, soc0 = path[0], socN = path[path.length - 1];
         var cost = out.costP - endValueP(socN, over) + endValueP(soc0, over);
         var costs = {}; Object.keys(st.ref).forEach(function (k) { costs[k] = st.ref[k]; }); costs.predbat = round_(cost, 1);
-        props.setProperty('PREDBAT_LIVE', JSON.stringify({ date: st.date, endMs: st.endMs, costP: costs, pathPct: path.map(function (v) { return round_(v / p.capKwh * 100, 1); }), version: out.predbatVersion || '', time: new Date(now).toISOString() }));
+        var gridC = {}; Object.keys(st.refGrid || {}).forEach(function (k) { gridC[k] = st.refGrid[k]; }); gridC.predbat = round_(out.costP - wearFromPath_(path, over), 1);
+        props.setProperty('PREDBAT_LIVE', JSON.stringify({ date: st.date, endMs: st.endMs, costP: costs, gridP: gridC, storedKwh: round_(socN, 2), pathPct: path.map(function (v) { return round_(v / p.capKwh * 100, 1); }), version: out.predbatVersion || '', time: new Date(now).toISOString() }));
         st.done = true; props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify(st));
       }
     }
@@ -1899,16 +1916,16 @@ function predbatLiveStep_(pack) {
       var inp = predbatInputsRange_(pack.startMs, pack.endMs, pack.date);
       if (!inp) return;
       ghWriteJson_('live/in.json', inp, 'Predbat live input ' + pack.date, true);
-      props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify({ date: pack.date, endMs: pack.endMs, pushedAt: now, ref: pack.costP, done: false }));
+      props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify({ date: pack.date, endMs: pack.endMs, pushedAt: now, ref: pack.costP, refGrid: pack.gridP, done: false }));
     }
   } catch (e2) { log_('WARN', 'Predbat live send: ' + e2.message); }
 }
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '170';
-var BUILD_ID = '41e3bc5d29';
-var BUILD_TIME = '2026-11-26 11:16 UTC';
+var BUILD_NO = '171';
+var BUILD_ID = 'ac29c5cc60';
+var BUILD_TIME = '2026-11-26 11:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
