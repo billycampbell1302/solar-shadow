@@ -2093,7 +2093,7 @@
     card.hidden = false; var n = $('slNums'); n.textContent = '';
     n.appendChild(tile('Lost each day', f.avgLossKwhDay.toFixed(1) + ' kWh', 'Typical day, off the energy books'));
     n.appendChild(tile('Efficiency in and out', (f.eta * 100).toFixed(1) + '%', 'each way through the inverter and battery (the model used to assume 95%)'));
-    n.appendChild(tile('Standby draw', Math.round(f.standbyKw * 1000) + ' W', 'the system running itself all day'));
+    n.appendChild(tile('Lost per kWh moved', (f.lossPerKwh * 100).toFixed(1) + '%', 'of everything charged and discharged; no flat standby is added to any cost'));
     n.appendChild(tile('Usable battery', f.capKwh.toFixed(1) + ' kWh', (f.capFrom === 'measured' ? 'measured from the battery counters' : 'nominal; not enough big swings to measure') + ' (' + r.nominalCapKwh + ' kWh on the label)'));
     $('slNote').textContent = (r.inUse ? 'These figures are in use: the simulated runs and the plans carry the same losses, so they are judged on the real machine. ' : 'These figures are not applied yet (they are saved within a few hours of a finished day). ') + 'Fit error about ' + f.residKwhDay.toFixed(2) + ' kWh a day.';
   }

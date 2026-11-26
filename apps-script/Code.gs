@@ -116,7 +116,7 @@ function plannerOverrides_() {
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
   o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
-  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; o.standbyKw = fit.standbyKw; }
+  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // no flat standby is modelled: only money paid for grid power is ever shown
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   return o;
 }
@@ -1958,9 +1958,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '178';
-var BUILD_ID = '0f67e3f31c';
-var BUILD_TIME = '2026-11-26 12:12 UTC';
+var BUILD_NO = '179';
+var BUILD_ID = '0a635ead2d';
+var BUILD_TIME = '2026-11-26 12:17 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3297,13 +3297,12 @@ function fitLosses_(days, capNominal) {
   var cap = nCap >= 4 && sxx > 0 ? sxy / sxx : capNominal, capFrom = nCap >= 4 ? 'measured' : 'nominal';
   if (!(cap >= 8 && cap <= 20)) { cap = capNominal; capFrom = 'nominal'; }
   var rows = days.map(function (x) { return { date: x.date, loss: x.imp + x.pv - x.exp - x.load - (x.chg - x.dis), thr: x.chg + x.dis }; });
-  // least squares  loss = a * 24 + b * thr
-  var s11 = 0, s12 = 0, s22 = 0, t1 = 0, t2 = 0;
-  rows.forEach(function (r) { s11 += 24 * 24; s12 += 24 * r.thr; s22 += r.thr * r.thr; t1 += 24 * r.loss; t2 += r.thr * r.loss; });
-  var det = s11 * s22 - s12 * s12, a, b;
-  if (Math.abs(det) > 1e-6 * s11 * s22) { a = (t1 * s22 - t2 * s12) / det; b = (s11 * t2 - s12 * t1) / det; } else { b = 0.05; a = 0; }
-  if (a < 0 || b < 0) { if (a < 0) { a = 0; b = Math.max(0, t2 / s22); } else { b = 0; a = Math.max(0, t1 / s11); } }
-  var se = 0, tot = 0; rows.forEach(function (r) { var e = r.loss - (a * 24 + b * r.thr); se += e * e; tot += r.loss; });
+  // The whole loss is put down to moving energy through the inverter and battery (a share of everything charged and discharged), so a run that charges more always costs more.
+  // No flat standby draw is modelled.
+  var s22 = 0, t2 = 0, a = 0, b;
+  rows.forEach(function (r) { s22 += r.thr * r.thr; t2 += r.thr * r.loss; });
+  b = s22 > 0 ? Math.max(0, t2 / s22) : 0.05;
+  var se = 0, tot = 0; rows.forEach(function (r) { var e = r.loss - b * r.thr; se += e * e; tot += r.loss; });
   var eta = Math.max(0.8, Math.min(0.99, 1 - b));
   return { days: rows.length, capKwh: Math.round(cap * 100) / 100, capFrom: capFrom, standbyKw: Math.round(a * 1000) / 1000, eta: Math.round(eta * 1000) / 1000, lossPerKwh: Math.round(b * 1000) / 1000,
     avgLossKwhDay: Math.round(tot / rows.length * 100) / 100, residKwhDay: Math.round(Math.sqrt(se / rows.length) * 100) / 100, to: days[days.length - 1].date, from: days[0].date,
