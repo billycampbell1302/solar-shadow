@@ -33,6 +33,7 @@ function latest(prods) {
 const slim = d => { const o = {}; Object.keys(d || {}).forEach(k => { if (!/^(single|dual)_register_|^sample_|^links$/.test(k)) o[k] = d[k]; }); return o; };
 
 const out = { made: now, region, from, until, sources: {} };
+const GAS = { made: now, region, sources: {} };
 let any = 0;
 for (const src of SOURCES) {
   const S = { plist: [], cand: {}, rates: {} };
@@ -79,9 +80,22 @@ for (const src of SOURCES) {
     rows.forEach(r => { const l = m[m.length - 1]; if (l && l[1] !== null && l[1] === r[0] && l[2] === r[2]) l[1] = r[1]; else m.push(r.slice()); });
     S.rates[c.code] = { from, until, rows: m }; any++;
   });
+  // gas: every open deal that has a gas tariff in this region, with its unit rate history and standing charge (written to live/gas.json for the Gas tab)
+  const gasList = [];
+  prods.forEach((p, i) => { const d = details[i]; if (!d) return; const g = d.single_register_gas_tariffs && d.single_register_gas_tariffs[region], pay = g && (g.direct_debit_monthly || g[Object.keys(g)[0]]); if (pay && pay.code) gasList.push({ p, d, pay }); });
+  GAS.sources[src.id] = await pool(gasList, 6, async x => {
+    let u = `${src.base}/products/${x.p.code}/gas-tariffs/${x.pay.code}/standard-unit-rates/?page_size=200&period_from=${iso(now - 86400e3)}&period_to=${iso(now + 400 * 86400e3)}`, rows = [], pg = 0;
+    while (u && pg++ < 5) { const j = await get(u); if (!j) { rows = null; break; } (j.results || []).forEach(r => rows.push([new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)])); u = j.next; }
+    if (!rows || !rows.length) return null;
+    rows.sort((a, b) => a[0] - b[0]);
+    return { code: x.pay.code, product: x.p.code, name: x.p.display_name || x.p.full_name, full: x.p.full_name, desc: x.p.description || '', variable: !!x.p.is_variable, tracker: !!x.p.is_tracker, restricted: !!x.p.is_restricted, term: x.p.term || 0, exitP: Number(x.pay.exit_fees_inc_vat) || 0, standing: Number(x.pay.standing_charge_inc_vat), from: x.p.available_from || null, rows };
+  });
+  GAS.sources[src.id] = GAS.sources[src.id].filter(Boolean);
   out.sources[src.id] = S;
   console.log(src.id, prods.length, 'deals,', Object.keys(S.rates).length, 'with rates');
 }
+fs.mkdirSync('live', { recursive: true });
+if (Object.values(GAS.sources).some(a => a.length)) { fs.writeFileSync('live/gas.json', JSON.stringify(GAS)); console.log('Saved live/gas.json', Object.values(GAS.sources).map(a => a.length).join('/'), 'gas deals'); }
 if (!any) { console.error('No rates fetched: keeping the old file'); process.exit(1); }
 fs.mkdirSync('live', { recursive: true });
 fs.writeFileSync('live/tariffs.json', JSON.stringify(out));
