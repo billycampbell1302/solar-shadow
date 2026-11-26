@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '202';
-var BUILD_ID = 'e51809ffc4';
-var BUILD_TIME = '2026-11-26 15:39 UTC';
+var BUILD_NO = '203';
+var BUILD_ID = '001b54f885';
+var BUILD_TIME = '2026-11-26 16:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4526,6 +4526,23 @@ function gasYearCost_(monthKwh, rows, standingP, now) {
 // Typical average outside temperature by calendar month for Essex, Jan to Dec (°C): used to say how much heating a normal year needs
 var GAS_NORMAL_TEMP = [4.5, 4.7, 6.8, 9.2, 12.6, 15.6, 17.9, 17.6, 14.9, 11.2, 7.5, 5.1];
 
+
+/** Monthly gas totals for the last 13 months straight from the meter's history (the API adds them up for us): [{ ym: 'YYYY-MM', raw, days }] for months that are complete. */
+function gasMonthly_(mprn, serial, now) {
+  var props = PropertiesService.getScriptProperties(), c = parseJson_(props.getProperty('GAS_MONTHLY'), null);
+  if (c && now - c.at < 24 * 3600e3) return c.m;
+  var key = prop_('OCTOPUS_API_KEY');
+  var url = TARIFF_API + '/gas-meter-points/' + mprn + '/meters/' + serial + '/consumption/?group_by=month&page_size=100&period_from=' + new Date(now - 400 * 86400e3).toISOString() + '&period_to=' + new Date(now).toISOString();
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
+  if (res.getResponseCode() !== 200) throw new Error('Octopus gas monthly HTTP ' + res.getResponseCode());
+  var out = []; (JSON.parse(res.getContentText()).results || []).forEach(function (r) {
+    var s = new Date(r.interval_start).getTime(), e = new Date(r.interval_end).getTime(), days = (e - s) / 86400e3;
+    if (e <= now && days >= 27 && !isNaN(Number(r.consumption))) out.push({ ym: localDate_(s + 86400e3).slice(0, 7), raw: Number(r.consumption), days: Math.round(days) });
+  });
+  props.setProperty('GAS_MONTHLY', JSON.stringify({ at: now, m: out }));
+  return out;
+}
+
 /** Pure: how much heating a day with this average outside temperature needs (heating degree days, 15.5 C base, softened because a day's average hides its cold hours). */
 function gasHdd_(tempC) { var x = 15.5 - tempC; return (x + Math.sqrt(x * x + 6.25)) / 2; }
 
@@ -4573,10 +4590,11 @@ function gasYearCostWait_(monthKwh, rowsA, stA, rowsB, stB, now, switchMs) {
 }
 
 /** Pure: every deal priced on this house's gas use. */
-function gasCompute_(daily, sources, cur, unit, now, temps) {
+function gasCompute_(daily, sources, cur, unit, now, temps, monthly) {
   var days = Object.keys(daily).sort(), kwh = 0, share = 0, rawTot = 0;
   days.forEach(function (d) { rawTot += daily[d]; });
   var perRaw = days.length ? rawTot / days.length : 0;
+  if (!unit && monthly && monthly.length) { var mx = 0; monthly.forEach(function (x) { mx = Math.max(mx, x.raw / (x.days || 30)); }); if (mx) perRaw = mx; }
   if (!unit) unit = perRaw && perRaw < 4 ? 'm3' : 'kwh';   // 1 to 3 m3 is a normal winter day; 10 to 60 is kWh
   var f = unit === 'm3' ? GAS_M3_TO_KWH : 1;
   days.forEach(function (d) { kwh += daily[d] * f; share += gasShareOfDay_(d); });
@@ -4585,6 +4603,16 @@ function gasCompute_(daily, sources, cur, unit, now, temps) {
   var annual = share > 0 ? kwh / share : 0;
   var monthKwh = wm ? wm.monthKwh : GAS_SHAPE.map(function (x) { return annual * x / sumShape; });   // weather-based when the weather link can be learned, else the typical monthly shape
   if (wm) annual = wm.annualKwh;
+  // real monthly totals from the meter's own history beat any estimate: complete months are used as they were, and months with no history are the estimate scaled to match
+  var realN = 0, basis = wm ? 'weather' : 'shape';
+  if (monthly && monthly.length) {
+    var real = {}, ratioSum = 0, ratioN = 0, byM = {};
+    monthly.forEach(function (x) { var mi = Number(x.ym.slice(5, 7)) - 1; real[mi] = x.raw * f; byM[mi] = x.days; });
+    Object.keys(real).forEach(function (mi) { if (monthKwh[mi] > 0) { ratioSum += real[mi] / monthKwh[mi]; ratioN++; } });
+    var k = ratioN ? Math.min(3, Math.max(0.4, ratioSum / ratioN)) : 1;
+    monthKwh = monthKwh.map(function (v, mi) { if (real[mi] !== undefined) { realN++; var yy = new Date(now).getUTCFullYear(), dim = new Date(Date.UTC(yy, mi + 1, 0)).getUTCDate(); return real[mi] / (byM[mi] || dim) * dim; } return v * k; });
+    var tot = 0; monthKwh.forEach(function (v) { tot += v; }); annual = tot; basis = realN >= 10 ? 'history' : 'history+estimate';
+  }
   var label = { octopus: 'Octopus', edf: 'EDF', eonnext: 'E.ON Next' }, deals = [], keep = {};
   Object.keys(sources || {}).forEach(function (sid) {
     (sources[sid] || []).forEach(function (g) {
@@ -4609,7 +4637,7 @@ function gasCompute_(daily, sources, cur, unit, now, temps) {
     if (curDeal && curRows && endMs > now && !own && keep[d.code]) d.waitDiffP = Math.round(gasYearCostWait_(monthKwh, curRows, curStand, keep[d.code].rows, keep[d.code].standing, now, endMs) - curDeal.costP);
   });
   deals.sort(function (a, b) { return a.costP - b.costP; });
-  return { usage: { days: days.length, from: days[0] || '', to: days[days.length - 1] || '', kwh: Math.round(kwh), perDay: days.length ? Math.round(kwh / days.length * 10) / 10 : 0, annualKwh: Math.round(annual), unit: unit, weather: wm ? { baseKwhDay: wm.baseKwhDay, perHdd: wm.perHdd, r2: wm.r2, days: wm.days } : null, monthKwh: monthKwh.map(function (x) { return Math.round(x); }) }, current: curDeal ? Object.assign({}, curDeal, { endMs: endMs, exitNowP: exitNow }) : null, deals: deals };
+  return { usage: { days: days.length, from: days[0] || '', to: days[days.length - 1] || '', kwh: Math.round(kwh), perDay: days.length ? Math.round(kwh / days.length * 10) / 10 : 0, annualKwh: Math.round(annual), unit: unit, basis: basis, realMonths: realN, weather: wm ? { baseKwhDay: wm.baseKwhDay, perHdd: wm.perHdd, r2: wm.r2, days: wm.days } : null, monthKwh: monthKwh.map(function (x) { return Math.round(x); }) }, current: curDeal ? Object.assign({}, curDeal, { endMs: endMs, exitNowP: exitNow }) : null, deals: deals };
 }
 
 /** The Gas tab: real use priced on every gas deal. Cached 30 minutes; the owner can force a fresh read. */
@@ -4640,7 +4668,8 @@ function getGasTariffs(key, force) {
       } catch (e2) { note += ' Could not read his current gas deal: ' + String(e2.message).slice(0, 100); }
     }
     var temps = null; try { temps = gasTemps_(now); } catch (et) { note += ' No weather data (' + String(et.message).slice(0, 60) + '), so the typical monthly shape was used.'; }
-    r = gasCompute_(dc.days, file ? file.sources : {}, cur, prop_('GAS_UNIT') || '', now, temps);
+    var monthly = null; try { monthly = gasMonthly_(m.mprn, m.serial, now); } catch (em) { note += ' No monthly history (' + String(em.message).slice(0, 60) + ').'; }
+    r = gasCompute_(dc.days, file ? file.sources : {}, cur, prop_('GAS_UNIT') || '', now, temps, monthly);
     r.made = now; r.pricesMade = file ? file.made : 0; r.note = note; r.meter = String(m.serial || '').slice(-4);
     if (!r.usage.days) r.note = (r.note + ' No complete days of gas readings yet.').trim();
   } catch (e) { r = { error: String(e.message).slice(0, 200), made: now, deals: [], usage: { days: 0 } }; }
