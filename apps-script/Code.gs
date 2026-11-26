@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '188';
-var BUILD_ID = '32ce4ef674';
-var BUILD_TIME = '2026-11-26 13:31 UTC';
+var BUILD_NO = '189';
+var BUILD_ID = '508436b293';
+var BUILD_TIME = '2026-11-26 13:54 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3180,12 +3180,9 @@ function getBaseLoad(key) {
       // the NIGHT load: the middle value of the half hours from midnight to 06:00, when nobody is cooking or using much (a one-off spike overnight does not move a median)
       // the battery charging from the grid overnight can be counted inside the house load: take it off (only where the load is at least as big as the charge, so a load that already leaves it out is not cut twice)
       var nt = [], nightHouse = {}; for (j = 0; j < 12 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) {
-        // the house's own use overnight = solar + grid bought - exported + battery out - battery in, so grid power that only went into the battery is never counted as house load; where those counters are missing, fall back to the reported load less the charge
-        var bk = [p.pvKw && p.pvKw[j] !== null && p.pvKw[j] !== undefined ? p.pvKw[j] * 0.5 : 0, p.importKwh && p.importKwh[j], p.exportKwh && p.exportKwh[j], p.dischargeKwh && p.dischargeKwh[j], p.chargeKwh && p.chargeKwh[j]];
-        var okb = bk.every(function (x) { return x !== null && x !== undefined && !isNaN(x); });
-        if (okb) { nightHouse[j] = Math.max(0, (bk[0] + bk[1] - bk[2] + bk[3] - bk[4]) * 2); nt.push(nightHouse[j]); continue; }
+        // base load: the reported house load for midnight to 06:00 minus the battery charging in that half hour
         var chk = p.chargeKwh && p.chargeKwh[j] !== null && p.chargeKwh[j] !== undefined ? p.chargeKwh[j] * 2 : 0;
-        nightHouse[j] = chk > 0.05 && p.loadKw[j] >= chk ? p.loadKw[j] - chk : p.loadKw[j]; nt.push(nightHouse[j]);
+        nightHouse[j] = Math.max(0, p.loadKw[j] - chk); nt.push(nightHouse[j]);
       }
       if (nt.length < 8) return;
       nt.sort(function (a, b) { return a - b; });
