@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '191';
-var BUILD_ID = 'c7a5faa2ef';
-var BUILD_TIME = '2026-11-26 14:09 UTC';
+var BUILD_NO = '193';
+var BUILD_ID = '26e06cd710';
+var BUILD_TIME = '2026-11-26 14:15 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3951,8 +3951,11 @@ function tariffScanRun_(now) {
   out.sort(function (a, b) { return a.proj[12][2] - b.proj[12][2]; });
   var res = { build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', name: curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
-  if (json.length > 48000) { res.tariffs = res.tariffs.slice(0, 35); json = JSON.stringify(res); }
-  if (sh.getLastRow() < 2) sh.appendRow([now, json]); else sh.getRange(2, 1, 1, 2).setValues([[now, json]]);
+  // a spreadsheet cell holds at most 50,000 characters and a full scan is longer than that, so the result is split over several cells of the same row (read back by tariffRead_)
+  var parts = [now], CH = 40000, NC = 16; for (var pi = 0; pi < json.length; pi += CH) parts.push(json.slice(pi, pi + CH));
+  if (parts.length > NC) throw new Error('The scan result is too long to save (' + json.length + ' characters).');
+  while (parts.length < NC) parts.push('');
+  if (sh.getLastRow() < 2) sh.appendRow(parts); else sh.getRange(2, 1, 1, NC).setValues([parts]);
   var sp = PropertiesService.getScriptProperties(); sp.setProperty('TARIFF_SIG', tariffSig_(ghInfo.used && ghInfo.file ? ghInfo.file.made : 0, now)); sp.setProperty('TARIFF_SIG_AT', String(now));   // what this result was built from, so the hourly check knows when to redo it
   return res;
 }
@@ -4066,10 +4069,17 @@ function tariffScanBg_() {
   }
 }
 
+/** The saved scan: every cell of row 2 after the time, joined back together (older saves held it all in one cell). */
+function tariffRead_(sh) {
+  var row = sh.getRange(2, 2, 1, 15).getValues()[0], s = '';
+  row.forEach(function (c) { s += String(c === null || c === undefined ? '' : c); });
+  return parseJson_(s, null);
+}
+
 function getTariffs(key) {
   requireView_(key);
   var sh = sheet_('TariffScan'), r = null;
-  if (sh.getLastRow() >= 2) r = parseJson_(sh.getRange(2, 2, 1, 1).getValues()[0][0], null);
+  if (sh.getLastRow() >= 2) r = tariffRead_(sh);
   return { scan: r, owner: isOwner_(), postcode: prop_('TARIFF_POSTCODE') || '', generated: new Date().getTime(), state: tariffScanState_() };
 }
 
