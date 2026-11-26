@@ -1878,6 +1878,8 @@ function predbatInputsRange_(start, end, dateStr) {
   for (k = 0; k < n; k++) if (inp.act.slots[k].imp <= minImp + 1e-9) { first = k; break; }
   if (first >= 0) { cheapEnd = first; while (cheapEnd < n && inp.act.slots[cheapEnd].imp <= minImp + 1e-9) cheapEnd++; }
   return { date: dateStr, endMs: end, soc0Kwh: inp.act.socPct[0] / 100 * p.capKwh, cheapEndSlot: cheapEnd, actual: actual, horizons: horizons,
+    // what the real system did, half hour by half hour (for checking the pricing against reality; Predbat ignores it)
+    real: { importKwh: inp.act.slots.map(function (s) { return round_(s.importKwh, 3); }), chargeKwh: inp.act.slots.map(function (s) { return round_(s.chargeKwh, 3); }), dischargeKwh: inp.act.slots.map(function (s) { return round_(s.dischargeKwh, 3); }), socPct: inp.act.socPct.map(function (v) { return round_(v, 1); }) },
     params: { capKwh: p.capKwh, reserveFrac: p.reserveFrac, maxChargeKw: p.maxChargeKw, maxDischargeKw: p.maxDischargeKw, etaCharge: p.etaCharge, etaDischarge: p.etaDischarge,
       exportLimitKw: p.exportLimitKw, exportEnabled: !!p.exportEnabled, wearPencePerKwh: p.wearPencePerKwh, terminalPencePerKwh: p.terminalPencePerKwh, dt: p.dt } };
 }
@@ -1958,9 +1960,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '179';
-var BUILD_ID = '0a635ead2d';
-var BUILD_TIME = '2026-11-26 12:17 UTC';
+var BUILD_NO = '180';
+var BUILD_ID = 'ac7f254bcf';
+var BUILD_TIME = '2026-11-26 12:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
