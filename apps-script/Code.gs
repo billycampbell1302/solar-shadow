@@ -1478,7 +1478,7 @@ function scoreTodayBody_() {
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
-    predbatLiveStep_(pack);
+    // no live Predbat comparison for now: the comparison is worked out once a day has finished
   } catch (e) { log_('ERROR', 'scoreToday: ' + e.message); }
   finally { lock.releaseLock(); }
 }
@@ -1908,7 +1908,7 @@ function predbatInputsRange_(start, end, dateStr, etaCal) {
 function pushPredbatInputs() {
   if (!ghConfigured_()) return 'GitHub not set up';
   var sent = 0, rows = lastRows_('Daily', DAILY_HEAD.length, 0), sp = PropertiesService.getScriptProperties(), pushed = parseJson_(sp.getProperty('PRED_ETA_SENT'), {});
-  var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 45 * 86400e3);
+  var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 3 * 86400e3);
   // a day is sent when Predbat has never had it, or when it was sent on a different efficiency (the day was recalibrated, so Predbat must be replayed on the same machine)
   rows.slice().reverse().forEach(function (r) {
     var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), eta = Number(r[iEta]);
@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '183';
-var BUILD_ID = 'e770f820d6';
-var BUILD_TIME = '2026-11-26 12:42 UTC';
+var BUILD_NO = '184';
+var BUILD_ID = '227e8112c6';
+var BUILD_TIME = '2026-11-26 13:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3219,6 +3219,7 @@ function dailyRowFor_(dateStr) {
 /** After scoring changes, re-score the last 14 finished days once (two per reading, so no reading is held up) and rebuild their pictures, so every figure comes from one scoring. */
 var RESCORE_TAG_ = 'money-2';
 function ensureRescore_() {
+  return;   // paused: no background rewriting of finished days while the comparison is being redesigned
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('RESCORE_DONE') === RESCORE_TAG_) return;
   var left = parseJson_(props.getProperty('RESCORE_LEFT'), null);
