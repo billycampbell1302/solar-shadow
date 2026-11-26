@@ -1403,7 +1403,13 @@ function scoreDay_(dateStr) {
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
-  if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  if (at > 0) {
+    // What our software decided on a day is locked once the day has been scored: a later rescore (new benchmark, tuning, readings filled in) may refresh the
+    // real-world and benchmark figures, but never rewrites our own result, so nothing learned afterwards can leak into it.
+    var old = sh.getRange(at, 1, 1, row.length).getValues()[0];
+    if (old[1] === 'ok' && old[12] !== '' && old[12] !== null) { [12, 16, 18].forEach(function (i) { row[i] = old[i]; }); }
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+  } else sh.appendRow(row);
   return res;
 }
 
@@ -1867,9 +1873,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '155';
-var BUILD_ID = '2d3f80e370';
-var BUILD_TIME = '2026-11-26 09:38 UTC';
+var BUILD_NO = '156';
+var BUILD_ID = '4a601d844f';
+var BUILD_TIME = '2026-11-26 09:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
