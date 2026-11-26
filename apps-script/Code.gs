@@ -1873,9 +1873,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '156';
-var BUILD_ID = '4a601d844f';
-var BUILD_TIME = '2026-11-26 09:43 UTC';
+var BUILD_NO = '159';
+var BUILD_ID = '08ede58804';
+var BUILD_TIME = '2026-11-26 09:53 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3384,7 +3384,7 @@ function tcSeedGithub_(now, region) {
   try { f = JSON.parse(ghReadText_(TF_GH_FILE)); } catch (e) { info.note = 'no copy from GitHub yet'; return info; }
   info.ageMin = Math.round((now - f.made) / 60000); info.file = { made: f.made, from: f.from, until: f.until, region: f.region };
   if (!f.sources || f.region !== region || !(now - f.made < TF_GH_MAX_MS)) { info.note = f.region !== region ? 'copy is for another region' : 'copy is ' + info.ageMin + ' min old'; return info; }
-  tcLoad_(); var n = 0;
+  TC_ = TC_ || {}; var n = 0;   // the copy replaces the saved-price sheet, so the sheet is not even read (it can hold megabytes)
   var put = function (k, v) { var e = TC_[k]; if (!e || e.at < f.made) { TC_[k] = { at: f.made, v: v, seeded: true }; n++; } };
   Object.keys(f.sources).forEach(function (id) {
     var S = f.sources[id];
@@ -3521,14 +3521,37 @@ function tariffBlockedBy_(p, nm, avgP, isAgile) {
 }
 
 /** Our real grid purchases, half hour by half hour, over the last complete days that have enough readings. */
+/** One finished day as the scan needs it, worked out from the readings (the slow part: several sheet reads). Null when the readings do not cover enough of it. */
+function tariffDayBuild_(d) {
+  var st = dayStartMs_(d), en = nextDayStartMs_(st), act = dayInputs_(st, en).act;
+  if (act.coverage < CONFIG.shadow.minReadingCoverage) return null;
+  return { date: d, startMs: st, slots: act.slots.map(function (s) { return { t: s.t, kwh: s.ok ? s.importKwh : 0, cur: s.imp, ex: s.ok ? s.exportKwh : 0, est: s.ok ? Math.max(0, Math.min(CONFIG.planner.exportLimitKw * 0.5, s.pv * 0.5 - s.load * 0.5 - s.chargeKwh)) : 0, expP: s.exp }; }) };
+}
+/**
+ * The last finished days as the scan needs them. A finished day never changes, so each is worked out once and kept in a sheet ("TariffUsage", one row per day,
+ * five numbers per half hour); a scan then reads one sheet instead of redoing the readings for every day. The last two days are always redone, in case readings were still arriving.
+ */
 function tariffUsage_(now) {
-  var today = localDate_(now), first = CONFIG.tariffs[0].from, days = [], d = today, guard = 0;
+  var today = localDate_(now), first = CONFIG.tariffs[0].from, days = [], d = today, guard = 0, keep = {}, sh = null, fresh = [];
+  try {
+    sh = sheet_('TariffUsage'); var n = sh.getLastRow();
+    if (n > 1) sh.getRange(2, 1, n - 1, 2).getValues().forEach(function (r) { var k = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); try { keep[k] = JSON.parse(r[1]); } catch (e) { /* damaged row: redo it */ } });
+  } catch (e0) { sh = null; }
   while (guard++ < 60 && days.length < TARIFF_WINDOW_DAYS) {
     d = localDate_(dayStartMs_(d) - 12 * 3600e3);
     if (d < first) break;
-    var st = dayStartMs_(d), en = nextDayStartMs_(st), act = dayInputs_(st, en).act;
-    if (act.coverage >= CONFIG.shadow.minReadingCoverage) days.unshift({ date: d, startMs: st, slots: act.slots.map(function (s) { return { t: s.t, kwh: s.ok ? s.importKwh : 0, cur: s.imp, ex: s.ok ? s.exportKwh : 0, est: s.ok ? Math.max(0, Math.min(CONFIG.planner.exportLimitKw * 0.5, s.pv * 0.5 - s.load * 0.5 - s.chargeKwh)) : 0, expP: s.exp }; }) });
+    var st = dayStartMs_(d), recent = now - st < 2.5 * 86400e3, c = keep[d], day = null;
+    if (c && !recent) {
+      if (c.skip) continue;
+      if (c.k && c.k.length === 48 * 5) { day = { date: d, startMs: st, slots: [] }; for (var i = 0; i < 48; i++) day.slots.push({ t: st + i * SLOT_MS, kwh: c.k[i], cur: c.k[48 + i], ex: c.k[96 + i], est: c.k[144 + i], expP: c.k[192 + i] }); }
+    }
+    if (!day && !(c && c.skip && !recent)) {
+      day = tariffDayBuild_(d);
+      if (!recent) fresh.push([d, JSON.stringify(day ? { k: [].concat(day.slots.map(function (s) { return round_(s.kwh, 4); }), day.slots.map(function (s) { return round_(s.cur, 3); }), day.slots.map(function (s) { return round_(s.ex, 4); }), day.slots.map(function (s) { return round_(s.est, 4); }), day.slots.map(function (s) { return round_(s.expP, 3); })) } : { skip: 1 })]);
+    }
+    if (day) days.unshift(day);
   }
+  if (sh && fresh.length) { try { if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, 2).setValues([['date', 'usage']]); var at = sh.getLastRow() + 1; sh.getRange(at, 1, fresh.length, 2).setValues(fresh.map(function (r) { return [String(r[0]), r[1]]; })); } catch (e1) { log_('WARN', 'tariff usage not saved: ' + e1.message); } }
   var dcap = CONFIG.planner.exportDailyKwh;   // UKPN limit per day: scale each day's estimated export down to it
   if (dcap > 0) days.forEach(function (d) { var tot = 0; d.slots.forEach(function (s) { tot += s.est; }); if (tot > dcap) d.slots.forEach(function (s) { s.est *= dcap / tot; }); });
   return days;
