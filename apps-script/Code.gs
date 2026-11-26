@@ -1943,7 +1943,7 @@ function predbatLiveStep_(pack) {
         var costs = {}; Object.keys(st.ref).forEach(function (k) { costs[k] = st.ref[k]; }); 
         var gridC = {}; Object.keys(st.refGrid || {}).forEach(function (k) { gridC[k] = st.refGrid[k]; }); gridC.predbat = round_((st.refGrid && st.refGrid.solis !== undefined ? st.refGrid.solis : 0) + (out.costP - wearFromPath_(path, over)) - (st.refGrid && st.refGrid.solisModelP !== undefined ? st.refGrid.solisModelP : 0), 1);   // same rule as the others: Solis's real figure plus what the battery difference makes
         costs.predbat = gridC.predbat;   // money only, same as the others
-        props.setProperty('PREDBAT_LIVE', JSON.stringify({ date: st.date, endMs: st.endMs, costP: costs, gridP: gridC, storedKwh: round_(socN, 2), pathPct: path.map(function (v) { return round_(v / p.capKwh * 100, 1); }), version: out.predbatVersion || '', time: new Date(now).toISOString() }));
+        props.setProperty('PREDBAT_LIVE', JSON.stringify({ date: st.date, endMs: st.endMs, costP: costs, gridP: gridC, storedKwh: Object.assign({}, st.refStored || {}, { predbat: round_(socN, 2) }), wearP: st.refWear || null, workings: st.refWork || null, pathPct: path.map(function (v) { return round_(v / p.capKwh * 100, 1); }), version: out.predbatVersion || '', time: new Date(now).toISOString() }));
         st.done = true; props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify(st));
       }
     }
@@ -1953,16 +1953,16 @@ function predbatLiveStep_(pack) {
       var inp = predbatInputsRange_(pack.startMs, pack.endMs, pack.date);
       if (!inp) return;
       ghWriteJson_('live/in.json', inp, 'Predbat live input ' + pack.date, true);
-      props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify({ date: pack.date, endMs: pack.endMs, pushedAt: now, ref: pack.costP, refGrid: pack.gridP, done: false }));
+      props.setProperty('PREDBAT_LIVE_STATE', JSON.stringify({ date: pack.date, endMs: pack.endMs, pushedAt: now, ref: pack.costP, refGrid: pack.gridP, refStored: pack.storedKwh, refWear: pack.wearP, refWork: pack.workings, done: false }));
     }
   } catch (e2) { log_('WARN', 'Predbat live send: ' + e2.message); }
 }
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '180';
-var BUILD_ID = 'ac7f254bcf';
-var BUILD_TIME = '2026-11-26 12:22 UTC';
+var BUILD_NO = '182';
+var BUILD_ID = '47d293b428';
+var BUILD_TIME = '2026-11-26 12:26 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
