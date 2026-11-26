@@ -1984,7 +1984,7 @@
   function render(r) {
     var sum = $('blSum'), card = $('blCard'); if (!sum || !card) return;
     if (!r || !r.days) { sum.textContent = 'Learning: needs a finished day with readings.'; card.hidden = true; return; }
-    sum.textContent = 'Learned from ' + r.days + ' finished day' + (r.days === 1 ? '' : 's') + ' (' + r.from + ' to ' + r.to + '). Each day\'s night load is the middle value of its half hours from midnight to 06:00; the figure is the average of those days.';
+    sum.textContent = 'Learned from ' + r.days + ' finished day' + (r.days === 1 ? '' : 's') + ' (' + r.from + ' to ' + r.to + '). Each day\'s night load is the average of its half hours from midnight to 06:00 with the spikes taken out (' + r.skippedHalfHours + ' half hour' + (r.skippedHalfHours === 1 ? '' : 's') + ' left out' + (r.oddDays ? ', and ' + r.oddDays + ' unusual day' + (r.oddDays === 1 ? '' : 's') : '') + '); the figure is the average of those days.';
     card.hidden = false; var n = $('blNums'); n.textContent = '';
     n.appendChild(tile('Night base load', r.baseKw.toFixed(2) + ' kW', 'Typical day ' + r.lowKw.toFixed(2) + ' to ' + r.highKw.toFixed(2) + ' kW'));
     n.appendChild(tile('Ticking over', r.baseKwhDay.toFixed(1) + ' kWh a day', (r.sharePct === null ? '' : r.sharePct + '% of ') + 'the ' + r.avgKwhDay.toFixed(1) + ' kWh a day the house uses'));

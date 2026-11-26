@@ -1895,9 +1895,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '165';
-var BUILD_ID = '5bbe86f7dc';
-var BUILD_TIME = '2026-11-26 10:56 UTC';
+var BUILD_NO = '166';
+var BUILD_ID = '36b8c9dd9b';
+var BUILD_TIME = '2026-11-26 10:59 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3070,7 +3070,7 @@ function getSolarAccuracy(key) {
  *  then the average of those days. Also a typical load for each half hour of the day. Reads our own saved days only. */
 function getBaseLoad(key) {
   requireView_(key);
-  var sh = sheet_('DayPacks'), last = sh.getLastRow(), days = [], seen = {}, slotVals = [], i;
+  var sh = sheet_('DayPacks'), last = sh.getLastRow(), days = [], seen = {}, slotVals = [], i, skipped = 0;
   for (i = 0; i < 48; i++) slotVals.push([]);
   if (last >= 2) {
     sh.getRange(Math.max(2, last - 120), 1, Math.min(121, last - 1), 3).getValues().forEach(function (r) {
@@ -3082,7 +3082,12 @@ function getBaseLoad(key) {
       // the NIGHT load: the middle value of the half hours from midnight to 06:00, when nobody is cooking or using much (a one-off spike overnight does not move a median)
       var nt = []; for (j = 0; j < 12 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) nt.push(p.loadKw[j]);
       if (nt.length < 8) return;
-      nt.sort(function (a, b) { return a - b; }); var base = nt.length % 2 ? nt[nt.length >> 1] : (nt[nt.length / 2 - 1] + nt[nt.length / 2]) / 2;
+      nt.sort(function (a, b) { return a - b; });
+      // take out the anomalies (a dishwasher, a kettle, the car): anything well above the typical night half hour is dropped, then the rest is averaged
+      var nm = nt.length % 2 ? nt[nt.length >> 1] : (nt[nt.length / 2 - 1] + nt[nt.length / 2]) / 2, dev = nt.map(function (x) { return Math.abs(x - nm); }).sort(function (a, b) { return a - b; });
+      var mad = dev.length % 2 ? dev[dev.length >> 1] : (dev[dev.length / 2 - 1] + dev[dev.length / 2]) / 2, lim = nm + Math.max(0.2, 3 * 1.4826 * mad);
+      var keepN = nt.filter(function (x) { return x <= lim; }); skipped += nt.length - keepN.length;
+      var base = 0; keepN.forEach(function (x) { base += x / keepN.length; });
       var tot = 0; v.forEach(function (x) { tot += x * 0.5; }); tot = tot * 48 / v.length;
       days.push({ date: date, base: round_(base, 3), kwh: round_(tot, 1) });
       for (j = 0; j < 48 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) slotVals[j].push(p.loadKw[j]);
@@ -3091,8 +3096,11 @@ function getBaseLoad(key) {
   days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   if (!days.length) return { days: 0 };
   var med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+  // a whole day with an odd night (guests, the car on a timer all night) is left out of the average too
+  var allB = days.map(function (x) { return x.base; }).sort(function (a, b) { return a - b; }), mB = med(allB), dB = allB.map(function (x) { return Math.abs(x - mB); }), madB = med(dB), limB = mB + Math.max(0.15, 3 * 1.4826 * madB), oddDays = 0;
+  if (days.length >= 4) { var normal = days.filter(function (x) { return x.base <= limB; }); oddDays = days.length - normal.length; days = normal; }
   var bases = days.map(function (x) { return x.base; }), mean = 0, kw = 0; bases.forEach(function (b) { mean += b / bases.length; }); days.forEach(function (x) { kw += x.kwh / days.length; });
-  return { days: days.length, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
+  return { days: days.length, oddDays: oddDays, skippedHalfHours: skipped, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
     baseKwhDay: round_(mean * 24, 1), avgKwhDay: round_(kw, 1), sharePct: kw > 0 ? Math.round(mean * 24 / kw * 100) : null,
     profile: slotVals.map(function (a) { var m = med(a); return m === null ? null : round_(m, 2); }), recent: days.slice(-14) };
 }
