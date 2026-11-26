@@ -45,10 +45,32 @@ for (const src of SOURCES) {
   prods.forEach((p, i) => {
     const d = details[i]; if (!d) return;
     const reg1 = d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[region], pay = reg1 && (reg1.direct_debit_monthly || reg1[Object.keys(reg1)[0]]);
-    const e = pay && pay.code ? { p: slim(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat) } : { none: true, raw: JSON.stringify((d.four_rate_ev_electricity_tariffs || {})[region] || null).slice(0, 2500), why: Object.keys(d).filter(k => /tariffs$/.test(k)).map(k => k + ':' + Object.keys(d[k] || {}).join('/')).join(' ') };
+    // Intelligent Octopus Go (all versions) comes as a "four rate EV" tariff: a day rate and a night rate (the car's own two rates are the same numbers), so it is priced from those two
+    const reg4 = d.four_rate_ev_electricity_tariffs && d.four_rate_ev_electricity_tariffs[region], pay4 = reg4 && (reg4.direct_debit_monthly || reg4[Object.keys(reg4)[0]]);
+    const e = pay && pay.code ? { p: slim(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat) }
+      : pay4 && pay4.code ? { p: Object.assign(slim(d), { exit_fees_inc_vat: pay4.exit_fees_inc_vat || 0 }), code: pay4.code, standing: Number(pay4.standing_charge_inc_vat), four: true }
+      : { none: true, why: Object.keys(d).filter(k => /tariffs$/.test(k)).map(k => k + ':' + Object.keys(d[k] || {}).join('/')).join(' ') };
     S.cand[p.code] = e; if (!e.none) cands.push(e);
   });
-  await pool(cands, 8, async c => {
+  await pool(cands.filter(c => c.four), 4, async c => {
+    const base = `${src.base}/products/${c.p.code}/electricity-tariffs/${c.code}`;
+    const grab = async kind => { let u = `${base}/${kind}-unit-rates/?page_size=1500&period_from=${iso(from)}&period_to=${iso(until)}`, pg = 0, r = []; while (u && pg++ < 20) { const j = await get(u); if (!j) return null; (j.results || []).forEach(x => r.push([new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : Infinity, Number(x.value_inc_vat)])); u = j.next; } return r; };
+    const day = await grab('day'), night = await grab('night'); if (!day || !night || !day.length || !night.length) return;
+    const at = (list, t) => { const h = list.filter(r => r[0] <= t && t < r[1]); return h.length ? h[h.length - 1][2] : null; };
+    // the cheap window is 23:30 to 05:30 on the clock in Britain, so build each day's three pieces from the clock, not from UTC
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const localMs = (y, m, d, hh, mm) => { let guess = Date.UTC(y, m - 1, d, hh, mm); for (let k = 0; k < 2; k++) { const p = Object.fromEntries(parts.formatToParts(new Date(guess)).map(x => [x.type, x.value])); const shown = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute); guess += Date.UTC(y, m - 1, d, hh, mm) - shown; } return guess; };
+    const rows = [], s0 = new Date(from - 86400e3);
+    for (let ms = Date.UTC(s0.getUTCFullYear(), s0.getUTCMonth(), s0.getUTCDate()); ms <= until + 86400e3; ms += 86400e3) {
+      const d0 = new Date(ms), y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1, dd = d0.getUTCDate();
+      const a = localMs(y, m, dd, 0, 0), b = localMs(y, m, dd, 5, 30), c2 = localMs(y, m, dd, 23, 30), e2 = localMs(y, m, dd + 1, 0, 0);
+      [[a, b, night], [b, c2, day], [c2, e2, night]].forEach(([f, to, list]) => { const v = at(list, f); if (v !== null && to > from && f < until) rows.push([f, to, v]); });
+    }
+    rows.sort((x, y) => x[0] - y[0]);
+    const m2 = []; rows.forEach(r => { const l = m2[m2.length - 1]; if (l && l[1] === r[0] && l[2] === r[2]) l[1] = r[1]; else m2.push(r.slice()); });
+    S.rates[c.code] = { from, until, rows: m2 }; any++;
+  });
+  await pool(cands.filter(c => !c.four), 8, async c => {
     let u = `${src.base}/products/${c.p.code}/electricity-tariffs/${c.code}/standard-unit-rates/?page_size=1500&period_from=${iso(from)}&period_to=${iso(until)}`, pg = 0, rows = [];
     while (u && pg++ < 20) { const j = await get(u); if (!j) { rows = null; break; } (j.results || []).forEach(r => rows.push([new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)])); u = j.next; }
     if (!rows || !rows.length) return;
