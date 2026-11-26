@@ -1744,6 +1744,13 @@ function ghList_(dir) {
   return JSON.parse(r.text).filter(function (f) { return /\.json$/.test(f.name); }).map(function (f) { return f.name.replace(/\.json$/, ''); });
 }
 
+/** Reads a file of any size (the normal read stops at 1 MB). Returns the text. */
+function ghReadText_(path) {
+  var res = UrlFetchApp.fetch('https://api.github.com/repos/' + prop_('GITHUB_REPO') + '/contents/' + path, { method: 'get', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('GITHUB_TOKEN'), Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+  if (res.getResponseCode() !== 200) throw new Error('GitHub read ' + path + ' HTTP ' + res.getResponseCode());
+  return res.getContentText();
+}
+
 function ghReadJson_(path) {
   var r = ghFetch_('GET', path);
   if (r.code !== 200) throw new Error('GitHub read ' + path + ' HTTP ' + r.code);
@@ -1853,9 +1860,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '151';
-var BUILD_ID = '9091b7288a';
-var BUILD_TIME = '2026-11-26 09:16 UTC';
+var BUILD_NO = '153';
+var BUILD_ID = '11ff4883ac';
+var BUILD_TIME = '2026-11-26 09:27 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3339,7 +3346,7 @@ function tcSave_(now) {
   if (!TC_ || !TC_.__dirty) return;
   var rows = [];
   Object.keys(TC_).forEach(function (k) {
-    if (k === '__dirty') return; var e = TC_[k]; if (now - e.at > 3 * 86400e3) return;
+    if (k === '__dirty') return; var e = TC_[k]; if (e.seeded) return;   // copies from GitHub are not written back to the sheet if (now - e.at > 3 * 86400e3) return;
     var txt = JSON.stringify(e.v), n = Math.max(1, Math.ceil(txt.length / 45000));
     for (var i = 0; i < n; i++) rows.push([k, e.at, i, n, txt.slice(i * 45000, (i + 1) * 45000)]);
   });
@@ -3351,6 +3358,40 @@ function tcSave_(now) {
   } catch (e) { log_('WARN', 'tariff cache not saved: ' + e.message); }
 }
 function tcSlim_(d) { var o = {}; Object.keys(d || {}).forEach(function (k) { if (!/^(single|dual)_register_|^sample_|^links$/.test(k)) o[k] = d[k]; }); return o; }
+
+/* ---------- Prices fetched by GitHub ---------------------------------------------------------------------------
+ * Fetching hundreds of price lists from Google is slow and capped at 6 minutes a run. A GitHub job (tariffs/fetch.mjs) does the fetching, side by side and
+ * with no cap, every 2 hours or on request, and saves live/tariffs.json in the shape of the saved-price cache above. A scan drops that file in first, so
+ * almost nothing is left to fetch and the scan is mostly pricing. If the file is missing or old the scan simply fetches as before. */
+var TF_GH_FILE = 'live/tariffs.json', TF_GH_MAX_MS = 6 * 3600e3;
+function tcSeedGithub_(now, region) {
+  var info = { used: false, ageMin: null, note: '' };
+  if (!ghConfigured_()) { info.note = 'GitHub is not set up'; return info; }
+  var f;
+  try { f = JSON.parse(ghReadText_(TF_GH_FILE)); } catch (e) { info.note = 'no copy from GitHub yet'; return info; }
+  info.ageMin = Math.round((now - f.made) / 60000); info.file = { made: f.made, from: f.from, until: f.until, region: f.region };
+  if (!f.sources || f.region !== region || !(now - f.made < TF_GH_MAX_MS)) { info.note = f.region !== region ? 'copy is for another region' : 'copy is ' + info.ageMin + ' min old'; return info; }
+  tcLoad_(); var n = 0;
+  var put = function (k, v) { var e = TC_[k]; if (!e || e.at < f.made) { TC_[k] = { at: f.made, v: v, seeded: true }; n++; } };
+  Object.keys(f.sources).forEach(function (id) {
+    var S = f.sources[id];
+    if (S.plist && S.plist.length) put('plist|' + id, S.plist);
+    Object.keys(S.cand || {}).forEach(function (c) { put('cand|' + id + '|' + f.region + '|' + c, S.cand[c]); });
+    Object.keys(S.rates || {}).forEach(function (c) { put('rates|' + id + '|' + c, S.rates[c]); });
+  });
+  info.used = n > 0; info.entries = n; return info;
+}
+/** Asks the GitHub job for a fresh copy covering what this scan needs (at most every 30 minutes, and only when the copy is old or does not cover it). */
+function tariffAskGithub_(info, now, region, from, until) {
+  if (!ghConfigured_()) return;
+  var fl = info && info.file, covers = fl && fl.region === region && fl.from <= from && fl.until >= until - 20 * 86400e3 && now - fl.made < 100 * 60e3;
+  if (covers) return;
+  var props = PropertiesService.getScriptProperties();
+  if (now - Number(props.getProperty('TF_GH_ASK') || 0) < 30 * 60e3) return;
+  props.setProperty('TF_GH_ASK', String(now));
+  try { ghWriteJson_('live/tariff-request.json', { asked: now, region: region, from: from, until: until }, 'Tariff prices request', true); }
+  catch (e) { log_('WARN', 'Could not ask GitHub for tariff prices: ' + e.message); }
+}
 
 /** Details of each product for the region, from the cache where saved, else fetched. Returns [{p, code, standing}] in product order. */
 function tariffCands_(src, regionCode, prods, now, diag, t0) {
@@ -3387,7 +3428,8 @@ function tariffRates_(src, cands, from, until, t0, now, diag) {
     if (new Date().getTime() - t0 > TARIFF_BUDGET_MS) { TARIFF_INCOMPLETE_ = true; if (diag) diag.error = 'ran out of time'; break; }
     var idx = need.slice(k, k + 10), got = tariffFetchMany_(idx.map(function (i) { return urlOf(cands[i]); }));
     idx.forEach(function (i, j) {
-      var g = got[j]; res[i] = g;
+      var g = got[j]; if (g && g.next) { var pgs = 0; while (g.next && pgs++ < 8 && new Date().getTime() - t0 < TARIFF_BUDGET_MS) { var nx = tariffGet_(g.next); if (!nx) { g = null; break; } g = { results: g.results.concat(nx.results || []), next: nx.next }; } if (g && g.next) g = null; }   // long lists (half-hourly deals) come in pages: take them all, or none rather than a part
+      res[i] = g;
       if (g && g.results && g.results.length) tcPut_(keyOf(cands[i]), { from: from, until: until, rows: g.results.map(function (r) { return [new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)]; }) }, now);
     });
     tcSave_(now);
@@ -3540,6 +3582,8 @@ function tariffScanRun_(now) {
   var t0 = new Date().getTime(), reg = tariffRegion_(), days = tariffUsage_(now); lap('Your readings');
   if (!days.length) throw new Error('Needs at least one full day of readings (80% covered). Press "Load past days from Solis" in Setup if the days exist in SolisCloud.');
   var from = days[0].startMs, to = nextDayStartMs_(days[days.length - 1].startMs), nDays = days.length;
+  var ghInfo = { used: false, note: '' }; try { ghInfo = tcSeedGithub_(now, reg.region); tariffAskGithub_(ghInfo, now, reg.region, from, to + 160 * 86400e3); } catch (eG) { ghInfo.note = 'GitHub copy failed: ' + String(eG.message).slice(0, 80); }
+  lap(ghInfo.used ? 'GitHub price copy (' + ghInfo.entries + ' prices)' : 'GitHub price copy (' + ghInfo.note + ')');
   var kwhTotal = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhTotal += s.kwh; }); });
   TARIFF_W_ = []; for (var qw = 0; qw < 48; qw++) TARIFF_W_.push(0); days.forEach(function (d) { d.slots.forEach(function (s) { var qd = Math.round(hourOf_(new Date(s.t)) * 2) % 48; TARIFF_W_[qd] += s.kwh; }); });
   // current deal: what the settings say was charged

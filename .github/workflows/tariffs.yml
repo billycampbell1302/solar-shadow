@@ -1,0 +1,32 @@
+# Fetches the public tariff prices from GitHub's side (fast, no 6-minute limit) and saves them to live/tariffs.json, which the app's tariff scan reads.
+# Runs every 2 hours, and straight away when the app writes live/tariff-request.json (GitHub's timer can run hours late).
+name: Tariff prices
+on:
+  schedule:
+    - cron: '23 */2 * * *'
+  workflow_dispatch: {}
+  push:
+    paths: ['live/tariff-request.json']
+permissions:
+  contents: write
+concurrency:
+  group: tariff-prices
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Fetch
+        run: |
+          if [ ! -f live/tariff-request.json ]; then echo "No request file yet"; exit 0; fi
+          node tariffs/fetch.mjs
+      - name: Save
+        run: |
+          git config user.name "tariff-bot"; git config user.email "tariff-bot@users.noreply.github.com"
+          git add live/tariffs.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Tariff prices"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break || sleep 5; done
