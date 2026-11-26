@@ -1845,9 +1845,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '142';
-var BUILD_ID = '6f29dbcda2';
-var BUILD_TIME = '2026-11-26 00:07 UTC';
+var BUILD_NO = '144';
+var BUILD_ID = '55af74124f';
+var BUILD_TIME = '2026-11-26 08:23 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2862,6 +2862,8 @@ function dayPackBuild_(dateStr, now) {
     var sn = fc.pick(x.t), off = sn ? Math.round((x.t - sn.t) / SLOT_MS) : -1;
     pvF.push(sn && sn.pv[off] !== undefined ? sn.pv[off] : null); ldF.push(sn && sn.load[off] !== undefined ? sn.load[off] : null);
   });
+  // today is only built up to now, but the forecast for the rest of the day is already known: carry it on to midnight so the chart shows the whole day
+  if (!out.fullDay) for (var ft = end; ft < full; ft += SLOT_MS) { var fs = fc.pick(ft), fo = fs ? Math.round((ft - fs.t) / SLOT_MS) : -1; pvF.push(fs && fs.pv[fo] !== undefined ? fs.pv[fo] : null); ldF.push(fs && fs.load[fo] !== undefined ? fs.load[fo] : null); }
   out.pvFcKw = dayArr_(pvF, 2); out.loadFcKw = dayArr_(ldF, 2);
   var pathHave = []; for (var q = 0; q <= s.length; q++) pathHave.push((q < s.length && have[q]) || (q > 0 && have[q - 1]));   // a battery level is shown where a neighbouring half hour was really read
   out.paths = { actual: dayArr_(res.paths.actual, 1, pathHave), ours: dayArr_(res.paths.ours, 1), perfect: dayArr_(res.paths.perfect, 1), plain: dayArr_(res.paths.plain, 1) };
@@ -2994,7 +2996,8 @@ function getSolarAccuracy(key) {
       var a = 0, f = 0, n = 0;
       for (var i = 0; i < p.pvKw.length; i++) { if (p.pvKw[i] === null || p.pvFcKw[i] === null || p.pvFcKw[i] === undefined) continue; a += p.pvKw[i] * 0.5; f += p.pvFcKw[i] * 0.5; n++; }
       if (n < 6) return;
-      out.push({ date: date, actual: round_(a, 2), forecast: round_(f, 2), slots: n, partial: !p.fullDay });
+      var ff = 0; p.pvFcKw.forEach(function (v) { if (v) ff += v * 0.5; });
+      out.push({ date: date, actual: round_(a, 2), forecast: round_(f, 2), forecastDay: round_(Math.max(ff, f), 2), slots: n, partial: !p.fullDay });
     });
   }
   out.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
