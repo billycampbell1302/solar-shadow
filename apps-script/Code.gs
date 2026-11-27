@@ -2056,9 +2056,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '226';
-var BUILD_ID = '3e6e037d30';
-var BUILD_TIME = '2026-11-27 11:18 UTC';
+var BUILD_NO = '227';
+var BUILD_ID = '2e82a05759';
+var BUILD_TIME = '2026-11-27 11:39 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5228,15 +5228,19 @@ function getSolarModel(key, dateStr) {
   rsn.sort(function (x, y) { return x.t - y.t; });
   var rf = solRoofFcFromSnaps_(rsn, start, nowSlot); out.day.eastFc = rf.east; out.day.westFc = rf.west;
   var rcal = null; try { rcal = learnedRoofCal_(); } catch (e3) { rcal = null; } out.config.roofCal = rcal;
-  // the main forecast carries on past now (and into tomorrow): from now on always the newest forecast (the saved picture of the day can hold an older, sunnier guess)
+  // the main forecast carries on past now (and into tomorrow): where the saved picture of the day has nothing (tomorrow, mostly)
   var mf = (p && p.pvFcKw ? p.pvFcKw.slice() : []); while (mf.length < 48) mf.push(null);
   var fr = lastRows_('Forecasts', 5, now - 4 * 3600e3), fnew = fr.length ? fr[fr.length - 1] : null, fpv = fnew ? parseJson_(fnew[3], null) : null;
-  if (fpv) for (var fk = 0; fk < 48; fk++) { var fs2 = start + fk * 1800e3; if (fs2 >= nowSlot) { var fo = Math.round((fs2 - Number(fnew[0])) / 1800e3); if (fo >= 0 && fpv[fo] !== undefined) mf[fk] = Math.round(fpv[fo] * 100) / 100; } }
+  if (fpv) for (var fk = 0; fk < 48; fk++) { var fs2 = start + fk * 1800e3; if (fs2 >= nowSlot && (mf[fk] === null || mf[fk] === undefined)) { var fo = Math.round((fs2 - Number(fnew[0])) / 1800e3); if (fo >= 0 && fpv[fo] !== undefined) mf[fk] = Math.round(fpv[fo] * 100) / 100; } }
   out.day.pvFcKw = mf;
+  // the rest of today in the saved picture has already been adjusted by how the last two hours really went (the planner's own rule); lines for the roofs and the blend get the same adjustment so everything stays comparable and the roofs still add up to the all-panels line
+  var ratio = []; for (var rk = 0; rk < 48; rk++) { var rs = start + rk * 1800e3, ro = fpv && fnew ? Math.round((rs - Number(fnew[0])) / 1800e3) : -1; ratio.push(rs >= nowSlot && p && p.pvFcKw && p.pvFcKw[rk] !== null && p.pvFcKw[rk] !== undefined && ro >= 0 && fpv[ro] > 0.05 ? Math.max(0, Math.min(3, p.pvFcKw[rk] / fpv[ro])) : 1); }
+  function adj_(a) { return (a || []).map(function (v, i) { return v === null || v === undefined ? v : Math.round(v * ratio[i] * 1000) / 1000; }); }
+  out.day.eastFc = adj_(out.day.eastFc); out.day.westFc = adj_(out.day.westFc);
   // the blended forecast (being tested) and how it is scoring
   var bsn = [], bl = sheet_('BlendForecasts').getLastRow();
   if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 150), 1, Math.min(151, bl - 1), 6).getValues().forEach(function (r) { var o1 = parseJson_(r[2], null), s1 = parseJson_(r[3], null), e1 = parseJson_(r[4], null), b1 = parseJson_(r[5], null); if (o1 && b1) bsn.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o1, sc: s1, ens: e1, blend: b1 }); });
-  var bline = blendDayLine_(bsn, start, nowSlot); out.day.blendFc = bline.blend; out.day.feeds = { om: bline.om, sc: bline.sc, ens: bline.ens };
+  var bline = blendDayLine_(bsn, start, nowSlot); out.day.blendFc = adj_(bline.blend); out.day.feeds = { om: adj_(bline.om), sc: adj_(bline.sc), ens: adj_(bline.ens) };
   var bs = sheet_('BlendScores'), bsl = bs.getLastRow(); out.blend = { state: blendState_(), history: bsl >= 2 ? bs.getRange(Math.max(2, bsl - 13), 1, Math.min(14, bsl - 1), 10).getValues().map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), days: r[1], n: r[2], om: r[3], sc: r[4], ens: r[5], blend: r[6], wom: r[7], wsc: r[8], wens: r[9] }; }) : [] };
   // the other weather models, and which has been closest
   var msnaps = [], ml = sheet_('WeatherModels').getLastRow();
