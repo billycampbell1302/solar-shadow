@@ -622,12 +622,11 @@ function makeForecastAt_(snaps, slots, ctx) {
         var sj = pick(slots[j].t); if (!sj) continue;
         var oj = Math.round((slots[j].t - sj.t) / SCORE_SLOT_MS), hj = ctx.hedge !== undefined ? ctx.hedge : (sj.hedge !== undefined ? sj.hedge : 1);
         if (sj.pv[oj] === undefined || sj.load[oj] === undefined) continue;
-        rec.push({ load: slots[j].load, pv: slots[j].pv, loadFc: sj.load[oj], pvFc: sj.pv[oj] * hedgeFix(hj) });
+        rec.push({ load: slots[j].load, pv: slots[j].pv, loadFc: sj.load[oj], pvFc: sj.pv[oj] * hj });
       }
       return withStandby_(rec.length ? adaptiveCorrect(out, rec, { maxPvRatio: 2.2 }) : out);
     }
   };
-  function hedgeFix(h) { return h; }
   function withStandby_(h) { var sb = ctx.standbyKw !== undefined ? ctx.standbyKw : (typeof plannerOverrides_ === 'function' ? (plannerOverrides_().standbyKw || 0) : 0); return sb ? h.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : h; }
 }
 
@@ -1052,6 +1051,9 @@ function solcastFallback_() {
   return out;
 }
 
+/** The ONE roof formula: its size, the sunlight on it (W/m2), the performance factor and the tree shade. Used live and when a past half hour is rebuilt. */
+function roofKw_(kwp, w, perf, shade) { return kwp * (w / 1000) * perf * shade; }
+
 function solarForecast_() {
   var out = {}, cal = learnedCal_().cal * Number(prop_('PV_CALIBRATION', '1')), om;
   try { om = omForecast_(); }
@@ -1078,7 +1080,7 @@ function solarForecast_() {
       var w = byHourEnd[hourEnd];
       if (w === undefined) continue;
       // this roof on its own: its size, its own sunlight, and the correction it has learned for that hour of the day (the shared one until it has 3 days of its own readings)
-      var u = a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s)), f = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] * anchor : cal);
+      var u = roofKw_(a.kwp, w, CONFIG.pvPerformance, shade_(new Date(s))), f = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] * anchor : cal);
       out.__roofU[a.name][s] = u; out.__roofF[a.name][s] = f;
       out[s] = (out[s] || 0) + f;   // the whole-system forecast IS the roofs added up
     }
@@ -2078,9 +2080,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '238';
-var BUILD_ID = '4ef96c7f36';
-var BUILD_TIME = '2026-11-27 12:35 UTC';
+var BUILD_NO = '239';
+var BUILD_ID = '07c8fd416e';
+var BUILD_TIME = '2026-11-27 12:46 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5228,7 +5230,7 @@ function solRoofFromWx_(snaps, slotMs, key, kwp, perf, shade, corr) {
   var hourEnd = Math.floor(slotMs / 3600e3) * 3600e3 + 3600e3, best = null;
   snaps.forEach(function (s) { var a = s.d && s.d[key]; if (a && s.made <= slotMs && slotMs - s.made <= 6 * 3600e3 && hourEnd >= s.first && hourEnd < s.first + a.length * 3600e3 && (!best || s.made > best.made)) best = s; });
   if (!best) return null; var g = best.d[key][Math.round((hourEnd - best.first) / 3600e3)];
-  return g === null || g === undefined ? null : Math.round(kwp * (g / 1000) * perf * shade * corr * 1000) / 1000;
+  return g === null || g === undefined ? null : Math.round(roofKw_(kwp, g, perf, shade) * corr * 1000) / 1000;
 }
 
 /** Pure: the hourly sunlight forecast labelled at exactly ms (an hour end), from the newest snapshot made at least leadH hours before ms. null when none holds it. */
