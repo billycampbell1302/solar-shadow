@@ -1989,9 +1989,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '214';
-var BUILD_ID = '689c0439f9';
-var BUILD_TIME = '2026-11-27 09:42 UTC';
+var BUILD_NO = '215';
+var BUILD_ID = 'b94338c7ca';
+var BUILD_TIME = '2026-11-27 09:45 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4732,13 +4732,13 @@ function captureReading_(now, reading) {
 
 /** Pure: the weather the forecast holds for the next 24 whole hours from nowMs. om = the parsed Open-Meteo shape (arrays, temps, wx). */
 function wxHourSnap_(om, nowMs) {
-  var first = Math.floor(nowMs / 3600e3) * 3600e3, o = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [] };
+  var first = Math.floor(nowMs / 3600e3) * 3600e3, o = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [], hum: [], dir: [] };
   var names = CONFIG.arrays.map(function (a) { return a.name; });
   function r1(v) { return v === null || v === undefined ? null : Math.round(v * 10) / 10; }
   for (var i = 0; i < 24; i++) {
     var ms = first + i * 3600e3, w = (om.wx && om.wx[ms]) || [];
     o.gE.push(r1(om.arrays[names[0]] ? om.arrays[names[0]][ms] : null)); o.gW.push(r1(om.arrays[names[1]] ? om.arrays[names[1]][ms] : null));
-    o.sw.push(r1(w[1])); o.cloud.push(r1(w[2])); o.temp.push(r1(om.temps ? om.temps[ms] : null)); o.wind.push(r1(w[0])); o.rain.push(r1(w[4]));
+    o.sw.push(r1(w[1])); o.cloud.push(r1(w[2])); o.temp.push(r1(om.temps ? om.temps[ms] : null)); o.wind.push(r1(w[0])); o.rain.push(r1(w[4])); o.hum.push(r1(w[5])); o.dir.push(r1(w[3]));
   }
   return { first: first, data: o };
 }
@@ -4758,10 +4758,10 @@ function wxActualDays_(raw, todayStr, have) {
     var j = raw[n]; if (!j || !j.hourly) return; var h = j.hourly;
     for (var i = 0; i < h.time.length; i++) {
       var day = String(h.time[i]).slice(0, 10); if (day >= todayStr || have[day]) continue;
-      var o = out[day] || (out[day] = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [] }), hr = Number(String(h.time[i]).slice(11, 13));
+      var o = out[day] || (out[day] = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [], hum: [], dir: [] }), hr = Number(String(h.time[i]).slice(11, 13));
       function r1(v) { return v === null || v === undefined ? null : Math.round(v * 10) / 10; }
       o[keys[ai] || 'gE'][hr] = r1(h.global_tilted_irradiance[i]);
-      if (ai === 0) { o.sw[hr] = r1(h.shortwave_radiation[i]); o.cloud[hr] = r1(h.cloud_cover[i]); o.temp[hr] = r1(h.temperature_2m[i]); o.wind[hr] = r1(h.wind_speed_10m[i]); o.rain[hr] = r1(h.precipitation[i]); }
+      if (ai === 0) { o.sw[hr] = r1(h.shortwave_radiation[i]); o.cloud[hr] = r1(h.cloud_cover[i]); o.temp[hr] = r1(h.temperature_2m[i]); o.wind[hr] = r1(h.wind_speed_10m[i]); o.rain[hr] = r1(h.precipitation[i]); o.hum[hr] = r1(h.relative_humidity_2m ? h.relative_humidity_2m[i] : null); o.dir[hr] = r1(h.wind_direction_10m ? h.wind_direction_10m[i] : null); }
     }
   });
   Object.keys(out).forEach(function (d) { if (out[d].gE.length < 24 || out[d].sw.length < 24) delete out[d]; });
@@ -4809,12 +4809,12 @@ function solStringSlots_(rows, startMs) {
 
 /** Pure: the sunlight forecast the model had for each UTC hour of a date, using the newest snapshot made at least leadH hours before that hour. snaps = [{made, first, d}] */
 function solFcHours_(snaps, dateStr, leadH) {
-  var base = Date.parse(dateStr + 'T00:00:00Z'), out = { gE: [], gW: [], sw: [], cloud: [] };
+  var base = Date.parse(dateStr + 'T00:00:00Z'), out = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [], hum: [], dir: [] };
   for (var h = 0; h < 24; h++) {
     var ms = base + h * 3600e3, best = null;
     snaps.forEach(function (s) { if (s.made <= ms - leadH * 3600e3 && ms >= s.first && ms < s.first + 24 * 3600e3 && (!best || s.made > best.made)) best = s; });
     var i = best ? Math.round((ms - best.first) / 3600e3) : -1;
-    ['gE', 'gW', 'sw', 'cloud'].forEach(function (k) { out[k].push(best && best.d[k] ? best.d[k][i] : null); });
+    ['gE', 'gW', 'sw', 'cloud', 'temp', 'wind', 'rain', 'hum', 'dir'].forEach(function (k) { out[k].push(best && best.d[k] ? best.d[k][i] : null); });
   }
   return out;
 }
