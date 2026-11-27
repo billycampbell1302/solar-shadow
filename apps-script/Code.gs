@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '247';
-var BUILD_ID = '72f1503040';
-var BUILD_TIME = '2026-11-27 15:14 UTC';
+var BUILD_NO = '249';
+var BUILD_ID = '0abf5fc318';
+var BUILD_TIME = '2026-11-27 15:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2877,7 +2877,8 @@ function thermalFit_(rows) {
     if (coef.gw !== undefined) kw = coef.gw;
     if (cols.some(function (c) { return /^q\d$/.test(c); })) kwq = [0, 1, 2, 3].map(function (p) { return coef['q' + p] || 0; });
   }
-  if (kk !== null && kk > 0 && ons.length) {
+  if (kk !== null && kk <= 0) kk = null;   // heat loss is fitted from heater-off spells alone, so it shows even before any heating spell is seen
+  if (kk !== null && ons.length) {
     var tot = 0, cnt = 0;
     ons.forEach(function (w) {
       var pred = -(kk * w.g) + (w.s !== null ? sun * w.s : 0) - (w.gr !== null ? kr * w.gr : 0);
@@ -2885,7 +2886,7 @@ function thermalFit_(rows) {
       tot += w.r - pred; cnt++;
     });
     hh = tot / cnt; if (hh <= 0) hh = null;
-  } else kk = null;
+  }
   return { k: kk, kw: kw, kwq: kwq, kr: kr, s: sun, h: hh, nOff: offUse.length, nOn: ons.length, tauH: kk ? 1 / kk : null,
     usesWind: kw > 0 || (kwq !== null && kwq.some(function (v) { return v > 0; })), usesDirection: kwq !== null, usesRain: kr > 0, usesSun: sun > 0,
     ready: kk !== null && hh !== null && offUse.length >= 24 && ons.length >= 12 };
