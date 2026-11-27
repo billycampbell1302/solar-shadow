@@ -1982,9 +1982,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '207';
-var BUILD_ID = '6a1bfcd32f';
-var BUILD_TIME = '2026-11-26 16:24 UTC';
+var BUILD_NO = '208';
+var BUILD_ID = 'ba5954e741';
+var BUILD_TIME = '2026-11-27 09:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4034,7 +4034,8 @@ function tariffScanState_() {
   if (s && s.state === 'running' && now - (s.u || s.t) > 9 * 60e3) s = { state: 'error', t: s.t, msg: 'The scan did not finish (it ran out of time). Press Scan again.' };
   return s;
 }
-function tariffScanStart() { requireOwner_(); return tariffScanKick_(false); }
+/** Anyone with the view link can press Scan: it only reads public prices and Dad's own usage, and a scan that is already running or already up to date is not started again. */
+function tariffScanStart(key) { if (!isOwner_()) requireView_(key); return tariffScanKick_(false); }
 
 /**
  * The scan is pre-run: every hour this checks whether anything it depends on has changed (a newer GitHub price copy, a new day, the export or postcode settings)
