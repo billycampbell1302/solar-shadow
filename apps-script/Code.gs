@@ -1071,10 +1071,10 @@ function solarForecast_() {
       var s = nowSlot + k * SLOT_MS, hourEnd = Math.floor(s / 3600e3) * 3600e3 + 3600e3;
       var w = byHourEnd[hourEnd];
       if (w === undefined) continue;
-      out[s] = (out[s] || 0) + a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s)) * cal;
       // this roof on its own: its size, its own sunlight, and the correction it has learned for that hour of the day (the shared one until it has 3 days of its own readings)
-      var u = a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s));
-      out.__roofU[a.name][s] = u; out.__roofF[a.name][s] = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] : cal);
+      var u = a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s)), f = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] : cal);
+      out.__roofU[a.name][s] = u; out.__roofF[a.name][s] = f;
+      out[s] = (out[s] || 0) + f;   // the whole-system forecast IS the roofs added up
     }
   });
   out.__temp = om.temp;
@@ -2056,9 +2056,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '233';
-var BUILD_ID = '2681075834';
-var BUILD_TIME = '2026-11-27 12:07 UTC';
+var BUILD_NO = '234';
+var BUILD_ID = '377b7f94ca';
+var BUILD_TIME = '2026-11-27 12:18 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5294,7 +5294,11 @@ function getSolarModel(key, dateStr) {
   function adj_(a) { return (a || []).map(function (v, i) { return v === null || v === undefined ? v : Math.round(v * ratio[i] * 1000) / 1000; }); }
   out.day.eastFc = adj_(out.day.eastFc); out.day.westFc = adj_(out.day.westFc);
   // all panels = east + west, half hour by half hour (the saved forecasts are the full best guess; the planner's cautious 80% is applied only inside the planner)
-  out.day.pvFcKw = out.day.eastFc.map(function (v, i) { var w2 = out.day.westFc[i]; return v === null || v === undefined || w2 === null || w2 === undefined ? null : Math.round((v + w2) * 1000) / 1000; });
+  var histFc = p && p.pvFcKw ? p.pvFcKw : [];   // half hours from before the roof forecasts were first saved: the whole-system forecast saved at the time
+  out.day.pvFcKw = out.day.eastFc.map(function (v, i) { var w2 = out.day.westFc[i]; return v === null || v === undefined || w2 === null || w2 === undefined ? (start + i * 1800e3 < nowSlot && histFc[i] !== undefined ? histFc[i] : null) : Math.round((v + w2) * 1000) / 1000; });
+  // what was made: the two roofs added up (the saved day can lag a little behind the latest readings)
+  var packKw = out.day.pvKw || [];
+  out.day.pvKw = out.day.east.map(function (v, i) { var w2 = out.day.west[i]; return v !== null && v !== undefined && w2 !== null && w2 !== undefined ? Math.round((v + w2) * 1000) / 1000 : (packKw[i] !== undefined ? packKw[i] : null); });
   // the blended forecast (being tested) and how it is scoring
   var bsn = [], bl = sheet_('BlendForecasts').getLastRow();
   if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 150), 1, Math.min(151, bl - 1), 8).getValues().forEach(function (r) { var o1 = parseJson_(r[2], null), s1 = parseJson_(r[3], null), e1 = parseJson_(r[4], null), b1 = parseJson_(r[5], null); if (o1 && b1) bsn.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o1, sc: s1, ens: e1, blend: b1, roofs: parseJson_(r[7], null) }); });
