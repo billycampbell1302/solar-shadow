@@ -1599,7 +1599,20 @@ function rescoreRecent(n) {
 }
 
 function dailyChecks() { return jobRun_('dailyChecks', dailyChecksBody_); }
+/** If a finished day never got its result (the evening job failed or was late), score it now. Looks back five days, at most two per run. */
+function scoreMissingDays_() {
+  var sh = sheet_('Daily'), last = sh.getLastRow(), have = {}, todayStart = dayStartMs_(localDate_(new Date().getTime())), done = 0;
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
+  for (var i = 1; i <= 5 && done < 2; i++) {
+    var ds = localDate_(todayStart - (i * 24 - 12) * 3600e3);
+    if (have[ds]) continue;
+    try { if (scoreDay_(ds)) { done++; log_('INFO', 'Scored missing day ' + ds); } } catch (e) { log_('WARN', 'missing day ' + ds + ': ' + String(e.message).slice(0, 120)); }
+  }
+  return done;
+}
+
 function dailyChecksBody_() {
+  try { scoreMissingDays_(); } catch (e0) { log_('WARN', 'score missing: ' + String(e0.message).slice(0, 120)); }
   // pullPredbat paused until the comparison is reworked
   try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
@@ -2056,9 +2069,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '234';
-var BUILD_ID = '377b7f94ca';
-var BUILD_TIME = '2026-11-27 12:18 UTC';
+var BUILD_NO = '236';
+var BUILD_ID = '38f8c6a2db';
+var BUILD_TIME = '2026-11-27 12:24 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
