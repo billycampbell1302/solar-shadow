@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '246';
-var BUILD_ID = 'b9e418ffae';
-var BUILD_TIME = '2026-11-27 14:32 UTC';
+var BUILD_NO = '247';
+var BUILD_ID = '72f1503040';
+var BUILD_TIME = '2026-11-27 15:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2932,7 +2932,7 @@ function getSummerhouse(key) {
   var since = now - 48 * 3600e3, series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { return [r.t, r.temp, r.out, r.heat ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
   var cache = weatherCache_(), fc = [];
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
-  return { configured: true, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
+  return { configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit };
 }
