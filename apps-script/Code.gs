@@ -1989,9 +1989,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '213';
-var BUILD_ID = 'b77e41f110';
-var BUILD_TIME = '2026-11-27 09:36 UTC';
+var BUILD_NO = '214';
+var BUILD_ID = '689c0439f9';
+var BUILD_TIME = '2026-11-27 09:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4819,6 +4819,25 @@ function solFcHours_(snaps, dateStr, leadH) {
   return out;
 }
 
+/** Pure: the hourly sunlight forecast labelled at exactly ms (an hour end), from the newest snapshot made at least leadH hours before ms. null when none holds it. */
+function solFcAt_(snaps, ms, leadH) {
+  var best = null;
+  snaps.forEach(function (s) { if (s.made <= ms - leadH * 3600e3 && ms >= s.first && ms < s.first + 24 * 3600e3 && (!best || s.made > best.made)) best = s; });
+  if (!best) return null; var i = Math.round((ms - best.first) / 3600e3);
+  return { gE: best.d.gE ? best.d.gE[i] : null, gW: best.d.gW ? best.d.gW[i] : null };
+}
+
+/** Pure: what the model would say each roof makes, half hour by half hour, from the saved sunlight forecast: kWp x sunlight x roof performance x shading x the learned correction. */
+function solRoofForecast_(snaps, startMs, cal, perf, shadeAt, kwpE, kwpW, leadH) {
+  var e = [], w = [];
+  for (var k = 0; k < 48; k++) {
+    var s = startMs + k * 1800e3, he = Math.floor(s / 3600e3) * 3600e3 + 3600e3, f = solFcAt_(snaps, he, leadH), sh = shadeAt(s);
+    e.push(f && f.gE !== null && f.gE !== undefined ? round_(kwpE * f.gE / 1000 * perf * sh * cal, 3) : null);
+    w.push(f && f.gW !== null && f.gW !== undefined ? round_(kwpW * f.gW / 1000 * perf * sh * cal, 3) : null);
+  }
+  return { east: e, west: w };
+}
+
 function solSum_(a) { var s = 0, n = 0; (a || []).forEach(function (v) { if (v !== null && v !== undefined && !isNaN(v)) { s += v; n++; } }); return n ? s : null; }
 
 function getSolarModel(key, dateStr) {
@@ -4841,6 +4860,8 @@ function getSolarModel(key, dateStr) {
   var snaps = [], fl = sheet_('WeatherFc').getLastRow();
   if (fl >= 2) sheet_('WeatherFc').getRange(Math.max(2, fl - 130), 1, Math.min(131, fl - 1), 3).getValues().forEach(function (r) { var d = parseJson_(r[2], null); if (d) snaps.push({ made: new Date(r[0]).getTime(), first: Number(r[1]), d: d }); });
   out.day.weather = { date: wd, forecast: solFcHours_(snaps, wd, 6), actual: act };
+  var rf = solRoofForecast_(snaps, start, cal.cal * Number(prop_('PV_CALIBRATION', '1')), CONFIG.pvPerformance, function (ms) { return shade_(new Date(ms)); }, kwpE, kwpW, 6);
+  out.day.eastFc = rf.east; out.day.westFc = rf.west;
   // the last 14 days: the sunlight error and how well the roofs turned sunlight into power
   var sh = sheet_('DayPacks'), last = sh.getLastRow(), days = [];
   if (last >= 2) sh.getRange(Math.max(2, last - 20), 1, Math.min(21, last - 1), 3).getValues().forEach(function (r) {
