@@ -121,13 +121,30 @@ function plannerOverrides_() {
   return o;
 }
 
-/** Import price (p/kWh) for the slot starting at a Date. */
+/** The rates Octopus currently lists for Dad's own agreement (saved by the tariff scan), if fresh. Read once a minute at most. */
+var LIVE_TARIFF_CACHE_ = null;
+function liveTariff_() {
+  var now = new Date().getTime();
+  if (LIVE_TARIFF_CACHE_ && now - LIVE_TARIFF_CACHE_.at < 60000) return LIVE_TARIFF_CACHE_.v;
+  var v = null; try { v = parseJson_(prop_('TARIFF_LIVE', ''), null); } catch (e) { v = null; }
+  if (v && (!(Number(v.at) > 0) || now - Number(v.at) > 4 * 86400e3 || isNaN(Number(v.day)) || isNaN(Number(v.night)))) v = null;   // stale or unusable: use the typed rates
+  LIVE_TARIFF_CACHE_ = { at: now, v: v };
+  return v;
+}
+
+/** Import price (p/kWh) for the slot starting at a Date. ONE answer everywhere: the typed rates, with today's and later slots taken from what Octopus lists for the agreement (the same figures the Tariffs tab shows). Past days keep the rates in force then. */
 function importRate_(d) {
   var t = CONFIG.tariffs[0], i, day = Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd');
   for (i = 0; i < CONFIG.tariffs.length; i++) if (CONFIG.tariffs[i].from <= day) t = CONFIG.tariffs[i];
+  var live = t === CONFIG.tariffs[CONFIG.tariffs.length - 1] && day >= Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd') ? liveTariff_() : null;
+  var nf = t.nightFrom, nt = t.nightTo, rn = t.night, rd = t.day;
+  if (live && !(Math.abs(Number(live.night) - Number(live.day)) < 0.01 && Math.abs((t.night !== null && t.night !== undefined ? t.night : t.day) - t.day) > 0.01)) {   // a single listed rate for a two-rate tariff is not trusted
+    rn = Number(live.night); rd = Number(live.day);
+    if (live.nightFrom !== null && live.nightFrom !== undefined) { nf = Number(live.nightFrom); if (live.nightTo !== null && live.nightTo !== undefined) nt = Number(live.nightTo); }
+  }
   var h = hourOf_(d);
-  var night = t.nightFrom > t.nightTo ? (h >= t.nightFrom || h < t.nightTo) : (h >= t.nightFrom && h < t.nightTo);
-  return night ? t.night : t.day;
+  var night = nf > nt ? (h >= nf || h < nt) : (h >= nf && h < nt);
+  return night ? rn : rd;
 }
 function hourOf_(d) {
   return Number(Utilities.formatDate(d, CONFIG.tz, 'H')) + Number(Utilities.formatDate(d, CONFIG.tz, 'm')) / 60;
@@ -2080,9 +2097,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '239';
-var BUILD_ID = '07c8fd416e';
-var BUILD_TIME = '2026-11-27 12:46 UTC';
+var BUILD_NO = '240';
+var BUILD_ID = '9035388371';
+var BUILD_TIME = '2026-11-27 12:52 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3688,7 +3705,7 @@ function tariffLiveRefresh_(now) {
   var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(now - 2 * 86400e3).toISOString() + '&period_to=' + new Date(now + 150 * 86400e3).toISOString(), base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
   var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
   if (live) { live.rates = ((rs[1] && rs[1].results) || []).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
-    var keep = {}; Object.keys(live).forEach(function (k) { if (k !== 'rates') keep[k] = live[k]; });   // the rate list is too big for a property
+    var keep = {}; Object.keys(live).forEach(function (k) { if (k !== 'rates') keep[k] = live[k]; }); keep.at = now;   // the rate list is too big for a property
     PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(keep)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
   return live;
 }
