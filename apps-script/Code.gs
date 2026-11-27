@@ -2056,9 +2056,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '231';
-var BUILD_ID = 'e3f39f263a';
-var BUILD_TIME = '2026-11-27 11:57 UTC';
+var BUILD_NO = '233';
+var BUILD_ID = '2681075834';
+var BUILD_TIME = '2026-11-27 12:07 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4922,6 +4922,13 @@ function wxModelsSnap_(file, nowMs) {
       for (var i = 0; i < 24; i++) { var j = idx[first + i * 3600e3], x = arr && j !== undefined ? arr[j] : null; v.push(x === null || x === undefined ? null : Math.round(x * 10) / 10); if (x !== null && x !== undefined) any = true; }
       o[k] = v;
     });
+    (CONFIG.arrays || []).forEach(function (a, ai) {
+      var rr = file.roofs && file.roofs[a.name] && file.roofs[a.name].hourly, key = ai === 0 ? 'gE' : 'gW'; if (!rr || !rr.time) return;
+      var ridx = {}; rr.time.forEach(function (t2, i2) { ridx[Date.parse(t2 + ':00Z')] = i2; });
+      var ra = rr['global_tilted_irradiance_' + m] || (file.models.length === 1 ? rr.global_tilted_irradiance : null), rv = [];
+      for (var i3 = 0; i3 < 24; i3++) { var j3 = ridx[first + i3 * 3600e3], x3 = ra && j3 !== undefined ? ra[j3] : null; rv.push(x3 === null || x3 === undefined ? null : Math.round(x3 * 10) / 10); }
+      o[key] = rv;
+    });
     if (any) data[m] = o;
   });
   return Object.keys(data).length ? { first: first, data: data } : null;
@@ -4978,21 +4985,22 @@ function saveRoofForecasts_(start, now, pv) {
  */
 
 var BLEND_SLOTS = 48;
-var BLEND_PRIOR = { om: 0.6, sc: 0.4, ens: 0 };
+var BLEND_PRIOR = { om: 0.5, sc: 0.3, ens: 0.2 };
 var BLENDSCORE_HEAD = ['date', 'days', 'slots', 'mae_om', 'mae_sc', 'mae_ens', 'mae_blend', 'w_om', 'w_sc', 'w_ens'];
-var BLENDFC_HEAD = ['slot_start_ms', 'made', 'om_json', 'sc_json', 'ens_json', 'blend_json', 'weights_json'];
+var BLENDFC_HEAD = ['slot_start_ms', 'made', 'om_json', 'sc_json', 'ens_json', 'blend_json', 'weights_json', 'roofs_json'];
 
 function blendClamp_(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function blendMedian_(a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; }
 
 /** Pure: the other models' sunshine against Open-Meteo's own, hour by hour: ratio[0..23] (1 where there is too little sun to tell, or fewer than two other models). data = { model: {sw: [24]} } as saved in WeatherModels. */
-function blendEnsRatios_(data) {
-  var bm = data && data.best_match && data.best_match.sw; if (!bm) return null;
-  var others = Object.keys(data).filter(function (m) { return m !== 'best_match' && data[m].sw; }); if (others.length < 2) return null;
+function blendEnsRatios_(data, key) {
+  key = key || 'sw';
+  var bm = data && data.best_match && data.best_match[key]; if (!bm) return null;
+  var others = Object.keys(data).filter(function (m) { return m !== 'best_match' && data[m][key]; }); if (others.length < 2) return null;
   var out = [];
   for (var h = 0; h < 24; h++) {
     var base = bm[h]; if (base === null || base === undefined || base < 30) { out.push(1); continue; }
-    var rs = []; others.forEach(function (m) { var v = data[m].sw[h]; if (v !== null && v !== undefined) rs.push(v / base); });
+    var rs = []; others.forEach(function (m) { var v = data[m][key][h]; if (v !== null && v !== undefined) rs.push(v / base); });
     out.push(rs.length >= 2 ? blendClamp_(blendMedian_(rs), 0.6, 1.4) : 1);
   }
   return out;
@@ -5017,12 +5025,12 @@ function blendWeightsFrom_(mae, prior, daysScored) {
 
 /** The starting weights and Solcast's scale, from the day-by-day Solcast against Open-Meteo scorecard (ForecastCompare) we already keep. */
 function blendPrior_() {
-  var sh = sheet_('ForecastCompare'), last = sh.getLastRow(), out = { w: { om: BLEND_PRIOR.om, sc: BLEND_PRIOR.sc, ens: 0 }, calSc: 1 };
+  var sh = sheet_('ForecastCompare'), last = sh.getLastRow(), out = { w: { om: BLEND_PRIOR.om, sc: BLEND_PRIOR.sc, ens: BLEND_PRIOR.ens }, calSc: 1 };
   if (last < 3) return out;
   var vals = sh.getRange(Math.max(2, last - 13), 1, Math.min(14, last - 1), 9).getValues(), a = 0, s = 0, eo = 0, es = 0, n = 0;
   vals.forEach(function (r) { var act = Number(r[1]), sc = Number(r[3]), mo = Number(r[6]), ms = Number(r[7]); if (!(act > 0) || !(sc > 0)) return; a += act; s += sc; if (mo > 0 && ms > 0) { eo += 1 / (mo * mo); es += 1 / (ms * ms); n++; } });
   if (s > 0) out.calSc = Math.round(blendClamp_(a / s, 0.6, 1.4) * 1000) / 1000;
-  if (n >= 3) { var t = eo + es; out.w = { om: Math.round(eo / t * 1000) / 1000, sc: Math.round(es / t * 1000) / 1000, ens: 0 }; }
+  if (n >= 3) { var t = eo + es; out.w = { om: Math.round(eo / t * (1 - BLEND_PRIOR.ens) * 1000) / 1000, sc: Math.round(es / t * (1 - BLEND_PRIOR.ens) * 1000) / 1000, ens: BLEND_PRIOR.ens }; }
   return out;
 }
 
@@ -5035,22 +5043,33 @@ function blendState_() {
 function blendEns_(nowMs) {
   var sh = sheet_('WeatherModels'), last = sh.getLastRow(); if (last < 2) return null;
   var r = sh.getRange(last, 1, 1, 3).getValues()[0], made = new Date(r[0]).getTime(); if (nowMs - made > 9 * 3600e3) return null;
-  var d = parseJson_(r[2], null), ratio = d ? blendEnsRatios_(d) : null; return ratio ? { first: Number(r[1]), ratio: ratio } : null;
+  var d = parseJson_(r[2], null), ratio = d ? blendEnsRatios_(d) : null; if (!ratio) return null;
+  return { first: Number(r[1]), ratio: ratio, roof: { east: blendEnsRatios_(d, 'gE'), west: blendEnsRatios_(d, 'gW') } };
 }
 
-/** Every plan run: save the three feeds and the blend, as they stand now, for the next 24 hours. pv = the usual forecast map from solarForecast_. */
+/** Every plan run: save the feeds and the blend, as they stand now, for the next 24 hours: for the whole system and for each roof. A roof's blend uses that roof's own forecast, that roof's own sunlight from the other weather models, and the weights learned on that roof's own readings. Solcast only gives one figure for the whole site, so each roof takes it in proportion. pv = the usual forecast map from solarForecast_. */
 function saveBlend_(start, now, pv) {
   var st = blendState_(), ens = blendEns_(now), sc = [], om = [], en = [], bl = [], scSnaps = [];
   try { scSnaps = solcastSnapObjs_(now - 2 * 86400e3); } catch (e) { scSnaps = []; }
-  var anySc = false, anyEns = !!ens;
+  var anySc = false, anyEns = !!ens, roofs = {};
+  ['east', 'west'].forEach(function (r) { roofs[r] = { om: [], sc: [], ens: [], blend: [], w: st.roof && st.roof[r] && st.roof[r].w ? st.roof[r].w : st.w, anySc: false, anyEns: false }; });
   for (var k = 0; k < BLEND_SLOTS; k++) {
     var s = start + k * SLOT_MS, o = pv[s] === undefined ? 0 : pv[s], c = fcValueAt_(scSnaps, s, now), e = null;
     if (c !== null && c !== undefined) { c = c * st.calSc; anySc = true; } else c = null;
-    if (ens) { var idx = Math.round((Math.floor(s / 3600e3) * 3600e3 + 3600e3 - ens.first) / 3600e3); e = idx >= 0 && idx < 24 ? o * ens.ratio[idx] : o; }
+    var idx = Math.round((Math.floor(s / 3600e3) * 3600e3 + 3600e3 - (ens ? ens.first : 0)) / 3600e3), inside = ens && idx >= 0 && idx < 24;
+    if (ens) e = inside ? o * ens.ratio[idx] : o;
     om.push(Math.round(o * 1000) / 1000); sc.push(c === null ? null : Math.round(c * 1000) / 1000); en.push(e === null ? null : Math.round(e * 1000) / 1000);
     var b = blendCombine_({ om: o, sc: c, ens: e }, st.w); bl.push(b === null ? null : Math.round(b * 1000) / 1000);
+    ['east', 'west'].forEach(function (r) {
+      var R = roofs[r], orr = pv.__roofF && pv.__roofF[r] && pv.__roofF[r][s] !== undefined ? pv.__roofF[r][s] : 0, cr = null, er = null;
+      if (c !== null && o > 0.05) { cr = orr * (c / o); R.anySc = true; }
+      if (ens) { var rat = ens.roof && ens.roof[r] ? ens.roof[r] : ens.ratio; er = inside ? orr * rat[idx] : orr; R.anyEns = true; }
+      var br = blendCombine_({ om: orr, sc: cr, ens: er }, R.w);
+      R.om.push(Math.round(orr * 1000) / 1000); R.sc.push(cr === null ? null : Math.round(cr * 1000) / 1000); R.ens.push(er === null ? null : Math.round(er * 1000) / 1000); R.blend.push(br === null ? null : Math.round(br * 1000) / 1000);
+    });
   }
-  sheet_('BlendForecasts').appendRow([start, now, JSON.stringify(om), anySc ? JSON.stringify(sc) : '', anyEns ? JSON.stringify(en) : '', JSON.stringify(bl), JSON.stringify(st.w)]);
+  var rj = {}; ['east', 'west'].forEach(function (r) { var R = roofs[r]; rj[r] = { om: R.om, sc: R.anySc ? R.sc : null, ens: R.anyEns ? R.ens : null, blend: R.blend }; });
+  sheet_('BlendForecasts').appendRow([start, now, JSON.stringify(om), anySc ? JSON.stringify(sc) : '', anyEns ? JSON.stringify(en) : '', JSON.stringify(bl), JSON.stringify(st.w), JSON.stringify(rj)]);
 }
 
 /** Pure: pick the saved feeds that were current for a slot: the newest snapshot made at least leadMs before the slot, with the slot inside its 24 hours. snaps = [{made, t, om, sc, ens, blend}] */
@@ -5082,7 +5101,7 @@ function blendScore_(snaps, days, leadMs) {
 function blendLearn_() {
   var now = new Date().getTime(), prior = blendPrior_(), st = { w: prior.w, calSc: prior.calSc, made: now };
   var bl = sheet_('BlendForecasts').getLastRow(), snaps = [];
-  if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 14 * 48), 1, Math.min(14 * 48 + 1, bl - 1), 6).getValues().forEach(function (r) {
+  if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 14 * 48), 1, Math.min(14 * 48 + 1, bl - 1), 8).getValues().forEach(function (r) {
     var o = parseJson_(r[2], null), s = parseJson_(r[3], null), e = parseJson_(r[4], null), b = parseJson_(r[5], null);
     if (o && b) snaps.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o, sc: s, ens: e, blend: b });
   });
@@ -5092,7 +5111,10 @@ function blendLearn_() {
     if (pk && pk.fullDay && pk.pvKw) days.push({ start: dayStartMs_(ds), actual: pk.pvKw });
   });
   var sc = blendScore_(snaps, days, 3 * 3600e3);
-  if (sc.nDays >= 1) st.w = blendWeightsFrom_(sc, { om: prior.w.om, sc: prior.w.sc, ens: 0 }, sc.nDays);
+  if (sc.nDays >= 1) st.w = blendWeightsFrom_(sc, prior.w, sc.nDays);
+  st.score = { all: sc };
+  // each roof scored against its own string readings, with its own weights
+  try { st.roof = blendLearnRoofs_(bl, prior, now); for (var rk in st.roof) st.score[rk] = st.roof[rk].score; } catch (er) { /* roofs are optional */ }
   PropertiesService.getScriptProperties().setProperty('BLEND_STATE', JSON.stringify(st));
   var sh = sheet_('BlendScores'); if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, BLENDSCORE_HEAD.length).setValues([BLENDSCORE_HEAD]).setFontWeight('bold');
   sh.appendRow([localDate_(now), sc.nDays, sc.n_om, sc.om, sc.sc, sc.ens, sc.blend, st.w.om, st.w.sc, st.w.ens]);
@@ -5109,6 +5131,29 @@ function blendDayLine_(snaps, startMs, nowSlotMs) {
     else if (newest && s2 >= newest.t && s2 < newest.t + BLEND_SLOTS * SLOT_MS) { var o2 = Math.round((s2 - newest.t) / SLOT_MS); p = { blend: newest.blend[o2], om: newest.om[o2], sc: newest.sc ? newest.sc[o2] : null, ens: newest.ens ? newest.ens[o2] : null }; }
     ['blend', 'om', 'sc', 'ens'].forEach(function (f) { out[f].push(p && p[f] !== undefined ? p[f] : null); });
   }
+  return out;
+}
+
+/** Pure: the snapshots of one roof, from rows of the saved feeds. rows = [{t, made, roofs}] */
+function blendRoofSnaps_(rows, roof) {
+  var out = [];
+  rows.forEach(function (r) { var q = r.roofs && r.roofs[roof]; if (q && q.om && q.blend) out.push({ t: r.t, made: r.made, om: q.om, sc: q.sc, ens: q.ens, blend: q.blend }); });
+  return out;
+}
+
+/** Each morning: weights for each roof from how its own feeds missed that roof's own string readings over the last two weeks. */
+function blendLearnRoofs_(blastRow, prior, now) {
+  var rows = [];
+  if (blastRow >= 2) sheet_('BlendForecasts').getRange(Math.max(2, blastRow - 14 * 48), 1, Math.min(14 * 48 + 1, blastRow - 1), 8).getValues().forEach(function (r) { var rj = parseJson_(r[7], null); if (rj) rows.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), roofs: rj }); });
+  var pd = lastRows_('PVDetail', 15, now - 15 * 86400e3).map(function (r) { return { t: new Date(r[0]).getTime(), s1: r[1] === '' ? null : Number(r[1]), s2: r[2] === '' ? null : Number(r[2]), lim: 0 }; });
+  var today = localDate_(now), byDay = {}; pd.forEach(function (r) { var d = localDate_(r.t); if (d < today) (byDay[d] = byDay[d] || []).push(r); });
+  var east1 = roofOfString1_() === 'east', out = {};
+  ['east', 'west'].forEach(function (roof) {
+    var days = []; Object.keys(byDay).forEach(function (d) { var st0 = dayStartMs_(d), ss = solStringSlots_(byDay[d], st0), act = (roof === 'east') === east1 ? ss.s1 : ss.s2; if (act.filter(function (v) { return v !== null; }).length >= 12) days.push({ start: st0, actual: act }); });
+    var sc = blendScore_(blendRoofSnaps_(rows, roof), days, 3 * 3600e3), w = prior.w;
+    if (sc.nDays >= 1) w = blendWeightsFrom_(sc, prior.w, sc.nDays);
+    out[roof] = { w: w, score: { om: sc.om, sc: sc.sc, ens: sc.ens, blend: sc.blend, nDays: sc.nDays } };
+  });
   return out;
 }
 
@@ -5222,7 +5267,7 @@ function getSolarModel(key, dateStr) {
   var start = dayStartMs_(date), end = nextDayStartMs_(start), c = dayCacheGet_(date), p = c ? c.pack : null;
   var rows = lastRows_('PVDetail', 15, start - 3600e3).map(function (r) { return { t: new Date(r[0]).getTime(), s1: r[1] === '' ? null : Number(r[1]), s2: r[2] === '' ? null : Number(r[2]), lim: r[14] === '' ? null : Number(r[14]) }; });
   var dayRows = rows.filter(function (r) { return r.t >= start && r.t < end; }), ss = solStringSlots_(dayRows, start);
-  out.day = { startMs: start, pvKw: p ? p.pvKw : null, pvFcKw: p ? p.pvFcKw : null, east: ss.s1, west: ss.s2, limited: ss.limited, stringsFound: dayRows.some(function (r) { return r.s1 !== null || r.s2 !== null; }) };
+  out.day = { startMs: start, pvKw: p ? p.pvKw : null, pvFcKw: p ? p.pvFcKw : null, east: roofOfString1_() === 'east' ? ss.s1 : ss.s2, west: roofOfString1_() === 'east' ? ss.s2 : ss.s1, limited: ss.limited, stringsFound: dayRows.some(function (r) { return r.s1 !== null || r.s2 !== null; }) };
   // weather behind the forecast, against what really happened
   var wd = Utilities.formatDate(new Date(start + 12 * 3600e3), 'GMT', 'yyyy-MM-dd'), act = null;
   var wa = sheet_('WeatherActual'), wl = wa.getLastRow();
@@ -5245,15 +5290,17 @@ function getSolarModel(key, dateStr) {
   });
   // the rest of today has been adjusted by how the last two hours really went (the planner's own rule); the roofs and the blend get the same adjustment, so everything stays comparable
   var fr = lastRows_('Forecasts', 5, now - 4 * 3600e3), fnew = fr.length ? fr[fr.length - 1] : null, fpv = fnew ? parseJson_(fnew[3], null) : null;
-  var ratio = []; for (var rk = 0; rk < 48; rk++) { var rs = start + rk * 1800e3, ro = fpv && fnew ? Math.round((rs - Number(fnew[0])) / 1800e3) : -1; ratio.push(rs >= nowSlot && p && p.pvFcKw && p.pvFcKw[rk] !== null && p.pvFcKw[rk] !== undefined && ro >= 0 && fpv[ro] > 0.05 ? Math.max(0, Math.min(3, p.pvFcKw[rk] / (fpv[ro] * hedge))) : 1); }
+  var ratio = []; for (var rk = 0; rk < 48; rk++) { var rs = start + rk * 1800e3, ro = fpv && fnew ? Math.round((rs - Number(fnew[0])) / 1800e3) : -1; ratio.push(rs >= nowSlot && p && p.pvFcKw && p.pvFcKw[rk] !== null && p.pvFcKw[rk] !== undefined && ro >= 0 && fpv[ro] > 0.05 ? Math.max(0, Math.min(3, p.pvFcKw[rk] / fpv[ro])) : 1); }
   function adj_(a) { return (a || []).map(function (v, i) { return v === null || v === undefined ? v : Math.round(v * ratio[i] * 1000) / 1000; }); }
   out.day.eastFc = adj_(out.day.eastFc); out.day.westFc = adj_(out.day.westFc);
-  // all panels = east + west, half hour by half hour (no hedge: this is the best guess, not the cautious planning figure)
+  // all panels = east + west, half hour by half hour (the saved forecasts are the full best guess; the planner's cautious 80% is applied only inside the planner)
   out.day.pvFcKw = out.day.eastFc.map(function (v, i) { var w2 = out.day.westFc[i]; return v === null || v === undefined || w2 === null || w2 === undefined ? null : Math.round((v + w2) * 1000) / 1000; });
   // the blended forecast (being tested) and how it is scoring
   var bsn = [], bl = sheet_('BlendForecasts').getLastRow();
-  if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 150), 1, Math.min(151, bl - 1), 6).getValues().forEach(function (r) { var o1 = parseJson_(r[2], null), s1 = parseJson_(r[3], null), e1 = parseJson_(r[4], null), b1 = parseJson_(r[5], null); if (o1 && b1) bsn.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o1, sc: s1, ens: e1, blend: b1 }); });
+  if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 150), 1, Math.min(151, bl - 1), 8).getValues().forEach(function (r) { var o1 = parseJson_(r[2], null), s1 = parseJson_(r[3], null), e1 = parseJson_(r[4], null), b1 = parseJson_(r[5], null); if (o1 && b1) bsn.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o1, sc: s1, ens: e1, blend: b1, roofs: parseJson_(r[7], null) }); });
   var bline = blendDayLine_(bsn, start, nowSlot); out.day.blendFc = adj_(bline.blend); out.day.feeds = { om: adj_(bline.om), sc: adj_(bline.sc), ens: adj_(bline.ens) };
+  // each roof's own blend and Solcast view (from that roof's own saved feeds)
+  ['east', 'west'].forEach(function (rn) { var rl2 = blendDayLine_(blendRoofSnaps_(bsn, rn), start, nowSlot); out.day[rn + 'Feeds'] = { blend: adj_(rl2.blend), sc: adj_(rl2.sc), ens: adj_(rl2.ens), om: adj_(rl2.om) }; });
   var bs = sheet_('BlendScores'), bsl = bs.getLastRow(); out.blend = { state: blendState_(), history: bsl >= 2 ? bs.getRange(Math.max(2, bsl - 13), 1, Math.min(14, bsl - 1), 10).getValues().map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), days: r[1], n: r[2], om: r[3], sc: r[4], ens: r[5], blend: r[6], wom: r[7], wsc: r[8], wens: r[9] }; }) : [] };
   // the other weather models, and which has been closest
   var msnaps = [], ml = sheet_('WeatherModels').getLastRow();
