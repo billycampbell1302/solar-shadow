@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '241';
-var BUILD_ID = '3cff627b71';
-var BUILD_TIME = '2026-11-27 13:11 UTC';
+var BUILD_NO = '242';
+var BUILD_ID = 'c2741ade16';
+var BUILD_TIME = '2026-11-27 13:15 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3264,6 +3264,17 @@ function warmCaches_() {
 
 
 /** Solar forecast against what happened, one line per recent day, from the saved day pictures (today's included, part-day flagged). Read-only. */
+/** The ONE way a saved day's solar is totalled: made and forecast over the half hours where both are known (a, f, n), and each over the whole day (aAll, fAll). Used by every accuracy figure. */
+function packPvTotals_(p) {
+  var a = 0, f = 0, n = 0, aAll = 0, fAll = 0, fc = p.pvFcKw || [], mk = p.pvKw || [];
+  for (var i = 0; i < Math.max(fc.length, mk.length); i++) {
+    var m = mk[i], g = fc[i], hm = m !== null && m !== undefined, hg = g !== null && g !== undefined;
+    if (hm) aAll += m * 0.5; if (hg && g) fAll += g * 0.5;
+    if (hm && hg) { a += m * 0.5; f += g * 0.5; n++; }
+  }
+  return { a: a, f: f, n: n, aAll: aAll, fAll: fAll };
+}
+
 function getSolarAccuracy(key) {
   requireView_(key);
   var sh = sheet_('DayPacks'), last = sh.getLastRow(), out = [];
@@ -3272,11 +3283,9 @@ function getSolarAccuracy(key) {
     vals.forEach(function (r) {
       var date = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), p = parseJson_(r[2], null);
       if (!p || !p.pvKw || !p.pvFcKw) return;
-      var a = 0, f = 0, n = 0;
-      for (var i = 0; i < p.pvKw.length; i++) { if (p.pvKw[i] === null || p.pvFcKw[i] === null || p.pvFcKw[i] === undefined) continue; a += p.pvKw[i] * 0.5; f += p.pvFcKw[i] * 0.5; n++; }
-      if (n < 6) return;
-      var ff = 0; p.pvFcKw.forEach(function (v) { if (v) ff += v * 0.5; });
-      out.push({ date: date, actual: round_(a, 2), forecast: round_(f, 2), forecastDay: round_(Math.max(ff, f), 2), slots: n, partial: !p.fullDay });
+      var t = packPvTotals_(p);
+      if (t.n < 6) return;
+      out.push({ date: date, actual: round_(t.a, 2), forecast: round_(t.f, 2), forecastDay: round_(Math.max(t.fAll, t.f), 2), slots: t.n, partial: !p.fullDay });
     });
   }
   out.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
@@ -3285,20 +3294,27 @@ function getSolarAccuracy(key) {
 }
 
 
+/** Median of a list (null when empty). The one median used for base-load figures. */
+function median_(a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; }
+/** The ONE rule for "the usual level without one-off spikes": drop anything above median + 3 robust deviations (never less than minAbove kW over the median), average the rest. Returns {mean, kept, dropped}. */
+function trimmedMean_(v, minAbove) {
+  var m = median_(v), mad = median_(v.map(function (x) { return Math.abs(x - m); })), lim = m + Math.max(minAbove, 3 * 1.4826 * mad), keep = v.filter(function (x) { return x <= lim; }), t = 0;
+  keep.forEach(function (x) { t += x / keep.length; });
+  return { mean: t, kept: keep.length, dropped: v.length - keep.length };
+}
+
 /** Pure: half-hourly meter readings from before the solar was fitted -> the house's own night base load (kW). Each night is midnight to 06:00 local; one-off spikes are dropped, as for the live figure. */
 function preSolarBaseFrom_(rows) {
-  var by = {}, med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+  var by = {};
   rows.forEach(function (r) { var ds = localDate_(r.t), h = (r.t - dayStartMs_(ds)) / 3600e3; if (h >= 0 && h < 6 && !isNaN(r.kwh)) (by[ds] || (by[ds] = [])).push(r.kwh * 2); });
   var nights = [];
   Object.keys(by).sort().forEach(function (ds) {
     var v = by[ds]; if (v.length < 10) return;
-    var m = med(v), dev = v.map(function (x) { return Math.abs(x - m); }), lim = m + Math.max(0.2, 3 * 1.4826 * med(dev));
-    var keep = v.filter(function (x) { return x <= lim; }), s = 0; keep.forEach(function (x) { s += x / keep.length; });
-    nights.push({ date: ds, kw: round_(s, 3) });
+    nights.push({ date: ds, kw: round_(trimmedMean_(v, 0.2).mean, 3) });
   });
   if (!nights.length) return { nights: 0 };
   var all = nights.map(function (n) { return n.kw; }), mean = 0; all.forEach(function (x) { mean += x / all.length; });
-  return { nights: nights.length, from: nights[0].date, to: nights[nights.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(all), 3), lowKw: round_(Math.min.apply(null, all), 3), highKw: round_(Math.max.apply(null, all), 3), recent: nights.slice(-14) };
+  return { nights: nights.length, from: nights[0].date, to: nights[nights.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(median_(all), 3), lowKw: round_(Math.min.apply(null, all), 3), highKw: round_(Math.max.apply(null, all), 3), recent: nights.slice(-14) };
 }
 
 /** The night base load measured by the Octopus smart meter before the solar and battery were fitted (nothing but the house on the meter), the most reliable check on the live figure. Kept for six hours. */
@@ -3344,12 +3360,8 @@ function getBaseLoad(key) {
         nightHouse[j] = Math.max(0, p.loadKw[j] - chk); nt.push(nightHouse[j]);
       }
       if (nt.length < 8) return;
-      nt.sort(function (a, b) { return a - b; });
-      // take out the anomalies (a dishwasher, a kettle, the car): anything well above the typical night half hour is dropped, then the rest is averaged
-      var nm = nt.length % 2 ? nt[nt.length >> 1] : (nt[nt.length / 2 - 1] + nt[nt.length / 2]) / 2, dev = nt.map(function (x) { return Math.abs(x - nm); }).sort(function (a, b) { return a - b; });
-      var mad = dev.length % 2 ? dev[dev.length >> 1] : (dev[dev.length / 2 - 1] + dev[dev.length / 2]) / 2, lim = nm + Math.max(0.2, 3 * 1.4826 * mad);
-      var keepN = nt.filter(function (x) { return x <= lim; }); skipped += nt.length - keepN.length;
-      var base = 0; keepN.forEach(function (x) { base += x / keepN.length; });
+      var tm = trimmedMean_(nt, 0.2); skipped += tm.dropped;
+      var base = tm.mean;
       var tot = 0; v.forEach(function (x) { tot += x * 0.5; }); tot = tot * 48 / v.length;
       days.push({ date: date, base: round_(base, 3), kwh: round_(tot, 1) });
       for (j = 0; j < 48 && j < p.loadKw.length; j++) if (p.loadKw[j] !== null && p.loadKw[j] !== undefined && !isNaN(p.loadKw[j])) {
@@ -3359,12 +3371,11 @@ function getBaseLoad(key) {
   }
   days.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   if (!days.length) return { days: 0 };
-  var med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
   // a whole day with an odd night (guests, the car on a timer all night) is left out of the average too
-  var allB = days.map(function (x) { return x.base; }).sort(function (a, b) { return a - b; }), mB = med(allB), dB = allB.map(function (x) { return Math.abs(x - mB); }), madB = med(dB), limB = mB + Math.max(0.15, 3 * 1.4826 * madB), oddDays = 0;
+  var allB = days.map(function (x) { return x.base; }).sort(function (a, b) { return a - b; }), mB = median_(allB), dB = allB.map(function (x) { return Math.abs(x - mB); }), madB = median_(dB), limB = mB + Math.max(0.15, 3 * 1.4826 * madB), oddDays = 0;
   if (days.length >= 4) { var normal = days.filter(function (x) { return x.base <= limB; }); oddDays = days.length - normal.length; days = normal; }
   var bases = days.map(function (x) { return x.base; }), mean = 0, kw = 0; bases.forEach(function (b) { mean += b / bases.length; }); days.forEach(function (x) { kw += x.kwh / days.length; });
-  return { days: days.length, oddDays: oddDays, skippedHalfHours: skipped, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(med(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
+  return { days: days.length, oddDays: oddDays, skippedHalfHours: skipped, from: days[0].date, to: days[days.length - 1].date, baseKw: round_(mean, 3), medianKw: round_(median_(bases), 3), lowKw: round_(Math.min.apply(null, bases), 3), highKw: round_(Math.max.apply(null, bases), 3),
     baseKwhDay: round_(mean * 24, 1), avgKwhDay: round_(kw, 1), sharePct: kw > 0 ? Math.round(mean * 24 / kw * 100) : null,
     profile: slotVals.map(function (a) { if (!a.length) return null; var s = 0; a.forEach(function (x) { s += x; }); return round_(s / a.length, 2); }), recent: days.slice(-14) };
 }
@@ -5373,8 +5384,8 @@ function getSolarModel(key, dateStr) {
   var sh = sheet_('DayPacks'), last = sh.getLastRow(), days = [];
   if (last >= 2) sh.getRange(Math.max(2, last - 20), 1, Math.min(21, last - 1), 3).getValues().forEach(function (r) {
     var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), pk = parseJson_(r[2], null); if (!pk || !pk.pvKw || !pk.fullDay) return;
-    var a = 0, f = 0; for (var i = 0; i < pk.pvKw.length; i++) { if (pk.pvKw[i] !== null) a += pk.pvKw[i] * 0.5; if (pk.pvFcKw && pk.pvFcKw[i]) f += pk.pvFcKw[i] * 0.5; }
-    days.push({ date: ds, actual: round_(a, 2), forecast: round_(f, 2), startMs: dayStartMs_(ds) });
+    var tt = packPvTotals_(pk);
+    days.push({ date: ds, actual: round_(tt.aAll, 2), forecast: round_(tt.fAll, 2), startMs: dayStartMs_(ds) });
   });
   var seen = {}; days = days.filter(function (x) { if (seen[x.date]) return false; seen[x.date] = 1; return true; }).sort(function (x, y) { return x.date < y.date ? -1 : 1; }).slice(-14);
   if (days.length) {
