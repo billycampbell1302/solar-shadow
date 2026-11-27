@@ -132,19 +132,36 @@ function liveTariff_() {
   return v;
 }
 
-/** Import price (p/kWh) for the slot starting at a Date. ONE answer everywhere: the typed rates, with today's and later slots taken from what Octopus lists for the agreement (the same figures the Tariffs tab shows). Past days keep the rates in force then. */
+/** The typed tariff in force on a day (yyyy-MM-dd): exactly what is written in Config. Used to compare the typed rates against Octopus. */
+function tariffRaw_(dateStr) {
+  var t = CONFIG.tariffs[0]; CONFIG.tariffs.forEach(function (x) { if (x.from <= dateStr) t = x; }); return t;
+}
+/** THE tariff for a day. The typed one, except that today and later take what Octopus lists for the agreement (the same figures the Tariffs tab shows). Past days keep the rates in force then. Every page, plan and score asks here. */
+function tariffAt_(dateStr) {
+  var t = tariffRaw_(dateStr);
+  if (t !== CONFIG.tariffs[CONFIG.tariffs.length - 1] || dateStr < Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')) return t;
+  var live = liveTariff_(); if (!live) return t;
+  if (Math.abs(Number(live.night) - Number(live.day)) < 0.01 && Math.abs((t.night !== null && t.night !== undefined ? t.night : t.day) - t.day) > 0.01) return t;   // a single listed rate for a two-rate tariff is not trusted
+  var o = {}; Object.keys(t).forEach(function (k) { o[k] = t[k]; });
+  o.night = Number(live.night); o.day = Number(live.day); if (live.name) o.name = live.name;
+  if (live.nightFrom !== null && live.nightFrom !== undefined) { o.nightFrom = Number(live.nightFrom); if (live.nightTo !== null && live.nightTo !== undefined) o.nightTo = Number(live.nightTo); }
+  return o;
+}
+/** The tariff in force today. */
+function currentTariff_() { return tariffAt_(Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')); }
+/** The standing charge (p/day) in force on a day: typed, with today's and later taken from Octopus when it lists one. */
+function standingAt_(dateStr) {
+  var st = null; (CONFIG.standing || []).forEach(function (x) { if (x.from <= dateStr) st = x; });
+  var live = dateStr >= Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd') ? liveTariff_() : null;
+  if (live && live.standing !== null && live.standing !== undefined && !isNaN(Number(live.standing))) return Number(live.standing);
+  return st ? st.p : 0;
+}
+
+/** Import price (p/kWh) for the slot starting at a Date. */
 function importRate_(d) {
-  var t = CONFIG.tariffs[0], i, day = Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd');
-  for (i = 0; i < CONFIG.tariffs.length; i++) if (CONFIG.tariffs[i].from <= day) t = CONFIG.tariffs[i];
-  var live = t === CONFIG.tariffs[CONFIG.tariffs.length - 1] && day >= Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd') ? liveTariff_() : null;
-  var nf = t.nightFrom, nt = t.nightTo, rn = t.night, rd = t.day;
-  if (live && !(Math.abs(Number(live.night) - Number(live.day)) < 0.01 && Math.abs((t.night !== null && t.night !== undefined ? t.night : t.day) - t.day) > 0.01)) {   // a single listed rate for a two-rate tariff is not trusted
-    rn = Number(live.night); rd = Number(live.day);
-    if (live.nightFrom !== null && live.nightFrom !== undefined) { nf = Number(live.nightFrom); if (live.nightTo !== null && live.nightTo !== undefined) nt = Number(live.nightTo); }
-  }
-  var h = hourOf_(d);
-  var night = nf > nt ? (h >= nf || h < nt) : (h >= nf && h < nt);
-  return night ? rn : rd;
+  var t = tariffAt_(Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd')), h = hourOf_(d);
+  var night = t.nightFrom > t.nightTo ? (h >= t.nightFrom || h < t.nightTo) : (h >= t.nightFrom && h < t.nightTo);
+  return night ? t.night : t.day;
 }
 function hourOf_(d) {
   return Number(Utilities.formatDate(d, CONFIG.tz, 'H')) + Number(Utilities.formatDate(d, CONFIG.tz, 'm')) / 60;
@@ -1799,11 +1816,6 @@ function findProducts_(prefix) {
   return found.slice(0, 5);
 }
 
-function currentTariff_() {
-  var day = localDate_(new Date().getTime()), t = CONFIG.tariffs[0];
-  CONFIG.tariffs.forEach(function (x) { if (x.from <= day) t = x; });
-  return t;
-}
 
 /** Returns { ok: true|false|null, text }. ok null means "could not tell". */
 function compareRates_(t, values) {
@@ -1817,7 +1829,7 @@ function compareRates_(t, values) {
 }
 
 function checkRates() {
-  var t = currentTariff_(), now = new Date(), out;
+  var now = new Date(), t = tariffRaw_(localDate_(now.getTime())), out;
   try {
     var prods = findProducts_(t.productPrefix), best = null, tried = 0;
     if (!prods.length) { out = { ok: null, text: 'Could not find an Octopus product starting ' + t.productPrefix + '.' }; }
@@ -2097,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '240';
-var BUILD_ID = '9035388371';
-var BUILD_TIME = '2026-11-27 12:52 UTC';
+var BUILD_NO = '241';
+var BUILD_ID = '3cff627b71';
+var BUILD_TIME = '2026-11-27 13:11 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2223,12 +2235,6 @@ function compareDay_(dateStr) {
 
 var HIST_HEAD = ['date', 'pv_kwh', 'load_kwh', 'import_kwh', 'import_cheap_kwh', 'export_kwh', 'records', 'loaded'];
 var HIST_MAX_PER_RUN = 5, HIST_DAILY_CAP = 30, HIST_PAUSE_MS = 2000;
-
-function tariffAt_(dateStr) {
-  var t = CONFIG.tariffs[0];
-  CONFIG.tariffs.forEach(function (x) { if (x.from <= dateStr) t = x; });
-  return t;
-}
 
 function histRecords_(data) {
   if (Object.prototype.toString.call(data) === '[object Array]') return data;
@@ -3716,7 +3722,7 @@ function tariffApplyLive_(now) {
   try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', String(e.message).slice(0, 200)); live = parseJson_(prop_('TARIFF_LIVE'), null); }
   if (!live) return null;
   var today = Utilities.formatDate(new Date(now), CONFIG.tz || 'Europe/London', 'yyyy-MM-dd'), cur = null;
-  (CONFIG.tariffs || []).forEach(function (x) { if (x.from <= today) cur = x; });
+  cur = tariffRaw_(today);
   if (!cur) return live;
   var flat = Math.abs(live.night - live.day) < 0.01;
   if (flat && Math.abs((cur.night !== null && cur.night !== undefined ? cur.night : cur.day) - cur.day) > 0.01) {   // Octopus listed one rate for a tariff we know has two: keep the typed rates rather than make both the same
@@ -3730,12 +3736,10 @@ function tariffApplyLive_(now) {
 }
 
 function tariffCurRates_(date) {
-  var cur = null, st = null;
-  (CONFIG.tariffs || []).forEach(function (x) { if (x.from <= date) cur = x; });
-  (CONFIG.standing || []).forEach(function (x) { if (x.from <= date) st = x; });
+  var cur = tariffAt_(date), st = standingAt_(date);
   if (!cur) return null;
   function hm(h) { var hh = Math.floor(h), mm = Math.round((h - hh) * 60); return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm; }
-  return { night: cur.night, day: cur.day, from: hm(cur.nightFrom), to: hm(cur.nightTo), standing: st ? st.p : null };
+  return { night: cur.night, day: cur.day, from: hm(cur.nightFrom), to: hm(cur.nightTo), standing: st };
 }
 
 /* ---------- Saved price cache -------------------------------------------------------------------------------
@@ -4458,7 +4462,7 @@ function projCarOptions_(now) {
 
 /** p/kWh the current deal charges in its cheapest window: its night rate if it has one, else its day rate. */
 function projCurCheapP_(now) {
-  var cur = null; (CONFIG.tariffs || []).forEach(function (t) { if (t.from <= localDate_(now)) cur = t; });
+  var cur = tariffAt_(localDate_(now));
   return cur ? (cur.night !== null && cur.night !== undefined ? cur.night : cur.day) : 0;
 }
 
@@ -5475,7 +5479,7 @@ function getCars(key) {
   if (!carOn_('CAR_ADVISOR', 'on')) return { enabled: false, owner: isOwner_() };
   var now = new Date().getTime(), today = localDate_(now), cars = carsList_(today), log = carLogRows_();
   var minPct = Math.max(5, Math.min(60, Number(prop_('CAR_MIN_PCT')) || 20)), targetPct = Math.max(50, Math.min(100, Number(prop_('CAR_TARGET_PCT')) || 90));
-  var t = CONFIG.tariffs[0]; CONFIG.tariffs.forEach(function (x) { if (x.from <= today) t = x; });
+  var t = tariffAt_(today);
   var nightP = t.night, out = { enabled: true, owner: isOwner_(), generated: now, minPct: minPct, targetPct: targetPct, nightP: nightP, tariff: t.name, cars: [], plan: [], months: [], log: [], dadOn: !!cars.filter(function (c) { return c.id === 'dad'; }).length };
   cars.forEach(function (c) {
     var mine = log.filter(function (r) { return r.car === c.id; }), recent = mine.filter(function (r) { return r.odo !== null && r.t >= now - 28 * 86400e3; });
@@ -5767,7 +5771,7 @@ function dashboardBuild_() {
   var logRows = Object.keys(logDays).sort().map(function (k) {
     var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
     (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
-    (CONFIG.standing || []).forEach(function (x) { if (x.from <= o.date) st = x.p; });
+    st = standingAt_(o.date);
     var om = oct[o.date], src = om ? 'meter' : 'inverter';
     var imp = om ? Number(om[1]) : Number(o.import_kwh), ch = om ? Number(om[2]) : Number(o.import_cheap_kwh), load = Number(o.load_kwh);
     var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
