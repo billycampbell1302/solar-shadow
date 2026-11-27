@@ -2056,9 +2056,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '230';
-var BUILD_ID = 'e9de5447c0';
-var BUILD_TIME = '2026-11-27 11:50 UTC';
+var BUILD_NO = '231';
+var BUILD_ID = 'e3f39f263a';
+var BUILD_TIME = '2026-11-27 11:57 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5151,6 +5151,14 @@ function solFcHours_(snaps, dateStr, leadH, nowMs) {
   return out;
 }
 
+/** Pure: one roof's forecast (kW) for the half hour starting at slotMs, rebuilt from the hourly sunlight forecast that was saved before that half hour (the newest snapshot made at or before it, no more than 6 hours earlier). Same sums as the live forecast: size x sunlight x panel performance x shade x correction. null when no forecast had been saved yet. snaps = [{made, first, d: {key: [..]}}]. */
+function solRoofFromWx_(snaps, slotMs, key, kwp, perf, shade, corr) {
+  var hourEnd = Math.floor(slotMs / 3600e3) * 3600e3 + 3600e3, best = null;
+  snaps.forEach(function (s) { var a = s.d && s.d[key]; if (a && s.made <= slotMs && slotMs - s.made <= 6 * 3600e3 && hourEnd >= s.first && hourEnd < s.first + a.length * 3600e3 && (!best || s.made > best.made)) best = s; });
+  if (!best) return null; var g = best.d[key][Math.round((hourEnd - best.first) / 3600e3)];
+  return g === null || g === undefined ? null : Math.round(kwp * (g / 1000) * perf * shade * corr * 1000) / 1000;
+}
+
 /** Pure: the hourly sunlight forecast labelled at exactly ms (an hour end), from the newest snapshot made at least leadH hours before ms. null when none holds it. */
 function solFcAt_(snaps, ms, leadH) {
   var best = null;
@@ -5228,15 +5236,20 @@ function getSolarModel(key, dateStr) {
   rsn.sort(function (x, y) { return x.t - y.t; });
   var rf = solRoofFcFromSnaps_(rsn, start, nowSlot); out.day.eastFc = rf.east; out.day.westFc = rf.west;
   var rcal = null; try { rcal = learnedRoofCal_(); } catch (e3) { rcal = null; } out.config.roofCal = rcal;
-  // the main forecast carries on past now (and into tomorrow): where the saved picture of the day has nothing (tomorrow, mostly)
-  var mf = (p && p.pvFcKw ? p.pvFcKw.slice() : []); while (mf.length < 48) mf.push(null);
+  // half hours before the roof forecasts began to be saved: rebuilt from the hourly weather copies saved at the time (nothing later is used)
+  var calMul = cal.cal * Number(prop_('PV_CALIBRATION', '1'));
+  [['east', 'gE', 0, out.day.eastFc], ['west', 'gW', 1, out.day.westFc]].forEach(function (z) {
+    for (var bk = 0; bk < 48; bk++) { var bs2 = start + bk * 1800e3; if (bs2 >= nowSlot || (z[3][bk] !== null && z[3][bk] !== undefined)) continue;
+      var rcc = rcal && rcal[z[0]] && rcal[z[0]].days >= 3 && rcal[z[0]].byHour.length === 24 ? rcal[z[0]].byHour[Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H'))] : calMul;
+      z[3][bk] = solRoofFromWx_(snaps, bs2, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs2)), rcc); }
+  });
+  // the rest of today has been adjusted by how the last two hours really went (the planner's own rule); the roofs and the blend get the same adjustment, so everything stays comparable
   var fr = lastRows_('Forecasts', 5, now - 4 * 3600e3), fnew = fr.length ? fr[fr.length - 1] : null, fpv = fnew ? parseJson_(fnew[3], null) : null;
-  if (fpv) for (var fk = 0; fk < 48; fk++) { var fs2 = start + fk * 1800e3; if (fs2 >= nowSlot && (mf[fk] === null || mf[fk] === undefined)) { var fo = Math.round((fs2 - Number(fnew[0])) / 1800e3); if (fo >= 0 && fpv[fo] !== undefined) mf[fk] = Math.round(fpv[fo] * 100) / 100; } }
-  out.day.pvFcKw = mf;
-  // the rest of today in the saved picture has already been adjusted by how the last two hours really went (the planner's own rule); lines for the roofs and the blend get the same adjustment so everything stays comparable and the roofs still add up to the all-panels line
-  var ratio = []; for (var rk = 0; rk < 48; rk++) { var rs = start + rk * 1800e3, ro = fpv && fnew ? Math.round((rs - Number(fnew[0])) / 1800e3) : -1; ratio.push(rs >= nowSlot && p && p.pvFcKw && p.pvFcKw[rk] !== null && p.pvFcKw[rk] !== undefined && ro >= 0 && fpv[ro] > 0.05 ? Math.max(0, Math.min(3, p.pvFcKw[rk] / fpv[ro])) : 1); }
+  var ratio = []; for (var rk = 0; rk < 48; rk++) { var rs = start + rk * 1800e3, ro = fpv && fnew ? Math.round((rs - Number(fnew[0])) / 1800e3) : -1; ratio.push(rs >= nowSlot && p && p.pvFcKw && p.pvFcKw[rk] !== null && p.pvFcKw[rk] !== undefined && ro >= 0 && fpv[ro] > 0.05 ? Math.max(0, Math.min(3, p.pvFcKw[rk] / (fpv[ro] * hedge))) : 1); }
   function adj_(a) { return (a || []).map(function (v, i) { return v === null || v === undefined ? v : Math.round(v * ratio[i] * 1000) / 1000; }); }
   out.day.eastFc = adj_(out.day.eastFc); out.day.westFc = adj_(out.day.westFc);
+  // all panels = east + west, half hour by half hour (no hedge: this is the best guess, not the cautious planning figure)
+  out.day.pvFcKw = out.day.eastFc.map(function (v, i) { var w2 = out.day.westFc[i]; return v === null || v === undefined || w2 === null || w2 === undefined ? null : Math.round((v + w2) * 1000) / 1000; });
   // the blended forecast (being tested) and how it is scoring
   var bsn = [], bl = sheet_('BlendForecasts').getLastRow();
   if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 150), 1, Math.min(151, bl - 1), 6).getValues().forEach(function (r) { var o1 = parseJson_(r[2], null), s1 = parseJson_(r[3], null), e1 = parseJson_(r[4], null), b1 = parseJson_(r[5], null); if (o1 && b1) bsn.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o1, sc: s1, ens: e1, blend: b1 }); });
