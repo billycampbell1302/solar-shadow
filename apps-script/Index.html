@@ -1506,7 +1506,7 @@
     var byName = {}; st.actions.forEach(function (a) { byName[a.name] = a; });
     var GROUPS = [
       { t: 'Everyday', n: ['testSolis', 'tick', 'installTriggers'] },
-      { t: 'Past days', n: ['solisHistoryLoad', 'octopusDaysLoad'], need: null },
+      { t: 'Past days', n: ['solisHistoryLoad', 'restoreHistory', 'octopusDaysLoad'], need: null },
       { t: 'Forecasts and prices', n: ['solcastFetch', 'checkRates', 'scoreToday'] },
       { t: 'Summerhouse heater', n: ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh'], need: 'TUYA_USER_CODE' }];
     var shown = {};

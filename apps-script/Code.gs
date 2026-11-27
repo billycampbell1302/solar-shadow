@@ -2069,9 +2069,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '236';
-var BUILD_ID = '38f8c6a2db';
-var BUILD_TIME = '2026-11-27 12:24 UTC';
+var BUILD_NO = '237';
+var BUILD_ID = '47eec86fd9';
+var BUILD_TIME = '2026-11-27 12:29 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5829,6 +5829,7 @@ var SETUP_ACTIONS = {
   pushPredbatInputs: { label: 'Send days to Predbat', help: 'Hands finished days to the GitHub replay.' },
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
+  restoreHistory: { label: 'Restore results history', help: 'Re-scores the last 7 finished days from the data still held, so a missing day (such as a night the evening job failed) appears again in Daily results. Safe to press more than once.' },
   octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
   tuyaLoginStart: { label: 'Start Smart Life sign-in', help: 'Shows a QR code. Scan it in the Smart Life app (Me, scan icon, top right) and approve. This only signs the app in to read.' },
   tuyaLoginFinish: { label: 'Finish Smart Life sign-in', help: 'Press after scanning. Saves the login; the app renews it by itself.' },
@@ -5908,6 +5909,7 @@ function runSetupAction(name) {
     else if (name === 'pushPredbatInputs') res = pushPredbatInputs();
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
+    else if (name === 'restoreHistory') { rescoreRecent(7); res = 'Re-scored the last 7 finished days. Check Daily results.'; }
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
