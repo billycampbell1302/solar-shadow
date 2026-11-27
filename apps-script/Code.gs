@@ -75,7 +75,7 @@ var CONFIG = {
     maxGapMin: 25,             // a gap between readings longer than this counts as "not covered"
     minForecastCoverage: 0.9,  // and only if 90% of its half hours have a forecast that was saved at the time
     staleForecastSlots: 6,     // a saved forecast older than 3 hours is not used for a slot
-    keepForecastDays: 21,      // frozen forecasts older than this are deleted (the Daily sheet keeps the results)
+    keepForecastDays: 400,     // frozen forecasts, plans and forecast checks older than this are deleted. Kept long so the future planner can learn from a full year; a nightly copy also goes to GitHub (archive/)
     tuneLevels: 60,            // battery grid used for the weekly tuning replays (coarser than live = faster, still fair for comparing settings)
     tuneMinDays: 7,            // weekly self-tuning needs this many usable days before it may change anything
     tuneMinGainFrac: 0.02,     // ...and the better setting must have saved at least 2% of cost
@@ -1225,6 +1225,7 @@ function setup() {
     RawHourly: RAWHOURLY_HEAD,
     WeatherFc: WXFC_HEAD,
     WeatherActual: WXACT_HEAD,
+    InverterSettings: SETTINGS_HEAD,
     Raw: ['time', 'json'],
     Log: ['time', 'level', 'message']
   };
@@ -1542,6 +1543,7 @@ function dailyChecksBody_() {
   try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
   try { checkRates(); } catch (e2) { log_('WARN', 'checkRates: ' + e2.message); }
+  try { archiveDays_(); } catch (e4) { log_('WARN', 'archive: ' + String(e4.message).slice(0, 120)); }
   try { captureWeatherActual_(); } catch (e3) { log_('WARN', 'weather actual: ' + String(e3.message).slice(0, 120)); }
 }
 
@@ -1561,10 +1563,12 @@ function pruneOld_(name, days) {
 function prune_() {
   pruneOld_('Summerhouse', 180);
   pruneOld_('ReadingsHist', 120);
-  pruneOld_('DayPacks', 120);
+  pruneOld_('DayPacks', 400);
+  pruneOld_('InverterSettings', 800);
   pruneOld_('RawHourly', 60);
   var cutoff = new Date().getTime() - CONFIG.shadow.keepForecastDays * 24 * 3600e3;
-  ['Forecasts', 'Plans', 'PVCheck', 'SolcastSnaps', 'Runs'].forEach(function (name) {
+  pruneOld_('Runs', 30);
+  ['Forecasts', 'Plans', 'PVCheck', 'SolcastSnaps'].forEach(function (name) {
     var sh = sheet_(name), last = sh.getLastRow();
     if (last < 2) return;
     var times = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
@@ -1989,9 +1993,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '215';
-var BUILD_ID = 'b94338c7ca';
-var BUILD_TIME = '2026-11-27 09:45 UTC';
+var BUILD_NO = '216';
+var BUILD_ID = 'a86f440565';
+var BUILD_TIME = '2026-11-27 09:52 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2957,10 +2961,10 @@ var DAYPACK_TODAY_MS = 10 * 60e3;
 
 function dayCacheGet_(dateStr) {
   var sh = sheet_('DayPacks'), last = sh.getLastRow(); if (last < 2) return null;
-  var vals = sh.getRange(2, 1, last - 1, 3).getValues();
-  for (var i = vals.length - 1; i >= 0; i--) {
-    if (String(vals[i][0] instanceof Date ? localDate_(vals[i][0].getTime()) : vals[i][0]).slice(0, 10) === dateStr) {
-      var p = parseJson_(vals[i][2], null); return p ? { row: i + 2, made: new Date(vals[i][1]).getTime() || Number(vals[i][1]) || 0, pack: p } : null;
+  var dates = sh.getRange(2, 1, last - 1, 1).getValues();   // dates only first: reading every saved picture would get slower as the years pile up
+  for (var i = dates.length - 1; i >= 0; i--) {
+    if (String(dates[i][0] instanceof Date ? localDate_(dates[i][0].getTime()) : dates[i][0]).slice(0, 10) === dateStr) {
+      var v = sh.getRange(i + 2, 1, 1, 3).getValues()[0], p = parseJson_(v[2], null); return p ? { row: i + 2, made: new Date(v[1]).getTime() || Number(v[1]) || 0, pack: p } : null;
     }
   }
   return null;
@@ -4698,7 +4702,8 @@ function getGasTariffs(key, force) {
  *  WeatherActual once a day: what the weather really was, to put beside WeatherFc. Separates "the weather forecast was wrong" from "our roof model was wrong".
  */
 
-var PVDETAIL_HEAD = ['time', 'string1_kw', 'string2_kw', 'string1_v', 'string1_a', 'string2_v', 'string2_a', 'inverter_state', 'inverter_temp_c', 'battery_temp_c', 'soc_pct', 'batt_kw', 'grid_kw', 'load_kw', 'solar_limited_guess'];
+var PVDETAIL_HEAD = ['time', 'string1_kw', 'string2_kw', 'string1_v', 'string1_a', 'string2_v', 'string2_a', 'inverter_state', 'inverter_temp_c', 'battery_temp_c', 'soc_pct', 'batt_kw', 'grid_kw', 'load_kw', 'solar_limited_guess', 'grid_v', 'grid_hz'];
+var SETTINGS_HEAD = ['time', 'field', 'old', 'new'];
 var RAWHOURLY_HEAD = ['time', 'json'];
 var WXFC_HEAD = ['made', 'first_hour_ms', 'json'];
 var WXACT_HEAD = ['date', 'made', 'json'];
@@ -4713,14 +4718,17 @@ function capturePvRow_(nowMs, d, m) {
   return [new Date(nowMs), capKw_(d, ['pow1', 'pv1Power', 'pPv1']), capKw_(d, ['pow2', 'pv2Power', 'pPv2']),
     capPick_(d, ['uPv1', 'pv1Voltage']), capPick_(d, ['iPv1', 'pv1Current']), capPick_(d, ['uPv2', 'pv2Voltage']), capPick_(d, ['iPv2', 'pv2Current']),
     capPick_(d, ['state', 'inverterState', 'currentState']), capPick_(d, ['inverterTemperature', 'inverterTemp']), capPick_(d, ['batteryTemperature', 'bmsBatteryTemp', 'batteryTemp']),
-    soc === null || soc === undefined ? '' : soc, m.battKw === null || m.battKw === undefined ? '' : m.battKw, m.gridKw === null || m.gridKw === undefined ? '' : m.gridKw, m.loadKw === null || m.loadKw === undefined ? '' : m.loadKw, limited];
+    soc === null || soc === undefined ? '' : soc, m.battKw === null || m.battKw === undefined ? '' : m.battKw, m.gridKw === null || m.gridKw === undefined ? '' : m.gridKw, m.loadKw === null || m.loadKw === undefined ? '' : m.loadKw, limited,
+    capPick_(d, ['uAc1', 'gridVoltage', 'uAc', 'acVoltage']), capPick_(d, ['fac', 'gridFrequency', 'fAc', 'frequency'])];
 }
 
 /** Called after every saved reading. */
 function captureReading_(now, reading) {
   var d = reading.raw || {}, ms = now.getTime(), props = PropertiesService.getScriptProperties();
-  var row = capturePvRow_(ms, d, reading.m);
-  sheet_('PVDetail').appendRow(row);
+  var row = capturePvRow_(ms, d, reading.m), pvs = sheet_('PVDetail');
+  if (!props.getProperty('CAP_PVHEAD2')) { if (pvs.getRange(1, 16, 1, 1).getValues()[0][0] === '') pvs.getRange(1, 16, 1, 2).setValues([['grid_v', 'grid_hz']]).setFontWeight('bold'); props.setProperty('CAP_PVHEAD2', '1'); }
+  pvs.appendRow(row);
+  try { captureSettings_(now, d); } catch (es) { /* settings log is optional */ }
   // once an hour, keep every numeric field the inverter sent
   var hour = Math.floor(ms / 3600e3);
   if (Number(props.getProperty('CAP_RAW_HOUR') || 0) !== hour) {
@@ -4780,6 +4788,60 @@ function captureWeatherActual_() {
   });
   var days = wxActualDays_(raw, Utilities.formatDate(new Date(), 'GMT', 'yyyy-MM-dd'), have), n = 0;
   Object.keys(days).sort().forEach(function (d) { sh.appendRow([d, new Date(), JSON.stringify(days[d])]); n++; });
+  return n;
+}
+
+/** Pure: the fields of an inverter reply that look like settings (modes, limits, slots, switches), as { name: value }. */
+function capSettingFields_(d) {
+  var out = {}, re = /(Limit|Mode|Slot|Enable|Switch|Schedule|Priority|OverDischarge|ForceCharge|Reserve|Backup|Set\b|Set[A-Z0-9]|Cutoff|Maximum|Max[A-Z]|Min[A-Z])/;
+  Object.keys(d || {}).forEach(function (k) {
+    var v = d[k]; if (v === null || v === '' || typeof v === 'object') return;
+    if (/(Today|Total|Month|Year|Power|Energy|Temperature|Voltage|Current|Time$|Str$|Time)/.test(k) && !/(Slot|Schedule)/.test(k)) { if (!/Set/.test(k)) return; }
+    if (re.test(k)) out[k] = v;
+  });
+  return out;
+}
+
+/** Pure: which settings changed between two snapshots. Returns [{field, old, new}]; the first ever snapshot reports every field once with old = ''. */
+function capSettingChanges_(prev, cur) {
+  var ch = [], seen = {};
+  Object.keys(cur).forEach(function (k) { seen[k] = 1; if (!prev || String(prev[k]) !== String(cur[k])) ch.push({ field: k, old: prev && prev[k] !== undefined ? prev[k] : '', new: cur[k] }); });
+  if (prev) Object.keys(prev).forEach(function (k) { if (!seen[k]) ch.push({ field: k, old: prev[k], new: '' }); });
+  return ch;
+}
+
+/** Every reading: if any setting-like field has changed since last time, write the change to InverterSettings so Solis AI's own changes are on record. */
+function captureSettings_(now, d) {
+  var props = PropertiesService.getScriptProperties(), cur = capSettingFields_(d), prev = parseJson_(props.getProperty('CAP_SETTINGS'), null);
+  var ch = capSettingChanges_(prev, cur); if (!ch.length) return;
+  var sh = sheet_('InverterSettings'); if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, SETTINGS_HEAD.length).setValues([SETTINGS_HEAD]).setFontWeight('bold');
+  sh.getRange(sh.getLastRow() + 1, 1, ch.length, 4).setValues(ch.map(function (c) { return [now, c.field, c.old, c.new]; }));
+  var js = JSON.stringify(cur); if (js.length < 8500) props.setProperty('CAP_SETTINGS', js);
+}
+
+/** Pure: pick the rows of a sheet dump whose first column falls in [fromMs, toMs). */
+function capRowsBetween_(rows, fromMs, toMs) { return rows.filter(function (r) { var t = r[0] instanceof Date ? r[0].getTime() : (typeof r[0] === 'number' ? r[0] : Date.parse(r[0])); return t >= fromMs && t < toMs; }); }
+
+/** One finished day's data from every learning sheet, in one object for the archive. */
+function archiveDayBuild_(dateStr) {
+  var from = dayStartMs_(dateStr), to = nextDayStartMs_(from), cut = function (name, n) { return capRowsBetween_(lastRows_(name, n, from), from, to); };
+  var out = { date: dateStr, made: new Date().getTime(), Readings: cut('Readings', 13), PVDetail: cut('PVDetail', 17), PVCheck: cut('PVCheck', 4), Forecasts: cut('Forecasts', 5), Plans: cut('Plans', 10), SolcastSnaps: cut('SolcastSnaps', 4), WeatherFc: cut('WeatherFc', 3), InverterSettings: cut('InverterSettings', 4) };
+  var c = dayCacheGet_(dateStr); out.dayPack = c ? c.pack : null;
+  var wa = sheet_('WeatherActual'), wl = wa.getLastRow(), wd = Utilities.formatDate(new Date(from + 12 * 3600e3), 'GMT', 'yyyy-MM-dd');
+  if (wl >= 2) wa.getRange(Math.max(2, wl - 20), 1, Math.min(21, wl - 1), 3).getValues().forEach(function (r) { var k = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]); if (k === wd) out.WeatherActual = parseJson_(r[2], null); });
+  return out;
+}
+
+/** Each morning: copy any finished days not yet archived (up to 3 per run, newest first-time covers yesterday) to archive/<date>.json in the private GitHub repo. Nothing happens if GitHub is not set up. */
+function archiveDays_() {
+  if (!ghConfigured_()) return 0;
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), today = localDate_(now), last = props.getProperty('CAP_ARCHIVED') || '';
+  var d = last ? localDate_(dayStartMs_(last) + 36 * 3600e3) : localDate_(now - 86400e3), n = 0;
+  while (d < today && n < 3) {
+    var o = archiveDayBuild_(d), js = JSON.stringify(o);
+    ghWriteJson_('archive/' + d + '.json', o, 'Archive ' + d, true);
+    props.setProperty('CAP_ARCHIVED', d); n++; d = localDate_(dayStartMs_(d) + 36 * 3600e3);
+  }
   return n;
 }
 
@@ -4847,7 +4909,7 @@ function getSolarModel(key, dateStr) {
   var cal = { cal: 1, days: 0 }; try { cal = learnedCal_(); } catch (e0) { /* optional */ }
   var hedge = 1; try { hedge = learnedHedge_(); } catch (e1) { /* optional */ }
   var out = { date: date, today: today, config: { arrays: CONFIG.arrays, cal: round_(cal.cal, 3), calDays: cal.days, hedge: hedge, shade: CONFIG.shadeRecovery[Number(date.slice(5, 7)) - 1] || 1 } };
-  out.capture = ['PVDetail', 'WeatherFc', 'WeatherActual', 'RawHourly', 'PVCheck', 'SolcastSnaps'].map(solSheetInfo_);
+  out.capture = ['PVDetail', 'WeatherFc', 'WeatherActual', 'RawHourly', 'InverterSettings', 'PVCheck', 'SolcastSnaps'].map(solSheetInfo_);
   // the chosen day, half hour by half hour
   var start = dayStartMs_(date), end = nextDayStartMs_(start), c = dayCacheGet_(date), p = c ? c.pack : null;
   var rows = lastRows_('PVDetail', 15, start - 3600e3).map(function (r) { return { t: new Date(r[0]).getTime(), s1: r[1] === '' ? null : Number(r[1]), s2: r[2] === '' ? null : Number(r[2]), lim: r[14] === '' ? null : Number(r[14]) }; });
