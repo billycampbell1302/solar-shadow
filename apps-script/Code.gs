@@ -1226,6 +1226,8 @@ function setup() {
     WeatherFc: WXFC_HEAD,
     WeatherActual: WXACT_HEAD,
     InverterSettings: SETTINGS_HEAD,
+    WeatherModels: WXMOD_HEAD,
+    Notes: NOTES_HEAD,
     Raw: ['time', 'json'],
     Log: ['time', 'level', 'message']
   };
@@ -1275,6 +1277,7 @@ function tickBody_() {
       try {
         try { maybeRefreshPrices_(now); } catch (e2) { fail_('Price refresh failed: ' + e2.message); }
         runPlan_(now, reading.m);
+        try { captureWeatherModels_(now); } catch (em) { log_('WARN', 'weather models: ' + String(em.message).slice(0, 120)); }
         try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
@@ -1993,9 +1996,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '216';
-var BUILD_ID = 'a86f440565';
-var BUILD_TIME = '2026-11-27 09:52 UTC';
+var BUILD_NO = '217';
+var BUILD_ID = '786121dfe5';
+var BUILD_TIME = '2026-11-27 10:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4704,6 +4707,8 @@ function getGasTariffs(key, force) {
 
 var PVDETAIL_HEAD = ['time', 'string1_kw', 'string2_kw', 'string1_v', 'string1_a', 'string2_v', 'string2_a', 'inverter_state', 'inverter_temp_c', 'battery_temp_c', 'soc_pct', 'batt_kw', 'grid_kw', 'load_kw', 'solar_limited_guess', 'grid_v', 'grid_hz'];
 var SETTINGS_HEAD = ['time', 'field', 'old', 'new'];
+var WXMOD_HEAD = ['made', 'first_hour_ms', 'json'];
+var NOTES_HEAD = ['time', 'date', 'who', 'text'];
 var RAWHOURLY_HEAD = ['time', 'json'];
 var WXFC_HEAD = ['made', 'first_hour_ms', 'json'];
 var WXACT_HEAD = ['date', 'made', 'json'];
@@ -4825,7 +4830,7 @@ function capRowsBetween_(rows, fromMs, toMs) { return rows.filter(function (r) {
 /** One finished day's data from every learning sheet, in one object for the archive. */
 function archiveDayBuild_(dateStr) {
   var from = dayStartMs_(dateStr), to = nextDayStartMs_(from), cut = function (name, n) { return capRowsBetween_(lastRows_(name, n, from), from, to); };
-  var out = { date: dateStr, made: new Date().getTime(), Readings: cut('Readings', 13), PVDetail: cut('PVDetail', 17), PVCheck: cut('PVCheck', 4), Forecasts: cut('Forecasts', 5), Plans: cut('Plans', 10), SolcastSnaps: cut('SolcastSnaps', 4), WeatherFc: cut('WeatherFc', 3), InverterSettings: cut('InverterSettings', 4) };
+  var out = { date: dateStr, made: new Date().getTime(), Readings: cut('Readings', 13), PVDetail: cut('PVDetail', 17), PVCheck: cut('PVCheck', 4), Forecasts: cut('Forecasts', 5), Plans: cut('Plans', 10), SolcastSnaps: cut('SolcastSnaps', 4), WeatherFc: cut('WeatherFc', 3), WeatherModels: cut('WeatherModels', 3), Notes: cut('Notes', 4), InverterSettings: cut('InverterSettings', 4) };
   var c = dayCacheGet_(dateStr); out.dayPack = c ? c.pack : null;
   var wa = sheet_('WeatherActual'), wl = wa.getLastRow(), wd = Utilities.formatDate(new Date(from + 12 * 3600e3), 'GMT', 'yyyy-MM-dd');
   if (wl >= 2) wa.getRange(Math.max(2, wl - 20), 1, Math.min(21, wl - 1), 3).getValues().forEach(function (r) { var k = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]); if (k === wd) out.WeatherActual = parseJson_(r[2], null); });
@@ -4843,6 +4848,49 @@ function archiveDays_() {
     props.setProperty('CAP_ARCHIVED', d); n++; d = localDate_(dayStartMs_(d) + 36 * 3600e3);
   }
   return n;
+}
+
+/** Pure: the next 24 whole hours from the GitHub models file ({made, models, raw}), as { first, data: { model: {sw, dni, dif, cloud, temp} } }. Open-Meteo names each series <variable>_<model>. */
+function wxModelsSnap_(file, nowMs) {
+  var h = file && file.raw && file.raw.hourly; if (!h || !h.time) return null;
+  var first = Math.floor(nowMs / 3600e3) * 3600e3, idx = {}; h.time.forEach(function (t, i) { idx[Date.parse(t + ':00Z')] = i; });
+  var vars = { sw: 'shortwave_radiation', dni: 'direct_normal_irradiance', dif: 'diffuse_radiation', cloud: 'cloud_cover', temp: 'temperature_2m' }, data = {};
+  (file.models || []).forEach(function (m) {
+    var o = {}, any = false;
+    Object.keys(vars).forEach(function (k) {
+      var arr = h[vars[k] + '_' + m] || (file.models.length === 1 ? h[vars[k]] : null), v = [];
+      for (var i = 0; i < 24; i++) { var j = idx[first + i * 3600e3], x = arr && j !== undefined ? arr[j] : null; v.push(x === null || x === undefined ? null : Math.round(x * 10) / 10); if (x !== null && x !== undefined) any = true; }
+      o[k] = v;
+    });
+    if (any) data[m] = o;
+  });
+  return Object.keys(data).length ? { first: first, data: data } : null;
+}
+
+/** Every three hours: save the other weather models' next-24-hour forecasts, read from the copy the GitHub job keeps (live/models.json). */
+function captureWeatherModels_(now) {
+  if (!ghConfigured_()) return;
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime(), slot = Math.floor(ms / (3 * 3600e3));
+  if (Number(props.getProperty('CAP_MOD_SLOT') || 0) === slot) return;
+  props.setProperty('CAP_MOD_SLOT', String(slot));   // one try per three hours, even if it fails
+  var f = parseJson_(ghReadText_('live/models.json'), null); if (!f || !f.made || ms - f.made > 8 * 3600e3) return;
+  var s = wxModelsSnap_(f, ms); if (!s) return;
+  sheet_('WeatherModels').appendRow([now, s.first, JSON.stringify(s.data)]);
+}
+
+/** Owner only: add a dated note (panels cleaned, snow, power cut, a setting changed in the Solis app...) so odd days can be explained later. */
+function noteAdd(text, dateStr) {
+  requireOwner_();
+  var tx = String(text || '').trim().slice(0, 500); if (!tx) throw new Error('Write the note first');
+  var d = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? String(dateStr) : localDate_(new Date().getTime());
+  sheet_('Notes').appendRow([new Date(), d, 'owner', tx]);
+  return getNotes('');
+}
+function getNotes(key) {
+  if (!isOwner_()) requireView_(key);
+  var sh = sheet_('Notes'), last = sh.getLastRow(); if (last < 2) return { notes: [] };
+  var vals = sh.getRange(Math.max(2, last - 59), 1, Math.min(60, last - 1), 4).getValues();
+  return { notes: vals.map(function (r) { return { t: new Date(r[0]).getTime(), date: r[1] instanceof Date ? localDate_(r[1].getTime()) : String(r[1]), text: String(r[3]) }; }).reverse() };
 }
 
 
@@ -4900,6 +4948,52 @@ function solRoofForecast_(snaps, startMs, cal, perf, shadeAt, kwpE, kwpW, leadH)
   return { east: e, west: w };
 }
 
+
+/** Pure: how the sun's beam splits between the two roofs at the middle of each half hour of the local day starting at startMs: the east roof's share of the total (0 to 1). A stand-in used only when the saved sunlight forecast is missing. */
+function solRoofShare_(startMs, lat, lon, arrays) {
+  var rad = Math.PI / 180, out = [];
+  for (var k = 0; k < 48; k++) {
+    var ms = startMs + k * 1800e3 + 900e3, d = new Date(ms), doy = Math.floor((ms - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400e3);
+    var decl = 23.45 * Math.sin(rad * 360 / 365 * (284 + doy)) * rad, hrs = d.getUTCHours() + d.getUTCMinutes() / 60 + lon / 15, H = (hrs - 12) * 15 * rad, phi = lat * rad;
+    var sinA = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H);
+    if (sinA <= 0.03) { out.push(null); continue; }
+    var alt = Math.asin(sinA), az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi));   // measured from south, west positive
+    var w = arrays.map(function (a) {
+      var tilt = a.tilt * rad, g = a.azimuth * rad, cosT = sinA * Math.cos(tilt) + Math.cos(alt) * Math.sin(tilt) * Math.cos(az - g);
+      return a.kwp * (Math.max(0, cosT) + 0.15 * sinA * (1 + Math.cos(tilt)) / 2);
+    });
+    out.push(w[0] + w[1] > 0 ? w[0] / (w[0] + w[1]) : 0.5);
+  }
+  return out;
+}
+
+/** Pure: for each model, its sunshine (and cloud) for each UTC hour of a date, from the newest snapshot made at least leadH hours before that hour. snaps = [{made, first, d: {model: {sw, cloud...}}}] */
+function solModelDay_(snaps, dateStr, leadH) {
+  var base = Date.parse(dateStr + 'T00:00:00Z'), out = {};
+  for (var h = 0; h < 24; h++) {
+    var ms = base + h * 3600e3, best = null;
+    snaps.forEach(function (s) { if (s.made <= ms - leadH * 3600e3 && ms >= s.first && ms < s.first + 24 * 3600e3 && (!best || s.made > best.made)) best = s; });
+    if (!best) continue; var i = Math.round((ms - best.first) / 3600e3);
+    Object.keys(best.d).forEach(function (m) { var o = out[m] || (out[m] = { sw: [], cloud: [] }); o.sw[h] = best.d[m].sw ? best.d[m].sw[i] : null; o.cloud[h] = best.d[m].cloud ? best.d[m].cloud[i] : null; });
+  }
+  Object.keys(out).forEach(function (m) { for (var h2 = 0; h2 < 24; h2++) { if (out[m].sw[h2] === undefined) out[m].sw[h2] = null; if (out[m].cloud[h2] === undefined) out[m].cloud[h2] = null; } });
+  return out;
+}
+
+/** Pure: how close each model was to the real sunshine over the given dates. actualByDate = { date: [24 hourly sw] }. Returns [{model, maeW, biasPct, days}] best first. Only daylight hours count. */
+function solModelScore_(snaps, actualByDate, leadH) {
+  var acc = {};
+  Object.keys(actualByDate).forEach(function (ds) {
+    var act = actualByDate[ds], md = solModelDay_(snaps, ds, leadH);
+    Object.keys(md).forEach(function (m) {
+      var e = 0, n = 0, fs = 0, as = 0;
+      for (var h = 0; h < 24; h++) { var a = act[h], f = md[m].sw[h]; if (a === null || a === undefined || f === null || f === undefined || a < 20) continue; e += Math.abs(f - a); fs += f; as += a; n++; }
+      if (n < 3) return; var o = acc[m] || (acc[m] = { e: 0, n: 0, f: 0, a: 0, days: 0 }); o.e += e; o.n += n; o.f += fs; o.a += as; o.days++;
+    });
+  });
+  return Object.keys(acc).map(function (m) { var o = acc[m]; return { model: m, maeW: round_(o.e / o.n, 1), biasPct: o.a > 0 ? round_((o.f - o.a) / o.a * 100, 0) : null, days: o.days }; }).sort(function (x, y) { return x.maeW - y.maeW; });
+}
+
 function solSum_(a) { var s = 0, n = 0; (a || []).forEach(function (v) { if (v !== null && v !== undefined && !isNaN(v)) { s += v; n++; } }); return n ? s : null; }
 
 function getSolarModel(key, dateStr) {
@@ -4909,7 +5003,7 @@ function getSolarModel(key, dateStr) {
   var cal = { cal: 1, days: 0 }; try { cal = learnedCal_(); } catch (e0) { /* optional */ }
   var hedge = 1; try { hedge = learnedHedge_(); } catch (e1) { /* optional */ }
   var out = { date: date, today: today, config: { arrays: CONFIG.arrays, cal: round_(cal.cal, 3), calDays: cal.days, hedge: hedge, shade: CONFIG.shadeRecovery[Number(date.slice(5, 7)) - 1] || 1 } };
-  out.capture = ['PVDetail', 'WeatherFc', 'WeatherActual', 'RawHourly', 'InverterSettings', 'PVCheck', 'SolcastSnaps'].map(solSheetInfo_);
+  out.capture = ['PVDetail', 'WeatherFc', 'WeatherModels', 'WeatherActual', 'RawHourly', 'InverterSettings', 'Notes', 'PVCheck', 'SolcastSnaps'].map(solSheetInfo_);
   // the chosen day, half hour by half hour
   var start = dayStartMs_(date), end = nextDayStartMs_(start), c = dayCacheGet_(date), p = c ? c.pack : null;
   var rows = lastRows_('PVDetail', 15, start - 3600e3).map(function (r) { return { t: new Date(r[0]).getTime(), s1: r[1] === '' ? null : Number(r[1]), s2: r[2] === '' ? null : Number(r[2]), lim: r[14] === '' ? null : Number(r[14]) }; });
@@ -4924,6 +5018,18 @@ function getSolarModel(key, dateStr) {
   out.day.weather = { date: wd, forecast: solFcHours_(snaps, wd, 6), actual: act };
   var rf = solRoofForecast_(snaps, start, cal.cal * Number(prop_('PV_CALIBRATION', '1')), CONFIG.pvPerformance, function (ms) { return shade_(new Date(ms)); }, kwpE, kwpW, 6);
   out.day.eastFc = rf.east; out.day.westFc = rf.west;
+  // when the saved sunlight forecast is missing for a slot, split the saved total forecast by where the sun is instead
+  var share = solRoofShare_(start, CONFIG.lat, CONFIG.lon, CONFIG.arrays), est = false;
+  if (p && p.pvFcKw) for (var q = 0; q < 48; q++) { if (out.day.eastFc[q] === null && p.pvFcKw[q] !== null && p.pvFcKw[q] !== undefined && share[q] !== null) { out.day.eastFc[q] = round_(p.pvFcKw[q] * share[q], 3); out.day.westFc[q] = round_(p.pvFcKw[q] * (1 - share[q]), 3); est = true; } }
+  out.day.roofFcEstimated = est;
+  // the other weather models, and which has been closest
+  var msnaps = [], ml = sheet_('WeatherModels').getLastRow();
+  if (ml >= 2) sheet_('WeatherModels').getRange(Math.max(2, ml - 90), 1, Math.min(91, ml - 1), 3).getValues().forEach(function (r) { var d = parseJson_(r[2], null); if (d) msnaps.push({ made: new Date(r[0]).getTime(), first: Number(r[1]), d: d }); });
+  var actDays = {}; if (wl >= 2) wa.getRange(Math.max(2, wl - 8), 1, Math.min(9, wl - 1), 3).getValues().forEach(function (r) { var k2 = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]), j = parseJson_(r[2], null); if (j && j.sw) actDays[k2] = j.sw; });
+  out.day.models = solModelDay_(msnaps, wd, 6); out.modelScore = solModelScore_(msnaps, actDays, 6);
+  // notes written for this day
+  var nl = sheet_('Notes').getLastRow(); out.day.notes = [];
+  if (nl >= 2) sheet_('Notes').getRange(Math.max(2, nl - 59), 1, Math.min(60, nl - 1), 4).getValues().forEach(function (r) { var nd = r[1] instanceof Date ? localDate_(r[1].getTime()) : String(r[1]); if (nd === date) out.day.notes.push(String(r[3])); });
   // the last 14 days: the sunlight error and how well the roofs turned sunlight into power
   var sh = sheet_('DayPacks'), last = sh.getLastRow(), days = [];
   if (last >= 2) sh.getRange(Math.max(2, last - 20), 1, Math.min(21, last - 1), 3).getValues().forEach(function (r) {
@@ -5161,7 +5267,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

@@ -18,3 +18,16 @@ for (const a of sites.arrays) {
 fs.mkdirSync('live', { recursive: true });
 fs.writeFileSync('live/weather.json', JSON.stringify({ made: Date.now(), raw }));
 console.log('Saved live/weather.json for', Object.keys(raw).join(', '));
+
+// Other weather models, side by side, so the app can see how much they disagree and which has been closest. Never stops the main copy: if it fails the old file stays.
+const MODELS = ['best_match', 'ukmo_seamless', 'icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
+const MV = 'shortwave_radiation,direct_normal_irradiance,diffuse_radiation,cloud_cover,temperature_2m';
+try {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${sites.lat}&longitude=${sites.lon}&hourly=${MV}&models=${MODELS.join(',')}&forecast_days=3&timezone=GMT`;
+  let done = false, last = '';
+  for (let k = 0; k < 4 && !done; k++) {
+    if (k) await sleep(8000 * k);
+    try { const r = await fetch(url); const t = await r.text(); if (r.ok) { fs.writeFileSync('live/models.json', JSON.stringify({ made: Date.now(), models: MODELS, raw: JSON.parse(t) })); done = true; } else last = `HTTP ${r.status} ${t.slice(0, 120)}`; } catch (e) { last = String(e.message || e); }
+  }
+  console.log(done ? 'Saved live/models.json' : `Models not saved (${last}); keeping the old copy.`);
+} catch (e) { console.log('Models step skipped:', String(e.message || e)); }
