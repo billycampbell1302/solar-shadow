@@ -2056,9 +2056,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '225';
-var BUILD_ID = '85d4cf5c6b';
-var BUILD_TIME = '2026-11-27 11:17 UTC';
+var BUILD_NO = '226';
+var BUILD_ID = '3e6e037d30';
+var BUILD_TIME = '2026-11-27 11:18 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4932,9 +4932,11 @@ function captureWeatherModels_(now) {
   if (!ghConfigured_()) return;
   var props = PropertiesService.getScriptProperties(), ms = now.getTime(), slot = Math.floor(ms / (3 * 3600e3));
   if (Number(props.getProperty('CAP_MOD_SLOT') || 0) === slot) return;
-  props.setProperty('CAP_MOD_SLOT', String(slot));   // one try per three hours, even if it fails
+  if (ms - Number(props.getProperty('CAP_MOD_TRY') || 0) < 25 * 60e3) return;   // after a miss, try again in about half an hour, not every tick
+  props.setProperty('CAP_MOD_TRY', String(ms));
   var f = parseJson_(ghReadText_('live/models.json'), null); if (!f || !f.made || ms - f.made > 8 * 3600e3) return;
   var s = wxModelsSnap_(f, ms); if (!s) return;
+  props.setProperty('CAP_MOD_SLOT', String(slot));
   sheet_('WeatherModels').appendRow([now, s.first, JSON.stringify(s.data)]);
 }
 
@@ -5226,10 +5228,10 @@ function getSolarModel(key, dateStr) {
   rsn.sort(function (x, y) { return x.t - y.t; });
   var rf = solRoofFcFromSnaps_(rsn, start, nowSlot); out.day.eastFc = rf.east; out.day.westFc = rf.west;
   var rcal = null; try { rcal = learnedRoofCal_(); } catch (e3) { rcal = null; } out.config.roofCal = rcal;
-  // the main forecast carries on past now (and into tomorrow): where the saved picture of the day has nothing, use the newest forecast
+  // the main forecast carries on past now (and into tomorrow): from now on always the newest forecast (the saved picture of the day can hold an older, sunnier guess)
   var mf = (p && p.pvFcKw ? p.pvFcKw.slice() : []); while (mf.length < 48) mf.push(null);
   var fr = lastRows_('Forecasts', 5, now - 4 * 3600e3), fnew = fr.length ? fr[fr.length - 1] : null, fpv = fnew ? parseJson_(fnew[3], null) : null;
-  if (fpv) for (var fk = 0; fk < 48; fk++) { var fs2 = start + fk * 1800e3; if ((mf[fk] === null || mf[fk] === undefined) && fs2 >= nowSlot) { var fo = Math.round((fs2 - Number(fnew[0])) / 1800e3); if (fo >= 0 && fpv[fo] !== undefined) mf[fk] = Math.round(fpv[fo] * 100) / 100; } }
+  if (fpv) for (var fk = 0; fk < 48; fk++) { var fs2 = start + fk * 1800e3; if (fs2 >= nowSlot) { var fo = Math.round((fs2 - Number(fnew[0])) / 1800e3); if (fo >= 0 && fpv[fo] !== undefined) mf[fk] = Math.round(fpv[fo] * 100) / 100; } }
   out.day.pvFcKw = mf;
   // the blended forecast (being tested) and how it is scoring
   var bsn = [], bl = sheet_('BlendForecasts').getLastRow();
