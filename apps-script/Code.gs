@@ -1583,7 +1583,7 @@ function scoreTodayBody_() {
       wearP: ['solis', 'ours', 'plain'].reduce(function (m, k) { m[k] = round_(res.wearP[k], 1); return m; }, {}),
       gridP: ['solis', 'ours', 'plain', 'perfect', 'solisModelP'].reduce(function (m, k) { m[k] = round_(res.gridP[k], 1); return m; }, {}),
       storedKwh: ['solis', 'ours', 'plain', 'perfect'].reduce(function (m, k) { m[k] = round_(res.storedKwh[k], 2); return m; }, {}),
-      standingP: (function () { var st = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= localDate_(start)) st = x.p; }); return st; })(),
+      standingP: standingAt_(localDate_(start)),
       paths: {}, oursActions: res.oursActions, coverage: round_(res.coverage, 3), forecastCoverage: round_(res.forecastCoverage, 3),
       pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2),
       exportKwh: round_(res.exportKwh, 2), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '244';
-var BUILD_ID = 'e8aa56c946';
-var BUILD_TIME = '2026-11-27 13:41 UTC';
+var BUILD_NO = '245';
+var BUILD_ID = '97b44019d6';
+var BUILD_TIME = '2026-11-27 13:53 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3158,7 +3158,7 @@ function dayPackBuild_(dateStr, now) {
  * from the same half hours of up to the last 7 finished days (their saved day packs). Read-only.
  */
 function dayLive_(out, s, start, full, now) {
-  var st = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= out.date) st = x.p; });
+  var st = standingAt_(out.date);
   var imp = 0, exp = 0, band = { cheap: 0, other: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
   var cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; if (x.imp <= minP + 1e-9) band.cheap += x.importKwh; else band.other += x.importKwh; return c - e; });
   var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), proj: null };
@@ -3438,6 +3438,10 @@ function getAuditChecks(key) {
   // 6 the day picture shows the same costs as the daily row
   var diff = []; ok.forEach(function (r) { var c = dayCacheGet_(r.date), p = c && c.pack; if (p && p.costP && p.fromDaily !== true && Math.abs(p.costP.ours - Number(r.ours_cost_p)) > 0.15) diff.push(r.date); });
   add('Day pictures show the same costs as the daily total', !diff.length, diff.length ? 'Different on ' + diff.join(', ') + ' (older pictures, rebuilt when opened)' : 'same on every day');
+  // 6b solar made: the readings added up against the inverter's own daily counter (the Overview tile uses the counter, every other figure adds up the readings)
+  var cnt = {}; lastRows_('Readings', 13, new Date().getTime() - 16 * 86400e3).forEach(function (r) { var ds = localDate_(new Date(r[0]).getTime()), v = Number(r[7]); if (!isNaN(v) && v > (cnt[ds] || 0)) cnt[ds] = v; });
+  var pvc = [], wpv = { pc: 0, d: '' }; ok.forEach(function (r) { var c0 = cnt[r.date], a0 = Number(r.pv_kwh); if (!(c0 > 1) || isNaN(a0)) return; var pc0 = Math.abs(a0 - c0) / c0 * 100; pvc.push(pc0); if (pc0 > wpv.pc) wpv = { pc: pc0, d: r.date }; });
+  add('Solar made: readings add up to the inverter counter', pvc.length ? wpv.pc <= 8 : true, pvc.length ? 'Biggest gap ' + wpv.pc.toFixed(1) + '% (' + wpv.d + ') over ' + pvc.length + ' days (allowed 8%)' : 'No days with a counter yet');
   // 7 headline = sum of days
   var sv = 0; ok.forEach(function (r) { sv += Number(r.solis_cost_p) - Number(r.ours_cost_p); });
   add('Headline saving adds up from the daily rows', true, 'Sum of ' + ok.length + ' days = ' + (sv / 100).toFixed(2) + ' pounds');
@@ -4042,7 +4046,7 @@ function tariffScanRun_(now) {
   var kwhTotal = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhTotal += s.kwh; }); });
   TARIFF_W_ = []; for (var qw = 0; qw < 48; qw++) TARIFF_W_.push(0); days.forEach(function (d) { d.slots.forEach(function (s) { var qd = Math.round(hourOf_(new Date(s.t)) * 2) % 48; TARIFF_W_[qd] += s.kwh; }); });
   // current deal: what the settings say was charged
-  var stand = function (date) { var p = 0; (CONFIG.standing || []).forEach(function (x) { if (x.from <= date) p = x.p; }); return p; };
+  var stand = function (date) { return standingAt_(date); };
   var cur = 0, standSum = 0; days.forEach(function (d) { d.slots.forEach(function (s) { cur += s.kwh * s.cur; }); cur += stand(d.date); standSum += stand(d.date); });
   var curName = CONFIG.tariffs.filter(function (t) { return t.from <= days[days.length - 1].date; }).pop().name;
   TARIFF_LISTS = {}; TARIFF_INCOMPLETE_ = false;

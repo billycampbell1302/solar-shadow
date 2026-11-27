@@ -1,0 +1,28 @@
+# One source per figure
+
+Rule: a figure is worked out in ONE place. Everything else reads or sums it. If you add a figure, add it here.
+
+| Figure | The one source | Read by |
+|---|---|---|
+| Roof forecast (east, west) | `solarForecast_` in Forecast.gs, using `roofKw_` | planner, saved snapshots, Solar tab, scoring |
+| All-roof forecast | East + West (never corrected on its own) | everything |
+| Solar learning record | PVCheck: the two roofs' uncorrected figures added up | `learnedCal_` |
+| Roof learning | RoofCheck, `learnedRoofCal_`, anchored to the whole-system factor | `solarForecast_` |
+| Forecast saved at the time | Forecasts + RoofForecasts, written in the same plan run | planner replay, day picker, Solar tab |
+| Rest-of-today adaptation | `adaptiveCorrect` (Planner.gs) | planner, day picker, scoring; the Solar tab applies the same ratio |
+| Blend (all) | East blend + West blend (`saveBlend_`) | Solar tab, scoreboard |
+| Planner caution (hedge) | `learnedHedge_` (Tune.gs), applied only inside the planner | planner, scoring |
+| Import price | `importRate_` -> `tariffAt_` (Config.gs): live Octopus listing for today onward, typed rates for the past | planner, scoring, day picker, Daily results, Cars, Projection, Reconcile |
+| Standing charge | `standingAt_` (Config.gs) | Daily results, day picker, scoring, Tariffs |
+| Export price | Prices sheet (Agile outgoing), `priceMap_` | planner, scoring |
+| A saved day's solar totals | `packPvTotals_` (Day.gs) | Solar accuracy, Solar tab |
+| kWh from half-hour kW (page) | `kwhSum` / `kwhPair` (Index.html) | Solar tab tiles and notes |
+| Night base load trimming | `trimmedMean_`, `median_` (Day.gs) | base load, pre-solar base |
+| Whole-system made | East + West strings where both exist, else the inverter reading | Solar tab |
+
+## Known, intended differences
+- Overview "Solar today" is the inverter's own daily counter; other figures add up the 10-minute readings. A Data check compares them.
+- Projection (months ahead) has its own seasonal solar and load model; it is never used for the next 48 hours.
+- Battery efficiency: the planner uses the learned fit (`lossFit_`); scoring calibrates a per-day value (`calibrateEta_`) so the Solis path reproduces what it really cost.
+- Half hours rebuilt from saved weather use today's calibration, because the calibration at the time was not saved.
+- Typical half-hourly load: the planner uses `loadModel_` (weekday-weighted); the Base load page shows a plain average of saved days.
