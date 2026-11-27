@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '249';
-var BUILD_ID = '0abf5fc318';
-var BUILD_TIME = '2026-11-27 15:22 UTC';
+var BUILD_NO = '251';
+var BUILD_ID = '86ec72ffb2';
+var BUILD_TIME = '2026-11-27 15:31 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2877,6 +2877,7 @@ function thermalFit_(rows) {
     if (coef.gw !== undefined) kw = coef.gw;
     if (cols.some(function (c) { return /^q\d$/.test(c); })) kwq = [0, 1, 2, 3].map(function (p) { return coef['q' + p] || 0; });
   }
+  if (kk !== null && kk < 0.02) kk = null;   // slower than about 50 hours to lose two thirds of the gap is not a real room, it is noise (e.g. heating hidden in the heater-off stretches)
   if (kk !== null && kk <= 0) kk = null;   // heat loss is fitted from heater-off spells alone, so it shows even before any heating spell is seen
   if (kk !== null && ons.length) {
     var tot = 0, cnt = 0;
@@ -2906,13 +2907,13 @@ function shInferHeat_(rows) {
     }
     return null;
   }
-  // Billy's rule: the heater counts as on only when the room rose by 2°C or more within half an hour (4°C an hour).
+  // Billy's rule, lowered 27 Nov: the heater counts as on when the room rose by 1°C or more within half an hour (2°C an hour).
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     if (r.power !== null) { r.heat = r.power > 50; continue; }
     if (r.on === false) { r.heat = false; continue; }
     var rate = rateAt(i);
-    r.heat = rate === null ? null : rate >= 4;
+    r.heat = rate === null ? null : rate >= 2;
   }
   return rows;
 }
