@@ -1062,6 +1062,12 @@ function solarForecast_() {
     return fb;
   }
   var rc = null; try { rc = learnedRoofCal_(); } catch (er) { rc = null; }
+  // the roofs' own learned corrections are scaled so that, added up, they agree with what the whole system has learned (one record, one total)
+  var anchor = 1;
+  if (rc && CONFIG.arrays.every(function (a) { return rc[a.name] && rc[a.name].days >= 3; })) {
+    var kw = 0, kb = 0; CONFIG.arrays.forEach(function (a) { kw += a.kwp; kb += a.kwp * rc[a.name].cal; });
+    if (kb > 0) anchor = Math.max(0.85, Math.min(1.18, cal / (kb / kw)));
+  }
   out.__roofU = {}; out.__roofF = {};
   CONFIG.arrays.forEach(function (a) {
     var byHourEnd = om.arrays[a.name] || {}, rcc = rc && rc[a.name] && rc[a.name].days >= 3 ? rc[a.name] : null;
@@ -1072,7 +1078,7 @@ function solarForecast_() {
       var w = byHourEnd[hourEnd];
       if (w === undefined) continue;
       // this roof on its own: its size, its own sunlight, and the correction it has learned for that hour of the day (the shared one until it has 3 days of its own readings)
-      var u = a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s)), f = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] : cal);
+      var u = a.kwp * (w / 1000) * CONFIG.pvPerformance * shade_(new Date(s)), f = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] * anchor : cal);
       out.__roofU[a.name][s] = u; out.__roofF[a.name][s] = f;
       out[s] = (out[s] || 0) + f;   // the whole-system forecast IS the roofs added up
     }
@@ -1141,8 +1147,11 @@ function shade_(d) {
 function logPvCheck_(now, pv, m) {
   var s = slotStart_(now);
   if (pv[s] === undefined || m.pvKw === null || m.pvKw === undefined) return;
-  var cal = pv.__cal || 1;
-  sheet_('PVCheck').appendRow([now, pv[s] / cal, m.pvKw, m.socPct]);
+  // the forecast before ANY correction: the two roofs' raw figures added up (so the learned whole-system correction never feeds on its own output)
+  var u = pv.__roofU, raw = 0, have = false;
+  if (u) Object.keys(u).forEach(function (r) { if (u[r] && u[r][s] !== undefined) { raw += u[r][s]; have = true; } });
+  if (!have) raw = pv[s] / (pv.__cal || 1);
+  sheet_('PVCheck').appendRow([now, raw, m.pvKw, m.socPct]);
 }
 
 /** Pure maths so it can be tested: rows of {t (ms), fc, act, soc, dayKey}. */
@@ -2069,9 +2078,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '237';
-var BUILD_ID = '47eec86fd9';
-var BUILD_TIME = '2026-11-27 12:29 UTC';
+var BUILD_NO = '238';
+var BUILD_ID = '4ef96c7f36';
+var BUILD_TIME = '2026-11-27 12:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5081,6 +5090,11 @@ function saveBlend_(start, now, pv) {
       R.om.push(Math.round(orr * 1000) / 1000); R.sc.push(cr === null ? null : Math.round(cr * 1000) / 1000); R.ens.push(er === null ? null : Math.round(er * 1000) / 1000); R.blend.push(br === null ? null : Math.round(br * 1000) / 1000);
     });
   }
+  // the whole-system blend and ensemble line ARE the two roofs added up, so all three always agree
+  for (var q = 0; q < BLEND_SLOTS; q++) {
+    var be = roofs.east.blend[q], bw = roofs.west.blend[q]; if (be !== null && bw !== null) bl[q] = Math.round((be + bw) * 1000) / 1000;
+    var ee = roofs.east.ens[q], ew = roofs.west.ens[q]; if (ee !== null && ew !== null) en[q] = Math.round((ee + ew) * 1000) / 1000;
+  }
   var rj = {}; ['east', 'west'].forEach(function (r) { var R = roofs[r]; rj[r] = { om: R.om, sc: R.anySc ? R.sc : null, ens: R.anyEns ? R.ens : null, blend: R.blend }; });
   sheet_('BlendForecasts').appendRow([start, now, JSON.stringify(om), anySc ? JSON.stringify(sc) : '', anyEns ? JSON.stringify(en) : '', JSON.stringify(bl), JSON.stringify(st.w), JSON.stringify(rj)]);
 }
@@ -5318,6 +5332,11 @@ function getSolarModel(key, dateStr) {
   var bline = blendDayLine_(bsn, start, nowSlot); out.day.blendFc = adj_(bline.blend); out.day.feeds = { om: adj_(bline.om), sc: adj_(bline.sc), ens: adj_(bline.ens) };
   // each roof's own blend and Solcast view (from that roof's own saved feeds)
   ['east', 'west'].forEach(function (rn) { var rl2 = blendDayLine_(blendRoofSnaps_(bsn, rn), start, nowSlot); out.day[rn + 'Feeds'] = { blend: adj_(rl2.blend), sc: adj_(rl2.sc), ens: adj_(rl2.ens), om: adj_(rl2.om) }; });
+  // all panels = east + west for every blend line too (older saved rows were mixed for the whole system on its own)
+  function sumLine_(a, b, fb) { return (fb || []).map(function (v, i) { var x = a && a[i], y = b && b[i]; return x !== null && x !== undefined && y !== null && y !== undefined ? Math.round((x + y) * 1000) / 1000 : v; }); }
+  var EF = out.day.eastFeeds, WF = out.day.westFeeds;
+  out.day.blendFc = sumLine_(EF.blend, WF.blend, out.day.blendFc);
+  ['om', 'sc', 'ens'].forEach(function (f) { out.day.feeds[f] = sumLine_(EF[f], WF[f], out.day.feeds[f]); });
   var bs = sheet_('BlendScores'), bsl = bs.getLastRow(); out.blend = { state: blendState_(), history: bsl >= 2 ? bs.getRange(Math.max(2, bsl - 13), 1, Math.min(14, bsl - 1), 10).getValues().map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), days: r[1], n: r[2], om: r[3], sc: r[4], ens: r[5], blend: r[6], wom: r[7], wsc: r[8], wens: r[9] }; }) : [] };
   // the other weather models, and which has been closest
   var msnaps = [], ml = sheet_('WeatherModels').getLastRow();
