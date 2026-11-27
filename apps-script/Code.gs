@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '252';
-var BUILD_ID = '22d839ff81';
-var BUILD_TIME = '2026-11-27 19:39 UTC';
+var BUILD_NO = '253';
+var BUILD_ID = '7b7a62f751';
+var BUILD_TIME = '2026-11-27 19:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4145,9 +4145,9 @@ function tariffOtherExports_() {
     if (!name || r[1] === '' || isNaN(rate) || map[need] === undefined) return;
     out.push({ name: name, rate: rate, sid: map[need], needs: need ? String(r[2]).trim() : 'any' });
   });
-  // EDF's published SEG deals (EDF page, 27 Nov 2026). EDF's price feed has no export products, so they are built in; a row of the same name in the sheet replaces one.
+  // EDF's SEG deals open to Dad (EDF page, 27 Nov 2026; the 18p Export Exclusive needs a Contact Solar purchase after 2 Mar 2026 and the 13p one is withdrawn, so neither is listed). EDF's price feed has no export products, so they are built in; a row of the same name in the sheet replaces one.
   var have = {}; out.forEach(function (o) { have[o.name.toLowerCase()] = 1; });
-  [['EDF Export Exclusive 12m V3 (check eligibility)', 18, 'edf'], ['EDF Export 12m V2 (existing EDF customers)', 13, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any']].forEach(function (d) {
+  [['EDF SEG Export Variable Value (EDF customers)', 5.6, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any']].forEach(function (d) {
     if (!have[d[0].toLowerCase()]) out.push({ name: d[0], rate: d[1], sid: d[2], needs: d[2] === 'edf' ? 'EDF' : 'any' });
   });
   return out;
