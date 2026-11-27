@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '251';
-var BUILD_ID = '86ec72ffb2';
-var BUILD_TIME = '2026-11-27 15:31 UTC';
+var BUILD_NO = '252';
+var BUILD_ID = '22d839ff81';
+var BUILD_TIME = '2026-11-27 19:39 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4140,11 +4140,15 @@ function tariffScanRun_(now) {
 /** Rows of the OtherExports sheet: name, p/kWh paid for export, and which import supplier it needs (octopus, edf, eonnext, or any). */
 function tariffOtherExports_() {
   var sh = sheet_('OtherExports'), last = sh.getLastRow(), out = [], map = { octopus: 'octopus', edf: 'edf', 'e.on next': 'eonnext', eon: 'eonnext', eonnext: 'eonnext', any: 'any', '': 'any' };
-  if (last < 2) return out;
-  sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) {
+  if (last >= 2) sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) {
     var name = String(r[0] || '').trim(), rate = Number(r[1]), need = String(r[2] || '').trim().toLowerCase();
     if (!name || r[1] === '' || isNaN(rate) || map[need] === undefined) return;
     out.push({ name: name, rate: rate, sid: map[need], needs: need ? String(r[2]).trim() : 'any' });
+  });
+  // EDF's published SEG deals (EDF page, 27 Nov 2026). EDF's price feed has no export products, so they are built in; a row of the same name in the sheet replaces one.
+  var have = {}; out.forEach(function (o) { have[o.name.toLowerCase()] = 1; });
+  [['EDF Export Exclusive 12m V3 (check eligibility)', 18, 'edf'], ['EDF Export 12m V2 (existing EDF customers)', 13, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any']].forEach(function (d) {
+    if (!have[d[0].toLowerCase()]) out.push({ name: d[0], rate: d[1], sid: d[2], needs: d[2] === 'edf' ? 'EDF' : 'any' });
   });
   return out;
 }
