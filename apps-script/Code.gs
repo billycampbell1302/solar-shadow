@@ -1221,6 +1221,10 @@ function setup() {
     SolcastSnaps: SOLCAST_HEAD,
     ForecastCompare: COMPARE_HEAD,
     Rates: ['checked', 'tariff', 'config_night_p', 'octopus_night_p', 'config_day_p', 'octopus_day_p', 'result'],
+    PVDetail: PVDETAIL_HEAD,
+    RawHourly: RAWHOURLY_HEAD,
+    WeatherFc: WXFC_HEAD,
+    WeatherActual: WXACT_HEAD,
     Raw: ['time', 'json'],
     Log: ['time', 'level', 'message']
   };
@@ -1260,7 +1264,7 @@ function tickBody_() {
   try {
     var now = new Date();
     var reading = null;
-    try { reading = readSolis_(); logReading_(now, reading); props.setProperty('FAILS', '0'); }
+    try { reading = readSolis_(); logReading_(now, reading); props.setProperty('FAILS', '0'); try { captureReading_(now, reading); } catch (ec) { log_('WARN', 'capture: ' + String(ec.message).slice(0, 120)); } }
     catch (e) { fail_('Solis read failed: ' + e.message); }
     // Record the reading as soon as it is saved, so "latest reading" is true even if planning below is slow or fails.
     if (reading) props.setProperty('LAST_READING', JSON.stringify({ time: now.toISOString(), m: reading.m }));
@@ -1270,6 +1274,7 @@ function tickBody_() {
       try {
         try { maybeRefreshPrices_(now); } catch (e2) { fail_('Price refresh failed: ' + e2.message); }
         runPlan_(now, reading.m);
+        try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
     }
@@ -1537,6 +1542,7 @@ function dailyChecksBody_() {
   try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
   try { checkRates(); } catch (e2) { log_('WARN', 'checkRates: ' + e2.message); }
+  try { captureWeatherActual_(); } catch (e3) { log_('WARN', 'weather actual: ' + String(e3.message).slice(0, 120)); }
 }
 
 function weeklyLearn() { return jobRun_('weeklyLearn', weeklyLearnBody_); }
@@ -1556,6 +1562,7 @@ function prune_() {
   pruneOld_('Summerhouse', 180);
   pruneOld_('ReadingsHist', 120);
   pruneOld_('DayPacks', 120);
+  pruneOld_('RawHourly', 60);
   var cutoff = new Date().getTime() - CONFIG.shadow.keepForecastDays * 24 * 3600e3;
   ['Forecasts', 'Plans', 'PVCheck', 'SolcastSnaps', 'Runs'].forEach(function (name) {
     var sh = sheet_(name), last = sh.getLastRow();
@@ -1982,9 +1989,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '208';
-var BUILD_ID = 'ba5954e741';
-var BUILD_TIME = '2026-11-27 09:10 UTC';
+var BUILD_NO = '211';
+var BUILD_ID = '9152e734c1';
+var BUILD_TIME = '2026-11-27 09:25 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4676,6 +4683,104 @@ function getGasTariffs(key, force) {
   } catch (e) { r = { error: String(e.message).slice(0, 200), made: now, deals: [], usage: { days: 0 } }; }
   if (!r.error) props.setProperty('GAS_RESULT', JSON.stringify({ at: now, r: r }));
   return r;
+}
+
+
+// ======== Capture.gs ========
+/**
+ * Capture.gs - extra data collected only so the solar prediction (and later the planner) can be made better.
+ * Nothing here changes how the system is run or what is shown; every function is wrapped by its caller so a failure here can never stop a reading.
+ *
+ *  PVDetail     every reading: each panel string on its own (string 1 and 2), volts and amps, inverter state, temperatures, and a guess at
+ *               whether the inverter was holding solar back (battery full, nothing going to or from the grid).
+ *  RawHourly    once an hour: every numeric field the inverter sent, so any field we wish we had logged can be found later.
+ *  WeatherFc    once an hour: the weather the forecast was built from (sunlight on each roof, cloud, temperature, wind, rain) for the next 24 hours.
+ *  WeatherActual once a day: what the weather really was, to put beside WeatherFc. Separates "the weather forecast was wrong" from "our roof model was wrong".
+ */
+
+var PVDETAIL_HEAD = ['time', 'string1_kw', 'string2_kw', 'string1_v', 'string1_a', 'string2_v', 'string2_a', 'inverter_state', 'inverter_temp_c', 'battery_temp_c', 'soc_pct', 'batt_kw', 'grid_kw', 'load_kw', 'solar_limited_guess'];
+var RAWHOURLY_HEAD = ['time', 'json'];
+var WXFC_HEAD = ['made', 'first_hour_ms', 'json'];
+var WXACT_HEAD = ['date', 'made', 'json'];
+
+function capPick_(d, names) { var r = num_(d, names); return r ? r.v : ''; }
+function capKw_(d, names) { var v = kw_(d, names); return v === null || v === undefined ? '' : Math.round(v * 1000) / 1000; }
+
+/** Pure: one PVDetail row from the inverter's raw reply and the mapped reading. */
+function capturePvRow_(nowMs, d, m) {
+  var soc = m.socPct, limited = '';
+  if (soc !== null && soc !== undefined && m.battKw !== null && m.gridKw !== null && m.battKw !== undefined && m.gridKw !== undefined) limited = (soc >= 98 && Math.abs(m.battKw) < 0.3 && Math.abs(m.gridKw) < 0.3) ? 1 : 0;
+  return [new Date(nowMs), capKw_(d, ['pow1', 'pv1Power', 'pPv1']), capKw_(d, ['pow2', 'pv2Power', 'pPv2']),
+    capPick_(d, ['uPv1', 'pv1Voltage']), capPick_(d, ['iPv1', 'pv1Current']), capPick_(d, ['uPv2', 'pv2Voltage']), capPick_(d, ['iPv2', 'pv2Current']),
+    capPick_(d, ['state', 'inverterState', 'currentState']), capPick_(d, ['inverterTemperature', 'inverterTemp']), capPick_(d, ['batteryTemperature', 'bmsBatteryTemp', 'batteryTemp']),
+    soc === null || soc === undefined ? '' : soc, m.battKw === null || m.battKw === undefined ? '' : m.battKw, m.gridKw === null || m.gridKw === undefined ? '' : m.gridKw, m.loadKw === null || m.loadKw === undefined ? '' : m.loadKw, limited];
+}
+
+/** Called after every saved reading. */
+function captureReading_(now, reading) {
+  var d = reading.raw || {}, ms = now.getTime(), props = PropertiesService.getScriptProperties();
+  var row = capturePvRow_(ms, d, reading.m);
+  sheet_('PVDetail').appendRow(row);
+  // once an hour, keep every numeric field the inverter sent
+  var hour = Math.floor(ms / 3600e3);
+  if (Number(props.getProperty('CAP_RAW_HOUR') || 0) !== hour) {
+    var o = {}; Object.keys(d).forEach(function (k) { var v = d[k]; if (v !== null && v !== '' && typeof v !== 'object' && !isNaN(Number(v))) o[k] = Number(v); });
+    var js = JSON.stringify(o); if (js.length > 40000) js = js.slice(0, 40000);
+    sheet_('RawHourly').appendRow([now, js]); props.setProperty('CAP_RAW_HOUR', String(hour));
+  }
+}
+
+/** Pure: the weather the forecast holds for the next 24 whole hours from nowMs. om = the parsed Open-Meteo shape (arrays, temps, wx). */
+function wxHourSnap_(om, nowMs) {
+  var first = Math.floor(nowMs / 3600e3) * 3600e3, o = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [] };
+  var names = CONFIG.arrays.map(function (a) { return a.name; });
+  function r1(v) { return v === null || v === undefined ? null : Math.round(v * 10) / 10; }
+  for (var i = 0; i < 24; i++) {
+    var ms = first + i * 3600e3, w = (om.wx && om.wx[ms]) || [];
+    o.gE.push(r1(om.arrays[names[0]] ? om.arrays[names[0]][ms] : null)); o.gW.push(r1(om.arrays[names[1]] ? om.arrays[names[1]][ms] : null));
+    o.sw.push(r1(w[1])); o.cloud.push(r1(w[2])); o.temp.push(r1(om.temps ? om.temps[ms] : null)); o.wind.push(r1(w[0])); o.rain.push(r1(w[4]));
+  }
+  return { first: first, data: o };
+}
+
+function captureWeatherForecast_(now) {
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime(), hour = Math.floor(ms / 3600e3);
+  if (Number(props.getProperty('CAP_WX_HOUR') || 0) === hour) return;
+  var om = omForecast_(); if (!om || !om.arrays) return;
+  var s = wxHourSnap_(om, ms);
+  sheet_('WeatherFc').appendRow([now, s.first, JSON.stringify(s.data)]); props.setProperty('CAP_WX_HOUR', String(hour));
+}
+
+/** Pure: whole past days (UTC dates before todayStr) found in the two replies, as { 'YYYY-MM-DD': {gE,gW,sw,cloud,temp,wind,rain} }, skipping dates already saved. */
+function wxActualDays_(raw, todayStr, have) {
+  var out = {}, names = CONFIG.arrays.map(function (a) { return a.name; }), keys = ['gE', 'gW'];
+  names.forEach(function (n, ai) {
+    var j = raw[n]; if (!j || !j.hourly) return; var h = j.hourly;
+    for (var i = 0; i < h.time.length; i++) {
+      var day = String(h.time[i]).slice(0, 10); if (day >= todayStr || have[day]) continue;
+      var o = out[day] || (out[day] = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [] }), hr = Number(String(h.time[i]).slice(11, 13));
+      function r1(v) { return v === null || v === undefined ? null : Math.round(v * 10) / 10; }
+      o[keys[ai] || 'gE'][hr] = r1(h.global_tilted_irradiance[i]);
+      if (ai === 0) { o.sw[hr] = r1(h.shortwave_radiation[i]); o.cloud[hr] = r1(h.cloud_cover[i]); o.temp[hr] = r1(h.temperature_2m[i]); o.wind[hr] = r1(h.wind_speed_10m[i]); o.rain[hr] = r1(h.precipitation[i]); }
+    }
+  });
+  Object.keys(out).forEach(function (d) { if (out[d].gE.length < 24 || out[d].sw.length < 24) delete out[d]; });
+  return out;
+}
+
+/** Run each morning: save what the weather really was for the last few days not yet saved. */
+function captureWeatherActual_() {
+  var sh = sheet_('WeatherActual'), last = sh.getLastRow(), have = {};
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0])] = 1; });
+  var raw = {};
+  CONFIG.arrays.forEach(function (a) {
+    var url = omUrl_(a).replace('forecast_days=3', 'past_days=3&forecast_days=1'), res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Open-Meteo HTTP ' + res.getResponseCode());
+    raw[a.name] = JSON.parse(res.getContentText());
+  });
+  var days = wxActualDays_(raw, Utilities.formatDate(new Date(), 'GMT', 'yyyy-MM-dd'), have), n = 0;
+  Object.keys(days).sort().forEach(function (d) { sh.appendRow([d, new Date(), JSON.stringify(days[d])]); n++; });
+  return n;
 }
 
 
