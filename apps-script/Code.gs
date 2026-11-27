@@ -93,7 +93,7 @@ var CONFIG = {
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
     capKwh: 14.4, reserveFrac: 0.11,
     maxChargeKw: 5, maxDischargeKw: 5,   // CONFIRM from the battery and inverter settings
-    exportLimitKw: 6, exportDailyKwh: 6, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
+    exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
   },
 
   // Tariffs projection (Projection.gs). extraKwhPerDay: add the electric car if the recorded days do not include it yet.
@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '245';
-var BUILD_ID = '97b44019d6';
-var BUILD_TIME = '2026-11-27 13:53 UTC';
+var BUILD_NO = '246';
+var BUILD_ID = 'b9e418ffae';
+var BUILD_TIME = '2026-11-27 14:32 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3975,7 +3975,7 @@ function tariffUsage_(now) {
     if (day) days.unshift(day);
   }
   if (sh && fresh.length) { try { if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, 2).setValues([['date', 'usage']]); var at = sh.getLastRow() + 1; sh.getRange(at, 1, fresh.length, 2).setValues(fresh.map(function (r) { return [String(r[0]), r[1]]; })); } catch (e1) { log_('WARN', 'tariff usage not saved: ' + e1.message); } }
-  var dcap = CONFIG.planner.exportDailyKwh;   // UKPN limit per day: scale each day's estimated export down to it
+  var dcap = CONFIG.planner.exportDailyKwh;   // a daily energy limit, if one is set (0 = none; the agreed limit is 6 kW of power): scale each day's estimated export down to it
   if (dcap > 0) days.forEach(function (d) { var tot = 0; d.slots.forEach(function (s) { tot += s.est; }); if (tot > dcap) d.slots.forEach(function (s) { s.est *= dcap / tot; }); });
   return days;
 }
@@ -4273,7 +4273,7 @@ function getTariffs(key) {
  *
  * Prices: fixed deals stay flat for their term, then follow the variable path. Variable, tracker and half-hourly deals follow the
  * PriceOutlook sheet (price level against today's rates, by month). Low and high scenarios widen the further ahead it looks.
- * Export: per day, solar left after the house, capped at CONFIG.planner.exportDailyKwh (UKPN limit), over dull / normal / bright days.
+ * Export: per day, solar left after the house, capped at CONFIG.planner.exportDailyKwh when one is set (0 = no daily limit; the agreed limit is 6 kW of power), over dull / normal / bright days.
  *
  * Simplifications, all shown on the page: the time-of-day shape of the house's purchases is held at what the recent days showed;
  * a day is balanced as solar - house use (the battery moves energy within the day); the car is only included if the recorded days
