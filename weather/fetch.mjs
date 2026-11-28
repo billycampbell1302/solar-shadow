@@ -43,3 +43,18 @@ try {
   if (done) fs.writeFileSync('live/models.json', JSON.stringify({ made: Date.now(), models: MODELS, raw: modelsRaw, roofs }));
   console.log(done ? 'Saved live/models.json (roofs: ' + Object.keys(roofs).join(', ') + ')' : `Models not saved (${last}); keeping the old copy.`);
 } catch (e) { console.log('Models step skipped:', String(e.message || e)); }
+
+// What the weather really was over the last three days (and today so far), for the Weather and sunlight tab's solid line. Never stops the main copy.
+try {
+  const actual = {};
+  for (const a of sites.arrays) {
+    const u3 = `https://api.open-meteo.com/v1/forecast?latitude=${sites.lat}&longitude=${sites.lon}&hourly=${VARS}&wind_speed_unit=ms&tilt=${a.tilt}&azimuth=${a.azimuth}&past_days=3&forecast_days=1&timezone=GMT`;
+    for (let k = 0; k < 3 && !actual[a.name]; k++) {
+      if (k) await sleep(8000 * k);
+      try { const r3 = await fetch(u3); if (r3.ok) actual[a.name] = JSON.parse(await r3.text()); } catch (e) { /* try again */ }
+    }
+    await sleep(1500);
+  }
+  if (Object.keys(actual).length === sites.arrays.length) { fs.writeFileSync('live/weather-actual.json', JSON.stringify({ made: Date.now(), raw: actual })); console.log('Saved live/weather-actual.json'); }
+  else console.log('Past weather not saved; keeping the old copy.');
+} catch (e) { console.log('Past weather step skipped:', String(e.message || e)); }

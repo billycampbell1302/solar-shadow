@@ -2109,9 +2109,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '253';
-var BUILD_ID = '7b7a62f751';
-var BUILD_TIME = '2026-11-27 19:43 UTC';
+var BUILD_NO = '254';
+var BUILD_ID = '768c8f6c63';
+var BUILD_TIME = '2026-11-28 08:47 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4912,11 +4912,18 @@ function captureWeatherActual_() {
   var sh = sheet_('WeatherActual'), last = sh.getLastRow(), have = {};
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0])] = 1; });
   var raw = {};
-  CONFIG.arrays.forEach(function (a) {
-    var url = omUrl_(a).replace('forecast_days=3', 'past_days=3&forecast_days=1'), res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) throw new Error('Open-Meteo HTTP ' + res.getResponseCode());
-    raw[a.name] = JSON.parse(res.getContentText());
-  });
+  try {
+    CONFIG.arrays.forEach(function (a) {
+      var url = omUrl_(a).replace('forecast_days=3', 'past_days=3&forecast_days=1'), res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) throw new Error('Open-Meteo HTTP ' + res.getResponseCode());
+      raw[a.name] = JSON.parse(res.getContentText());
+    });
+  } catch (eDirect) {
+    // Open-Meteo often refuses Google's shared addresses, so fall back to the copy the GitHub job saves (live/weather-actual.json)
+    var f = null; try { f = ghReadJson_('live/weather-actual.json'); } catch (eGh) { throw new Error(String(eDirect.message) + '; GitHub copy: ' + String(eGh.message).slice(0, 80)); }
+    if (!f || !f.raw || !(new Date().getTime() - f.made < 36 * 3600e3)) throw new Error(String(eDirect.message) + '; GitHub copy missing or old');
+    raw = f.raw;
+  }
   var days = wxActualDays_(raw, Utilities.formatDate(new Date(), 'GMT', 'yyyy-MM-dd'), have), n = 0;
   Object.keys(days).sort().forEach(function (d) { sh.appendRow([d, new Date(), JSON.stringify(days[d])]); n++; });
   return n;
@@ -5892,6 +5899,7 @@ var SETUP_ACTIONS = {
   pushPredbatInputs: { label: 'Send days to Predbat', help: 'Hands finished days to the GitHub replay.' },
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
+  weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
   restoreHistory: { label: 'Restore results history', help: 'Re-scores the last 7 finished days from the data still held, so a missing day (such as a night the evening job failed) appears again in Daily results. Safe to press more than once.' },
   octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
   tuyaLoginStart: { label: 'Start Smart Life sign-in', help: 'Shows a QR code. Scan it in the Smart Life app (Me, scan icon, top right) and approve. This only signs the app in to read.' },
@@ -5972,6 +5980,7 @@ function runSetupAction(name) {
     else if (name === 'pushPredbatInputs') res = pushPredbatInputs();
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
+    else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') { rescoreRecent(7); res = 'Re-scored the last 7 finished days. Check Daily results.'; }
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
     else if (name === 'summerhouseTest') res = summerhouseTest();
