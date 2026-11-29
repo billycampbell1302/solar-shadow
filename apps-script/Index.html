@@ -748,7 +748,7 @@
   </div>
 
   <div id="viewSetup" hidden>
-    <section><h2>Appearance</h2><div class="sub">Light or dark. Automatic follows the phone.</div><div class="card" style="margin-top:10px"><button class="btn" type="button" id="themeBtn">Appearance</button></div></section>
+    <section><h2>Appearance</h2><div class="sub">Light or dark. Automatic follows the phone.</div><div class="card" style="margin-top:10px"><button class="btn" type="button" id="themeBtn">Appearance</button> <button class="btn" type="button" id="reloadBtn">Get the latest version of the app</button></div></section>
     <section>
       <h2>Setup</h2>
       <div class="sub">Everything needed to get going, in one place. Keys are stored privately in this Google project and are never shown again, in the page or in any message.</div>
@@ -2237,6 +2237,7 @@
   // phone bottom bar and "More" sheet
   Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-t'); if (t === 'more') $('moreSheet').hidden = !$('moreSheet').hidden; else showTab(t); window.scrollTo(0, 0); }); });
   Array.prototype.forEach.call(document.querySelectorAll('#moreSheet button[data-t]'), function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-t')); window.scrollTo(0, 0); }); });
+  $('reloadBtn').addEventListener('click', function () { $('reloadBtn').textContent = 'Reloading…'; try { location.replace(location.pathname + (location.search ? location.search.replace(/[?&]v=\d+/, '') + '&' : '?') + 'v=' + Date.now() + (location.hash || '')); } catch (e) { location.reload(); } });
   $('themeBtn').addEventListener('click', function () { var cur = document.documentElement.getAttribute('data-theme') || ''; themePref = cur === 'light' ? 'dark' : 'light'; try { localStorage.setItem('theme', themePref); } catch (e) {} applyTheme(); if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); } });
   applyTheme();
   // pull down to refresh (only when opened from the Home Screen, where the browser has no refresh of its own)
