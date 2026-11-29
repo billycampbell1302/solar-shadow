@@ -28,3 +28,5 @@ Rule: a figure is worked out in ONE place. Everything else reads or sums it. If 
 - Export income: real exported kWh (inverter counter, per half hour) x the published Agile Outgoing price for that half hour (Prices sheet; the typical price for that half hour if not yet published), counted from EXPORT_LIVE_FROM (default 2026-11-28). Before that date exports earn nothing, so past costs match what was really billed. One calculation (Score.gs scoreWindow_); Day, Overview and Results all read its result (Daily column export_income_p).
 - Export limit: 6 kW of power (DNO letter); there is no daily energy limit (exportDailyKwh = 0).
 - Typical half-hourly load: the planner uses `loadModel_` (weekday-weighted); the Base load page shows a plain average of saved days.
+
+- Car battery % and odometer: Tessie (read-only GET, api.tessie.com) saved to the CarLog sheet every half hour when changed; typed readings in the Cars tab go to the same CarLog, so the Cars tab has one source. Needs TESSIE_TOKEN and each car's VIN in Settings.

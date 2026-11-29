@@ -1386,6 +1386,7 @@ function tickBody_() {
         runPlan_(now, reading.m, reading.raw);
         try { captureWeatherModels_(now); } catch (em) { log_('WARN', 'weather models: ' + String(em.message).slice(0, 120)); }
         try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
+        try { tessieCaptureCars_(now); } catch (et) { log_('WARN', 'Tessie: ' + String(et.message).slice(0, 120)); }
         try { captureWeatherActualIfDue_(now); } catch (ea) { log_('WARN', 'past weather: ' + String(ea.message).slice(0, 160)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
@@ -2120,9 +2121,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '261';
-var BUILD_ID = '5cd16e33c4';
-var BUILD_TIME = '2026-11-29 14:01 UTC';
+var BUILD_NO = '262';
+var BUILD_ID = '917e712618';
+var BUILD_TIME = '2026-11-29 14:26 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5556,6 +5557,57 @@ function getCars(key) {
 }
 
 
+// ======== Tessie.gs ========
+/**
+ * Tessie: reads each car's battery % and odometer (miles) so the Cars tab does not need typed readings.
+ * READ-ONLY: only GET requests to api.tessie.com. Never sends a command to a car. Data calls use Tessie's saved copy and do not wake the car.
+ * Settings: TESSIE_TOKEN (secret), CAR_BILLY_VIN, CAR_DAD_VIN. A car with no VIN is skipped.
+ */
+
+/** Pure: battery % and odometer (miles) from a Tessie state reply (full vehicle data) or battery reply. { soc, odo } with null for anything missing. */
+function tessieParse_(j) {
+  if (!j || typeof j !== 'object') return { soc: null, odo: null };
+  var cs = j.charge_state || {}, vs = j.vehicle_state || {};
+  var soc = cs.battery_level !== undefined ? cs.battery_level : j.battery_level, odo = vs.odometer !== undefined ? vs.odometer : j.odometer;
+  soc = soc === null || soc === undefined || isNaN(Number(soc)) ? null : Math.round(Number(soc) * 10) / 10;
+  odo = odo === null || odo === undefined || isNaN(Number(odo)) ? null : Math.round(Number(odo) * 10) / 10;
+  return { soc: soc, odo: odo };
+}
+
+/** Pure: should this reading be written? Only when the battery moved by 1% or more, the odometer moved, or 6 hours have passed since the last one saved. */
+function tessieWorthSaving_(prev, cur, nowMs) {
+  if (cur.soc === null) return false;
+  if (!prev) return true;
+  if (nowMs - prev.t >= 6 * 3600e3) return true;
+  if (Math.abs(cur.soc - prev.soc) >= 1) return true;
+  return cur.odo !== null && prev.odo !== '' && prev.odo !== null && cur.odo !== prev.odo;
+}
+
+function tessieGet_(vin, path) {
+  var token = String(prop_('TESSIE_TOKEN', '') || '').trim();
+  if (!token) throw new Error('no Tessie token set');
+  var res = UrlFetchApp.fetch('https://api.tessie.com/' + encodeURIComponent(vin) + path, { method: 'get', headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Tessie HTTP ' + res.getResponseCode());
+  return JSON.parse(res.getContentText());
+}
+
+/** Each plan run (every half hour): read each car that has a VIN and save a CarLog row when it is worth saving. */
+function tessieCaptureCars_(now) {
+  if (!String(prop_('TESSIE_TOKEN', '') || '').trim()) return;
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime();
+  ['billy', 'dad'].forEach(function (id) {
+    var vin = String(prop_('CAR_' + id.toUpperCase() + '_VIN', '') || '').trim(); if (!vin) return;
+    var cur;
+    try { cur = tessieParse_(tessieGet_(vin, '/state?use_cache=true')); } catch (e1) { cur = null; }
+    if (!cur || cur.soc === null) { try { cur = tessieParse_(tessieGet_(vin, '/battery')); } catch (e2) { log_('WARN', 'Tessie ' + id + ': ' + String(e2.message).slice(0, 100)); return; } }
+    var prev = parseJson_(props.getProperty('TESSIE_LAST_' + id), null);
+    if (!tessieWorthSaving_(prev, cur, ms)) return;
+    sheet_('CarLog').appendRow([ms, id, cur.soc, cur.odo === null ? '' : cur.odo]);
+    props.setProperty('TESSIE_LAST_' + id, JSON.stringify({ t: ms, soc: cur.soc, odo: cur.odo === null ? '' : cur.odo }));
+  });
+}
+
+
 // ======== Loads.gs ========
 /**
  * Big loads: spots spells when the whole-house load sat well above its usual level and names the likely appliance from its size, length and time of day.
@@ -5880,6 +5932,9 @@ var SETTINGS = [
   { name: 'OCTOPUS_MPAN', label: 'Electricity MPAN', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: '13 digits, on the Octopus account page.' },
   { name: 'GAS_UNIT', label: 'Gas meter units (optional)', group: 'Octopus meter check (optional)', pattern: '^(m3|kwh)$', help: 'm3 or kwh. Leave empty and the app guesses from the size of the readings; set it if the gas use looks wrong.' },
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
+  { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
+  { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
+  { name: 'CAR_DAD_VIN', label: 'Dad\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'Same, for Dad\'s car. Leave empty until it is on Tessie.' },
   { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
   { name: 'SOLCAST_SITE_IDS', label: 'Solcast site IDs', group: 'Solcast forecast (optional, free)', pattern: '^[\\w-]+(\\s*,\\s*[\\w-]+)*$', help: 'One per roof, comma separated (east then west).' },
   { name: 'GITHUB_TOKEN', label: 'GitHub token', group: 'Predbat replay (optional, free)', secret: true, help: 'Fine-grained token for ONE private repo, Contents read and write.' },
