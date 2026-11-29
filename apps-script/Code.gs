@@ -2218,9 +2218,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '280';
-var BUILD_ID = '59f55963dc';
-var BUILD_TIME = '2026-11-29 19:20 UTC';
+var BUILD_NO = '281';
+var BUILD_ID = 'afe886af65';
+var BUILD_TIME = '2026-11-29 19:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6353,7 +6353,7 @@ function runSetupAction(name) {
     else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
-    else if (name === 'restoreHistory') { rescoreRecent(7); res = 'Re-scored the last 7 finished days. Check Daily results.'; }
+    else if (name === 'restoreHistory') res = restoreHistoryStart_();
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
@@ -6368,4 +6368,22 @@ function runSetupAction(name) {
     return { ok: false, name: name, message: msg.slice(0, 300) };
   }
   return { ok: true, name: name, result: res, ms: new Date().getTime() - t0 };
+}
+
+/** Re-scoring 7 days takes longer than a phone will wait, so it runs in the background: this starts it and returns; pressing the button again reports how it went. */
+function restoreHistoryStart_() {
+  var props = PropertiesService.getScriptProperties(), st = parseJson_(props.getProperty('RESTORE_STATE'), null), now = new Date().getTime();
+  if (st && st.state === 'running' && now - st.t < 8 * 60e3) return 'Still re-scoring in the background (started ' + Math.round((now - st.t) / 60e3) + ' min ago). Press again in a minute.';
+  if (st && st.state === 'done' && now - st.t < 30 * 60e3 && !st.shown) { st.shown = true; props.setProperty('RESTORE_STATE', JSON.stringify(st)); return 'Finished: re-scored ' + st.n + ' days. Check Daily results.'; }
+  if (st && st.state === 'error' && !st.shown) { st.shown = true; props.setProperty('RESTORE_STATE', JSON.stringify(st)); return 'It stopped with an error: ' + st.msg + ' Press again to retry.'; }
+  props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'running', t: now }));
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'restoreHistoryRun') ScriptApp.deleteTrigger(tr); });
+  ScriptApp.newTrigger('restoreHistoryRun').timeBased().after(5000).create();
+  return 'Started in the background. It takes a few minutes: press this button again shortly to see the result.';
+}
+function restoreHistoryRun() {
+  var props = PropertiesService.getScriptProperties(), t0 = new Date().getTime();
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'restoreHistoryRun') ScriptApp.deleteTrigger(tr); });
+  try { rescoreRecent(7); props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), n: 7 })); }
+  catch (e) { props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'error', t: t0, msg: String(e.message).slice(0, 160) })); }
 }
