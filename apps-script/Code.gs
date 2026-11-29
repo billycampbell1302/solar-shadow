@@ -110,6 +110,13 @@ function prop_(name, fallback) {
   var v = PropertiesService.getScriptProperties().getProperty(name);
   return v === null || v === '' ? fallback : v;
 }
+/** When Agile Outgoing started paying (EXPORT_LIVE_FROM, a date). Before it, exported energy earned nothing, so no past half hour is credited with a sale price. */
+function exportLiveMs_() {
+  var d = String(prop_('EXPORT_LIVE_FROM', '2026-11-28') || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = '2026-11-28';
+  return Utilities.parseDate(d + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
+}
+
 function plannerOverrides_() {
   var o = {}, k;
   for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
@@ -714,13 +721,13 @@ function scoreWindow_(act, forecastAt, over, rest) {
   var soc0 = act.socPct[0] / 100 * p.capKwh, socN = act.socPct[n] / 100 * p.capKwh, ev0 = endValueP(soc0, over);
   function adj(cost, socEnd) { return cost - endValueP(socEnd, over) + ev0; }   // energy left in the battery is worth something
 
-  var cash = 0, nosolar = 0, wear = 0, impKwh = 0, cheapKwh = 0, expKwh = 0, pvKwh = 0, loadKwh = 0, minImp = 1e9, k;
+  var cash = 0, nosolar = 0, wear = 0, impKwh = 0, cheapKwh = 0, expKwh = 0, expIncomeP = 0, pvKwh = 0, loadKwh = 0, minImp = 1e9, k;
   slots.forEach(function (s) { if (s.imp < minImp) minImp = s.imp; });
   slots.forEach(function (s) {
     cash += s.importKwh * s.imp - s.exportKwh * s.exp;
     nosolar += s.load * 0.5 * s.imp;           // the house's own use bought from the grid at that half hour's rate, no solar, no battery
     wear += s.dischargeKwh * p.wearPencePerKwh;
-    impKwh += s.importKwh; expKwh += s.exportKwh; pvKwh += s.pv * 0.5; loadKwh += s.load * 0.5;
+    impKwh += s.importKwh; expKwh += s.exportKwh; expIncomeP += s.exportKwh * s.exp; pvKwh += s.pv * 0.5; loadKwh += s.load * 0.5;
     if (s.imp <= minImp + 1e-9) cheapKwh += s.importKwh;
   });
   var solis = adj(cash + wear, socN);
@@ -788,7 +795,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     storedKwh: { solis: socN, ours: ours.socEnd, plain: plain.socEnd, perfect: best.socEnd },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
-    pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh,
+    pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh, exportIncomeP: expIncomeP,
     socStartPct: act.socPct[0], socEndPct: act.socPct[n], coverage: act.coverage, loadDerived: act.loadDerived
   };
 }
@@ -1457,7 +1464,7 @@ function runPlan_(now, m, raw) {
 
 var DAILY_HEAD = ['date', 'status', 'coverage_pct', 'forecast_cov_pct', 'soc_start_pct', 'soc_end_pct', 'pv_kwh', 'load_kwh',
   'import_kwh', 'import_cheap_kwh', 'export_kwh', 'solis_cost_p', 'ours_cost_p', 'perfect_cost_p', 'plain_cost_p',
-  'soc_cheap_end_solis', 'soc_cheap_end_ours', 'soc_cheap_end_perfect', 'hedge_used', 'notes', 'nosolar_cost_p', 'eta_cal'];
+  'soc_cheap_end_solis', 'soc_cheap_end_ours', 'soc_cheap_end_perfect', 'hedge_used', 'notes', 'nosolar_cost_p', 'eta_cal', 'export_income_p'];
 
 function localDate_(ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'yyyy-MM-dd'); }
 function dayStartMs_(dateStr) { return Utilities.parseDate(dateStr + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime(); }
@@ -1521,10 +1528,12 @@ function exportPriceKnown_(slotMs, refMs) {
 }
 
 function scoreCtx_() {
-  var pm = priceMap_(), typ = typicalExport_(pm);
+  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_();
   return {
     rateAt: function (ms) { return importRate_(new Date(ms)); },
     expAt: function (ms, refMs) {
+      // before Agile Outgoing started paying (EXPORT_LIVE_FROM) exported energy earned nothing, so it is worth nothing in the day's real cost
+      if (ms < liveMs) return 0;
       // what we knew at the time: real price if it had been published, else the typical price for that half hour
       if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms];
       return typ(new Date(ms));
@@ -1586,7 +1595,7 @@ function scoreTodayBody_() {
       standingP: standingAt_(localDate_(start)),
       paths: {}, oursActions: res.oursActions, coverage: round_(res.coverage, 3), forecastCoverage: round_(res.forecastCoverage, 3),
       pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2),
-      exportKwh: round_(res.exportKwh, 2), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
+      exportKwh: round_(res.exportKwh, 2), exportP: round_(res.exportIncomeP || 0, 1), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
@@ -1604,7 +1613,7 @@ function dailyRow_(date, res) {
     round_(res.pvKwh, 2), round_(res.loadKwh, 2), round_(res.importKwh, 2), round_(res.importCheapKwh, 2), round_(res.exportKwh, 2),
     round_(res.costP.solis, 1), round_(res.costP.ours, 1), round_(res.costP.perfect, 1), round_(res.costP.plain, 1),
     round_(res.socAtCheapEndPct.actual, 0), round_(res.socAtCheapEndPct.ours, 0), round_(res.socAtCheapEndPct.perfect, 0),
-    round_(res.hedgeUsed, 2), notes.join('; '), round_(res.nosolarCostP, 1), round_(res.etaCal, 3)];
+    round_(res.hedgeUsed, 2), notes.join('; '), round_(res.nosolarCostP, 1), round_(res.etaCal, 3), round_(res.exportIncomeP || 0, 1)];
 }
 
 /** Score a whole finished day and write it to Daily. Safe to run again: it replaces that day's row. */
@@ -1613,6 +1622,7 @@ function scoreDay_(dateStr) {
   var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), res = scoreRange_(start, end);
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
+  try { var hc = sh.getRange(1, DAILY_HEAD.length, 1, 1); if (String(hc.getValue()) !== DAILY_HEAD[DAILY_HEAD.length - 1]) hc.setValue(DAILY_HEAD[DAILY_HEAD.length - 1]); } catch (eh) { /* the heading is cosmetic */ }
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
   if (at > 0) {
     // What our software decided on a day is locked once the day has been scored: a later rescore (new benchmark, tuning, readings filled in) may refresh the
@@ -2109,9 +2119,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '254';
-var BUILD_ID = '768c8f6c63';
-var BUILD_TIME = '2026-11-28 08:47 UTC';
+var BUILD_NO = '256';
+var BUILD_ID = 'f9d859edae';
+var BUILD_TIME = '2026-11-29 10:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3140,7 +3150,7 @@ function dayPackBuild_(dateStr, now) {
   out.paths = { actual: dayArr_(res.paths.actual, 1, pathHave), ours: dayArr_(res.paths.ours, 1), perfect: dayArr_(res.paths.perfect, 1), plain: dayArr_(res.paths.plain, 1) };
   out.oursActions = res.oursActions;
   out.costP = { solis: round_(res.costP.solis, 1), ours: round_(res.costP.ours, 1), perfect: round_(res.costP.perfect, 1), plain: round_(res.costP.plain, 1) };
-  out.totals = { pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2), exportKwh: round_(res.exportKwh, 2), socStartPct: round_(res.socStartPct, 0), socEndPct: round_(res.socEndPct, 0) };
+  out.totals = { pvKwh: round_(res.pvKwh, 2), loadKwh: round_(res.loadKwh, 2), importKwh: round_(res.importKwh, 2), importCheapKwh: round_(res.importCheapKwh, 2), exportKwh: round_(res.exportKwh, 2), exportP: round_(res.exportIncomeP || 0, 1), socStartPct: round_(res.socStartPct, 0), socEndPct: round_(res.socEndPct, 0) };
   // A finished day has ONE set of figures: the row scored when the day closed (the same row the headline total adds up). The picture is built from the same
   // readings, but a later tuning change must not make the two disagree, so the saved row wins for the cost and energy totals.
   if (out.fullDay) {
@@ -3148,7 +3158,7 @@ function dayPackBuild_(dateStr, now) {
     if (dr && dr.status === 'ok' && dr.solis_cost_p !== '' && dr.ours_cost_p !== '' && dr.perfect_cost_p !== '') {
       out.costP = { solis: round_(Number(dr.solis_cost_p), 1), ours: round_(Number(dr.ours_cost_p), 1), perfect: round_(Number(dr.perfect_cost_p), 1), plain: round_(Number(dr.plain_cost_p), 1) };
       out.totals.pvKwh = round_(Number(dr.pv_kwh), 2); out.totals.loadKwh = round_(Number(dr.load_kwh), 2); out.totals.importKwh = round_(Number(dr.import_kwh), 2);
-      out.totals.importCheapKwh = round_(Number(dr.import_cheap_kwh), 2); out.totals.exportKwh = round_(Number(dr.export_kwh), 2); out.fromDaily = true;
+      out.totals.importCheapKwh = round_(Number(dr.import_cheap_kwh), 2); out.totals.exportKwh = round_(Number(dr.export_kwh), 2); if (dr.export_income_p !== '' && dr.export_income_p !== undefined) out.totals.exportP = round_(Number(dr.export_income_p), 1); out.fromDaily = true;
     }
   }
   out.live = dayLive_(out, s, start, full, now);
@@ -3162,8 +3172,8 @@ function dayPackBuild_(dateStr, now) {
 function dayLive_(out, s, start, full, now) {
   var st = standingAt_(out.date);
   var imp = 0, exp = 0, band = { cheap: 0, other: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
-  var cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; if (x.imp <= minP + 1e-9) band.cheap += x.importKwh; else band.other += x.importKwh; return c - e; });
-  var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), proj: null };
+  var expKwhSum = 0, cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) band.cheap += x.importKwh; else band.other += x.importKwh; return c - e; });
+  var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), proj: null };
   if (!out.fullDay) {
     var packs = [], k;
     for (k = 1; k <= 7; k++) { var c = dayCacheGet_(localDate_(start - k * 86400e3 + 12 * 3600e3)); if (c && c.pack && c.pack.fullDay && c.pack.importKwh && c.pack.exportKwh && c.pack.coverage >= 0.8) packs.push(c.pack); }
@@ -5887,6 +5897,7 @@ var SETTINGS = [
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
+  { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
   { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
 ];
 

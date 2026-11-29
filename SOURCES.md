@@ -25,5 +25,6 @@ Rule: a figure is worked out in ONE place. Everything else reads or sums it. If 
 - Projection (months ahead) has its own seasonal solar and load model; it is never used for the next 48 hours.
 - Battery efficiency: the planner uses the learned fit (`lossFit_`); scoring calibrates a per-day value (`calibrateEta_`) so the Solis path reproduces what it really cost.
 - Half hours rebuilt from saved weather use today's calibration, because the calibration at the time was not saved.
+- Export income: real exported kWh (inverter counter, per half hour) x the published Agile Outgoing price for that half hour (Prices sheet; the typical price for that half hour if not yet published), counted from EXPORT_LIVE_FROM (default 2026-11-28). Before that date exports earn nothing, so past costs match what was really billed. One calculation (Score.gs scoreWindow_); Day, Overview and Results all read its result (Daily column export_income_p).
 - Export limit: 6 kW of power (DNO letter); there is no daily energy limit (exportDailyKwh = 0).
 - Typical half-hourly load: the planner uses `loadModel_` (weekday-weighted); the Base load page shows a plain average of saved days.

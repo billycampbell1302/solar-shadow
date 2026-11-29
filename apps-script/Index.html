@@ -1103,7 +1103,7 @@
     var N = Math.max(48, P.n), pad = function (a) { var o = []; for (var i = 0; i < N; i++) o.push(a && a[i] !== undefined ? a[i] : null); return o; };
     var x = []; for (var i = 0; i < N; i++) x.push(hhmm(P.startMs + i * 1800e3));
     var tk = $('chDayPow').clientWidth < 460 ? [0, 12, 24, 36] : [0, 8, 16, 24, 32, 40];
-    var T = P.totals || {}, parts = [dayLabel(P.date) + ': solar made ' + fmt(T.pvKwh, 1) + ' kWh, house used ' + fmt(T.loadKwh, 1) + ' kWh, bought ' + fmt(T.importKwh, 1) + ' kWh (' + fmt(T.importCheapKwh, 1) + ' at the cheap rate), sold ' + fmt(T.exportKwh, 1) + ' kWh.'];
+    var T = P.totals || {}, parts = [dayLabel(P.date) + ': solar made ' + fmt(T.pvKwh, 1) + ' kWh, house used ' + fmt(T.loadKwh, 1) + ' kWh, bought ' + fmt(T.importKwh, 1) + ' kWh (' + fmt(T.importCheapKwh, 1) + ' at the cheap rate), sold ' + fmt(T.exportKwh, 1) + ' kWh' + (T.exportKwh > 0.05 && T.exportP !== undefined && T.exportP !== null ? ' for ' + gbp(T.exportP) + ' (average ' + fmt(T.exportP / T.exportKwh, 1) + 'p a kWh)' : '') + '.'];
     if (T.socStartPct !== null && T.socStartPct !== undefined) parts.push('Battery went from ' + fmt(T.socStartPct, 0) + '% to ' + fmt(T.socEndPct, 0) + '%.');
     $('daySummary').textContent = parts.join(' ');
     var warn = [];
@@ -1128,7 +1128,7 @@
       var pf = function (p) { return pounds(p); };
       lc.appendChild(el('div', { class: 'sub' }, P.fullDay ? 'What ' + dayLabel(P.date) + ' cost' : 'Cost so far today'));
       lc.appendChild(el('div', { class: 'num', style: 'font-size:28px;font-weight:650' }, pf(LV.totalP)));
-      lc.appendChild(el('div', { class: 'sub', style: 'line-height:1.5' }, 'Bought ' + pf(LV.importP) + ' (' + fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' kWh at the day rate), sold ' + pf(LV.exportP) + (P.live.exportP < 1 ? ' (export not approved yet)' : '') + ', standing charge ' + pf(LV.standingP) + '.'));
+      lc.appendChild(el('div', { class: 'sub', style: 'line-height:1.5' }, 'Bought ' + pf(LV.importP) + ' (' + fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' kWh at the day rate), sold ' + (LV.exportKwh > 0.05 ? fmt(LV.exportKwh, 1) + ' kWh for ' + pf(LV.exportP) + ' (average ' + fmt(LV.exportP / LV.exportKwh, 1) + 'p a kWh)' : 'nothing yet') + ', standing charge ' + pf(LV.standingP) + '.'));
       if (LV.proj) lc.appendChild(el('div', { style: 'margin-top:8px' }, 'On track for about ' + pf(LV.proj.totalP) + ' by midnight' + (LV.proj.days > 1 ? ' (between ' + pf(LV.proj.lowP) + ' and ' + pf(LV.proj.highP) + ' on the pattern of the last ' + LV.proj.days + ' days)' : ' (from the pattern of yesterday)') + '.'));
       else if (!P.fullDay) lc.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, 'The end-of-day estimate appears once a few finished days are saved.'));
       var cs = P.costP;
@@ -1320,8 +1320,8 @@
   }
   function renderHistory() {
     var rows = (D.daily || []).slice(-60), ok = rows.filter(function (r) { return r.status === 'ok'; }), t = $('tblDaily'); clear(t);
-    var head = el('tr'); ['Day', 'Solis AI', 'Ours', 'Predbat', 'Perfect', 'Plain', 'Ours saved', 'Predbat saved', 'Of possible', 'Battery at cheap-rate end (Solis / ours / Predbat / perfect)'].forEach(function (h) { head.appendChild(el('th', null, h)); }); t.appendChild(head);
-    if (!rows.length) { var e = el('tr'), c = el('td', null, 'No finished days yet.'); c.setAttribute('colspan', 10); c.className = 'muted'; e.appendChild(c); t.appendChild(e); }
+    var head = el('tr'); ['Day', 'Solis AI', 'Ours', 'Predbat', 'Perfect', 'Plain', 'Ours saved', 'Predbat saved', 'Of possible', 'Sold', 'Battery at cheap-rate end (Solis / ours / Predbat / perfect)'].forEach(function (h) { head.appendChild(el('th', null, h)); }); t.appendChild(head);
+    if (!rows.length) { var e = el('tr'), c = el('td', null, 'No finished days yet.'); c.setAttribute('colspan', 11); c.className = 'muted'; e.appendChild(c); t.appendChild(e); }
     rows.slice().reverse().forEach(function (r) {
       var tr = el('tr', r.status === 'ok' ? {} : { class: 'partial' }), sv = r.solis_cost_p - r.ours_cost_p, pot = r.solis_cost_p - r.perfect_cost_p;
       var d1 = el('td', null, dayLabel(r.date)); if (r.status !== 'ok') d1.appendChild(el('span', { class: 'tag', title: r.notes || '' }, 'partial'));
@@ -1331,6 +1331,7 @@
       var hasP = r.predbat_cost_p !== null && r.predbat_cost_p !== undefined, spb = r.solis_cost_p - r.predbat_cost_p;
       tr.appendChild(el('td', hasP ? { class: spb >= 0 ? 'pos' : 'neg' } : {}, hasP ? gbp(spb, true) : '–'));
       tr.appendChild(el('td', null, pot >= 10 ? Math.round(sv / pot * 100) + '%' : '–'));
+      tr.appendChild(el('td', null, r.export_kwh !== '' && r.export_kwh !== null && r.export_kwh !== undefined && Number(r.export_kwh) > 0.05 ? fmt(Number(r.export_kwh), 1) + ' kWh' + (r.export_income_p !== '' && r.export_income_p !== null && r.export_income_p !== undefined ? ' for ' + gbp(Number(r.export_income_p)) : '') : '–'));
       tr.appendChild(el('td', null, fmt(r.soc_cheap_end_solis, 0) + '% / ' + fmt(r.soc_cheap_end_ours, 0) + '% / ' + fmt(r.soc_cheap_end_predbat, 0) + '% / ' + fmt(r.soc_cheap_end_perfect, 0) + '%'));
       t.appendChild(tr);
     });
