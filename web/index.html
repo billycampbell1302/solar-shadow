@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '864cc4b9c1', u = new URL(location.href);
+    var id = 'bb8ef4e899', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1625,6 +1625,7 @@
   function linkBox(text, url) { var o = $('linkOut'); clear(o); if (!url) { o.textContent = text; return; } o.appendChild(document.createTextNode(text)); var i = el('input', { type: 'text', readonly: 'readonly', 'aria-label': 'View-only link' }); i.value = url; i.style.cssText = 'width:100%;margin-top:6px;font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--axis);background:var(--page);color:var(--ink)'; i.addEventListener('focus', function () { i.select(); }); o.appendChild(i); }
   $('linkMake').addEventListener('click', function () { gs('createViewLink', [], function (r) { linkBox('Link created. Select it and copy it:', r.url); }, function (e) { linkBox('Could not create it: ' + e); }); });
   $('linkDrop').addEventListener('click', function () { gs('removeViewLink', [], function () { linkBox('Link removed. Nobody else can open the app now.'); }, function (e) { linkBox('Could not remove it: ' + e); }); });
+  var freshAt = 0, freshAge = null;
   var curTab = 'dash', actTimer = null, VIEWS = { dash: ['viewDash', 'tabDash'], log: ['viewLog', 'tabLog'], act: ['viewAct', 'tabAct'], br: ['viewBr', 'tabBr'], tf: ['viewTf', 'tabTf'], car: ['viewCar', 'tabCar'], sh: ['viewSh', 'tabSh'], setup: ['viewSetup', 'tabSetup'] };
   function showTab(which) {
     curTab = which; var mainT = { dash: 1, log: 1, tf: 1, car: 1, sh: 1, act: 1 }; Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-t') === (mainT[which] ? which : ''))); }); $('moreSheet').hidden = true;
@@ -2127,6 +2128,7 @@
     if (d.setupDone === false) { var b0 = el('div', { class: 'banner' }); b0.appendChild(el('span', { class: 'ic' }, '!')); var sp = el('span', null, 'Setup is not finished, so there is no live data yet. '); if (ACC.owner) { var lk = el('a', { href: '#' }, 'Open Setup'); lk.addEventListener('click', function (e) { e.preventDefault(); showTab('setup'); }); sp.appendChild(lk); } b0.appendChild(sp); $('banners').appendChild(b0); }
     if (d.sample) banner('sample', '!', 'SAMPLE DATA. These numbers are synthetic and only show the layout. Nothing here is Dad\'s real result.');
     $('tariff').textContent = d.tariff || '–';
+    freshAt = Date.now(); freshAge = d.live ? d.live.ageMin : null;
     $('fresh').textContent = d.live ? (window.matchMedia && matchMedia('(max-width:470px)').matches ? '' : 'Updated ') + ago(d.live.ageMin) : 'No readings yet';
     $('exportState').textContent = d.exportEnabled ? 'on' : 'off';
     renderHero(); try { renderLongRun(); } catch (eL) { /* the long run card must never stop the page */ } renderKpis(); renderToday(); if (!dayPack || !selDate) { if (!window.__noDay) loadDay(selDate); } else renderDay(); renderPlan(); renderHistory(); renderLog(); renderForecast(); renderQuality(); renderLearn();
@@ -2213,7 +2215,11 @@
   $('verPill').addEventListener('click', function () { var n = $('verNote'); n.textContent = verTxt; n.hidden = !n.hidden; });
   $('verPill').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('verPill').click(); } });
   setTimeout(checkVersion, 2500); setInterval(checkVersion, 30 * 60 * 1000);
-  load(); setInterval(load, 5 * 60 * 1000);
+  load();
+  // refresh every 2 minutes while the app is on screen (the server keeps a ready copy, so this is cheap; the inverter itself is only read every 10 minutes)
+  setInterval(function () { if (document.visibilityState === 'visible') load(); }, 2 * 60 * 1000);
+  // keep the "x min ago" label ticking between refreshes
+  setInterval(function () { if (freshAge === null || freshAge === undefined || !freshAt) return; var m = freshAge + (Date.now() - freshAt) / 60000; $('fresh').textContent = (window.matchMedia && matchMedia('(max-width:470px)').matches ? '' : 'Updated ') + ago(Math.round(m)); }, 30 * 1000);
 })();
 </script>
 

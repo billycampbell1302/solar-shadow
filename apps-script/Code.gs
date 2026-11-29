@@ -1386,6 +1386,7 @@ function tickBody_() {
         runPlan_(now, reading.m, reading.raw);
         try { captureWeatherModels_(now); } catch (em) { log_('WARN', 'weather models: ' + String(em.message).slice(0, 120)); }
         try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
+        try { captureWeatherActualIfDue_(now); } catch (ea) { log_('WARN', 'past weather: ' + String(ea.message).slice(0, 160)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
     }
@@ -2119,9 +2120,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '259';
-var BUILD_ID = '3f8eb31936';
-var BUILD_TIME = '2026-11-29 10:29 UTC';
+var BUILD_NO = '261';
+var BUILD_ID = '5cd16e33c4';
+var BUILD_TIME = '2026-11-29 14:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4915,6 +4916,17 @@ function wxActualDays_(raw, todayStr, have) {
   });
   Object.keys(out).forEach(function (d) { if (out[d].gE.length < 24 || out[d].sw.length < 24) delete out[d]; });
   return out;
+}
+
+/** Every reading (at most once an hour, and only until it succeeds): if yesterday's real weather is not saved yet, save it. The daily 06:40 run alone was not enough, because Open-Meteo often refuses Google's addresses. */
+function captureWeatherActualIfDue_(now) {
+  var props = PropertiesService.getScriptProperties(), hour = Math.floor(now.getTime() / 3600e3);
+  if (Number(props.getProperty('CAP_WXA_HOUR') || 0) === hour) return;
+  var sh = sheet_('WeatherActual'), last = sh.getLastRow(), yest = Utilities.formatDate(new Date(now.getTime() - 86400e3), 'GMT', 'yyyy-MM-dd'), found = false;
+  if (last > 1) sh.getRange(Math.max(2, last - 6), 1, Math.min(7, last - 1), 1).getValues().forEach(function (r) { var k = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]); if (k >= yest) found = true; });
+  props.setProperty('CAP_WXA_HOUR', String(hour));
+  if (found) return;
+  captureWeatherActual_();
 }
 
 /** Run each morning: save what the weather really was for the last few days not yet saved. */
