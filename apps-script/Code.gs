@@ -2123,9 +2123,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '267';
-var BUILD_ID = '736f4cf90c';
-var BUILD_TIME = '2026-11-29 17:34 UTC';
+var BUILD_NO = '268';
+var BUILD_ID = 'b14e4135c7';
+var BUILD_TIME = '2026-11-29 17:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5743,8 +5743,8 @@ function zappiWeek_(now) {
   var fromKey = from; sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { if (String(r[0]) >= fromKey) rows.push({ date: String(r[0]), hr: Number(r[1]), boostKwh: Number(r[2]) || 0, divertKwh: Number(r[3]) || 0 }); });
   if (!rows.length) return null;
   var t = zappiCost_(rows, function (m) { return { imp: ctx.rateAt(m), exp: ctx.expAt(m, ms) }; }), days = {};
-  rows.forEach(function (r) { var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0 }; d.kwh += r.boostKwh + r.divertKwh; });
-  return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from, days: Object.keys(days).sort().map(function (k) { return [k, round_(days[k].kwh, 1)]; }) };
+  rows.forEach(function (r) { var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0 }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr); d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * ctx.rateAt(m) + r.divertKwh * ctx.expAt(m, ms); });
+  return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from, days: Object.keys(days).sort().map(function (k) { return [k, round_(days[k].kwh, 1), Math.round(days[k].p)]; }) };
 }
 
 

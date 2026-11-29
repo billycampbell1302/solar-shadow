@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '11a37601e9', u = new URL(location.href);
+    var id = 'aa647114e5', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1967,8 +1967,17 @@
     });
     if (!C2.dadOn) { var dd = el('div', { class: 'card' }); dd.appendChild(el('div', { class: 'sub' }, 'Dad\'s car')); dd.appendChild(el('div', { style: 'margin-top:6px' }, 'Switched off for now. When he gets one, set "Dad has an electric car" to on in Setup, add its model and battery size, and it joins the plan.')); grid.appendChild(dd); }
     out.appendChild(grid);
+    // actually charged: what the Zappi metered for the car, last 7 days
+    var Z = C2.zappi, zc = el('div', { class: 'card', style: 'margin-top:10px' }), zs = el('div', { class: 'scroll' });
+    zc.appendChild(el('h2', { style: 'font-size:14px' }, 'Actually charged, last 7 days' + (Z ? ' (' + (Z.car === 'dad' ? 'Dad' : 'Billy') + '\'s car)' : '')));
+    if (Z) {
+      zc.appendChild(el('div', { style: 'font-size:26px;font-weight:700;margin-top:6px' }, pounds(Z.totalP)));
+      zc.appendChild(el('div', { class: 'sub' }, 'What was really put into the car, from the Zappi\'s own meter, not a prediction: ' + fmt(Z.kwh, 1) + ' kWh. ' + fmt(Z.gridKwh, 1) + ' kWh from the grid at the rate in force (' + pounds(Z.gridP) + ') and ' + fmt(Z.solarKwh, 1) + ' kWh of spare solar at the export rate Dad gives up (' + pounds(Z.solarP) + '). From ' + dayLabel(Z.from) + '. The plan below is a prediction only.'));
+      zc.appendChild(zs); table(zs, ['Day', 'kWh into the car', 'Cost'], Z.days.map(function (d) { return [dayLabel(d[0]), fmt(d[1], 1), pounds(d[2])]; }));
+    } else zc.appendChild(el('div', { class: 'sub' }, C2.zappiError ? 'Could not work this out: ' + C2.zappiError : 'No charging has been read yet. Add the myenergi hub serial and API key in Settings and press "Read the Zappi now"; this card then shows what was actually charged and what it cost.'));
+    out.appendChild(zc);
     // plan
-    var pc = el('div', { class: 'card', style: 'margin-top:10px' }), ps = el('div', { class: 'scroll' }); pc.appendChild(el('h2', { style: 'font-size:14px' }, 'Which car on the charger, next 7 nights'));
+    var pc = el('div', { class: 'card', style: 'margin-top:10px' }), ps = el('div', { class: 'scroll' }); pc.appendChild(el('h2', { style: 'font-size:14px' }, 'Plan (prediction): which car on the charger, next 7 nights'));
     pc.appendChild(el('div', { class: 'sub' }, 'One charger (' + fmt(C2.chargerKw, 0) + ' kW, so at most about ' + fmt(C2.capKwh, 0) + ' kWh in the ' + fmt(C2.nightHours, 0) + '-hour cheap window), one car a night. Plans keep both cars above ' + C2.minPct + '%, charge to ' + C2.targetPct + '% normally, and use the ' + C2.tariff + ' night rate. Based on typical use, so a long trip means log a reading and look again.')); pc.appendChild(ps);
     var head = ['Night'].concat(C2.cars.map(function (c) { return c.owner; })).concat(['Note']);
     table(ps, head, C2.plan.map(function (r) {
@@ -1976,15 +1985,6 @@
       cells.push(r.note || ''); return cells;
     }));
     out.appendChild(pc);
-    // charging cost for the car the Zappi feeds, last 7 days
-    if (C2.zappi) {
-      var Z = C2.zappi, zc = el('div', { class: 'card', style: 'margin-top:10px' }), zs = el('div', { class: 'scroll' });
-      zc.appendChild(el('h2', { style: 'font-size:14px' }, (Z.car === 'dad' ? 'Dad' : 'Billy') + '\'s car, last 7 days of charging'));
-      zc.appendChild(el('div', { style: 'font-size:26px;font-weight:700;margin-top:6px' }, pounds(Z.totalP)));
-      zc.appendChild(el('div', { class: 'sub' }, fmt(Z.kwh, 1) + ' kWh in total. ' + fmt(Z.gridKwh, 1) + ' kWh from the grid at the rate in force (' + pounds(Z.gridP) + ') and ' + fmt(Z.solarKwh, 1) + ' kWh of spare solar at the export rate Dad gives up (' + pounds(Z.solarP) + '). From the Zappi\'s own meter, from ' + dayLabel(Z.from) + '.'));
-      zc.appendChild(zs); table(zs, ['Day', 'kWh into the car'], Z.days.map(function (d) { return [dayLabel(d[0]), fmt(d[1], 1)]; }));
-      out.appendChild(zc);
-    }
     // log
     var lc = el('div', { class: 'card', style: 'margin-top:10px' }); lc.appendChild(el('h2', { style: 'font-size:14px' }, 'Readings'));
     lc.appendChild(el('div', { class: 'sub' }, 'Battery % and odometer are read automatically from Tessie every half hour (only when something has changed). A car with no VIN in Settings has no readings.'));
