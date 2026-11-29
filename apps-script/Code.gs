@@ -2218,9 +2218,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '283';
-var BUILD_ID = '5f494c1133';
-var BUILD_TIME = '2026-11-29 19:57 UTC';
+var BUILD_NO = '285';
+var BUILD_ID = '2b55a8c0d1';
+var BUILD_TIME = '2026-11-29 20:08 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3353,10 +3353,11 @@ function getDays(key, dates) {
 }
 
 /** First load in one request: the dashboard and today's picture together. */
-function getBoot(key, fresh) {
+function getBoot(key, fresh, force) {
   requireView_(key);
-  if (fresh) { try { liveReadIfStale_(); } catch (e) { /* a failed live read leaves the last saved one in place */ } }
-  return { dash: getDashboard(key), day: dayGetCore_(null) };
+  var live = '';
+  if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
+  return { dash: getDashboard(key), day: dayGetCore_(null), live: live };
 }
 
 /** Run at the end of each background reading: keep the fast copies of the dashboard, today and the last few days ready, within a time budget. */
@@ -3668,20 +3669,20 @@ function getSystemLosses(key) {
 
 /** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.
  *  Returns true if a new reading was saved. The scheduled 10-minute reading carries on as before. */
-function liveReadIfStale_() {
+function liveReadIfStale_(force) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
-  if (last && now - msOf_(last.time) < 180e3) return false;
-  if (now - Number(props.getProperty('LIVE_TRY') || 0) < 60e3) return false;
+  if (!force && last && now - msOf_(last.time) < 180e3) return 'recent';
+  if (now - Number(props.getProperty('LIVE_TRY') || 0) < (force ? 45e3 : 60e3)) return 'recent';
   props.setProperty('LIVE_TRY', String(now));
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(4000)) return false;
+  if (!lock.tryLock(force ? 15000 : 4000)) return 'busy';
   try {
     var rd = readSolis_(), t = new Date();
     logReading_(t, rd);
     props.setProperty('LAST_READING', JSON.stringify({ time: t.toISOString(), m: rd.m }));
     cacheDropBig_('dash');
-    return true;
-  } catch (e) { log_('WARN', 'live read: ' + String(e.message).slice(0, 100)); return false; }
+    return 'ok';
+  } catch (e) { log_('WARN', 'live read: ' + String(e.message).slice(0, 100)); return 'error: ' + String(e.message).slice(0, 120); }
   finally { lock.releaseLock(); }
 }
 

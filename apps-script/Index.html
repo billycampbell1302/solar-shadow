@@ -519,7 +519,7 @@
     <div class="pills">
       <span class="pill lock" title="Nothing on this page, or in this software, sends anything to the inverter">Read-only</span>
       <span class="pill" id="tariff">–</span>
-      <span class="pill" id="fresh">Loading…</span>
+      <span class="pill" id="fresh" role="button" tabindex="0" title="Tap to read the inverter now">Loading…</span>
       <span class="pill ver" id="verPill" role="button" tabindex="0" hidden>Version…</span>
     </div>
     <button type="button" class="cog" id="cogBtn" aria-label="Settings" title="Settings">⚙️</button>
@@ -2216,21 +2216,23 @@
     (function next() { var fn = q.shift(); if (!fn) return; window.__quiet = true; try { gs(fn, [k], function () { setTimeout(next, 300); }, function () { setTimeout(next, 300); }); } finally { window.__quiet = false; } })();
   }
   function fail(e) { $('main').classList.remove('loading'); clear($('banners')); banner('', '×', 'Could not load the data: ' + (e && e.message ? e.message : e)); }
-  function load() {
+  function load(force) {
     $('main').classList.add('loading');
     if (window.google && google.script && google.script.run) gs('getDashboard', [(window.__ACCESS__ || {}).key || ''], function (d) { render(d); prefetchTabs(); }, fail);
     else if (window.__API__ && window.__API__.url) {
       // Phone site: one request brings the dashboard and today's picture together; the last answer is shown straight away.
       var k = (window.__ACCESS__ || {}).key || '', dk = 'c:getDashboard:' + JSON.stringify([k]), shown = false;
       try { var raw = localStorage.getItem(dk); if (raw) { var cv = JSON.parse(raw); if (cv && cv.r) { shown = true; window.__noDay = true; try { render(cv.r); } finally { window.__noDay = false; } } } } catch (e) {}
-      gs('getBoot', [k, true], function (b) {
+      gs('getBoot', force === true ? [k, true, true] : [k, true], function (b) {
         try { localStorage.setItem(dk, JSON.stringify({ t: Date.now(), r: b.dash })); localStorage.setItem('c:getDay:' + JSON.stringify([k, '']), JSON.stringify({ t: Date.now(), r: b.day })); } catch (e) {}
         render(b.dash); prefetchTabs();
-      }, function (m) { if (!shown) fail(m); });
+        if (force === true) { var lv = String(b.live || ''); $('fresh').textContent = lv === 'ok' ? 'Just read the inverter' : lv === 'recent' ? 'Reading was a moment ago' : lv === 'busy' ? 'Busy, try again' : 'Could not read: ' + lv.replace(/^error: /, '').slice(0, 60); setTimeout(function () { if (freshAge !== null && freshAge !== undefined) $('fresh').textContent = (window.matchMedia && matchMedia('(max-width:470px)').matches ? '' : 'Updated ') + ago(Math.round(freshAge + (Date.now() - freshAt) / 60000)); }, 5000); }
+      }, function (m) { if (force === true) $('fresh').textContent = 'Could not reach the server'; if (!shown) fail(m); });
     }
     else if (window.__DASH__) render(window.__DASH__);
     else fail('no data source');
   }
+  $('fresh').addEventListener('click', function () { $('fresh').textContent = 'Reading the inverter…'; window.__force = true; try { load(true); try { loadDay(selDate); } catch (e) {} } finally { window.__force = false; } });
   var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); if (!$('viewLog').hidden) renderLog(); } }, 150); });
   // phone bottom bar and "More" sheet
   Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-t'); if (t === 'more') $('moreSheet').hidden = !$('moreSheet').hidden; else showTab(t); window.scrollTo(0, 0); }); });
@@ -2240,7 +2242,7 @@
   // pull down to refresh (only when opened from the Home Screen, where the browser has no refresh of its own)
   function refreshCurrent() {
     var t = curTab;
-    if (t === 'dash' || t === 'log') { load(); try { loadDay(selDate); } catch (e) {} } else if (t === 'act') loadActivity(); else if (t === 'br') loadBr(); else if (t === 'tf') loadTf(); else if (t === 'car') loadCar(); else if (t === 'sh') loadSh(); else if (t === 'setup') showTab('setup');
+    if (t === 'dash' || t === 'log') { load(window.__force === true); try { loadDay(selDate); } catch (e) {} } else if (t === 'act') loadActivity(); else if (t === 'br') loadBr(); else if (t === 'tf') loadTf(); else if (t === 'car') loadCar(); else if (t === 'sh') loadSh(); else if (t === 'setup') showTab('setup');
   }
   (function () {
     var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
