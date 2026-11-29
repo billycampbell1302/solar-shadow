@@ -2124,9 +2124,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '275';
-var BUILD_ID = '4813bc08f6';
-var BUILD_TIME = '2026-11-29 18:07 UTC';
+var BUILD_NO = '277';
+var BUILD_ID = 'be91a829fa';
+var BUILD_TIME = '2026-11-29 18:50 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5991,6 +5991,9 @@ function dashboardBuild_() {
 
   out.live = last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
     battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh, loadTodayKwh: last.m.loadTodayKwh, chargeTodayKwh: last.m.chargeTodayKwh, dischargeTodayKwh: last.m.dischargeTodayKwh } : null;
+  if (out.live && (out.live.loadTodayKwh === null || out.live.chargeTodayKwh === null || out.live.dischargeTodayKwh === null || out.live.loadTodayKwh === undefined)) {
+    try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
+  }
   out.rateNowP = importRate_(new Date(now));
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
@@ -6075,6 +6078,25 @@ function dashboardBuild_() {
   });
   out.tuning = tuning.reverse();
   return out;
+}
+
+/** Today's house use and battery charge/discharge worked out from the saved readings, for when the inverter does not report them under a name we know.
+ *  Integrates the power readings (gaps over 25 minutes are not bridged). The battery's sign convention is not assumed: it is chosen so the net matches
+ *  house use - solar - bought + sold from the inverter's own energy counters. Returns null when there is too little to go on. */
+function dayFlowTotals_(nowMs) {
+  var start = dayStartMs_(localDate_(nowMs)), rows = readingObjs_(start).filter(function (r) { return r.t >= start && r.t <= nowMs; }).sort(function (a, b) { return a.t - b.t; });
+  if (rows.length < 3) return null;
+  var load = 0, pos = 0, neg = 0, i;
+  for (i = 1; i < rows.length; i++) {
+    var a = rows[i - 1], b = rows[i], h = (b.t - a.t) / 3600e3;
+    if (h <= 0 || h > 25 / 60) continue;
+    if (a.loadKw !== null && b.loadKw !== null && a.loadKw !== '' && b.loadKw !== '') load += (Number(a.loadKw) + Number(b.loadKw)) / 2 * h;
+    if (a.battKw !== null && b.battKw !== null && a.battKw !== '' && b.battKw !== '') { var x = (Number(a.battKw) + Number(b.battKw)) / 2; if (x > 0) pos += x * h; else neg += -x * h; }
+  }
+  var last = rows[rows.length - 1], net = null;
+  if ([last.pvToday, last.importToday, last.exportToday].every(function (v) { return v !== null && v !== '' && !isNaN(Number(v)); })) net = load - Number(last.pvToday) - Number(last.importToday) + Number(last.exportToday);
+  var sign = net === null || Math.abs((pos - neg) - net) <= Math.abs((neg - pos) - net) ? 1 : -1;
+  return { loadTodayKwh: round_(load, 1), dischargeTodayKwh: round_(sign > 0 ? pos : neg, 1), chargeTodayKwh: round_(sign > 0 ? neg : pos, 1) };
 }
 
 

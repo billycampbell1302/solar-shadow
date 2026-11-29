@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '875303214a', u = new URL(location.href);
+    var id = '50fb614f0f', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -206,9 +206,21 @@
   .tile { padding:12px 14px; }
   .tile .k { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:650; }
   .tile.small .v { font-size:19px; margin-top:6px; }
+  .sect { grid-column:1 / -1; font-size:14px; font-weight:650; margin:12px 2px 0; }
+  .sect span { font-weight:400; color:var(--muted); font-size:12.5px; }
+  .t2 { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius,12px); box-shadow:var(--shadow); padding:12px 14px; display:flex; gap:12px; align-items:center; min-width:0; }
+  .t2 .ic { flex:none; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; }
+  .t2 .l { font-size:13px; font-weight:650; color:var(--ink2); }
+  .t2 .n { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.2; }
+  .t2 .n.sm { font-size:18px; }
+  .t2 .d { font-size:12px; color:var(--muted); line-height:1.3; }
+  .flowline { stroke-dasharray:7 9; animation:flowdash 0.9s linear infinite; }
+  .flowline.rev { animation-direction:reverse; }
+  @keyframes flowdash { to { stroke-dashoffset:-16; } }
+  @media (prefers-reduced-motion: reduce) { .flowline { animation:none; } }
   .tile .v { font-size:25px; font-weight:700; letter-spacing:-.02em; margin-top:2px; white-space:nowrap; }
   .tile .s { font-size:12px; margin-top:1px; }
-  @media (max-width:700px) { .kpis > :last-child:nth-child(odd) { grid-column:1 / -1; } .kpis > .tile.small:last-child { grid-column:auto; } }
+  @media (max-width:700px) { .kpis > .tile:last-child:nth-child(odd) { grid-column:1 / -1; } }
   details.about { margin:0 0 6px; } details.about > summary { font-size:12.5px; color:var(--muted); cursor:pointer; list-style:none; } details.about > summary::-webkit-details-marker { display:none; } details.about > summary::after { content:" \203A"; }
   details.about[open] > summary::after { content:" \2039"; } details.about .sub { margin-top:4px; }
   .daybar { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:2px 0 8px; margin:6px 0 2px; }
@@ -981,65 +993,91 @@
 
   function renderKpis() {
     var L = D.live, k = $('kpis'); clear(k);
-    function tile(label, value, sub, cls) { var t = el('div', { class: 'tile' + (cls ? ' ' + cls : '') }); t.appendChild(el('div', { class: 'k' }, label)); t.appendChild(el('div', { class: 'v' }, value)); t.appendChild(el('div', { class: 's' }, sub || '')); k.appendChild(t); }
-    if (!L) { tile('Battery', '–', 'Waiting for the first Solis reading'); tile('Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff); return; }
-    var grid = L.gridKw;
-    (function () {   // Solis AI's real cost so far today, right at the top (same figure as under "Today so far")
+    var ICON = {
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+      house: '<path d="M3 11.5L12 4l9 7.5M5.5 10v10h13V10M10 20v-5.5h4V20"/>',
+      battery: '<rect x="2.5" y="7" width="16" height="10" rx="2.2"/><path d="M21 10.5v3M6 12h5.5M8.8 9.5v5"/>',
+      pylon: '<path d="M12 3L7.5 21M12 3l4.5 18M5.5 7.5h13M8.2 12.5h7.6M7 17h10M9 7.5l6 5M15 7.5l-6 5"/>',
+      plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4"/>',
+      pound: '<circle cx="12" cy="12" r="9"/><path d="M14.8 8.2a3 3 0 0 0-5.3 1.5v2.3H8M9.5 12v3.3c0 .8-.4 1.4-1.3 1.8h7M8 12h5"/>',
+      tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>'
+    };
+    function icon(name, col, size) { var s = svg('svg', { viewBox: '0 0 24 24', width: size || 22, height: size || 22, fill: 'none', stroke: col, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.innerHTML = ICON[name]; return s; }
+    function sect(t, sub) { var h = el('div', { class: 'sect' }, t); if (sub) h.appendChild(el('span', null, ' ' + sub)); k.appendChild(h); }
+    function t2(ic, col, label, value, sub, small) {
+      var t = el('div', { class: 't2' }), c = el('div', { class: 'ic', style: 'background:' + col + '26' }); c.appendChild(icon(ic, col)); t.appendChild(c);
+      var b = el('div', { style: 'min-width:0' }); b.appendChild(el('div', { class: 'l' }, label)); b.appendChild(el('div', { class: 'n' + (small ? ' sm' : '') }, value)); b.appendChild(el('div', { class: 'd' }, sub || '')); t.appendChild(b); k.appendChild(t);
+    }
+    if (!L) { var w = el('div', { class: 'card', style: 'grid-column:1 / -1' }, 'Waiting for the first reading from the inverter.'); k.appendChild(w); t2('tag', '#fab219', 'Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff); return; }
+    // 1. what Solis AI has cost today, first thing on the page
+    (function () {
       var T0 = D.today && !D.today.error ? D.today : null;
       if (T0 && T0.gridP && T0.gridP.solis !== undefined && T0.gridP.solis !== null) {
-        var t0 = el('div', { class: 'tile', style: 'grid-column:1 / -1' }); t0.appendChild(el('div', { class: 'k' }, 'Solis AI cost today'));
-        t0.appendChild(el('div', { class: 'v' }, gbp(T0.gridP.solis + (T0.standingP || 0)))); t0.appendChild(el('div', { class: 's' }, 'what the grid has cost so far today at the real rates, with the standing charge and exports credited'));
-        k.appendChild(t0);
+        var t0 = el('div', { class: 'card', style: 'grid-column:1 / -1;padding:12px 16px' }); t0.appendChild(el('div', { class: 'l', style: 'font-size:13px;font-weight:650;color:var(--ink2)' }, 'Solis AI cost so far today'));
+        t0.appendChild(el('div', { style: 'font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums' }, gbp(T0.gridP.solis + (T0.standingP || 0))));
+        t0.appendChild(el('div', { class: 'sub' }, 'Electricity bought at the real rates, plus the standing charge, minus what was sold.')); k.appendChild(t0);
       }
     })();
-    // energy flow, laid out like the Solis app: solar on top, house in the middle, battery and grid below, each with its state
+    // 2. right now: where the energy is going
     (function () {
       function n(v) { return v === null || v === undefined || isNaN(v) ? null : Number(v); }
       var pv = n(L.pvKw), ld = n(L.loadKw), gr = n(L.gridKw), bt = n(L.battKw), soc = n(L.socPct);
       var bal = pv !== null && ld !== null && gr !== null ? ld - pv - gr : null;   // + = battery is giving, - = battery is taking
       var bState = bal === null || bt === null || Math.abs(bt) < 0.05 ? 'Idle' : bal > 0.15 ? 'Discharging' : bal < -0.15 ? 'Charging' : 'Idle';
-      var gState = gr === null ? '–' : gr > 0.05 ? 'Import' : gr < -0.05 ? 'Export' : 'Idle';
-      var pvOn = pv !== null && pv > 0.05, bOn = bState !== 'Idle', gOn = gState === 'Import' || gState === 'Export';
-      function kw(v, d) { return v === null ? '–' : fmt(Math.abs(v), d === undefined ? 2 : d) + ' kW'; }
-      var card = el('div', { class: 'card flow', style: 'grid-column:1 / -1;padding:10px 12px' });
-      var S = svg('svg', { viewBox: '0 0 340 276', width: '100%', role: 'img', 'aria-label': 'Where the energy is going now: solar ' + kw(pv) + ', house ' + kw(ld) + ', battery ' + bState.toLowerCase() + ' ' + kw(bt) + ', grid ' + gState.toLowerCase() + ' ' + kw(gr) });
-      function line(d, on, col) { S.appendChild(svg('path', { d: d, fill: 'none', stroke: on ? col : 'var(--axis)', 'stroke-width': on ? 2.5 : 1.5, 'stroke-linecap': 'round', 'stroke-dasharray': on ? '' : '3 4' })); }
-      line('M170 48 L170 72', pvOn, 'var(--warn)'); line('M150 128 L96 152', bOn, bState === 'Charging' ? 'var(--good)' : 'var(--solis)'); line('M190 128 L244 152', gOn, gState === 'Export' ? 'var(--perfect)' : 'var(--ours)');
-      function box(x, y, w, h) { S.appendChild(svg('rect', { x: x, y: y, width: w, height: h, rx: 14, fill: 'var(--page)', stroke: 'var(--border)' })); }
-      function txt(x, y, t, size, wt, col, anchor) { var e = svg('text', { x: x, y: y, 'text-anchor': anchor || 'middle', 'font-size': size, 'font-weight': wt || 500, fill: col || 'var(--ink)' }, t); S.appendChild(e); return e; }
-      function pill(cx, y, t, col) { var w = 12 + t.length * 6.4; S.appendChild(svg('rect', { x: cx - w / 2, y: y, width: w, height: 20, rx: 10, fill: 'none', stroke: col })); txt(cx, y + 14, t, 12, 600, col); }
-      box(120, 2, 100, 46); txt(170, 18, 'Solar', 11, 500, 'var(--muted)'); txt(170, 38, kw(pv), 17, 700);
-      box(110, 74, 120, 54); txt(170, 91, 'House', 11, 500, 'var(--muted)'); txt(170, 114, kw(ld), 20, 700);
-      box(6, 154, 160, 78); txt(86, 171, 'Battery ' + (soc === null ? '' : fmt(soc, 0) + '%'), 12, 600, 'var(--ink2)'); txt(86, 197, kw(bt), 21, 700); pill(86, 205, bState, bState === 'Charging' ? 'var(--good)' : bState === 'Discharging' ? 'var(--solis)' : 'var(--muted)');
-      box(174, 154, 160, 78); txt(254, 171, 'Grid', 12, 600, 'var(--ink2)'); txt(254, 197, kw(gr), 21, 700); pill(254, 205, gState, gState === 'Export' ? 'var(--perfect)' : gState === 'Import' ? 'var(--ours)' : 'var(--muted)');
-      // Solis-style battery bar: ten segments, the last one part-filled
-      (function () {
-        var f = soc === null ? 0 : Math.max(0, Math.min(100, soc)) / 10, col = soc !== null && soc < 20 ? 'var(--crit)' : 'var(--good)';
-        for (var i = 0; i < 10; i++) { var fill = Math.max(0, Math.min(1, f - i)); S.appendChild(svg('rect', { x: 10 + i * 28, y: 246, width: 23, height: 14, rx: 7, fill: fill > 0 ? col : 'var(--axis)', opacity: fill > 0 ? (0.35 + 0.65 * fill) : 0.5 })); }
-        txt(330, 258, soc === null ? '–' : fmt(soc, 0) + '%', 14, 700, 'var(--ink)', 'end');
-      })();
-      // moving dots along the lines that are carrying energy (skipped when the phone asks for less motion)
-      if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-        function dots(d, col, reverse) { [0, 0.8].forEach(function (b) { var c = svg('circle', { r: 3.5, fill: col }), m = svg('animateMotion', { dur: '1.6s', repeatCount: 'indefinite', begin: b + 's', path: d, keyPoints: reverse ? '1;0' : '0;1', keyTimes: '0;1', calcMode: 'linear' }); c.appendChild(m); S.appendChild(c); }); }
-        if (pvOn) dots('M170 48 L170 72', 'var(--warn)', false);
-        if (bOn) dots('M150 128 L96 152', bState === 'Charging' ? 'var(--good)' : 'var(--solis)', bState === 'Discharging');
-        if (gOn) dots('M190 128 L244 152', gState === 'Export' ? 'var(--perfect)' : 'var(--ours)', gState === 'Import');
+      var gState = gr === null ? '–' : gr > 0.05 ? 'Buying' : gr < -0.05 ? 'Selling' : 'Idle';
+      var pvOn = pv !== null && pv > 0.05, bOn = bState !== 'Idle', gOn = gState === 'Buying' || gState === 'Selling';
+      function kw(v) { return v === null ? '–' : fmt(Math.abs(v), 2) + ' kW'; }
+      var COL = { sun: '#fab219', house: '#3987e5', batt: '#0ca30c', gridSell: '#199e70', gridBuy: '#d95926', idle: '#898781' };
+      var card = el('div', { class: 'card flow', style: 'grid-column:1 / -1;padding:12px 12px 10px' });
+      card.appendChild(el('div', { style: 'font-size:15px;font-weight:650;padding:0 4px' }, 'Right now'));
+      var parts = [(pvOn ? 'Solar is making ' + kw(pv) : 'No solar right now'), 'the house is using ' + kw(ld)];
+      if (bState !== 'Idle') parts.push('the battery is ' + (bState === 'Charging' ? 'charging at ' : 'supplying ') + kw(bt));
+      if (gState === 'Selling') parts.push('and ' + kw(gr) + ' is going out to the grid'); else if (gState === 'Buying') parts.push('and ' + kw(gr) + ' is coming in from the grid');
+      card.appendChild(el('div', { class: 'sub', style: 'padding:0 4px 4px' }, parts.join(', ').replace(/, and /, ', and ') + '.'));
+      var S = svg('svg', { viewBox: '0 0 340 362', width: '100%', role: 'img', 'aria-label': parts.join(', ') });
+      var defs = svg('defs'); S.appendChild(defs);
+      function lineSet(d, on, col, rev) {
+        S.appendChild(svg('path', { d: d, fill: 'none', stroke: on ? col : 'var(--axis)', 'stroke-width': on ? 9 : 2, 'stroke-linecap': 'round', opacity: on ? 0.16 : 0.6 }));
+        S.appendChild(svg('path', { d: d, fill: 'none', stroke: on ? col : 'var(--axis)', 'stroke-width': on ? 3 : 1.5, 'stroke-linecap': 'round', class: on ? 'flowline' + (rev ? ' rev' : '') : '' , 'stroke-dasharray': on ? '' : '2 5' }));
       }
-      card.appendChild(S);
-      if (soc !== null && D.capKwh) card.appendChild(el('div', { class: 'sub', style: 'text-align:center' }, fmt(soc / 100 * D.capKwh, 1) + ' of ' + fmt(D.capKwh, 1) + ' kWh stored in the battery'));
-      k.appendChild(card);
+      var dSolar = 'M170 80 L170 108', dBatt = 'M142 178 C142 196 80 188 80 208', dGrid = 'M198 178 C198 196 260 188 260 208';
+      lineSet(dSolar, pvOn, COL.sun, false);
+      lineSet(dBatt, bOn, bState === 'Charging' ? COL.batt : COL.house, bState === 'Discharging');
+      lineSet(dGrid, gOn, gState === 'Selling' ? COL.gridSell : COL.gridBuy, gState === 'Buying');
+      function node(x, y, w, h, ic, col, label, value, state, stateCol) {
+        S.appendChild(svg('rect', { x: x, y: y, width: w, height: h, rx: 16, fill: 'var(--page)', stroke: 'var(--border)' }));
+        S.appendChild(svg('circle', { cx: x + 24, cy: y + 24, r: 16, fill: col, opacity: 0.16 }));
+        var g = svg('g', { transform: 'translate(' + (x + 13) + ',' + (y + 13) + ')' }), ii = icon(ic, col, 22); g.appendChild(ii); S.appendChild(g);
+        S.appendChild(svg('text', { x: x + 46, y: y + 29, 'font-size': 13, 'font-weight': 600, fill: 'var(--ink2)' }, label));
+        S.appendChild(svg('text', { x: x + 14, y: y + 62, 'font-size': 22, 'font-weight': 700, fill: 'var(--ink)' }, value));
+        if (state) { var tw = 16 + state.length * 6.8; S.appendChild(svg('rect', { x: x + 14, y: y + h - 28, width: tw, height: 20, rx: 10, fill: stateCol, opacity: 0.16 })); S.appendChild(svg('text', { x: x + 14 + tw / 2, y: y + h - 14, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 650, fill: stateCol }, state)); }
+      }
+      node(100, 4, 140, 72, 'sun', COL.sun, 'Solar panels', kw(pv), '', null);
+      node(90, 108, 160, 70, 'house', COL.house, 'House using', kw(ld), '', null);
+      node(4, 208, 164, 100, 'battery', COL.batt, 'Battery', kw(bt), bState, bState === 'Charging' ? COL.batt : bState === 'Discharging' ? COL.house : COL.idle);
+      node(176, 208, 160, 100, 'pylon', gState === 'Selling' ? COL.gridSell : COL.gridBuy, 'Grid', kw(gr), gState, gState === 'Selling' ? COL.gridSell : gState === 'Buying' ? COL.gridBuy : COL.idle);
+      // battery level: ten segments like the Solis app
+      S.appendChild(svg('text', { x: 6, y: 340, 'font-size': 12, 'font-weight': 600, fill: 'var(--ink2)' }, 'Battery level' + (D.capKwh && soc !== null ? ' · ' + fmt(soc / 100 * D.capKwh, 1) + ' of ' + fmt(D.capKwh, 1) + ' kWh' : '')));
+      S.appendChild(svg('text', { x: 334, y: 340, 'text-anchor': 'end', 'font-size': 14, 'font-weight': 700, fill: 'var(--ink)' }, soc === null ? '–' : fmt(soc, 0) + '%'));
+      var f = soc === null ? 0 : Math.max(0, Math.min(100, soc)) / 10, bc = soc !== null && soc < 20 ? '#d03b3b' : '#0ca30c';
+      for (var q = 0; q < 10; q++) { var fill = Math.max(0, Math.min(1, f - q)); S.appendChild(svg('rect', { x: 4 + q * 33.6, y: 346, width: 29, height: 11, rx: 5.5, fill: fill > 0 ? bc : 'var(--axis)', opacity: fill > 0 ? 0.35 + 0.65 * fill : 0.45 })); }
+      card.appendChild(S); k.appendChild(card);
     })();
-    // today's totals, in the Solis app's order
-    tile('Yield', fmt(L.pvTodayKwh, 1) + ' kWh', 'solar made today');
-    tile('Consumption', L.loadTodayKwh === null || L.loadTodayKwh === undefined ? '–' : fmt(L.loadTodayKwh, 1) + ' kWh', 'used by the house today');
-    tile('Discharge', L.dischargeTodayKwh === null || L.dischargeTodayKwh === undefined ? '–' : fmt(L.dischargeTodayKwh, 1) + ' kWh', 'out of the battery today');
-    tile('Charge', L.chargeTodayKwh === null || L.chargeTodayKwh === undefined ? '–' : fmt(L.chargeTodayKwh, 1) + ' kWh', 'into the battery today');
-    tile('Import', fmt(L.importTodayKwh, 1) + ' kWh', 'bought from the grid today');
+    // 3. today's totals, grouped and explained
+    var est = L.totalsEstimated ? ' (worked out from the readings)' : '';
+    function kwhv(v) { return v === null || v === undefined ? '–' : fmt(v, 1) + ' kWh'; }
+    sect('Energy today', 'since midnight');
+    t2('sun', '#fab219', 'Solar made', kwhv(L.pvTodayKwh), 'Made by the panels');
+    t2('house', '#3987e5', 'House used', kwhv(L.loadTodayKwh), 'Whole house, car included' + (L.loadTodayKwh !== null && L.loadTodayKwh !== undefined ? est : ''));
+    t2('battery', '#0ca30c', 'Battery charged', kwhv(L.chargeTodayKwh), 'Into the battery' + (L.chargeTodayKwh !== null && L.chargeTodayKwh !== undefined ? est : ''));
+    t2('battery', '#3987e5', 'Battery discharged', kwhv(L.dischargeTodayKwh), 'Out of the battery' + (L.dischargeTodayKwh !== null && L.dischargeTodayKwh !== undefined ? est : ''));
+    t2('plug', '#d95926', 'Bought from grid', kwhv(L.importTodayKwh), 'Imported, paid for');
     var TS = D.today && !D.today.error ? D.today : null, exK = L.exportTodayKwh !== undefined && L.exportTodayKwh !== null ? L.exportTodayKwh : (TS ? TS.exportKwh : null), exP = null, exKs = 0;
     if (TS) { if (TS.exportP !== undefined && TS.exportP !== null) { exP = TS.exportP; exKs = TS.exportKwh || 0; } else if (TS.slots) { exP = 0; TS.slots.forEach(function (q) { if (q && q.ok !== false && q.exportKwh) { exP += q.exportKwh * (q.exp || 0); exKs += q.exportKwh; } }); } }
-    tile('Export', exK === null || exK === undefined ? '–' : fmt(exK, 1) + ' kWh', 'sold to the grid today');
-    tile('Export earned', exP === null ? '–' : gbp(exP), exP !== null && exKs > 0.05 ? 'average ' + fmt(exP / exKs, 1) + 'p a kWh sold' : 'at the half-hour sale rate');
-    tile('Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff, 'small');
+    t2('pylon', '#199e70', 'Sold to grid', kwhv(exK), 'Exported, paid for');
+    sect('Money today');
+    t2('pound', '#199e70', 'Export earned', exP === null ? '–' : gbp(exP), exP !== null && exKs > 0.05 ? 'Average ' + fmt(exP / exKs, 1) + 'p a kWh' : 'Earned from selling');
+    t2('tag', '#fab219', 'Price now', fmt(D.rateNowP, 1) + 'p a kWh', D.tariff, true);
   }
 
   // ---- day picker: null = follow today, otherwise a yyyy-mm-dd the person chose
