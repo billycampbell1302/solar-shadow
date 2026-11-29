@@ -956,6 +956,8 @@
     tile('Solar', fmt(L.pvKw, 1) + ' kW', fmt(L.pvTodayKwh, 1) + ' kWh today');
     tile('House', fmt(L.loadKw, 1) + ' kW', 'using now');
     tile('Grid', grid === null ? '–' : fmt(Math.abs(grid), 1) + ' kW', grid === null ? '' : (grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : 'idle') + ' · ' + fmt(L.importTodayKwh, 1) + ' kWh bought today');
+    var TS = D.today && !D.today.error ? D.today : null, exK = L.exportTodayKwh !== undefined && L.exportTodayKwh !== null ? L.exportTodayKwh : (TS ? TS.exportKwh : null);
+    tile('Exported', exK === null || exK === undefined ? '–' : fmt(exK, 1) + ' kWh', TS && TS.exportP !== undefined && exK > 0.05 ? 'sold today for ' + gbp(TS.exportP) + ', average ' + fmt(TS.exportP / Math.max(TS.exportKwh, 0.05), 1) + 'p' : 'sold today');
     tile('Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff);
   }
 

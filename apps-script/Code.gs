@@ -2119,9 +2119,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '256';
-var BUILD_ID = 'f9d859edae';
-var BUILD_TIME = '2026-11-29 10:14 UTC';
+var BUILD_NO = '257';
+var BUILD_ID = '5f7e0e9a5b';
+var BUILD_TIME = '2026-11-29 10:23 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5765,7 +5765,7 @@ function dashboardBuild_() {
   var out = { generated: now, tz: CONFIG.tz, mode: 'READ-ONLY', sample: false };
 
   out.live = last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
-    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh } : null;
+    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh } : null;
   out.rateNowP = importRate_(new Date(now));
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
