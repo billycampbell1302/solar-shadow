@@ -27,5 +27,8 @@ jobs:
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           printf '{"scriptId":"%s","rootDir":"apps-script"}' "$SCRIPT_ID" > .clasp.json
           clasp push --force
-          if [ -n "$DEPLOYMENT_ID" ]; then clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "${GITHUB_SHA::7} ${{ github.event.head_commit.message }}" | head -3; else echo "Code pushed. No DEPLOYMENT_ID secret, so the live web app was not changed."; fi
+          if [ -n "$DEPLOYMENT_ID" ]; then
+            out=$(clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "${GITHUB_SHA::7} deploy" 2>&1) || { echo "$out" | head -5; echo "::error::The live web app was NOT updated: $(echo "$out" | tail -1). If this says the 200 version limit was reached, delete old versions in the Apps Script project history, then re-run this job."; rm -f "$HOME/.clasprc.json" .clasp.json; exit 1; }
+            echo "$out" | head -3
+          else echo "Code pushed. No DEPLOYMENT_ID secret, so the live web app was not changed."; fi
           rm -f "$HOME/.clasprc.json" .clasp.json
