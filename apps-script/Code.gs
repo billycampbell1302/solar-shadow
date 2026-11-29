@@ -2289,9 +2289,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '293';
-var BUILD_ID = 'de4415d381';
-var BUILD_TIME = '2026-11-29 21:22 UTC';
+var BUILD_NO = '294';
+var BUILD_ID = 'ed85d8a7be';
+var BUILD_TIME = '2026-11-29 21:27 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5612,7 +5612,7 @@ function getSolarModel(key, dateStr) {
       var s1v = o.a / o.n, s2v = o.b / o.n; fitPts.push({ ms: ms, ghi: g, east: e1 ? s1v : s2v, west: e1 ? s2v : s1v });
     });
     out.roofFit = roofFit_(fitPts);
-  } catch (efit) { out.roofFit = null; }
+  } catch (efit) { out.roofFit = { error: String(efit && efit.message ? efit.message : efit).slice(0, 120) }; }
 
   // each roof's own forecast, saved at the time, and what each roof has learned about itself
   var rsn = [], rl = sheet_('RoofForecasts').getLastRow();

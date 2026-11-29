@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '772cbef1ed', u = new URL(location.href);
+    var id = '422fddd851', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1388,8 +1388,12 @@
     (function () {
       (function () {
         var RF = d.roofFit, hh = $('solRoofFit'); if (!hh) return; clear(hh);
-        if (!RF || !((RF.east && RF.east.best) || (RF.west && RF.west.best))) { hh.hidden = true; return; }
         hh.hidden = false;
+        if (!RF || RF.error || !((RF.east && RF.east.best) || (RF.west && RF.west.best))) {
+          hh.appendChild(el('h2', { style: 'font-size:14px' }, 'Which way does each roof really face?'));
+          hh.appendChild(el('div', { class: 'sub' }, RF && RF.error ? 'Could not work it out: ' + RF.error : !RF ? 'Not worked out yet.' : 'Not enough matching data yet: it needs about 30 daylight half hours of both roofs beside the saved sunlight forecast. So far east ' + ((RF.east && RF.east.n) || 0) + ', west ' + ((RF.west && RF.west.n) || 0) + '.'));
+          return;
+        }
         function dirName(az) { var off = az - 180, side = off < 0 ? 'east' : 'west', a = Math.abs(Math.round(off)); return a < 5 ? 'due south' : a + '\u00B0 ' + side + ' of south'; }
         hh.appendChild(el('h2', { style: 'font-size:14px' }, 'Which way does each roof really face?'));
         ['east', 'west'].forEach(function (k) {
@@ -1401,7 +1405,7 @@
       })();
       (function () {
         var SCK = d.stringCheck, sh = $('solStrCheck'); if (!sh) return; clear(sh);
-        if (!SCK || SCK.verdict === 'none') { sh.hidden = true; return; }
+        if (!SCK || SCK.verdict === 'none') { sh.hidden = false; sh.appendChild(el('h2', { style: 'font-size:14px' }, 'Checking which string is which roof')); sh.appendChild(el('div', { class: 'sub' }, 'No per-roof readings saved yet to test with.')); return; }
         sh.hidden = false;
         var t = SCK.verdict === 'early' ? 'Checking which string is which roof: too little data so far (' + SCK.rows + ' half hours over ' + SCK.days + ' day' + (SCK.days === 1 ? '' : 's') + ').' : SCK.verdict === 'swapped' ? 'The east and west panel strings look swapped.' : SCK.verdict === 'ok' ? 'The east and west panel strings look the right way round.' : 'Not clear yet which string is which roof.';
         sh.appendChild(el('h2', { style: 'font-size:14px' }, t));
