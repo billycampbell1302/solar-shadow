@@ -956,8 +956,10 @@
     tile('Solar', fmt(L.pvKw, 1) + ' kW', fmt(L.pvTodayKwh, 1) + ' kWh today');
     tile('House', fmt(L.loadKw, 1) + ' kW', 'using now');
     tile('Grid', grid === null ? '–' : fmt(Math.abs(grid), 1) + ' kW', grid === null ? '' : (grid > 0.05 ? 'importing' : grid < -0.05 ? 'exporting' : 'idle') + ' · ' + fmt(L.importTodayKwh, 1) + ' kWh bought today');
-    var TS = D.today && !D.today.error ? D.today : null, exK = L.exportTodayKwh !== undefined && L.exportTodayKwh !== null ? L.exportTodayKwh : (TS ? TS.exportKwh : null);
-    tile('Exported', exK === null || exK === undefined ? '–' : fmt(exK, 1) + ' kWh', TS && TS.exportP !== undefined && exK > 0.05 ? 'sold today for ' + gbp(TS.exportP) + ', average ' + fmt(TS.exportP / Math.max(TS.exportKwh, 0.05), 1) + 'p' : 'sold today');
+    var TS = D.today && !D.today.error ? D.today : null, exK = L.exportTodayKwh !== undefined && L.exportTodayKwh !== null ? L.exportTodayKwh : (TS ? TS.exportKwh : null), exP = null, exKs = 0;
+    if (TS) { if (TS.exportP !== undefined && TS.exportP !== null) { exP = TS.exportP; exKs = TS.exportKwh || 0; } else if (TS.slots) { exP = 0; TS.slots.forEach(function (q) { if (q && q.ok !== false && q.exportKwh) { exP += q.exportKwh * (q.exp || 0); exKs += q.exportKwh; } }); } }
+    tile('Exported', exK === null || exK === undefined ? '–' : fmt(exK, 1) + ' kWh', 'sold to the grid today');
+    tile('Export earned', exP === null ? '–' : gbp(exP), exP !== null && exKs > 0.05 ? 'average ' + fmt(exP / exKs, 1) + 'p a kWh sold' : 'at the half-hour sale rate');
     tile('Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff);
   }
 
