@@ -2251,9 +2251,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '289';
-var BUILD_ID = 'c69b8976eb';
-var BUILD_TIME = '2026-11-29 20:41 UTC';
+var BUILD_NO = '290';
+var BUILD_ID = 'a0c5c24caf';
+var BUILD_TIME = '2026-11-29 21:00 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5580,6 +5580,14 @@ function getSolarModel(key, dateStr) {
     for (var bk = 0; bk < 48; bk++) { var bs2 = start + bk * 1800e3; if (bs2 >= nowSlot || (z[3][bk] !== null && z[3][bk] !== undefined)) continue;
       var rcc = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H')), bs2) * manualMul;
       z[3][bk] = solRoofFromWx_(snaps, bs2, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs2)), rcc); }
+  });
+  // the same half hours rebuilt from the saved weather with what the roofs have learned since (so it has seen this day: it shows what the model would say now, not a fair forecast)
+  [['east', 'gE', 0, 'eastRe'], ['west', 'gW', 1, 'westRe']].forEach(function (z) {
+    var arr = [];
+    for (var rb = 0; rb < 48; rb++) { var bs3 = start + rb * 1800e3, vv = null;
+      if (bs3 < nowSlot) { var rc3 = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs3), CONFIG.tz, 'H')), bs3) * manualMul; vv = solRoofFromWx_(snaps, bs3, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs3)), rc3); }
+      arr.push(vv); }
+    out.day[z[3]] = arr;
   });
   // the rest of today has been adjusted by how the last two hours really went (the planner's own rule); the roofs and the blend get the same adjustment, so everything stays comparable
   var fr = lastRows_('Forecasts', 5, now - 4 * 3600e3), fnew = fr.length ? fr[fr.length - 1] : null, fpv = fnew ? parseJson_(fnew[3], null) : null;
