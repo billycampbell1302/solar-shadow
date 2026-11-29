@@ -1430,7 +1430,10 @@ function roofFit_(pts) {
     var best = null, a, t, tilts = [20, 35, 50];
     for (a = 70; a <= 290; a += 10) for (var ti = 0; ti < tilts.length; ti++) { t = tilts[ti]; var f = fit(a, t); if (!best || f.resid < best.resid) best = { az: a, tilt: t, resid: f.resid, k: f.k }; }
     var cfgA = 180 + CONFIG.arrays[z[1]].azimuth, cfgT = CONFIG.arrays[z[1]].tilt, cf = fit(cfgA, cfgT);
-    out[z[0]] = { n: use.length, best: { az: best.az, tilt: best.tilt, resid: round_(best.resid, 3), perf: round_(best.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) }, config: { az: cfgA, tilt: cfgT, resid: round_(cf.resid, 3), perf: round_(cf.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) } };
+    var gk = z[1] === 0 ? 'gE' : 'gW', gsm = 0, gmm = 0, gOk = use.filter(function (p) { return p[gk] !== null && p[gk] !== undefined; });
+    gOk.forEach(function (p) { gsm += p[z[0]] * p[gk]; gmm += p[gk] * p[gk]; });
+    var gResid = null; if (gOk.length >= 30 && gmm > 0) { var gkk = gsm / gmm, gr = 0, ga = 0; gOk.forEach(function (p) { var e = p[z[0]] - gkk * p[gk]; gr += e * e; ga += p[z[0]] * p[z[0]]; }); gResid = round_(gr / Math.max(ga, 1e-9), 3); }
+    out[z[0]] = { n: use.length, best: { az: best.az, tilt: best.tilt, resid: round_(best.resid, 3), perf: round_(best.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) }, config: { az: cfgA, tilt: cfgT, gtiResid: gResid, resid: round_(cf.resid, 3), perf: round_(cf.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) } };
   });
   return out;
 }
@@ -2289,9 +2292,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '295';
-var BUILD_ID = '25069cdc91';
-var BUILD_TIME = '2026-11-29 21:38 UTC';
+var BUILD_NO = '296';
+var BUILD_ID = '6ca9695f54';
+var BUILD_TIME = '2026-11-29 21:39 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5609,7 +5612,7 @@ function getSolarModel(key, dateStr) {
       var hourEnd = Math.floor(ms / 3600e3) * 3600e3 + 3600e3, best = null;
       snaps.forEach(function (s) { var sw = s.d && s.d.sw; if (sw && s.made <= ms && ms - s.made <= 6 * 3600e3 && hourEnd >= s.first && hourEnd < s.first + sw.length * 3600e3 && (!best || s.made > best.made)) best = s; });
       if (!best) return; var g = best.d.sw[Math.round((hourEnd - best.first) / 3600e3)]; if (g === null || g === undefined) return;
-      var s1v = o.a / o.n, s2v = o.b / o.n; fitPts.push({ ms: ms, ghi: g, east: e1 ? s1v : s2v, west: e1 ? s2v : s1v });
+      var s1v = o.a / o.n, s2v = o.b / o.n; var gE = best.d.gE ? best.d.gE[Math.round((hourEnd - best.first) / 3600e3)] : null, gW = best.d.gW ? best.d.gW[Math.round((hourEnd - best.first) / 3600e3)] : null; fitPts.push({ ms: ms, ghi: g, gE: gE, gW: gW, east: e1 ? s1v : s2v, west: e1 ? s2v : s1v });
     });
     out.roofFit = roofFit_(fitPts);
   } catch (efit) { out.roofFit = { error: String(efit && efit.message ? efit.message : efit).slice(0, 120) }; log_('WARN', 'roof fit: ' + String(efit && efit.message ? efit.message : efit).slice(0, 120)); }
