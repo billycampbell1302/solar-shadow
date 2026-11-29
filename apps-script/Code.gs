@@ -2121,9 +2121,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '264';
-var BUILD_ID = 'fdf1153a15';
-var BUILD_TIME = '2026-11-29 14:41 UTC';
+var BUILD_NO = '265';
+var BUILD_ID = 'bf2ed9cfac';
+var BUILD_TIME = '2026-11-29 14:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5583,6 +5583,20 @@ function tessieWorthSaving_(prev, cur, nowMs) {
   return cur.odo !== null && prev.odo !== '' && prev.odo !== null && cur.odo !== prev.odo;
 }
 
+/** Pure: the last six characters of each VIN in a Tessie vehicles reply (an array, or an object with results/vehicles). */
+function tessieVinEnds_(j) {
+  var arr = Array.isArray(j) ? j : (j && (j.results || j.vehicles || j.data)) || [];
+  return arr.map(function (v) { return v && v.vin ? String(v.vin).slice(-6) : ''; }).filter(String);
+}
+
+/** Read-only: which cars does this Tessie account hold? Returns the last six characters of each VIN (enough to compare, not enough to misuse). */
+function tessieListVinEnds_() {
+  var token = String(prop_('TESSIE_TOKEN', '') || '').trim();
+  var res = UrlFetchApp.fetch('https://api.tessie.com/vehicles', { method: 'get', headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Tessie HTTP ' + res.getResponseCode());
+  return tessieVinEnds_(JSON.parse(res.getContentText()));
+}
+
 function tessieGet_(vin, path) {
   var token = String(prop_('TESSIE_TOKEN', '') || '').trim();
   if (!token) throw new Error('no Tessie token set');
@@ -5603,7 +5617,11 @@ function tessieCaptureCars_(now, force) {
     var cur = null, why = '';
     try { cur = tessieParse_(tessieGet_(vin, '/state?use_cache=true')); } catch (e1) { why = String(e1.message).slice(0, 80); }
     if (!cur || cur.soc === null) { try { cur = tessieParse_(tessieGet_(vin, '/battery')); } catch (e2) { why += (why ? '; then ' : '') + String(e2.message).slice(0, 80); cur = null; } }
-    if (!cur || cur.soc === null) { lines.push(name + ': could not read the battery (' + (why || 'no battery level in the reply') + ').'); log_('WARN', 'Tessie ' + id + ': ' + why); return; }
+    if (!cur || cur.soc === null) {
+      var hint = '';
+      if (force) { try { var ends = tessieListVinEnds_(); hint = ' Your saved VIN ends ' + vin.slice(-6) + (vin.length !== 17 ? ' and has ' + vin.length + ' characters, not 17' : '') + '. Tessie holds ' + (ends.length ? ends.length + ' car' + (ends.length === 1 ? '' : 's') + ', VINs ending ' + ends.join(', ') : 'no cars') + '.'; } catch (e3) { hint = ' (Could not list the cars on the account: ' + String(e3.message).slice(0, 60) + '.)'; } }
+      lines.push(name + ': could not read the battery (' + (why || 'no battery level in the reply') + ').' + hint); log_('WARN', 'Tessie ' + id + ': ' + why); return;
+    }
     var prev = parseJson_(props.getProperty('TESSIE_LAST_' + id), null);
     var save = force || tessieWorthSaving_(prev, cur, ms);
     if (save) {
