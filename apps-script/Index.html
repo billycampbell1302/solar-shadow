@@ -1517,6 +1517,7 @@
     var GROUPS = [
       { t: 'Everyday', n: ['testSolis', 'tick', 'installTriggers'] },
       { t: 'Past days', n: ['solisHistoryLoad', 'restoreHistory', 'weatherActual', 'octopusDaysLoad'], need: null },
+      { t: 'Cars (Tessie)', n: ['tessieNow'], need: 'TESSIE_TOKEN' },
       { t: 'Forecasts and prices', n: ['solcastFetch', 'checkRates', 'scoreToday'] },
       { t: 'Summerhouse heater', n: ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh'], need: 'TUYA_USER_CODE' }];
     var shown = {};

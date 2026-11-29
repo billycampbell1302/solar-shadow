@@ -2121,9 +2121,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '262';
-var BUILD_ID = '917e712618';
-var BUILD_TIME = '2026-11-29 14:26 UTC';
+var BUILD_NO = '263';
+var BUILD_ID = '8678692c0a';
+var BUILD_TIME = '2026-11-29 14:38 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5591,20 +5591,29 @@ function tessieGet_(vin, path) {
   return JSON.parse(res.getContentText());
 }
 
-/** Each plan run (every half hour): read each car that has a VIN and save a CarLog row when it is worth saving. */
-function tessieCaptureCars_(now) {
-  if (!String(prop_('TESSIE_TOKEN', '') || '').trim()) return;
-  var props = PropertiesService.getScriptProperties(), ms = now.getTime();
+/** Each plan run (every half hour): read each car that has a VIN and save a CarLog row when it is worth saving. force = save whatever is read (the Settings button). Returns one line per car saying what happened. */
+function tessieCaptureCars_(now, force) {
+  var lines = [];
+  if (!String(prop_('TESSIE_TOKEN', '') || '').trim()) return ['No Tessie token is saved in Settings.'];
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime(), any = false;
   ['billy', 'dad'].forEach(function (id) {
-    var vin = String(prop_('CAR_' + id.toUpperCase() + '_VIN', '') || '').trim(); if (!vin) return;
-    var cur;
-    try { cur = tessieParse_(tessieGet_(vin, '/state?use_cache=true')); } catch (e1) { cur = null; }
-    if (!cur || cur.soc === null) { try { cur = tessieParse_(tessieGet_(vin, '/battery')); } catch (e2) { log_('WARN', 'Tessie ' + id + ': ' + String(e2.message).slice(0, 100)); return; } }
+    var vin = String(prop_('CAR_' + id.toUpperCase() + '_VIN', '') || '').trim(), name = id === 'billy' ? "Billy's car" : "Dad's car";
+    if (!vin) { if (force) lines.push(name + ': no VIN saved, skipped.'); return; }
+    any = true;
+    var cur = null, why = '';
+    try { cur = tessieParse_(tessieGet_(vin, '/state?use_cache=true')); } catch (e1) { why = String(e1.message).slice(0, 80); }
+    if (!cur || cur.soc === null) { try { cur = tessieParse_(tessieGet_(vin, '/battery')); } catch (e2) { why += (why ? '; then ' : '') + String(e2.message).slice(0, 80); cur = null; } }
+    if (!cur || cur.soc === null) { lines.push(name + ': could not read the battery (' + (why || 'no battery level in the reply') + ').'); log_('WARN', 'Tessie ' + id + ': ' + why); return; }
     var prev = parseJson_(props.getProperty('TESSIE_LAST_' + id), null);
-    if (!tessieWorthSaving_(prev, cur, ms)) return;
-    sheet_('CarLog').appendRow([ms, id, cur.soc, cur.odo === null ? '' : cur.odo]);
-    props.setProperty('TESSIE_LAST_' + id, JSON.stringify({ t: ms, soc: cur.soc, odo: cur.odo === null ? '' : cur.odo }));
+    var save = force || tessieWorthSaving_(prev, cur, ms);
+    if (save) {
+      sheet_('CarLog').appendRow([ms, id, cur.soc, cur.odo === null ? '' : cur.odo]);
+      props.setProperty('TESSIE_LAST_' + id, JSON.stringify({ t: ms, soc: cur.soc, odo: cur.odo === null ? '' : cur.odo }));
+    }
+    lines.push(name + ': battery ' + cur.soc + '%, odometer ' + (cur.odo === null ? 'not in the reply' : cur.odo + ' miles') + (save ? ', saved.' : ', unchanged so not saved.'));
   });
+  if (!any && !lines.length) lines.push('No car VIN is saved in Settings.');
+  return lines;
 }
 
 
@@ -5978,6 +5987,7 @@ var SETUP_ACTIONS = {
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
+  tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
   restoreHistory: { label: 'Restore results history', help: 'Re-scores the last 7 finished days from the data still held, so a missing day (such as a night the evening job failed) appears again in Daily results. Safe to press more than once.' },
   octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
   tuyaLoginStart: { label: 'Start Smart Life sign-in', help: 'Shows a QR code. Scan it in the Smart Life app (Me, scan icon, top right) and approve. This only signs the app in to read.' },
@@ -6058,6 +6068,7 @@ function runSetupAction(name) {
     else if (name === 'pushPredbatInputs') res = pushPredbatInputs();
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
+    else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') { rescoreRecent(7); res = 'Re-scored the last 7 finished days. Check Daily results.'; }
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();

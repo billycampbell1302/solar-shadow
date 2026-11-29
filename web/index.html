@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'bb8ef4e899', u = new URL(location.href);
+    var id = 'ee52e08589', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1548,6 +1548,7 @@
     var GROUPS = [
       { t: 'Everyday', n: ['testSolis', 'tick', 'installTriggers'] },
       { t: 'Past days', n: ['solisHistoryLoad', 'restoreHistory', 'weatherActual', 'octopusDaysLoad'], need: null },
+      { t: 'Cars (Tessie)', n: ['tessieNow'], need: 'TESSIE_TOKEN' },
       { t: 'Forecasts and prices', n: ['solcastFetch', 'checkRates', 'scoreToday'] },
       { t: 'Summerhouse heater', n: ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh'], need: 'TUYA_USER_CODE' }];
     var shown = {};
