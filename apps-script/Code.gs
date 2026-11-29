@@ -1398,6 +1398,44 @@ function swapRoofStrings_() {
 }
 
 
+/** Pure: sunlight on a tilted roof (W per square metre) from the flat-ground sunlight, the sun's position and the roof's direction. Splits the flat sunlight into direct and sky light
+ *  (Erbs), then adds what a roof of that direction and tilt receives. roofAz is a compass direction (180 = south). Good enough to tell roof directions apart, not to a few percent. */
+function roofPoa_(ms, ghi, roofAz, tilt) {
+  var sp = sunPos_(ms), rad = Math.PI / 180;
+  if (!(ghi > 0) || sp.elev < 3) return 0;
+  var d = new Date(ms), doy = Math.floor((ms - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400e3), se = Math.sin(sp.elev * rad);
+  var i0 = 1361 * (1 + 0.033 * Math.cos(2 * Math.PI * doy / 365)), kt = Math.max(0, Math.min(1, ghi / (i0 * se)));
+  var fd = kt <= 0.22 ? 1 - 0.09 * kt : kt <= 0.8 ? 0.9511 - 0.1604 * kt + 4.388 * kt * kt - 16.638 * kt * kt * kt + 12.336 * kt * kt * kt * kt : 0.165;
+  var dhi = ghi * fd, dni = Math.min(900, (ghi - dhi) / se), t = tilt * rad;
+  var cosA = se * Math.cos(t) + Math.cos(sp.elev * rad) * Math.sin(t) * Math.cos((sp.az - roofAz) * rad);
+  return dni * Math.max(0, cosA) + dhi * (1 + Math.cos(t)) / 2 + ghi * 0.2 * (1 - Math.cos(t)) / 2;
+}
+
+/**
+ * Which way does each roof really face? Tries many directions and tilts: for each, the sunlight it would get from the saved weather, scaled by one best-fit number, against what the string
+ * really made. The best fit is the direction whose shape of day matches (when it peaks and how wide). pts = [{ms (half-hour start), ghi, east, west}] with kW or null.
+ * Returns { east: {n, best:{az, tilt, resid}, config:{resid}}, west: ... } where az is a compass direction. Shade from trees can pull the answer, so it is an estimate.
+ */
+function roofFit_(pts) {
+  var out = {};
+  [['east', 0], ['west', 1]].forEach(function (z) {
+    var use = pts.filter(function (p) { return p[z[0]] !== null && p[z[0]] !== undefined && p.ghi > 20; });
+    if (use.length < 30) { out[z[0]] = { n: use.length, best: null, config: null }; return; }
+    var sumAct2 = 0; use.forEach(function (p) { sumAct2 += p[z[0]] * p[z[0]]; });
+    function fit(az, tilt) {
+      var sm = 0, smm = 0; var m = use.map(function (p) { var v = roofPoa_(p.ms + SLOT_MS / 2, p.ghi, az, tilt); sm += p[z[0]] * v; smm += v * v; return v; });
+      if (smm <= 0) return { resid: 1, k: 0 }; var k = sm / smm, r = 0; use.forEach(function (p, i) { var e = p[z[0]] - k * m[i]; r += e * e; });
+      return { resid: r / Math.max(sumAct2, 1e-9), k: k };
+    }
+    var best = null, a, t, tilts = [20, 35, 50];
+    for (a = 70; a <= 290; a += 10) for (var ti = 0; ti < tilts.length; ti++) { t = tilts[ti]; var f = fit(a, t); if (!best || f.resid < best.resid) best = { az: a, tilt: t, resid: f.resid, k: f.k }; }
+    var cfgA = 180 + CONFIG.arrays[z[1]].azimuth, cfgT = CONFIG.arrays[z[1]].tilt, cf = fit(cfgA, cfgT);
+    out[z[0]] = { n: use.length, best: { az: best.az, tilt: best.tilt, resid: round_(best.resid, 3), perf: round_(best.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) }, config: { az: cfgA, tilt: cfgT, resid: round_(cf.resid, 3), perf: round_(cf.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) } };
+  });
+  return out;
+}
+
+
 // ======== Logger.gs ========
 /**
  * Logger.gs - the 30-minute heartbeat. SHADOW MODE: it reads, logs and plans,
@@ -2251,9 +2289,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '291';
-var BUILD_ID = '0ae1130541';
-var BUILD_TIME = '2026-11-29 21:11 UTC';
+var BUILD_NO = '293';
+var BUILD_ID = 'de4415d381';
+var BUILD_TIME = '2026-11-29 21:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5561,6 +5599,21 @@ function getSolarModel(key, dateStr) {
   var snaps = [], fl = sheet_('WeatherFc').getLastRow();
   if (fl >= 2) sheet_('WeatherFc').getRange(Math.max(2, fl - 130), 1, Math.min(131, fl - 1), 3).getValues().forEach(function (r) { var d = parseJson_(r[2], null); if (d) snaps.push({ made: new Date(r[0]).getTime(), first: Number(r[1]), d: d }); });
   out.day.weather = { date: wd, forecast: solFcHours_(snaps, wd, 6, now), actual: act };
+  // which way each roof really faces: the last few days of each string against the saved sunlight forecast for those hours (nothing is changed by this, it is only an estimate)
+  try {
+    var fitFrom = now - 8 * 86400e3, fitRows = lastRows_('PVDetail', 15, fitFrom).map(function (r) { return { t: new Date(r[0]).getTime(), s1: r[1] === '' ? null : Number(r[1]), s2: r[2] === '' ? null : Number(r[2]), lim: r[14] === '' ? 0 : Number(r[14]) }; }).filter(function (r) { return !r.lim; });
+    var slotAcc = {}; fitRows.forEach(function (r) { var k = slotStart_(new Date(r.t)); var o = slotAcc[k] || (slotAcc[k] = { a: 0, b: 0, n: 0 }); if (r.s1 !== null && r.s2 !== null) { o.a += r.s1; o.b += r.s2; o.n++; } });
+    var fitPts = [], e1 = roofOfString1_() === 'east';
+    Object.keys(slotAcc).forEach(function (k) {
+      var ms = Number(k), o = slotAcc[k]; if (o.n < 2) return;
+      var hourEnd = Math.floor(ms / 3600e3) * 3600e3 + 3600e3, best = null;
+      snaps.forEach(function (s) { var sw = s.d && s.d.sw; if (sw && s.made <= ms && ms - s.made <= 6 * 3600e3 && hourEnd >= s.first && hourEnd < s.first + sw.length * 3600e3 && (!best || s.made > best.made)) best = s; });
+      if (!best) return; var g = best.d.sw[Math.round((hourEnd - best.first) / 3600e3)]; if (g === null || g === undefined) return;
+      var s1v = o.a / o.n, s2v = o.b / o.n; fitPts.push({ ms: ms, ghi: g, east: e1 ? s1v : s2v, west: e1 ? s2v : s1v });
+    });
+    out.roofFit = roofFit_(fitPts);
+  } catch (efit) { out.roofFit = null; }
+
   // each roof's own forecast, saved at the time, and what each roof has learned about itself
   var rsn = [], rl = sheet_('RoofForecasts').getLastRow();
   if (rl >= 2) sheet_('RoofForecasts').getRange(Math.max(2, rl - 150), 1, Math.min(151, rl - 1), 4).getValues().forEach(function (r) { var ea = parseJson_(r[2], null), we = parseJson_(r[3], null); if (ea && we) rsn.push({ t: Number(r[0]), east: ea, west: we }); });
