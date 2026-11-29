@@ -901,6 +901,7 @@ function kwh_(d, names) {
   var r = num_(d, names); if (!r) return null;
   return r.unit === 'Wh' ? r.v / 1000 : (r.unit === 'MWh' ? r.v * 1000 : r.v);
 }
+function neg_(v) { return v === null || v === undefined ? v : (v === 0 ? 0 : -v); }
 function mapDetail_(d) {
   var soc = num_(d, ['batteryCapacitySoc', 'socDischargeSet', 'soc']);
   return {
@@ -908,7 +909,7 @@ function mapDetail_(d) {
     pvKw: kw_(d, ['dcPac', 'pvPower', 'pac1']),
     acKw: kw_(d, ['pac']),
     loadKw: kw_(d, ['familyLoadPower', 'homeLoadPower']),
-    gridKw: kw_(d, ['psum', 'pSum']),                       // sign to be checked against the app
+    gridKw: neg_(kw_(d, ['psum', 'pSum'])),                 // Solis reports the meter power positive when SELLING; the app everywhere else uses positive = buying, so flip it (confirmed 29 Nov 2026: showed 'importing' while exporting)
     battKw: kw_(d, ['batteryPower', 'storageBatteryPower']), // sign to be checked against the app
     pvTodayKwh: kwh_(d, ['eToday', 'dailyEnergy']),
     importTodayKwh: kwh_(d, ['gridPurchasedTodayEnergy', 'homeGridTodayEnergy']),
@@ -2123,9 +2124,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '268';
-var BUILD_ID = 'b14e4135c7';
-var BUILD_TIME = '2026-11-29 17:42 UTC';
+var BUILD_NO = '269';
+var BUILD_ID = 'e64c76298f';
+var BUILD_TIME = '2026-11-29 17:45 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
