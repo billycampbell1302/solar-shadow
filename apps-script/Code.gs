@@ -1117,7 +1117,7 @@ function solarForecast_() {
       var s = nowSlot0 + k * SLOT_MS, hourEnd = Math.floor(s / 3600e3) * 3600e3 + 3600e3;
       var w = byHourEnd[hourEnd];
       if (w === undefined) continue;
-      var u = roofKw_(a.kwp, w, CONFIG.pvPerformance, shade_(new Date(s))), f = u * roofFactor_(rc, a.name, Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))) * manual;
+      var u = roofKw_(a.kwp, w, CONFIG.pvPerformance, shade_(new Date(s))), f = u * roofFactor_(rc, a.name, Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H')), s) * manual;
       out.__roofU[a.name][s] = u; out.__roofF[a.name][s] = f;
       out[s] = (out[s] || 0) + f;   // the whole-system forecast IS the roofs added up
       if (k === 0) { firstU += u; firstF += f; }
@@ -1239,27 +1239,108 @@ function calByHour_(rows, nowMs, L, prior) {
   return { cal: base.cal, days: base.days, byHour: by };
 }
 
-/** What each roof has learned: { east: {cal, days, byHour}, west: {...} } from the RoofCheck sheet. Roofs with fewer than 3 days of readings report days < 3 and are not used yet. */
-function learnedRoofCal_() {
-  var L = CONFIG.learn, sh = sheet_('RoofCheck'), last = sh.getLastRow(), none = { cal: 1, days: 0, byHour: [] };
-  if (last < 2) return { east: none, west: none };
-  var from = Math.max(2, last - L.windowDays * 48), vals = sh.getRange(from, 1, last - from + 1, 6).getValues(), out = {};
-  [['east', 1, 3], ['west', 2, 4]].forEach(function (c) {
-    var rows = vals.map(function (r) {
-      var t = new Date(r[0]);
-      return { t: t.getTime(), fc: Number(r[c[1]]), act: r[c[2]] === '' ? null : Number(r[c[2]]), soc: r[5] === '' ? 0 : Number(r[5]), hour: Number(Utilities.formatDate(t, CONFIG.tz, 'H')), dayKey: Utilities.formatDate(t, CONFIG.tz, 'yyyy-MM-dd') };
-    }).filter(function (r) { return r.act !== null && !isNaN(r.fc); });
-    out[c[0]] = rows.length ? calByHour_(rows, Date.now(), L) : none;
+/** Where the sun is at a moment: { elev (degrees above the horizon), az (degrees clockwise from north) }. Spencer/NOAA formulas, good to about half a degree. */
+function sunPos_(ms) {
+  var d = new Date(ms), rad = Math.PI / 180, doy = Math.floor((ms - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400e3), g = 2 * Math.PI * (doy - 1) / 365;
+  var dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  var eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  var st = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600 + CONFIG.lon / 15 + eot / 60, w = (st - 12) * 15 * rad, lat = CONFIG.lat * rad;
+  var cz = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(w);
+  var az = 180 + Math.atan2(Math.sin(w), Math.cos(w) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) / rad;
+  return { elev: 90 - Math.acos(Math.max(-1, Math.min(1, cz))) / rad, az: ((az % 360) + 360) % 360 };
+}
+/** Which 10-degree slice of the sun's compass direction a half hour (given by its start) falls in, 0 to 35, judged at the middle of the half hour. */
+function sunBin_(slotStartMs) { return Math.max(0, Math.min(35, Math.floor(sunPos_(slotStartMs + SLOT_MS / 2).az / 10))); }
+
+/** Like calByHour_ but by where the sun is (10-degree slices of compass direction), not by the clock: a tree or neighbour shades the same sun direction in December and in March. Slices with little data stay close to the roof's overall correction. */
+function calBySun_(rows, nowMs, L, prior) {
+  var base = calFromRows_(rows, nowMs, L), P = prior === undefined ? 6 : prior, wF = [], wA = [], b;
+  for (b = 0; b < 36; b++) { wF.push(0); wA.push(0); }
+  rows.forEach(function (r) {
+    if (!(r.fc > 0.05) || r.act === null || isNaN(r.act) || r.soc >= L.skipSocPct) return;
+    var age = (nowMs - r.t) / 864e5; if (age < 0 || age > L.windowDays) return;
+    var w = Math.pow(0.5, age / L.halfLifeDays); wF[r.bin] += w * r.fc; wA[r.bin] += w * r.act;
+  });
+  var by = []; for (b = 0; b < 36; b++) by.push(Math.round(Math.max(L.minCal, Math.min(L.maxCal, (wA[b] + P * base.cal) / (wF[b] + P))) * 1000) / 1000);
+  return { cal: base.cal, days: base.days, byBin: by, weight: wF };
+}
+
+/**
+ * Pure. How well would each way of correcting a roof have done? Leave-one-day-out: for each day, learn from all the OTHER days and predict that day.
+ * rows: [{t, fc, act, soc, hour, bin, dayKey}] for one roof. Methods: raw (the physics as built), overall (one factor), hour (by hour of day), sun (by sun direction), yesterday (the previous day's ratio).
+ * Returns null with fewer than 3 usable days, else { days, methods: {name: {n, maeKw, biasPct, dayMaeKwh}}, pred: {name: {t: kW}}, act: {t: kW} }.
+ */
+function roofMethods_(rows, L) {
+  var ok = rows.filter(function (r) { return r.fc > 0.05 && r.act !== null && !isNaN(r.act) && r.soc < L.skipSocPct; }), byDay = {};
+  ok.forEach(function (r) { (byDay[r.dayKey] = byDay[r.dayKey] || []).push(r); });
+  var days = Object.keys(byDay).filter(function (k) { return byDay[k].length >= 8; }).sort();
+  if (days.length < 3) return null;
+  var nowMs = Math.max.apply(null, ok.map(function (r) { return r.t; })) + 60000, names = ['raw', 'overall', 'hour', 'sun', 'yesterday'], pred = {}, act = {};
+  names.forEach(function (m) { pred[m] = {}; });
+  days.forEach(function (d, di) {
+    var train = ok.filter(function (r) { return r.dayKey !== d; }), ko = calFromRows_(train, nowMs, L).cal, kh = calByHour_(train, nowMs, L).byHour, ks = calBySun_(train, nowMs, L).byBin, ky = null;
+    if (di > 0) { var sF = 0, sA = 0; byDay[days[di - 1]].forEach(function (r) { sF += r.fc; sA += r.act; }); if (sF > 0) ky = Math.max(L.minCal, Math.min(L.maxCal, sA / sF)); }
+    byDay[d].forEach(function (r) {
+      act[r.t] = r.act; pred.raw[r.t] = r.fc; pred.overall[r.t] = r.fc * ko; pred.hour[r.t] = r.fc * kh[r.hour]; pred.sun[r.t] = r.fc * ks[r.bin];
+      if (ky !== null) pred.yesterday[r.t] = r.fc * ky;
+    });
+  });
+  return { days: days.length, methods: roofScoreOf_(pred, act, ok), pred: pred, act: act };
+}
+
+/** Pure: turn predictions (per method, by time) and actuals into error figures: mean error in kW, bias %, and the mean error in a day's total kWh (rows are half hours). */
+function roofScoreOf_(pred, act, rows) {
+  var out = {}, dayOf = {}; (rows || []).forEach(function (r) { dayOf[r.t] = r.dayKey; });
+  Object.keys(pred).forEach(function (m) {
+    var n = 0, e = 0, sp = 0, sa = 0, dp = {}, da = {};
+    Object.keys(pred[m]).forEach(function (t) {
+      var a = act[t], p = pred[m][t]; if (a === undefined || p === null || p === undefined) return;
+      n++; e += Math.abs(p - a); sp += p; sa += a; var k = dayOf[t] || 'x'; dp[k] = (dp[k] || 0) + p * 0.5; da[k] = (da[k] || 0) + a * 0.5;
+    });
+    var dk = Object.keys(dp), de = 0; dk.forEach(function (k) { de += Math.abs(dp[k] - da[k]); });
+    out[m] = n ? { n: n, maeKw: Math.round(e / n * 1000) / 1000, biasPct: sa > 0 ? Math.round((sp - sa) / sa * 1000) / 10 : null, dayMaeKwh: dk.length ? Math.round(de / dk.length * 100) / 100 : null } : null;
   });
   return out;
 }
 
-/** The correction one roof gets for a local hour: its own hour-by-hour learning once it has 3 days of its own readings, its own overall figure from 2 days, and 1 (the physics as built) before that.
+/** Pure: which method a roof should use. With fewer than 5 days the single overall factor (safest); from 5 days the method with the lowest leave-one-day-out error, but a fancier method has to beat the overall factor by 2% to be used, and raw (no correction) is used if nothing beats it. */
+function roofPickMethod_(days, methods) {
+  if (days < 2) return 'raw';
+  if (days < 5 || !methods || !methods.overall) return 'overall';
+  var best = 'overall', bestE = methods.overall.maeKw * 0.98;
+  ['hour', 'sun', 'raw'].forEach(function (m) { if (methods[m] && methods[m].maeKw < bestE) { best = m; bestE = methods[m].maeKw; } });
+  return best;
+}
+
+/** What each roof has learned: { east: {cal, days, byHour, byBin, method}, west: {...} } from the RoofCheck sheet. method says which correction the forecast uses for that roof (see roofPickMethod_).
+ *  full = true also returns the leave-one-day-out scores under _score (used by the Solar tab). */
+function learnedRoofCal_(full) {
+  var L = CONFIG.learn, sh = sheet_('RoofCheck'), last = sh.getLastRow(), none = { cal: 1, days: 0, byHour: [], byBin: [], method: 'raw' };
+  if (last < 2) return { east: none, west: none };
+  var from = Math.max(2, last - L.windowDays * 48), vals = sh.getRange(from, 1, last - from + 1, 6).getValues(), out = {}, scored = {};
+  [['east', 1, 3], ['west', 2, 4]].forEach(function (c) {
+    var rows = vals.map(function (r) {
+      var t = new Date(r[0]);
+      return { t: t.getTime(), fc: Number(r[c[1]]), act: r[c[2]] === '' ? null : Number(r[c[2]]), soc: r[5] === '' ? 0 : Number(r[5]), hour: Number(Utilities.formatDate(t, CONFIG.tz, 'H')), bin: sunBin_(slotStart_(t)), dayKey: Utilities.formatDate(t, CONFIG.tz, 'yyyy-MM-dd') };
+    }).filter(function (r) { return r.act !== null && !isNaN(r.fc); });
+    if (!rows.length) { out[c[0]] = none; return; }
+    var o = calByHour_(rows, Date.now(), L), bs = calBySun_(rows, Date.now(), L), ms = null;
+    try { ms = roofMethods_(rows, L); } catch (e) { ms = null; }
+    o.byBin = bs.byBin; o.binWeight = bs.weight; o.method = roofPickMethod_(o.days, ms && ms.methods);
+    scored[c[0]] = ms; out[c[0]] = o;
+  });
+  if (full) out._score = scored;
+  return out;
+}
+
+/** The correction one roof gets for a half hour (given by its start): by the method that has scored best for that roof, using only that roof's own readings.
  *  There is no whole-system correction any more: "all roofs" is simply the two roofs added up. */
-function roofFactor_(rc, name, hour) {
+function roofFactor_(rc, name, hour, slotStartMs) {
   var r = rc && rc[name]; if (!r) return 1;
-  if (r.days >= 3 && r.byHour && r.byHour.length === 24) return r.byHour[hour];
-  return r.days >= 2 ? r.cal : 1;
+  if (r.days < 2 || r.method === 'raw') return 1;
+  if (r.method === 'sun' && r.byBin && r.byBin.length === 36 && slotStartMs !== undefined) return r.byBin[sunBin_(slotStartMs)];
+  if (r.method === 'hour' && r.byHour && r.byHour.length === 24) return r.byHour[hour];
+  return r.cal;
 }
 
 /** Which roof the inverter's first panel string is on. Set PV_STRING1 to "west" if string 1 turns out to be the west roof. */
@@ -1272,6 +1353,15 @@ function logRoofCheck_(now, pv, raw) {
   if (roofOfString1_() === 'east') { e = k1; w = k2; } else { e = k2; w = k1; }
   var soc = Number((parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), {}).m || {}).socPct);
   sheet_('RoofCheck').appendRow([now, u.east[s], u.west[s], e, w, isNaN(soc) ? '' : soc]);
+}
+
+/** Pure: score "all roofs" = east + west for every method, using only the half hours where both roofs have a prediction and an actual. se, sw = roofMethods_ results (or null). */
+function roofScoreAll_(se, sw) {
+  if (!se || !sw) return null;
+  var pred = {}, act = {}, rows = [];
+  Object.keys(se.act).forEach(function (t) { if (sw.act[t] !== undefined) { act[t] = se.act[t] + sw.act[t]; rows.push({ t: Number(t), dayKey: localDate_(Number(t)) }); } });
+  Object.keys(se.pred).forEach(function (m) { pred[m] = {}; Object.keys(se.pred[m]).forEach(function (t) { var a = se.pred[m][t], b = sw.pred[m] ? sw.pred[m][t] : undefined; if (act[t] !== undefined && a !== null && a !== undefined && b !== null && b !== undefined) pred[m][t] = a + b; }); });
+  return roofScoreOf_(pred, act, rows);
 }
 
 
@@ -2128,9 +2218,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '278';
-var BUILD_ID = '0788285efb';
-var BUILD_TIME = '2026-11-29 19:08 UTC';
+var BUILD_NO = '280';
+var BUILD_ID = '59f55963dc';
+var BUILD_TIME = '2026-11-29 19:20 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3181,9 +3271,9 @@ function dayPackBuild_(dateStr, now) {
  */
 function dayLive_(out, s, start, full, now) {
   var st = standingAt_(out.date);
-  var imp = 0, exp = 0, band = { cheap: 0, other: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
-  var expKwhSum = 0, cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) band.cheap += x.importKwh; else band.other += x.importKwh; return c - e; });
-  var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), proj: null };
+  var imp = 0, exp = 0, band = { cheap: 0, other: 0, cheapP: 0, otherP: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
+  var expKwhSum = 0, cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) { band.cheap += x.importKwh; band.cheapP += c; } else { band.other += x.importKwh; band.otherP += c; } return c - e; });
+  var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), cheapP: round_(band.cheapP, 1), otherP: round_(band.otherP, 1), proj: null };
   if (!out.fullDay) {
     var packs = [], k;
     for (k = 1; k <= 7; k++) { var c = dayCacheGet_(localDate_(start - k * 86400e3 + 12 * 3600e3)); if (c && c.pack && c.pack.fullDay && c.pack.importKwh && c.pack.exportKwh && c.pack.coverage >= 0.8) packs.push(c.pack); }
@@ -5408,12 +5498,18 @@ function getSolarModel(key, dateStr) {
   if (rl >= 2) sheet_('RoofForecasts').getRange(Math.max(2, rl - 150), 1, Math.min(151, rl - 1), 4).getValues().forEach(function (r) { var ea = parseJson_(r[2], null), we = parseJson_(r[3], null); if (ea && we) rsn.push({ t: Number(r[0]), east: ea, west: we }); });
   rsn.sort(function (x, y) { return x.t - y.t; });
   var rf = solRoofFcFromSnaps_(rsn, start, nowSlot); out.day.eastFc = rf.east; out.day.westFc = rf.west;
-  var rcal = null; try { rcal = learnedRoofCal_(); } catch (e3) { rcal = null; } out.config.roofCal = rcal;
+  var rcal = null; try { rcal = learnedRoofCal_(true); } catch (e3) { rcal = null; }
+  if (rcal && rcal._score) {   // how each way of correcting a roof would have done, tested by predicting every day from all the others
+    var scE = rcal._score.east, scW = rcal._score.west;
+    out.roofScore = { days: { east: scE ? scE.days : 0, west: scW ? scW.days : 0 }, east: scE ? scE.methods : null, west: scW ? scW.methods : null, all: roofScoreAll_(scE, scW), used: { east: rcal.east.method, west: rcal.west.method } };
+    delete rcal._score;
+  }
+  out.config.roofCal = rcal;
   // half hours before the roof forecasts began to be saved: rebuilt from the hourly weather copies saved at the time (nothing later is used)
   var manualMul = Number(prop_('PV_CALIBRATION', '1')) || 1;
   [['east', 'gE', 0, out.day.eastFc], ['west', 'gW', 1, out.day.westFc]].forEach(function (z) {
     for (var bk = 0; bk < 48; bk++) { var bs2 = start + bk * 1800e3; if (bs2 >= nowSlot || (z[3][bk] !== null && z[3][bk] !== undefined)) continue;
-      var rcc = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H'))) * manualMul;
+      var rcc = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H')), bs2) * manualMul;
       z[3][bk] = solRoofFromWx_(snaps, bs2, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs2)), rcc); }
   });
   // the rest of today has been adjusted by how the last two hours really went (the planner's own rule); the roofs and the blend get the same adjustment, so everything stays comparable
@@ -5999,6 +6095,7 @@ function dashboardBuild_() {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
   out.rateNowP = importRate_(new Date(now));
+  try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
   out.exportEnabled = !!status.exportEnabled;

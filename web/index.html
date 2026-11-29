@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'd5edd57488', u = new URL(location.href);
+    var id = '5567f9bf4d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -622,7 +622,7 @@
     </div>
     <div class="card" style="margin-top:14px"><h2 style="font-size:14px">Other weather models: sunshine expected</h2><div class="sub">Five forecasting models asked the same question. The more they disagree, the less sure we can be of the day.</div><div class="legend" id="solLegend3" style="margin-top:6px"></div><div class="chart" id="chSolModels"></div><div id="solModelScore" style="margin-top:8px"></div></div>
     </div></details>
-    <details class="setgrp solgrp"><summary>What the forecast has learned<span class="chip sub">shading, days, data</span></summary><div class="body"><div class="card" style="margin-top:14px"><h2 style="font-size:14px">What each roof has learned about its own shading</h2><div class="sub">Each roof's correction for each hour of the day. 1.0 means the roof makes what the sunlight forecast expects; lower means shade or losses at that hour; higher means it does better than expected.</div><div class="legend" id="solLegend4" style="margin-top:6px"></div><div class="chart" id="chSolShade"></div><div class="sub" id="solShadeNote" style="margin-top:6px"></div></div>
+    <details class="setgrp solgrp"><summary>What the forecast has learned<span class="chip sub">shading, days, data</span></summary><div class="body"><div class="card" style="margin-top:14px"><h2 style="font-size:14px">What each roof has learned about its own shading</h2><div class="sub">Each roof's correction for each direction the sun is in: east on the left, south in the middle, west on the right. 1.0 means the roof makes what the sunlight forecast expects; lower means shade or losses from that direction; higher means it does better than expected.</div><div class="legend" id="solLegend4" style="margin-top:6px"></div><div class="chart" id="chSolShade"></div><div class="sub" id="solShadeNote" style="margin-top:6px"></div><h2 style="font-size:14px;margin-top:16px">How well each way of correcting a roof would have done</h2><div class="sub" id="solScoreSub"></div><div class="scroll" id="solScore" style="margin-top:6px"></div></div>
     <div class="card scroll" style="margin-top:14px"><h2 style="font-size:14px">Day by day: where the forecast error comes from</h2><div class="sub" id="solDaysNote" style="margin-bottom:6px"></div><table id="tblSolDays"></table></div>
     <div class="grid2" style="margin-top:14px">
       <div class="card"><h2 style="font-size:14px">What the model uses today</h2><div id="solModel"></div></div>
@@ -1009,14 +1009,25 @@
       var b = el('div', { style: 'min-width:0' }); b.appendChild(el('div', { class: 'l' }, label)); b.appendChild(el('div', { class: 'n' + (small ? ' sm' : '') }, value)); b.appendChild(el('div', { class: 'd' }, sub || '')); t.appendChild(b); k.appendChild(t);
     }
     if (!L) { var w = el('div', { class: 'card', style: 'grid-column:1 / -1' }, 'Waiting for the first reading from the inverter.'); k.appendChild(w); t2('tag', '#fab219', 'Rate now', fmt(D.rateNowP, 1) + 'p', D.tariff); return; }
-    // 1. what Solis AI has cost today, first thing on the page
+    // 1. money first: one total for the day, how it splits, and the price now each way
     (function () {
-      var T0 = D.today && !D.today.error ? D.today : null;
-      if (T0 && T0.gridP && T0.gridP.solis !== undefined && T0.gridP.solis !== null) {
-        var t0 = el('div', { class: 'card', style: 'grid-column:1 / -1;padding:12px 16px' }); t0.appendChild(el('div', { class: 'l', style: 'font-size:13px;font-weight:650;color:var(--ink2)' }, 'Solis AI cost so far today'));
-        t0.appendChild(el('div', { style: 'font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums' }, gbp(T0.gridP.solis + (T0.standingP || 0))));
-        t0.appendChild(el('div', { class: 'sub' }, 'Electricity bought at the real rates, plus the standing charge, minus what was sold.')); k.appendChild(t0);
-      }
+      var T0 = D.today && !D.today.error ? D.today : null, P0 = dayPack && dayPack.live && dayPack.date >= dayPack.maxDate && !dayPack.fullDay ? dayPack.live : null, M = null;
+      if (P0) M = { total: P0.totalP, imp: P0.importP, exp: P0.exportP, stand: P0.standingP, cheapK: P0.cheapKwh, cheapP: P0.cheapP, otherK: P0.otherKwh, otherP: P0.otherP, expK: P0.exportKwh, proj: P0.proj };
+      else if (T0 && T0.gridP && T0.gridP.solis !== undefined && T0.gridP.solis !== null) { var ex0 = T0.exportP || 0; M = { total: T0.gridP.solis + (T0.standingP || 0) - ex0, imp: T0.gridP.solis, exp: ex0, stand: T0.standingP || 0, cheapK: null, cheapP: null, otherK: null, otherP: null, expK: T0.exportKwh, proj: null }; }
+      if (!M) return;
+      var c = el('div', { class: 'card', style: 'grid-column:1 / -1;padding:14px 16px' });
+      c.appendChild(el('div', { style: 'font-size:15px;font-weight:650' }, 'Money today'));
+      c.appendChild(el('div', { style: 'font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums' }, gbp(M.total)));
+      c.appendChild(el('div', { class: 'sub' }, 'Total cost so far today: bought ' + gbp(M.imp) + ', minus ' + gbp(M.exp) + ' sold, plus the ' + gbp(M.stand) + ' standing charge.' + (M.proj ? ' On track for about ' + gbp(M.proj.totalP) + ' by midnight.' : '')));
+      function row(label, value, note) { var r = el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--grid);align-items:baseline' }); var l = el('div', null, label); r.appendChild(l); var v = el('div', { style: 'text-align:right;font-variant-numeric:tabular-nums' }, value); if (note) v.appendChild(el('div', { class: 'sub', style: 'font-size:12px' }, note)); r.appendChild(v); c.appendChild(r); }
+      var g = el('div', { style: 'margin-top:10px' }); c.appendChild(g);
+      if (M.cheapK !== null) { row('Bought at the cheap rate', fmt(M.cheapK, 1) + ' kWh · ' + gbp(M.cheapP)); row('Bought at the day rate', fmt(M.otherK, 1) + ' kWh · ' + gbp(M.otherP)); }
+      else row('Bought from the grid', gbp(M.imp));
+      row('Sold to the grid', (M.expK !== null && M.expK !== undefined ? fmt(M.expK, 1) + ' kWh · ' : '') + gbp(M.exp), M.expK > 0.05 ? 'average ' + fmt(M.exp / M.expK, 1) + 'p a kWh' : '');
+      row('Standing charge', gbp(M.stand));
+      row('Buying now', fmt(D.rateNowP, 1) + 'p a kWh', D.tariff);
+      row('Selling now', D.expNowP !== null && D.expNowP !== undefined && D.expNowP > 0 ? fmt(D.expNowP, 1) + 'p a kWh' : '–', D.expNowP > 0 ? 'what a kWh sold now would earn' : 'no export price yet');
+      k.appendChild(c);
     })();
     // 2. right now: where the energy is going
     (function () {
@@ -1075,9 +1086,6 @@
     var TS = D.today && !D.today.error ? D.today : null, exK = L.exportTodayKwh !== undefined && L.exportTodayKwh !== null ? L.exportTodayKwh : (TS ? TS.exportKwh : null), exP = null, exKs = 0;
     if (TS) { if (TS.exportP !== undefined && TS.exportP !== null) { exP = TS.exportP; exKs = TS.exportKwh || 0; } else if (TS.slots) { exP = 0; TS.slots.forEach(function (q) { if (q && q.ok !== false && q.exportKwh) { exP += q.exportKwh * (q.exp || 0); exKs += q.exportKwh; } }); } }
     t2('pylon', '#199e70', 'Sold to grid', kwhv(exK), 'Exported, paid for');
-    sect('Money today');
-    t2('pound', '#199e70', 'Export earned', exP === null ? '–' : gbp(exP), exP !== null && exKs > 0.05 ? 'Average ' + fmt(exP / exKs, 1) + 'p a kWh' : 'Earned from selling');
-    t2('tag', '#fab219', 'Price now', fmt(D.rateNowP, 1) + 'p a kWh', D.tariff, true);
   }
 
   // ---- day picker: null = follow today, otherwise a yyyy-mm-dd the person chose
@@ -1149,9 +1157,7 @@
     }
     else if (solisOnly) {
       var Lv = D.live || {};
-      bars.appendChild(el('div', { class: 'sub' }, 'Solis AI has cost so far today'));
-      bars.appendChild(el('div', { style: 'font-size:38px;font-weight:700;line-height:1.15;margin:2px 0 6px' }, gbp(cost.solis)));
-      bars.appendChild(el('div', { class: 'sub' }, 'Grid power bought ' + fmt(T.importKwh, 1) + ' kWh at the real rates, plus the standing charge of ' + gbp(standP) + '. Up to ' + hhmm(upTo) + '.'));
+      bars.appendChild(el('div', { class: 'sub' }, 'What today has cost, bought and sold, is in Money today at the top of this page.'));
       bars.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Battery now ' + fmt(stored.solis, 1) + ' kWh · solar made ' + fmt(T.pvKwh, 1) + ' kWh · house used ' + fmt(T.loadKwh, 1) + ' kWh'));
       keys = ['solis'];
     }
@@ -1215,7 +1221,7 @@
     var P = dayPack; if (!P) return;
     var di = $('dayDate'); di.min = P.minDate; di.max = P.maxDate; di.value = P.date;
     $('dayPrev').disabled = P.date <= P.minDate; $('dayNext').disabled = P.date >= P.maxDate; $('dayToday').disabled = P.date >= P.maxDate;
-    renderToday(); renderDayCharts();
+    renderToday(); renderDayCharts(); try { if (D) renderKpis(); } catch (ek) { /* the top card fills in when the day arrives */ }
   }
   function renderDayCharts() {
     var P = dayPack, ids = ['chDayPow', 'chDayPrice', 'chDayGrid', 'chDayBatt'], notes = $('dayNotes'); clear(notes); notes.className = 'daynote';
@@ -1244,7 +1250,7 @@
       });
       notes.appendChild(rb);
     }
-    var LV = P.live, lc = $('liveCard'); clear(lc); lc.hidden = !LV;
+    var LV = P.live, lc = $('liveCard'); clear(lc); lc.hidden = !LV || (!P.fullDay && P.date >= P.maxDate);   // today's money is the card at the top of the Overview
     if (LV) {
       var pf = function (p) { return pounds(p); };
       lc.appendChild(el('div', { class: 'sub' }, P.fullDay ? 'What ' + dayLabel(P.date) + ' cost' : 'Cost so far today'));
@@ -1327,7 +1333,7 @@
     });
     var bwh = sumK(d.blendFc), bbo = both(totR, d.blendFc);
     var RCg = (r.config && r.config.roofCal) || {}, cfg = r.config || {};
-    function rcTxt(k) { var q = RCg[k]; if (!q) return k + ': none'; return k + ': ' + q.days + ' day' + (q.days === 1 ? '' : 's') + (q.days >= 3 && q.byHour && q.byHour.length === 24 ? ', own factors in use' : ', using the shared factor'); }
+    function rcTxt(k) { var q = RCg[k]; if (!q) return k + ': none'; var mt = { raw: 'no correction yet', overall: 'one factor', hour: 'by hour of day', sun: 'by sun direction' }[q.method] || 'one factor'; return k + ': ' + q.days + ' day' + (q.days === 1 ? '' : 's') + ', ' + mt; }
     var blendLine = 'Blended (testing): ' + (bwh === null ? '–' : fmt(bwh, 1) + ' kWh for the day') + (bbo && bbo[1] > 0.2 ? ', ' + (bbo[0] >= bbo[1] ? '+' : '-') + Math.abs(Math.round((bbo[0] - bbo[1]) / bbo[1] * 100)) + '% so far' : '') + '. ';
     var tbx = $('solTotals'); if (tbx) clear(tbx);
     $('solBlendNote').textContent = blendLine + (r.date > r.today ? 'Tomorrow is forecast only; the lines update every half hour until each time has passed.' : (r.date === r.today ? 'Lines to the right of now keep updating every half hour until each time has passed.' : ''));
@@ -1379,11 +1385,21 @@
     });
     // what each roof has learned, by hour of day
     var m0 = r.config || {};
-    var RC = m0.roofCal || {}, hl = []; for (var hq = 0; hq < 24; hq++) hl.push(String(hq).padStart(2, '0') + ':00');
-    var rcs = [['East', 'east', 'var(--ours)'], ['West', 'west', 'var(--solis)']].filter(function (c) { return RC[c[1]] && RC[c[1]].days >= 3 && RC[c[1]].byHour.length === 24; }).map(function (c) { return { name: c[0], color: c[2], values: RC[c[1]].byHour }; });
+    var RC = m0.roofCal || {}, hl = []; for (var hq = 6; hq < 30; hq++) hl.push((hq * 10 + 5) + '°');
+    var rcs = [['East', 'east', 'var(--ours)'], ['West', 'west', 'var(--solis)']].filter(function (c) { return RC[c[1]] && RC[c[1]].days >= 3 && RC[c[1]].byBin && RC[c[1]].byBin.length === 36; }).map(function (c) { return { name: c[0], color: c[2], values: RC[c[1]].byBin.slice(6, 30) }; });
     solLegend($('solLegend4'), [['East roof', 'var(--ours)'], ['West roof', 'var(--solis)']]);
-    lineChart($('chSolShade'), { x: hl, series: rcs.length ? rcs : [{ name: 'none', color: 'var(--ours)', values: hl.map(function () { return null; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 2); }, xTickIdx: [0, 4, 8, 12, 16, 20], h: 150, label: 'Learned correction by hour', empty: 'Each roof needs 3 days of its own readings first. Until then it uses its overall figure, or none at all.' });
+    lineChart($('chSolShade'), { x: hl, series: rcs.length ? rcs : [{ name: 'none', color: 'var(--ours)', values: hl.map(function () { return null; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 2); }, xTickIdx: [0, 6, 12, 18, 23], h: 150, label: 'Learned correction by sun direction (compass degrees, 180 = south)', empty: 'Each roof needs 3 days of its own readings first.' });
     $('solShadeNote').textContent = 'Each roof is corrected only from its own readings, and all roofs is the two added up. Roof learning, ' + rcTxt('east') + '; ' + rcTxt('west') + '. ' + (rcs.length ? 'Compare the two lines: a dip on one roof at certain hours is shade falling on that roof.' : '');
+    // how well each way of correcting a roof would have done (leave-one-day-out)
+    (function () {
+      var RS = d.roofScore, host = $('solScore'), sub = $('solScoreSub'); clear(host);
+      var lab = { raw: 'No correction (the model as built)', overall: 'One factor per roof', hour: 'By hour of day', sun: 'By sun direction', yesterday: 'Yesterday\'s ratio' };
+      if (!RS || !RS.all) { sub.textContent = 'Needs at least 3 days with readings from both roofs. Each way of correcting is tested by predicting every day from all the other days; lower error is better.'; return; }
+      sub.textContent = 'Each way is tested by predicting every day from all the other days, using only usable half hours (battery not full). Lower error is better. Tested over ' + RS.days.east + ' days (east) and ' + RS.days.west + ' days (west). A roof uses one factor until it has 5 days, then the best method, which has to beat the single factor by 2%. In use now: east ' + (lab[RS.used.east] || RS.used.east).toLowerCase() + ', west ' + (lab[RS.used.west] || RS.used.west).toLowerCase() + '.';
+      function kw(o) { return o ? fmt(o.maeKw, 2) + ' kW' : '–'; }
+      var rows = ['raw', 'overall', 'hour', 'sun', 'yesterday'].map(function (m) { var a = RS.all[m]; return [lab[m] + (RS.used.east === m && RS.used.west === m ? ' ✓' : RS.used.east === m ? ' (east ✓)' : RS.used.west === m ? ' (west ✓)' : ''), kw(RS.east && RS.east[m]), kw(RS.west && RS.west[m]), kw(a), a && a.dayMaeKwh !== null ? fmt(a.dayMaeKwh, 1) + ' kWh' : '–']; });
+      table(host, ['Way of correcting', 'East', 'West', 'All roofs (east + west)', 'All roofs, a day\'s total'], rows);
+    })();
     // other weather models
     var MD = d.models || {}, mnames = Object.keys(MD), mcol = ['var(--ours)', 'var(--solis)', 'var(--plain)', 'var(--perfect)', 'var(--axis)'], nice = { best_match: 'Open-Meteo best', ukmo_seamless: 'UK Met Office', icon_seamless: 'ICON (Germany)', ecmwf_ifs025: 'ECMWF (Europe)', gfs_seamless: 'GFS (USA)' };
     var mser = mnames.map(function (m, i) { return { name: nice[m] || m, color: mcol[i % 5], dash: '2 4', values: MD[m].sw }; });
