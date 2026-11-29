@@ -1946,13 +1946,7 @@
     out.appendChild(pc);
     // log
     var lc = el('div', { class: 'card', style: 'margin-top:10px' }); lc.appendChild(el('h2', { style: 'font-size:14px' }, 'Readings'));
-    lc.appendChild(el('div', { class: 'sub' }, 'The more often the battery % and odometer are logged, the better the estimates of use and range. A reading now and then is enough: every few days, and after a long trip.'));
-    if (C2.owner) {
-      var f = el('div', { class: 'daybar' }), sel = el('select', { class: 'btn sm' }), soc = el('input', { type: 'number', min: 0, max: 100, placeholder: 'Battery %', style: 'width:100px' }), odo = el('input', { type: 'number', min: 0, placeholder: 'Odometer (miles)', style: 'width:150px' }), sv = el('button', { class: 'btn primary sm', type: 'button' }, 'Save reading');
-      C2.cars.forEach(function (c) { sel.appendChild(el('option', { value: c.id }, c.owner + '\'s car')); });
-      sv.addEventListener('click', function () { sv.disabled = true; gs('carLogAdd', [sel.value, soc.value, odo.value], function (r) { CAR = r; renderCar(); }, function (e) { sv.disabled = false; var m = $('carMsg'); m.hidden = false; m.textContent = 'Could not save: ' + e; }); });
-      [sel, soc, odo, sv].forEach(function (n) { f.appendChild(n); }); lc.appendChild(f);
-    } else lc.appendChild(el('div', { class: 'sub' }, 'Readings are added by the owner.'));
+    lc.appendChild(el('div', { class: 'sub' }, 'Battery % and odometer are read automatically from Tessie every half hour (only when something has changed). A car with no VIN in Settings has no readings.'));
     if (C2.log.length) { var ls = el('div', { class: 'scroll' }); lc.appendChild(ls); table(ls, ['When', 'Car', 'Battery', 'Odometer'], C2.log.map(function (r) { return [dayLabel(localDateOf(r.t)) + ' ' + hhmm(r.t), r.car === 'dad' ? 'Dad' : 'Billy', r.soc + '%', r.odo === null ? '–' : r.odo + ' mi']; })); }
     out.appendChild(lc);
     // spare solar
