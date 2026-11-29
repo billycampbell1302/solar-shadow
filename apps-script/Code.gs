@@ -1304,6 +1304,7 @@ function setup() {
     DayPacks: ['date', 'made', 'json'],
     TariffScan: ['made', 'json'],
     UsageDaily: ['day_start_ms', 'import_kwh', 'export_kwh', 'solar_kwh', 'house_use_kwh', 'coverage'],
+    ZappiHours: ['date_utc', 'hour_utc', 'boost_kwh (grid)', 'divert_kwh (spare solar)'],
     CarLog: ['time_ms', 'car (billy or dad)', 'battery_pct', 'odometer_miles'],
     PriceOutlook: ['from_month (YYYY-MM)', 'price_level_vs_today_pct', 'note'],
     OtherExports: ['name', 'p_per_kwh_exported', 'needs_import_from (octopus, edf, eonnext or any)'],
@@ -1386,6 +1387,7 @@ function tickBody_() {
         runPlan_(now, reading.m, reading.raw);
         try { captureWeatherModels_(now); } catch (em) { log_('WARN', 'weather models: ' + String(em.message).slice(0, 120)); }
         try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
+        try { zappiCaptureIfDue_(now); } catch (ez) { log_('WARN', 'Zappi: ' + String(ez.message).slice(0, 120)); }
         try { tessieCaptureCars_(now); } catch (et) { log_('WARN', 'Tessie: ' + String(et.message).slice(0, 120)); }
         try { captureWeatherActualIfDue_(now); } catch (ea) { log_('WARN', 'past weather: ' + String(ea.message).slice(0, 160)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
@@ -2121,9 +2123,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '265';
-var BUILD_ID = 'bf2ed9cfac';
-var BUILD_TIME = '2026-11-29 14:49 UTC';
+var BUILD_NO = '266';
+var BUILD_ID = 'f4d9bda857';
+var BUILD_TIME = '2026-11-29 16:30 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5553,6 +5555,7 @@ function getCars(key) {
     out.months = model.months.slice(0, 12).map(function (m) { var spare = Math.max(0, m.surDay - m.expDay); return [m.ym, round_(m.surDay, 1), round_(spare, 1), need > 0 ? Math.min(100, Math.round(m.surDay / need * 100)) : 0]; });
     out.exportCap = model.cap;
   } catch (e) { out.monthsError = e.message; }
+  try { out.zappi = zappiWeek_(new Date(now)); } catch (ez) { out.zappiError = String(ez.message).slice(0, 80); }
   return out;
 }
 
@@ -5632,6 +5635,112 @@ function tessieCaptureCars_(now, force) {
   });
   if (!any && !lines.length) lines.push('No car VIN is saved in Settings.');
   return lines;
+}
+
+
+// ======== Zappi.gs ========
+/**
+ * Zappi.gs - READ-ONLY reading of the Zappi's charging history from myenergi, so the cost of one car's charging can be worked out.
+ * It never sends a command to the Zappi or the hub. Settings: ZAPPI_HUB (hub serial), ZAPPI_KEY (API key made in the myenergi app by the account holder),
+ * ZAPPI_CAR (which car the charger feeds, billy or dad; default billy).
+ * Per hour (UTC) the Zappi reports energy it "boosted" (taken from the grid, including scheduled charging) and "diverted" (spare solar), in joules.
+ * Cost of a week: boosted kWh x the import rate in force, diverted kWh x the export rate (what Dad gives up by not selling it).
+ * The myenergi reply layout is read defensively and is shown by the "Read the Zappi now" button, so a mismatch can be corrected quickly.
+ */
+function zappiMd5_(s) { return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b < 0 ? b + 256 : b).toString(16)).slice(-2); }).join(''); }
+
+/** Pure: the Authorization header answering a Digest challenge (RFC 2617, MD5). */
+function zappiDigestHeader_(challenge, user, pass, method, uri, cnonce) {
+  var f = {}; String(challenge || '').replace(/(\w+)=(?:"([^"]*)"|([^,\s]*))/g, function (m, k, q, u) { f[k.toLowerCase()] = q !== undefined ? q : u; return m; });
+  var nc = '00000001', ha1 = zappiMd5_(user + ':' + f.realm + ':' + pass), ha2 = zappiMd5_(method + ':' + uri), qop = /auth/.test(f.qop || '') ? 'auth' : '';
+  var resp = qop ? zappiMd5_([ha1, f.nonce, nc, cnonce, qop, ha2].join(':')) : zappiMd5_(ha1 + ':' + f.nonce + ':' + ha2);
+  return 'Digest username="' + user + '", realm="' + f.realm + '", nonce="' + f.nonce + '", uri="' + uri + '", algorithm=MD5, response="' + resp + '"' + (qop ? ', qop=auth, nc=' + nc + ', cnonce="' + cnonce + '"' : '') + (f.opaque ? ', opaque="' + f.opaque + '"' : '');
+}
+
+function zappiHeader_(headers, name) { var k = Object.keys(headers || {}).filter(function (x) { return x.toLowerCase() === name.toLowerCase(); })[0]; return k ? headers[k] : ''; }
+
+/** GET a myenergi path with Digest auth (user = hub serial, password = API key). Follows the "asn" server the director names. */
+function zappiGet_(path) {
+  var user = String(prop_('ZAPPI_HUB', '') || '').trim(), pass = String(prop_('ZAPPI_KEY', '') || '').trim();
+  if (!user || !pass) throw new Error('no Zappi hub serial or key set');
+  var props = PropertiesService.getScriptProperties(), host = props.getProperty('ZAPPI_HOST') || 'director.myenergi.net';
+  for (var hop = 0; hop < 3; hop++) {
+    var url = 'https://' + host + path, opt = { method: 'get', muteHttpExceptions: true, followRedirects: false };
+    var r = UrlFetchApp.fetch(url, opt);
+    if (r.getResponseCode() === 401) {
+      var cn = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+      opt.headers = { Authorization: zappiDigestHeader_(zappiHeader_(r.getHeaders(), 'WWW-Authenticate'), user, pass, 'GET', path, cn) };
+      r = UrlFetchApp.fetch(url, opt);
+    }
+    var asn = String(zappiHeader_(r.getHeaders(), 'X_MYENERGI-asn') || '').trim();
+    if (asn && asn !== host && asn !== '?' ) { host = asn; props.setProperty('ZAPPI_HOST', asn); continue; }
+    if (r.getResponseCode() === 401) throw new Error('myenergi refused the hub serial or key (HTTP 401)');
+    if (r.getResponseCode() !== 200) throw new Error('myenergi HTTP ' + r.getResponseCode());
+    return JSON.parse(r.getContentText());
+  }
+  throw new Error('myenergi server redirects did not settle');
+}
+
+/** Pure: the Zappi serial from a status reply ({zappi:[{sno}]}) or '' . */
+function zappiSerial_(j) { var z = j && j.zappi && j.zappi[0]; return z && z.sno ? String(z.sno) : ''; }
+
+/** Pure: the hourly rows of a jdayhour reply as [{date, hr, boostKwh, divertKwh}] (UTC date and hour). Joules to kWh. */
+function zappiParseHours_(j) {
+  var key = Object.keys(j || {}).filter(function (k) { return Array.isArray(j[k]); })[0], out = [];
+  (key ? j[key] : []).forEach(function (r) {
+    if (!r || r.yr === undefined || r.mon === undefined || r.dom === undefined) return;
+    var b = (Number(r.h1b) || 0) / 3.6e6, d = (Number(r.h1d) || 0) / 3.6e6;
+    out.push({ date: r.yr + '-' + ('0' + r.mon).slice(-2) + '-' + ('0' + r.dom).slice(-2), hr: Number(r.hr) || 0, boostKwh: Math.round(b * 1000) / 1000, divertKwh: Math.round(d * 1000) / 1000 });
+  });
+  return out;
+}
+
+/** Pure: cost of rows. priceFn(ms) -> {imp, exp} pence per kWh. Returns totals. */
+function zappiCost_(rows, priceFn) {
+  var t = { gridKwh: 0, solarKwh: 0, gridP: 0, solarP: 0 };
+  rows.forEach(function (r) {
+    var ms = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), p = priceFn(ms);
+    t.gridKwh += r.boostKwh; t.solarKwh += r.divertKwh; t.gridP += r.boostKwh * p.imp; t.solarP += r.divertKwh * p.exp;
+  });
+  t.totalP = t.gridP + t.solarP; t.kwh = t.gridKwh + t.solarKwh; return t;
+}
+
+function zappiDateUtc_(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); }
+
+/** Read the Zappi's hours for the last `days` days and store them (replacing any stored hours for those dates). Returns one line. */
+function zappiCapture_(now, days) {
+  if (!String(prop_('ZAPPI_HUB', '') || '').trim() || !String(prop_('ZAPPI_KEY', '') || '').trim()) return 'No Zappi hub serial or key is saved in Settings.';
+  var props = PropertiesService.getScriptProperties(), sno = props.getProperty('ZAPPI_SNO');
+  if (!sno) { sno = zappiSerial_(zappiGet_('/cgi-jstatus-Z')); if (!sno) return 'Connected to myenergi, but no Zappi was listed on this hub.'; props.setProperty('ZAPPI_SNO', sno); }
+  var rows = [], ms = now.getTime();
+  for (var i = 0; i < days; i++) rows = rows.concat(zappiParseHours_(zappiGet_('/cgi-jdayhour-Z' + sno + '-' + zappiDateUtc_(ms - i * 86400e3))));
+  var sh = sheet_('ZappiHours'), have = {}; rows.forEach(function (r) { have[r.date] = 1; });
+  var last = sh.getLastRow(), keep = [];
+  if (last >= 2) sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { if (!have[String(r[0])]) keep.push(r); });
+  var all = keep.concat(rows.map(function (r) { return [r.date, r.hr, r.boostKwh, r.divertKwh]; }));
+  if (last >= 2) sh.getRange(2, 1, last - 1, 4).clearContent();
+  if (all.length) sh.getRange(2, 1, all.length, 4).setValues(all);
+  var kwh = rows.reduce(function (a, r) { return a + r.boostKwh + r.divertKwh; }, 0);
+  return 'Zappi ' + sno + ': read ' + rows.length + ' hours over the last ' + days + ' days, ' + (Math.round(kwh * 10) / 10) + ' kWh into the car.';
+}
+
+/** Hourly in the plan run (gated): keep yesterday and today up to date. */
+function zappiCaptureIfDue_(now) {
+  if (!String(prop_('ZAPPI_KEY', '') || '').trim()) return;
+  var props = PropertiesService.getScriptProperties(), h = Math.floor(now.getTime() / 3600e3);
+  if (props.getProperty('ZAPPI_HOUR') === String(h)) return;
+  props.setProperty('ZAPPI_HOUR', String(h)); zappiCapture_(now, 2);
+}
+
+/** The last 7 days of charging for the card on the Cars tab. null when nothing is stored. */
+function zappiWeek_(now) {
+  var sh = sheet_('ZappiHours'), last = sh.getLastRow(); if (last < 2) return null;
+  var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_(), rows = [];
+  var fromKey = from; sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { if (String(r[0]) >= fromKey) rows.push({ date: String(r[0]), hr: Number(r[1]), boostKwh: Number(r[2]) || 0, divertKwh: Number(r[3]) || 0 }); });
+  if (!rows.length) return null;
+  var t = zappiCost_(rows, function (m) { return { imp: ctx.rateAt(m), exp: ctx.expAt(m, ms) }; }), days = {};
+  rows.forEach(function (r) { var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0 }; d.kwh += r.boostKwh + r.divertKwh; });
+  return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from, days: Object.keys(days).sort().map(function (k) { return [k, round_(days[k].kwh, 1)]; }) };
 }
 
 
@@ -5961,6 +6070,9 @@ var SETTINGS = [
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
   { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
   { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
+  { name: 'ZAPPI_HUB', label: 'myenergi hub serial number', group: 'Zappi (charging history, optional)', secret: true, help: 'The 8-digit hub serial from the myenergi app (Dad, as account holder).' },
+  { name: 'ZAPPI_KEY', label: 'myenergi API key', group: 'Zappi (charging history, optional)', secret: true, help: 'Made by the account holder in the myenergi app. Reads only. Treat it like a password.' },
+  { name: 'ZAPPI_CAR', label: 'Car the Zappi charges', group: 'Zappi (charging history, optional)', pattern: '^(billy|dad)$', help: 'billy or dad (empty = billy). The Zappi cannot tell cars apart, so its charging is billed to this one.' },
   { name: 'CAR_DAD_VIN', label: 'Dad\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'Same, for Dad\'s car. Leave empty until it is on Tessie.' },
   { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
   { name: 'SOLCAST_SITE_IDS', label: 'Solcast site IDs', group: 'Solcast forecast (optional, free)', pattern: '^[\\w-]+(\\s*,\\s*[\\w-]+)*$', help: 'One per roof, comma separated (east then west).' },
@@ -6005,6 +6117,7 @@ var SETUP_ACTIONS = {
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
+  zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
   restoreHistory: { label: 'Restore results history', help: 'Re-scores the last 7 finished days from the data still held, so a missing day (such as a night the evening job failed) appears again in Daily results. Safe to press more than once.' },
   octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
@@ -6086,6 +6199,7 @@ function runSetupAction(name) {
     else if (name === 'pushPredbatInputs') res = pushPredbatInputs();
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
+    else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') { rescoreRecent(7); res = 'Re-scored the last 7 finished days. Check Daily results.'; }

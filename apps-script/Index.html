@@ -1517,6 +1517,7 @@
     var GROUPS = [
       { t: 'Everyday', n: ['testSolis', 'tick', 'installTriggers'] },
       { t: 'Past days', n: ['solisHistoryLoad', 'restoreHistory', 'weatherActual', 'octopusDaysLoad'], need: null },
+      { t: 'Zappi (charging history)', n: ['zappiNow'], need: 'ZAPPI_KEY' },
       { t: 'Cars (Tessie)', n: ['tessieNow'], need: 'TESSIE_TOKEN' },
       { t: 'Forecasts and prices', n: ['solcastFetch', 'checkRates', 'scoreToday'] },
       { t: 'Summerhouse heater', n: ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh'], need: 'TUYA_USER_CODE' }];
@@ -1944,6 +1945,15 @@
       cells.push(r.note || ''); return cells;
     }));
     out.appendChild(pc);
+    // charging cost for the car the Zappi feeds, last 7 days
+    if (C2.zappi) {
+      var Z = C2.zappi, zc = el('div', { class: 'card', style: 'margin-top:10px' }), zs = el('div', { class: 'scroll' });
+      zc.appendChild(el('h2', { style: 'font-size:14px' }, (Z.car === 'dad' ? 'Dad' : 'Billy') + '\'s car, last 7 days of charging'));
+      zc.appendChild(el('div', { style: 'font-size:26px;font-weight:700;margin-top:6px' }, pounds(Z.totalP)));
+      zc.appendChild(el('div', { class: 'sub' }, fmt(Z.kwh, 1) + ' kWh in total. ' + fmt(Z.gridKwh, 1) + ' kWh from the grid at the rate in force (' + pounds(Z.gridP) + ') and ' + fmt(Z.solarKwh, 1) + ' kWh of spare solar at the export rate Dad gives up (' + pounds(Z.solarP) + '). From the Zappi\'s own meter, from ' + dayLabel(Z.from) + '.'));
+      zc.appendChild(zs); table(zs, ['Day', 'kWh into the car'], Z.days.map(function (d) { return [dayLabel(d[0]), fmt(d[1], 1)]; }));
+      out.appendChild(zc);
+    }
     // log
     var lc = el('div', { class: 'card', style: 'margin-top:10px' }); lc.appendChild(el('h2', { style: 'font-size:14px' }, 'Readings'));
     lc.appendChild(el('div', { class: 'sub' }, 'Battery % and odometer are read automatically from Tessie every half hour (only when something has changed). A car with no VIN in Settings has no readings.'));

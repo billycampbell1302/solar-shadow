@@ -30,3 +30,5 @@ Rule: a figure is worked out in ONE place. Everything else reads or sums it. If 
 - Typical half-hourly load: the planner uses `loadModel_` (weekday-weighted); the Base load page shows a plain average of saved days.
 
 - Car battery % and odometer: Tessie (read-only GET, api.tessie.com) saved to the CarLog sheet every half hour when changed; typed readings in the Cars tab go to the same CarLog, so the Cars tab has one source. Needs TESSIE_TOKEN and each car's VIN in Settings.
+
+- Car charging cost (Zappi.gs): kWh and hour come from the Zappi via myenergi (read only, hourly); grid kWh priced at the import rate in force, spare-solar kWh at the export rate. Which car is set by ZAPPI_CAR.
