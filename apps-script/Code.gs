@@ -1097,7 +1097,7 @@ function solcastFallback_() {
 function roofKw_(kwp, w, perf, shade) { return kwp * (w / 1000) * perf * shade; }
 
 function solarForecast_() {
-  var out = {}, cal = learnedCal_().cal * Number(prop_('PV_CALIBRATION', '1')), om;
+  var out = {}, manual = Number(prop_('PV_CALIBRATION', '1')) || 1, om;
   try { om = omForecast_(); }
   catch (e) {
     var fb = solcastFallback_();
@@ -1106,29 +1106,25 @@ function solarForecast_() {
     return fb;
   }
   var rc = null; try { rc = learnedRoofCal_(); } catch (er) { rc = null; }
-  // the roofs' own learned corrections are scaled so that, added up, they agree with what the whole system has learned (one record, one total)
-  var anchor = 1;
-  if (rc && CONFIG.arrays.every(function (a) { return rc[a.name] && rc[a.name].days >= 3; })) {
-    var kw = 0, kb = 0; CONFIG.arrays.forEach(function (a) { kw += a.kwp; kb += a.kwp * rc[a.name].cal; });
-    if (kb > 0) anchor = Math.max(0.85, Math.min(1.18, cal / (kb / kw)));
-  }
+  // Each roof is its own model: its size, its own sunlight, the shade, and ONLY the correction learned from that roof's own readings.
+  // The whole-system forecast is nothing but the roofs added up. (PV_CALIBRATION is an optional manual multiplier on every roof, default 1.)
   out.__roofU = {}; out.__roofF = {};
+  var firstU = 0, firstF = 0, nowSlot0 = slotStart_(new Date());
   CONFIG.arrays.forEach(function (a) {
-    var byHourEnd = om.arrays[a.name] || {}, rcc = rc && rc[a.name] && rc[a.name].days >= 3 ? rc[a.name] : null;
+    var byHourEnd = om.arrays[a.name] || {};
     out.__roofU[a.name] = {}; out.__roofF[a.name] = {};
-    var nowSlot = slotStart_(new Date());
     for (var k = 0; k < CONFIG.horizonSlots + 4; k++) {
-      var s = nowSlot + k * SLOT_MS, hourEnd = Math.floor(s / 3600e3) * 3600e3 + 3600e3;
+      var s = nowSlot0 + k * SLOT_MS, hourEnd = Math.floor(s / 3600e3) * 3600e3 + 3600e3;
       var w = byHourEnd[hourEnd];
       if (w === undefined) continue;
-      // this roof on its own: its size, its own sunlight, and the correction it has learned for that hour of the day (the shared one until it has 3 days of its own readings)
-      var u = roofKw_(a.kwp, w, CONFIG.pvPerformance, shade_(new Date(s))), f = u * (rcc ? rcc.byHour[Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))] * anchor : cal);
+      var u = roofKw_(a.kwp, w, CONFIG.pvPerformance, shade_(new Date(s))), f = u * roofFactor_(rc, a.name, Number(Utilities.formatDate(new Date(s), CONFIG.tz, 'H'))) * manual;
       out.__roofU[a.name][s] = u; out.__roofF[a.name][s] = f;
       out[s] = (out[s] || 0) + f;   // the whole-system forecast IS the roofs added up
+      if (k === 0) { firstU += u; firstF += f; }
     }
   });
   out.__temp = om.temp;
-  out.__cal = cal;
+  out.__cal = firstU > 0 ? firstF / firstU : manual;   // only a readout: the correction the roofs together are getting this half hour
   return out;
 }
 
@@ -1256,6 +1252,14 @@ function learnedRoofCal_() {
     out[c[0]] = rows.length ? calByHour_(rows, Date.now(), L) : none;
   });
   return out;
+}
+
+/** The correction one roof gets for a local hour: its own hour-by-hour learning once it has 3 days of its own readings, its own overall figure from 2 days, and 1 (the physics as built) before that.
+ *  There is no whole-system correction any more: "all roofs" is simply the two roofs added up. */
+function roofFactor_(rc, name, hour) {
+  var r = rc && rc[name]; if (!r) return 1;
+  if (r.days >= 3 && r.byHour && r.byHour.length === 24) return r.byHour[hour];
+  return r.days >= 2 ? r.cal : 1;
 }
 
 /** Which roof the inverter's first panel string is on. Set PV_STRING1 to "west" if string 1 turns out to be the west roof. */
@@ -2124,9 +2128,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '277';
-var BUILD_ID = 'be91a829fa';
-var BUILD_TIME = '2026-11-29 18:50 UTC';
+var BUILD_NO = '278';
+var BUILD_ID = '0788285efb';
+var BUILD_TIME = '2026-11-29 19:08 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3011,8 +3015,9 @@ function brainHeaterText_() {
 }
 
 function brainLearned_(status, now, plan) {
-  var it = [], L = learnedCal_();
-  it.push({ state: L.days >= 2 ? 'ok' : 'wait', head: 'Solar forecast correction', text: 'Currently x' + (Math.round(Number(status.pvCal || 1) * 1000) / 1000) + ' on the forecast sun. ' + (L.days >= 2 ? 'Learned from ' + L.days + ' recent days of forecast versus real solar; newer days count more (half life 7 days).' : 'Learning: it needs 2 days with usable readings, so it stays at 1.0 until then.') + ' Updates with every reading.' });
+  var it = [], RC = learnedRoofCal_();
+  function roofTxt(n) { var r = RC[n]; return n.charAt(0).toUpperCase() + n.slice(1) + ' roof ' + (r.days >= 3 ? 'x' + (Math.round(r.cal * 1000) / 1000) + ' (hour by hour, from ' + r.days + ' days of its own readings)' : r.days >= 2 ? 'x' + (Math.round(r.cal * 1000) / 1000) + ' overall (from ' + r.days + ' days)' : 'not learned yet, using the physics as built'); }
+  it.push({ state: RC.east.days >= 2 && RC.west.days >= 2 ? 'ok' : 'wait', head: 'Solar forecast correction, per roof', text: roofTxt('east') + '; ' + roofTxt('west') + '. Each roof learns only from its own panel string; the whole-system forecast is the two added up, with no correction of its own. Newer days count more (half life 7 days). Updates with every reading.' });
   var tl = sheet_('Tuning'), tn = tl.getLastRow(), lastT = tn > 1 ? tl.getRange(tn, 1, 1, 5).getValues()[0] : null;
   it.push({ state: lastT ? 'ok' : 'wait', head: 'Solar caution (how much of the forecast sun it trusts)', text: 'Now ' + (status.hedge === undefined ? learnedHedge_() : status.hedge) + '. ' + (lastT ? 'Last weekly check ' + brainAgo_(msOf_(lastT[0]), now) + ': ' + (Number(lastT[2]) === Number(lastT[3]) ? 'kept it' : 'moved it ' + lastT[2] + ' to ' + lastT[3]) + ' (' + String(lastT[4]).slice(-110) + ').' : 'It re-tests itself once a week on the last 14 finished days and needs 7 usable days first.') });
   var days = {}, rd = lastRows_('Readings', 6, now - 28 * 86400e3); rd.forEach(function (r) { days[localDate_(new Date(r[0]).getTime())] = 1; });
@@ -5383,9 +5388,8 @@ function getSolarModel(key, dateStr) {
   var now = new Date().getTime(), today = localDate_(now), tomorrow = localDate_(nextDayStartMs_(dayStartMs_(today)) + 3600e3), nowSlot = slotStart_(new Date(now)), date = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? String(dateStr) : today;
   if (date > tomorrow) date = tomorrow;
   var kwpE = CONFIG.arrays[0].kwp, kwpW = CONFIG.arrays[1].kwp;
-  var cal = { cal: 1, days: 0 }; try { cal = learnedCal_(); } catch (e0) { /* optional */ }
   var hedge = 1; try { hedge = learnedHedge_(); } catch (e1) { /* optional */ }
-  var out = { date: date, today: today, tomorrow: tomorrow, config: { arrays: CONFIG.arrays, cal: round_(cal.cal, 3), calDays: cal.days, hedge: hedge, shade: CONFIG.shadeRecovery[Number(date.slice(5, 7)) - 1] || 1 } };
+  var out = { date: date, today: today, tomorrow: tomorrow, config: { arrays: CONFIG.arrays, hedge: hedge, shade: CONFIG.shadeRecovery[Number(date.slice(5, 7)) - 1] || 1 } };
   out.capture = ['PVDetail', 'WeatherFc', 'WeatherModels', 'WeatherActual', 'RawHourly', 'InverterSettings', 'Notes', 'RoofForecasts', 'RoofCheck', 'BlendForecasts', 'BlendScores', 'PVCheck', 'SolcastSnaps'].map(solSheetInfo_);
   // the chosen day, half hour by half hour
   var start = dayStartMs_(date), end = nextDayStartMs_(start), c = dayCacheGet_(date), p = c ? c.pack : null;
@@ -5406,10 +5410,10 @@ function getSolarModel(key, dateStr) {
   var rf = solRoofFcFromSnaps_(rsn, start, nowSlot); out.day.eastFc = rf.east; out.day.westFc = rf.west;
   var rcal = null; try { rcal = learnedRoofCal_(); } catch (e3) { rcal = null; } out.config.roofCal = rcal;
   // half hours before the roof forecasts began to be saved: rebuilt from the hourly weather copies saved at the time (nothing later is used)
-  var calMul = cal.cal * Number(prop_('PV_CALIBRATION', '1'));
+  var manualMul = Number(prop_('PV_CALIBRATION', '1')) || 1;
   [['east', 'gE', 0, out.day.eastFc], ['west', 'gW', 1, out.day.westFc]].forEach(function (z) {
     for (var bk = 0; bk < 48; bk++) { var bs2 = start + bk * 1800e3; if (bs2 >= nowSlot || (z[3][bk] !== null && z[3][bk] !== undefined)) continue;
-      var rcc = rcal && rcal[z[0]] && rcal[z[0]].days >= 3 && rcal[z[0]].byHour.length === 24 ? rcal[z[0]].byHour[Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H'))] : calMul;
+      var rcc = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H'))) * manualMul;
       z[3][bk] = solRoofFromWx_(snaps, bs2, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs2)), rcc); }
   });
   // the rest of today has been adjusted by how the last two hours really went (the planner's own rule); the roofs and the blend get the same adjustment, so everything stays comparable

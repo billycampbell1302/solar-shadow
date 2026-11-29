@@ -1351,8 +1351,8 @@
     var RC = m0.roofCal || {}, hl = []; for (var hq = 0; hq < 24; hq++) hl.push(String(hq).padStart(2, '0') + ':00');
     var rcs = [['East', 'east', 'var(--ours)'], ['West', 'west', 'var(--solis)']].filter(function (c) { return RC[c[1]] && RC[c[1]].days >= 3 && RC[c[1]].byHour.length === 24; }).map(function (c) { return { name: c[0], color: c[2], values: RC[c[1]].byHour }; });
     solLegend($('solLegend4'), [['East roof', 'var(--ours)'], ['West roof', 'var(--solis)']]);
-    lineChart($('chSolShade'), { x: hl, series: rcs.length ? rcs : [{ name: 'none', color: 'var(--ours)', values: hl.map(function () { return null; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 2); }, xTickIdx: [0, 4, 8, 12, 16, 20], h: 150, label: 'Learned correction by hour', empty: 'Each roof needs 3 days of its own readings first. Until then both use the whole-system figure.' });
-    $('solShadeNote').textContent = 'Shared correction ' + fmt(cfg.cal, 2) + ' (' + (cfg.calDays || 0) + ' days). Roof learning, ' + rcTxt('east') + '; ' + rcTxt('west') + '. ' + (rcs.length ? 'Compare the two lines: a dip on one roof at certain hours is shade falling on that roof.' : '');
+    lineChart($('chSolShade'), { x: hl, series: rcs.length ? rcs : [{ name: 'none', color: 'var(--ours)', values: hl.map(function () { return null; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 2); }, xTickIdx: [0, 4, 8, 12, 16, 20], h: 150, label: 'Learned correction by hour', empty: 'Each roof needs 3 days of its own readings first. Until then it uses its overall figure, or none at all.' });
+    $('solShadeNote').textContent = 'Each roof is corrected only from its own readings, and all roofs is the two added up. Roof learning, ' + rcTxt('east') + '; ' + rcTxt('west') + '. ' + (rcs.length ? 'Compare the two lines: a dip on one roof at certain hours is shade falling on that roof.' : '');
     // other weather models
     var MD = d.models || {}, mnames = Object.keys(MD), mcol = ['var(--ours)', 'var(--solis)', 'var(--plain)', 'var(--perfect)', 'var(--axis)'], nice = { best_match: 'Open-Meteo best', ukmo_seamless: 'UK Met Office', icon_seamless: 'ICON (Germany)', ecmwf_ifs025: 'ECMWF (Europe)', gfs_seamless: 'GFS (USA)' };
     var mser = mnames.map(function (m, i) { return { name: nice[m] || m, color: mcol[i % 5], dash: '2 4', values: MD[m].sw }; });
@@ -1376,7 +1376,7 @@
     var m = r.config || {}, M = $('solModel'); clear(M);
     var line = function (a, b) { var q = el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--grid)' }); q.appendChild(el('span', null, a)); q.appendChild(el('span', { style: 'text-align:right' }, b)); M.appendChild(q); };
     (m.arrays || []).forEach(function (a) { line(a.name.charAt(0).toUpperCase() + a.name.slice(1) + ' roof', fmt(a.kwp, 2) + ' kWp, tilted ' + a.tilt + '°, facing ' + (a.azimuth < 0 ? Math.abs(a.azimuth) + '° east of south' : a.azimuth + '° west of south')); });
-    line('Learned correction (whole system)', fmt(m.cal, 3) + ' (from ' + m.calDays + ' days)');
+    line('All roofs', 'the east and west roof forecasts added up; no separate model or correction of its own');
     ['east', 'west'].forEach(function (rn) { var rc = m.roofCal && m.roofCal[rn]; line(rn.charAt(0).toUpperCase() + rn.slice(1) + ' roof learned correction', rc && rc.days >= 3 ? fmt(rc.cal, 3) + ' (from ' + rc.days + ' days of its own readings)' : 'not yet: needs 3 days of its own readings, uses the whole-system figure until then'); }); line('Safety margin on the forecast', fmt(m.hedge, 2)); line('Tree shading allowance this month', fmt(m.shade, 2));
     M.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'The east and west roof angles are still marked in the code as needing the installer to confirm them. Once east and west output is recorded, the data will show whether they are right.'));
     // capture
