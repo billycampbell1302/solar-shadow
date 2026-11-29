@@ -1365,6 +1365,39 @@ function roofScoreAll_(se, sw) {
 }
 
 
+/**
+ * Are the inverter's two panel strings the right way round? From the RoofCheck rows (each roof's forecast beside what its string really made), compare the error as labelled
+ * with the error if east and west were swapped. A big win for the swap on several days means string 1 is really the other roof. Only reads; changes nothing.
+ */
+function roofStringCheck_() {
+  var sh = sheet_('RoofCheck'), last = sh.getLastRow(), none = { verdict: 'none', days: 0, rows: 0 };
+  if (last < 2) return none;
+  var from = Math.max(2, last - 21 * 48), vals = sh.getRange(from, 1, last - from + 1, 5).getValues(), eL = 0, eS = 0, n = 0, days = {}, byH = { e: {}, w: {} }, cnt = {};
+  vals.forEach(function (r) {
+    var fe = Number(r[1]), fw = Number(r[2]), ae = r[3] === '' ? NaN : Number(r[3]), aw = r[4] === '' ? NaN : Number(r[4]);
+    if (isNaN(fe) || isNaN(fw) || isNaN(ae) || isNaN(aw) || fe + fw < 0.1) return;
+    eL += Math.abs(ae - fe) + Math.abs(aw - fw); eS += Math.abs(ae - fw) + Math.abs(aw - fe); n++;
+    var t = new Date(r[0]), h = Number(Utilities.formatDate(t, CONFIG.tz, 'H')); days[Utilities.formatDate(t, CONFIG.tz, 'yyyy-MM-dd')] = 1;
+    byH.e[h] = (byH.e[h] || 0) + ae; byH.w[h] = (byH.w[h] || 0) + aw; cnt[h] = (cnt[h] || 0) + 1;
+  });
+  var nd = Object.keys(days).length;
+  if (n < 40 || nd < 3) return { verdict: 'early', days: nd, rows: n };
+  function peak(o) { var bh = -1, bv = -1; Object.keys(o).forEach(function (h) { var v = o[h] / cnt[h]; if (v > bv) { bv = v; bh = Number(h); } }); return bh; }
+  var verdict = eS < 0.8 * eL ? 'swapped' : eL < 0.8 * eS ? 'ok' : 'unclear';
+  return { verdict: verdict, days: nd, rows: n, labelledMae: round_(eL / n, 3), swappedMae: round_(eS / n, 3), eastPeakHour: peak(byH.e), westPeakHour: peak(byH.w), string1: roofOfString1_() };
+}
+
+/** Swap which roof the inverter's first string is on, and swap the stored per-roof readings to match, so the learning stays consistent. Press again to undo. */
+function swapRoofStrings_() {
+  var props = PropertiesService.getScriptProperties(), now = roofOfString1_(), nxt = now === 'east' ? 'west' : 'east';
+  var sh = sheet_('RoofCheck'), last = sh.getLastRow();
+  if (last >= 2) { var rg = sh.getRange(2, 4, last - 1, 2), v = rg.getValues(); rg.setValues(v.map(function (r) { return [r[1], r[0]]; })); }
+  props.setProperty('PV_STRING1', nxt);
+  try { cacheDropBig_('dash'); cacheDropBig_('solar'); } catch (e) { /* no cache */ }
+  return 'Done. String 1 is now treated as the ' + nxt + ' roof (it was the ' + now + '), and the stored roof readings were swapped to match. Reload the Solar tab. Press again to undo.';
+}
+
+
 // ======== Logger.gs ========
 /**
  * Logger.gs - the 30-minute heartbeat. SHADOW MODE: it reads, logs and plans,
@@ -2218,9 +2251,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '286';
-var BUILD_ID = 'c4d971379c';
-var BUILD_TIME = '2026-11-29 20:10 UTC';
+var BUILD_NO = '288';
+var BUILD_ID = '55d84fe2ce';
+var BUILD_TIME = '2026-11-29 20:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4276,10 +4309,10 @@ function tariffOtherExports_() {
     if (!name || r[1] === '' || isNaN(rate) || map[need] === undefined) return;
     out.push({ name: name, rate: rate, sid: map[need], needs: need ? String(r[2]).trim() : 'any' });
   });
-  // EDF's SEG deals open to Dad (EDF page, 27 Nov 2026; the 18p Export Exclusive needs a Contact Solar purchase after 2 Mar 2026 and the 13p one is withdrawn, so neither is listed). EDF's price feed has no export products, so they are built in; a row of the same name in the sheet replaces one.
+  // EDF's SEG deals open to Dad (EDF page, 27 Nov 2026; the 18p Export Exclusive needs a Contact Solar purchase after 2 Mar 2026 and the 13p one is withdrawn, so neither is listed). EDF's price feed has no export products, so they are built in. E.ON's page (29 Nov 2026): Export Exclusive 13p needs an E.ON Next import tariff (not time-of-use); Flex Export 6p variable does not; Premium 17.5p needs an E.ON-installed system, so is not listed. All E.ON export tariffs need an MCS-certified install and a smart export meter, which is not yet confirmed for Dad; a row of the same name in the sheet replaces one.
   var have = {}; out.forEach(function (o) { have[o.name.toLowerCase()] = 1; });
-  [['EDF SEG Export Variable Value (EDF customers)', 5.6, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any']].forEach(function (d) {
-    if (!have[d[0].toLowerCase()]) out.push({ name: d[0], rate: d[1], sid: d[2], needs: d[2] === 'edf' ? 'EDF' : 'any' });
+  [['EDF SEG Export Variable Value (EDF customers)', 5.6, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any'], ['E.ON Next Export Exclusive v3 (12 months fixed, needs E.ON import)', 13, 'eonnext'], ['E.ON Next Flex Export v1 (variable, any import supplier)', 6, 'any']].forEach(function (d) {
+    if (!have[d[0].toLowerCase()]) out.push({ name: d[0], rate: d[1], sid: d[2], needs: d[2] === 'edf' ? 'EDF' : d[2] === 'eonnext' ? 'E.ON Next' : 'any' });
   });
   return out;
 }
@@ -4711,9 +4744,43 @@ function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays
   var dn = base.model.carsDefault;
   out.forEach(function (r) { PROJ_WHATIF.forEach(function (L) { r.scen[L] = r.scenC[dn][String(L)]; }); });
   PROJ_WHATIF.forEach(function (L) { curScen[L] = curScenC[dn][String(L)]; });
+  try { base.battery = projBatterySizes_(PROJ_PRE_ ? PROJ_PRE_.model : null, curUnit, projCurCheapP_(now) || curUnit, curExAvgP, exps); } catch (eb) { base.battery = null; }
   PROJ_PRE_ = null;
   base.curScen = curScen; base.whatIf = PROJ_WHATIF; base.curScenC = curScenC;
   return base;
+}
+
+
+/**
+ * Rough what-if: the same battery at other sizes, at today's prices held flat. Two things a battery earns here: (1) solar stored at midday and used in the evening instead of
+ * buying at the day rate (worth the day rate x round trip less what the solar would have sold for), (2) the existing overnight-buy / peak-sell and held-back-solar sales used by the
+ * main projection. It uses the same typical month profiles and the same dull / normal / bright day mix, so it is an estimate of the direction and size, not a quote.
+ */
+function projBatterySizes_(model, dayP, cheapP, avgExP, exps) {
+  if (!model) return null;
+  var P0 = plannerOverrides_(), reserve = P0.reserveFrac || 0.11, cur = P0.capKwh || 14.4, ETA = (lossFit_() ? lossFit_().eta : 0.9), WEAR = CONFIG.planner.wearPencePerKwh || 3;
+  var cap = CONFIG.planner.exportDailyKwh > 0 ? CONFIG.planner.exportDailyKwh : 1e9;
+  var ag = (exps || []).filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0];
+  var peak = ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : avgExP, avgEx = ag ? ag.avgP : avgExP;
+  var sizes = [0, 7.2, 10.8, cur, 21.6, 28.8].filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
+  var rows = sizes.map(function (sz) {
+    var U = sz * (1 - reserve), tot = 0, selfK = 0, arbK = 0, shiftK = 0;
+    model.months.slice(0, 12).forEach(function (m) {
+      var self = 0, arb = 0, shift = 0;
+      PROJ_WEATHER.forEach(function (w) {
+        var p = m.pv * w.k, ld = m.load, spare = Math.max(0, p - ld), solEx = Math.min(cap, spare);
+        var toHouse = Math.min(U, ld * 0.5), stored = Math.min(toHouse, spare);
+        self += w.w * stored;
+        var room = Math.max(0, U - toHouse), sh = Math.min(solEx, room, Math.max(0, spare - stored)), ar = Math.max(0, Math.min(cap - solEx, room - sh));
+        if (spare > 0.5 * U) ar = Math.max(0, ar - Math.max(0, spare - solEx));
+        shift += w.w * sh; arb += w.w * ar;
+      });
+      tot += m.days * (self * Math.max(0, dayP * ETA - avgEx) + arb * Math.max(0, peak - (cheapP / ETA + WEAR)) + shift * Math.max(0, peak * ETA - avgEx - WEAR));
+      selfK += m.days * self; arbK += m.days * arb; shiftK += m.days * shift;
+    });
+    return { kwh: sz, usable: round_(U, 1), yearP: Math.round(tot), selfKwh: Math.round(selfK), arbKwh: Math.round(arbK), shiftKwh: Math.round(shiftK), current: sz === cur };
+  });
+  return { rows: rows, dayP: round_(dayP, 1), cheapP: round_(cheapP, 1), peakP: round_(peak, 1), avgExP: round_(avgEx, 1) };
 }
 
 
@@ -5502,6 +5569,7 @@ function getSolarModel(key, dateStr) {
   var rcal = null; try { rcal = learnedRoofCal_(true); } catch (e3) { rcal = null; }
   if (rcal && rcal._score) {   // how each way of correcting a roof would have done, tested by predicting every day from all the others
     var scE = rcal._score.east, scW = rcal._score.west;
+    try { out.stringCheck = roofStringCheck_(); } catch (esc) { out.stringCheck = null; }
     out.roofScore = { days: { east: scE ? scE.days : 0, west: scW ? scW.days : 0 }, east: scE ? scE.methods : null, west: scW ? scW.methods : null, all: roofScoreAll_(scE, scW), used: { east: rcal.east.method, west: rcal.west.method } };
     delete rcal._score;
   }
@@ -6270,6 +6338,7 @@ var SETUP_ACTIONS = {
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
+  swapStrings: { label: 'Swap east and west panel strings', help: 'Only if the Solar tab says the strings look swapped. Treats the inverter\'s first string as the other roof and swaps the saved roof readings to match, so the forecast learns the right roof. Press again to undo.' },
   restoreHistory: { label: 'Restore results history', help: 'Re-scores the last 7 finished days from the data still held, so a missing day (such as a night the evening job failed) appears again in Daily results. Safe to press more than once.' },
   octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
   tuyaLoginStart: { label: 'Start Smart Life sign-in', help: 'Shows a QR code. Scan it in the Smart Life app (Me, scan icon, top right) and approve. This only signs the app in to read.' },
@@ -6355,6 +6424,7 @@ function runSetupAction(name) {
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') res = restoreHistoryStart_();
+    else if (name === 'swapStrings') res = swapRoofStrings_();
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
