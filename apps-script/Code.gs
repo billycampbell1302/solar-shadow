@@ -2124,9 +2124,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '272';
-var BUILD_ID = 'a7742ed61c';
-var BUILD_TIME = '2026-11-29 17:57 UTC';
+var BUILD_NO = '275';
+var BUILD_ID = '4813bc08f6';
+var BUILD_TIME = '2026-11-29 18:07 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3258,8 +3258,9 @@ function getDays(key, dates) {
 }
 
 /** First load in one request: the dashboard and today's picture together. */
-function getBoot(key) {
+function getBoot(key, fresh) {
   requireView_(key);
+  if (fresh) { try { liveReadIfStale_(); } catch (e) { /* a failed live read leaves the last saved one in place */ } }
   return { dash: getDashboard(key), day: dayGetCore_(null) };
 }
 
@@ -3568,6 +3569,25 @@ function getSystemLosses(key) {
   var fit = fitLosses_(lossDays_(), CONFIG.planner.capKwh);
   var used = lossFit_();
   return { fit: fit, inUse: !!used && !!fit && used.eta === fit.eta, nominalCapKwh: CONFIG.planner.capKwh, assumedEta: 0.95 };
+}
+
+/** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.
+ *  Returns true if a new reading was saved. The scheduled 10-minute reading carries on as before. */
+function liveReadIfStale_() {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
+  if (last && now - msOf_(last.time) < 180e3) return false;
+  if (now - Number(props.getProperty('LIVE_TRY') || 0) < 60e3) return false;
+  props.setProperty('LIVE_TRY', String(now));
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return false;
+  try {
+    var rd = readSolis_(), t = new Date();
+    logReading_(t, rd);
+    props.setProperty('LAST_READING', JSON.stringify({ time: t.toISOString(), m: rd.m }));
+    cacheDropBig_('dash');
+    return true;
+  } catch (e) { log_('WARN', 'live read: ' + String(e.message).slice(0, 100)); return false; }
+  finally { lock.releaseLock(); }
 }
 
 
@@ -6116,6 +6136,7 @@ var SETTINGS = [
 var SETUP_ACTIONS = {
   testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
   tick:        { label: 'Take a reading now', help: 'One read of the inverter, then a plan. Reads only.' },
+  solisFields: { label: 'Show inverter field names', help: 'Lists the energy and power fields the inverter reports (names and values), so any total that shows a dash can be matched. Reads only.' },
   scoreToday:  { label: 'Score today so far', help: 'Refreshes the scoreboard.' },
   checkRates:  { label: 'Check tariff rates', help: 'Compares our configured rates with the published ones.' },
   solcastFetch: { label: 'Fetch Solcast now', help: 'Uses 2 of the daily Solcast calls.' },
@@ -6199,6 +6220,7 @@ function runSetupAction(name) {
       var f1 = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0);
       if (f1 > f0) { var lg = sheet_('Log'), ln = lg.getLastRow(), why = 'unknown, see the Log tab in the Google Sheet'; for (var q = ln; q > 1 && q > ln - 8; q--) { var rr = lg.getRange(q, 1, 1, 3).getValues()[0]; if (rr[1] === 'ERROR') { why = String(rr[2]); break; } } throw new Error('The reading did not complete. ' + why); }
       res = 'Reading taken and saved. Latest battery level: ' + ((parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), {}).m || {}).socPct) + '%.'; }
+    else if (name === 'solisFields') { var rf = readSolis_().raw, ks = Object.keys(rf).filter(function (k) { return /energy|today|load|batt|power|psum|grid|pac/i.test(k) && !/Str$/.test(k) && rf[k] !== '' && rf[k] !== null; }).sort(); res = ks.map(function (k) { return k + '=' + rf[k]; }).join(', ').slice(0, 1800); }
     else if (name === 'scoreToday') { scoreToday(); res = 'Scoreboard refreshed.'; }
     else if (name === 'checkRates') { checkRates(); var rc = parseJson_(PropertiesService.getScriptProperties().getProperty('RATES_CHECK'), null); res = rc ? rc.text : 'Checked.'; }
     else if (name === 'solcastFetch') res = solcastFetch();
