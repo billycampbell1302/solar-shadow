@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '84fb06a79a', u = new URL(location.href);
+    var id = '54c79a8fce', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1383,11 +1383,11 @@
     (function () {
       (function () {
         var SCK = d.stringCheck, sh = $('solStrCheck'); if (!sh) return; clear(sh);
-        if (!SCK || SCK.verdict === 'none' || SCK.verdict === 'early') { sh.hidden = true; return; }
+        if (!SCK || SCK.verdict === 'none') { sh.hidden = true; return; }
         sh.hidden = false;
-        var t = SCK.verdict === 'swapped' ? 'The east and west panel strings look swapped.' : SCK.verdict === 'ok' ? 'The east and west panel strings look the right way round.' : 'Not clear yet which string is which roof.';
+        var t = SCK.verdict === 'early' ? 'Checking which string is which roof: too little data so far (' + SCK.rows + ' half hours over ' + SCK.days + ' day' + (SCK.days === 1 ? '' : 's') + ').' : SCK.verdict === 'swapped' ? 'The east and west panel strings look swapped.' : SCK.verdict === 'ok' ? 'The east and west panel strings look the right way round.' : 'Not clear yet which string is which roof.';
         sh.appendChild(el('h2', { style: 'font-size:14px' }, t));
-        sh.appendChild(el('div', { class: 'sub' }, 'Tested over ' + SCK.days + ' days: each roof\'s forecast against what its string made. Average miss as labelled ' + fmt(SCK.labelledMae, 2) + ' kW, if swapped ' + fmt(SCK.swappedMae, 2) + ' kW. On average the string called East peaks at ' + SCK.eastPeakHour + ':00 and the one called West at ' + SCK.westPeakHour + ':00 (a real east roof should peak earlier than a west one).' + (SCK.verdict === 'swapped' ? ' To fix it: Settings, Solar panels, "Swap east and west panel strings".' : '')));
+        sh.appendChild(el('div', { class: 'sub' }, '' + (SCK.verdict === 'early' ? 'Early numbers over ' : 'Tested over ') + SCK.days + ' days: each roof\'s forecast against what its string made. Average miss as labelled ' + fmt(SCK.labelledMae, 2) + ' kW, if swapped ' + fmt(SCK.swappedMae, 2) + ' kW. On average the string called East peaks at ' + SCK.eastPeakHour + ':00 and the one called West at ' + SCK.westPeakHour + ':00 (a real east roof should peak earlier than a west one).' + (SCK.verdict === 'swapped' ? ' To fix it: Settings, Solar panels, "Swap east and west panel strings".' : '')));
       })();
       var RS = d.roofScore, host = $('solScore'), sub = $('solScoreSub'); clear(host);
       var lab = { raw: 'No correction (the model as built)', overall: 'One factor per roof', hour: 'By hour of day', sun: 'By sun direction', yesterday: 'Yesterday\'s ratio' };

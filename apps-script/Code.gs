@@ -29,7 +29,7 @@ var CONFIG = {
   // ASSUMPTION, to be learned: the tree shades the panels a little when the sun is low. As the sun climbs the
   // shading falls, so forecast output per unit of sunlight rises. Multiplier by month (Jan..Dec), 1.0 = winter level.
   shadeRecovery: [1.00, 1.02, 1.06, 1.10, 1.12, 1.12, 1.12, 1.10, 1.06, 1.02, 1.00, 1.00],
-  learn: { windowDays: 21, halfLifeDays: 7, priorWeight: 20, minCal: 0.5, maxCal: 1.6, skipSocPct: 98 },
+  learn: { windowDays: 21, halfLifeDays: 7, priorWeight: 3, minCal: 0.3, maxCal: 3.0, skipSocPct: 98 },
   pvHedge: 0.8,          // plan on 80% of forecast solar; tests show a cautious forecast helps
 
   solisBase: 'https://www.soliscloud.com:13333',
@@ -1381,9 +1381,9 @@ function roofStringCheck_() {
     byH.e[h] = (byH.e[h] || 0) + ae; byH.w[h] = (byH.w[h] || 0) + aw; cnt[h] = (cnt[h] || 0) + 1;
   });
   var nd = Object.keys(days).length;
-  if (n < 40 || nd < 3) return { verdict: 'early', days: nd, rows: n };
+  if (n < 10) return { verdict: 'early', days: nd, rows: n };
   function peak(o) { var bh = -1, bv = -1; Object.keys(o).forEach(function (h) { var v = o[h] / cnt[h]; if (v > bv) { bv = v; bh = Number(h); } }); return bh; }
-  var verdict = eS < 0.8 * eL ? 'swapped' : eL < 0.8 * eS ? 'ok' : 'unclear';
+  var verdict = (n < 24 || nd < 2) ? 'early' : eS < 0.8 * eL ? 'swapped' : eL < 0.8 * eS ? 'ok' : 'unclear';
   return { verdict: verdict, days: nd, rows: n, labelledMae: round_(eL / n, 3), swappedMae: round_(eS / n, 3), eastPeakHour: peak(byH.e), westPeakHour: peak(byH.w), string1: roofOfString1_() };
 }
 
@@ -2251,9 +2251,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '288';
-var BUILD_ID = '55d84fe2ce';
-var BUILD_TIME = '2026-11-29 20:34 UTC';
+var BUILD_NO = '289';
+var BUILD_ID = 'c69b8976eb';
+var BUILD_TIME = '2026-11-29 20:41 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
