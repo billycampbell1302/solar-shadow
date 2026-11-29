@@ -999,7 +999,7 @@ function slotStart_(d) { return Math.floor(d.getTime() / SLOT_MS) * SLOT_MS; }
  */
 var OM_FRESH_MS = 2 * 3600e3, OM_STALE_MS = 12 * 3600e3;
 
-var OM_VARS = 'global_tilted_irradiance,temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,wind_direction_10m,precipitation,relative_humidity_2m';
+var OM_VARS = 'global_tilted_irradiance,temperature_2m,wind_speed_10m,shortwave_radiation,cloud_cover,wind_direction_10m,precipitation,relative_humidity_2m,direct_normal_irradiance,diffuse_radiation';
 function omUrl_(a) {
   return 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon + '&hourly=' + OM_VARS + '&wind_speed_unit=ms&tilt=' + a.tilt + '&azimuth=' + a.azimuth + '&forecast_days=3&timezone=GMT';
 }
@@ -1025,7 +1025,7 @@ function omParse_(raw, time) {
     var t = j.hourly.time, g = j.hourly.global_tilted_irradiance, m = {};
     for (var i = 0; i < t.length; i++) m[Date.parse(t[i] + ':00Z')] = Math.round((g[i] || 0) * 10) / 10;   // W/m2, mean of the PRECEDING hour
     arrays[a.name] = m;
-    if (temp === null) { temp = j.hourly.temperature_2m[0]; for (var q = 0; q < t.length; q++) { var ms0 = Date.parse(t[q] + ':00Z'); if (j.hourly.temperature_2m[q] !== null) temps[ms0] = j.hourly.temperature_2m[q]; function hv(n) { return j.hourly[n] ? j.hourly[n][q] : null; } wx[ms0] = [hv('wind_speed_10m'), hv('shortwave_radiation'), hv('cloud_cover'), hv('wind_direction_10m'), hv('precipitation'), hv('relative_humidity_2m')]; } }
+    if (temp === null) { temp = j.hourly.temperature_2m[0]; for (var q = 0; q < t.length; q++) { var ms0 = Date.parse(t[q] + ':00Z'); if (j.hourly.temperature_2m[q] !== null) temps[ms0] = j.hourly.temperature_2m[q]; function hv(n) { return j.hourly[n] ? j.hourly[n][q] : null; } wx[ms0] = [hv('wind_speed_10m'), hv('shortwave_radiation'), hv('cloud_cover'), hv('wind_direction_10m'), hv('precipitation'), hv('relative_humidity_2m'), hv('direct_normal_irradiance'), hv('diffuse_radiation')]; } }
   });
   return { time: time, arrays: arrays, temp: temp, temps: temps, wx: wx };
 }
@@ -2218,9 +2218,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '282';
-var BUILD_ID = 'cf809c2caf';
-var BUILD_TIME = '2026-11-29 19:54 UTC';
+var BUILD_NO = '283';
+var BUILD_ID = '5f494c1133';
+var BUILD_TIME = '2026-11-29 19:57 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5001,13 +5001,13 @@ function captureReading_(now, reading) {
 
 /** Pure: the weather the forecast holds for the next 24 whole hours from nowMs. om = the parsed Open-Meteo shape (arrays, temps, wx). */
 function wxHourSnap_(om, nowMs) {
-  var first = Math.floor(nowMs / 3600e3) * 3600e3, o = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [], hum: [], dir: [] };
+  var first = Math.floor(nowMs / 3600e3) * 3600e3, o = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [], hum: [], dir: [], dni: [], dhi: [] };
   var names = CONFIG.arrays.map(function (a) { return a.name; });
   function r1(v) { return v === null || v === undefined ? null : Math.round(v * 10) / 10; }
   for (var i = 0; i < 48; i++) {
     var ms = first + i * 3600e3, w = (om.wx && om.wx[ms]) || [];
     o.gE.push(r1(om.arrays[names[0]] ? om.arrays[names[0]][ms] : null)); o.gW.push(r1(om.arrays[names[1]] ? om.arrays[names[1]][ms] : null));
-    o.sw.push(r1(w[1])); o.cloud.push(r1(w[2])); o.temp.push(r1(om.temps ? om.temps[ms] : null)); o.wind.push(r1(w[0])); o.rain.push(r1(w[4])); o.hum.push(r1(w[5])); o.dir.push(r1(w[3]));
+    o.sw.push(r1(w[1])); o.cloud.push(r1(w[2])); o.temp.push(r1(om.temps ? om.temps[ms] : null)); o.wind.push(r1(w[0])); o.rain.push(r1(w[4])); o.hum.push(r1(w[5])); o.dir.push(r1(w[3])); o.dni.push(r1(w[6])); o.dhi.push(r1(w[7]));
   }
   return { first: first, data: o };
 }
