@@ -1938,7 +1938,7 @@
     out.appendChild(grid);
     // plan
     var pc = el('div', { class: 'card', style: 'margin-top:10px' }), ps = el('div', { class: 'scroll' }); pc.appendChild(el('h2', { style: 'font-size:14px' }, 'Which car on the charger, next 7 nights'));
-    pc.appendChild(el('div', { class: 'sub' }, 'One charger, so one car a night. Plans keep both cars above ' + C2.minPct + '%, charge to ' + C2.targetPct + '% normally, and use the ' + C2.tariff + ' night rate. Based on typical use, so a long trip means log a reading and look again.')); pc.appendChild(ps);
+    pc.appendChild(el('div', { class: 'sub' }, 'One charger (' + fmt(C2.chargerKw, 0) + ' kW, so at most about ' + fmt(C2.capKwh, 0) + ' kWh in the ' + fmt(C2.nightHours, 0) + '-hour cheap window), one car a night. Plans keep both cars above ' + C2.minPct + '%, charge to ' + C2.targetPct + '% normally, and use the ' + C2.tariff + ' night rate. Based on typical use, so a long trip means log a reading and look again.')); pc.appendChild(ps);
     var head = ['Night'].concat(C2.cars.map(function (c) { return c.owner; })).concat(['Note']);
     table(ps, head, C2.plan.map(function (r) {
       var cells = [dayLabel(r.date)]; C2.cars.forEach(function (c) { var x = r.cars.filter(function (y) { return y.id === c.id; })[0]; cells.push(!x ? '–' : x.charge ? 'Charge ' + x.fromPct + '% to ' + x.toPct + '% (' + fmt(x.kwh, 1) + ' kWh, ' + pounds(x.costP) + ')' + (x.full ? ', full charge' : '') : 'No charge needed, ends ' + x.endPct + '%'); });

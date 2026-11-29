@@ -2123,9 +2123,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '266';
-var BUILD_ID = 'f4d9bda857';
-var BUILD_TIME = '2026-11-29 16:30 UTC';
+var BUILD_NO = '267';
+var BUILD_ID = '736f4cf90c';
+var BUILD_TIME = '2026-11-29 17:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5499,7 +5499,7 @@ function carLogAdd(car, socPct, odometer) {
 }
 
 /** Pure planner: cars with soc/dailyPct/kwh/target, night count, min level. Returns one row per night. */
-function carsPlanNights_(cars, nights, dates, minPct, targetPct, nightP) {
+function carsPlanNights_(cars, nights, dates, minPct, targetPct, nightP, capKwh) {
   var soc = {}, lastFull = {}, rows = [], i;
   cars.forEach(function (c) { soc[c.id] = c.socNow; lastFull[c.id] = c.daysSinceFull === null ? 99 : c.daysSinceFull; });
   for (i = 0; i < nights; i++) {
@@ -5514,7 +5514,9 @@ function carsPlanNights_(cars, nights, dates, minPct, targetPct, nightP) {
       var from = soc[c.id], to = from, kwh = 0, costP = 0, charge = best && best.id === c.id;
       if (charge) {
         to = c.lfp && lastFull[c.id] >= 6 ? 100 : targetPct; if (to < from) to = from;
-        kwh = (to - from) / 100 * c.kwh / CAR_CHARGE_EFF; costP = kwh * nightP; lastFull[c.id] = to >= 99 ? 0 : lastFull[c.id] + 1;
+        kwh = (to - from) / 100 * c.kwh / CAR_CHARGE_EFF;
+        if (capKwh && kwh > capKwh) { kwh = capKwh; to = Math.min(to, from + kwh * CAR_CHARGE_EFF / c.kwh * 100); row.note = (row.note ? row.note + ' ' : '') + 'The charger can only put in about ' + Math.round(capKwh) + ' kWh in the cheap window, so ' + c.owner + '\'s car reaches ' + Math.round(to) + '%, not ' + targetPct + '%.'; }
+        costP = kwh * nightP; lastFull[c.id] = to >= 99 ? 0 : lastFull[c.id] + 1;
       } else lastFull[c.id]++;
       var end = Math.max(0, to - c.dailyPct);
       row.cars.push({ id: c.id, owner: c.owner, charge: charge, fromPct: Math.round(from), toPct: Math.round(to), endPct: Math.round(end), kwh: round_(kwh, 1), costP: Math.round(costP), full: charge && to >= 99, low: end < minPct });
@@ -5546,7 +5548,9 @@ function getCars(key) {
       socNow: Math.round(socNow), socKnown: known, asOf: asOf, rangeMiles: Math.round(socNow / 100 * c.kwh * c.mpk), fullRangeMiles: Math.round(c.kwh * c.mpk), daysToMin: round_(Math.max(0, (socNow - minPct) / Math.max(dailyPct, 0.1)), 1), logged: mine.length });
   });
   var dates = []; for (var i = 0; i < 7; i++) dates.push(localDate_(now + i * 86400e3 + 12 * 3600e3));
-  out.plan = carsPlanNights_(cars.filter(function (c) { return true; }), 7, dates, minPct, targetPct, nightP);
+  var nh = t.nightTo > t.nightFrom ? t.nightTo - t.nightFrom : 24 - t.nightFrom + t.nightTo, chargerKw = Math.max(1, Math.min(22, Number(prop_('CAR_CHARGER_KW')) || 7));
+  out.capKwh = round_(chargerKw * nh, 0); out.chargerKw = chargerKw; out.nightHours = nh;
+  out.plan = carsPlanNights_(cars.filter(function (c) { return true; }), 7, dates, minPct, targetPct, nightP, chargerKw * nh);
   out.log = log.slice(-12).reverse().map(function (r) { return { t: r.t, car: r.car, soc: r.soc, odo: r.odo }; });
   // spare solar for the cars, by month (from the tariff projection model)
   try {
@@ -6070,6 +6074,7 @@ var SETTINGS = [
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
   { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
   { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
+  { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },
   { name: 'ZAPPI_HUB', label: 'myenergi hub serial number', group: 'Zappi (charging history, optional)', secret: true, help: 'The 8-digit hub serial from the myenergi app (Dad, as account holder).' },
   { name: 'ZAPPI_KEY', label: 'myenergi API key', group: 'Zappi (charging history, optional)', secret: true, help: 'Made by the account holder in the myenergi app. Reads only. Treat it like a password.' },
   { name: 'ZAPPI_CAR', label: 'Car the Zappi charges', group: 'Zappi (charging history, optional)', pattern: '^(billy|dad)$', help: 'billy or dad (empty = billy). The Zappi cannot tell cars apart, so its charging is billed to this one.' },
