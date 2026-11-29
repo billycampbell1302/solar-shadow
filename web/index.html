@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '03783428f6', u = new URL(location.href);
+    var id = 'ae281e5654', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -605,7 +605,7 @@
     </div>
     
     <div id="solTiles" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px"></div>
-    <div class="card" style="margin-top:10px"><h2 style="font-size:14px">All panels: forecast against made</h2><div class="legend"><span><i style="background:var(--plain)"></i>Solar made</span><span><i class="dot" style="border-top:3px dotted var(--plain);background:transparent;height:0"></i>Forecast made beforehand</span><span><i class="dot" style="border-top:3px dashed var(--perfect);background:transparent;height:0"></i>Rebuilt with what we have learned</span></div><div class="chart" id="chSolAll"></div><div class="sub" id="solAllNote" style="margin-top:6px"></div><div class="sub" id="solBlendNote" style="margin-top:4px"></div><div id="solTotals" style="margin-top:10px"></div><div id="solBlend" style="margin-top:8px"></div><div class="sub" id="solDayNotes" style="margin-top:4px"></div></div>
+    <div class="card" style="margin-top:10px"><h2 style="font-size:14px">All panels: forecast against made</h2><div class="legend"><span><i style="background:var(--plain)"></i>Solar made</span><span><i class="dot" style="border-top:3px dotted var(--plain);background:transparent;height:0"></i>Forecast made beforehand</span><span><i class="dot" style="border-top:3px dashed var(--perfect);background:transparent;height:0"></i>Rebuilt from earlier days only</span></div><div class="chart" id="chSolAll"></div><div class="sub" id="solAllNote" style="margin-top:6px"></div><div class="sub" id="solBlendNote" style="margin-top:4px"></div><div id="solTotals" style="margin-top:10px"></div><div id="solBlend" style="margin-top:8px"></div><div class="sub" id="solDayNotes" style="margin-top:4px"></div></div>
     
     <details class="setgrp solgrp"><summary>East and west roofs<span class="chip sub">each roof on its own</span></summary><div class="body"><div class="grid2" style="margin-top:10px">
       <div class="card"><h2 style="font-size:14px">East roof: forecast against made</h2><div class="legend" id="solLegE"></div><div class="chart" id="chSolE"></div><div class="sub" id="solENote" style="margin-top:6px"></div></div>
@@ -1313,7 +1313,7 @@
     // all panels: the same two lines as the main forecast chart
     var tot = d.pvKw || [], fc = d.pvFcKw || [];
     var reAll = (d.eastRe || []).map(function (v, i) { var w = (d.westRe || [])[i]; return v === null || v === undefined || w === null || w === undefined ? null : Math.round((v + w) * 1000) / 1000; });
-    lineChart($('chSolAll'), { x: x, series: [{ name: 'Solar made', color: 'var(--plain)', values: tot.length ? tot : x.map(function () { return null; }) }, { name: 'Forecast made beforehand', color: 'var(--plain)', dash: '2 4', values: fc.length ? fc : x.map(function () { return null; }) }].concat(reAll.some(function (v) { return v !== null; }) ? [{ name: 'Rebuilt with what we have learned', color: 'var(--perfect)', dash: '6 3', values: reAll }] : []), yMin: 0, yFmt: function (v) { return fmt(v, 1) + ' kW'; }, xTickIdx: tk, label: 'All panels, forecast against made', empty: 'No solar readings saved for this day.' });
+    lineChart($('chSolAll'), { x: x, series: [{ name: 'Solar made', color: 'var(--plain)', values: tot.length ? tot : x.map(function () { return null; }) }, { name: 'Forecast made beforehand', color: 'var(--plain)', dash: '2 4', values: fc.length ? fc : x.map(function () { return null; }) }].concat(reAll.some(function (v) { return v !== null; }) ? [{ name: 'Rebuilt from earlier days only', color: 'var(--perfect)', dash: '6 3', values: reAll }] : []), yMin: 0, yFmt: function (v) { return fmt(v, 1) + ' kW'; }, xTickIdx: tk, label: 'All panels, forecast against made', empty: 'No solar readings saved for this day.' });
     // every all-panels total is East + West over the half hours where both roofs were recorded (so it always adds up); the inverter-only half hours before that are counted apart
     var totR = d.stringsFound ? tot.map(function (v, i) { var e0 = (d.east || [])[i], w0 = (d.west || [])[i]; return e0 === null || e0 === undefined || w0 === null || w0 === undefined ? null : v; }) : tot;
     var kp = kwhPair(totR, fc), ta = kp.made, tf = kp.fc, tn = kp.n;
@@ -1350,7 +1350,7 @@
     function roofChart(host, note, made, fcst, col, nm) {
       var ok = d.stringsFound || (fcst || []).some(function (v) { return v !== null; });
       var ex = [], re = d[nm.toLowerCase() + 'Re'] || [];
-      if (re.some(function (v) { return v !== null && v !== undefined; })) ex.push({ name: nm + ' rebuilt with what we have learned', color: col, dash: '6 3', values: re });
+      if (re.some(function (v) { return v !== null && v !== undefined; })) ex.push({ name: nm + ' rebuilt from earlier days only', color: col, dash: '6 3', values: re });
       solLegend($('solLeg' + nm[0]), [[nm + ' made', col], [nm + ' forecast made beforehand', col, 1]].concat(ex.map(function (e) { return [e.name.replace(nm + ' ', '').replace(/^./, function (c) { return c.toUpperCase(); }), e.color, 1]; })));
       lineChart(host, { x: x, series: [{ name: nm + ' made', color: col, values: d.stringsFound ? made : x.map(function () { return null; }) }, { name: nm + ' forecast', color: col, dash: '2 4', values: fcst || x.map(function () { return null; }) }].concat(ex), yMin: 0, yFmt: function (v) { return fmt(v, 1) + ' kW'; }, xTickIdx: tk, label: nm + ' roof, forecast against made', empty: 'Fills in as the roof readings and the hourly weather copy are saved.' });
       var kq = kwhPair(made, fcst), a = kq.made, f = kq.fc, n = kq.n;
@@ -1359,9 +1359,9 @@
     }
     roofChart($('chSolE'), $('solENote'), d.east, d.eastFc, 'var(--ours)', 'East');
     roofChart($('chSolW'), $('solWNote'), d.west, d.westFc, 'var(--solis)', 'West');
-    function reNote(noteId, made, re, nm) { if (!d.stringsFound || !re || !re.some(function (v) { return v !== null && v !== undefined; })) return; var q = kwhPair(made, re); if (q.n >= 6) $(noteId).textContent += ' Rebuilt with what we have learned: ' + fmt(q.fc, 1) + ' kWh against ' + fmt(q.made, 1) + ' made (' + (q.fc > 0.2 ? (q.made >= q.fc ? '+' : '-') + Math.abs(Math.round((q.made - q.fc) / q.fc * 100)) + '%' : 'too little to compare') + '). It has seen this day, so it flatters itself.'; }
+    function reNote(noteId, made, re, nm) { if (!d.stringsFound || !re || !re.some(function (v) { return v !== null && v !== undefined; })) return; var q = kwhPair(made, re); if (q.n >= 6) $(noteId).textContent += ' Rebuilt from earlier days only: ' + fmt(q.fc, 1) + ' kWh against ' + fmt(q.made, 1) + ' made (' + (q.fc > 0.2 ? (q.made >= q.fc ? '+' : '-') + Math.abs(Math.round((q.made - q.fc) / q.fc * 100)) + '%' : 'too little to compare') + ').'; }
     reNote('solENote', d.east, d.eastRe, 'East'); reNote('solWNote', d.west, d.westRe, 'West');
-    (function () { var q = kwhPair(totR, reAll); if (q.n >= 6) $('solAllNote').textContent += ' Rebuilt with what we have learned: ' + fmt(q.fc, 1) + ' kWh against ' + fmt(q.made, 1) + ' made (' + (q.fc > 0.2 ? (q.made >= q.fc ? '+' : '-') + Math.abs(Math.round((q.made - q.fc) / q.fc * 100)) + '%' : 'too little to compare') + '). The dashed green line is the same day rebuilt from the saved weather with what the roofs have learned since; it has seen this day, so it looks better than a real forecast would.'; })();
+    (function () { var q = kwhPair(totR, reAll); if (q.n >= 6) $('solAllNote').textContent += ' Rebuilt from earlier days only: ' + fmt(q.fc, 1) + ' kWh against ' + fmt(q.made, 1) + ' made (' + (q.fc > 0.2 ? (q.made >= q.fc ? '+' : '-') + Math.abs(Math.round((q.made - q.fc) / q.fc * 100)) + '%' : 'too little to compare') + '). The dashed green line is the same day rebuilt from the saved weather using only what the roofs had learned from the days before it, so nothing from this day or later is used. The first days have little to learn from, so they stay close to the uncorrected forecast.'; })();
     // sunlight
     var w = d.weather || {}, F = w.forecast || {}, A = w.actual, hx = []; for (var q = 0; q < 24; q++) hx.push(hhmm(Date.parse((w.date || r.date) + 'T' + String(q).padStart(2, '0') + ':00:00Z')));
     var avg = function (a, b) { return a.map(function (v, i) { return v === null || v === undefined || b[i] === null || b[i] === undefined ? null : (v * 5.88 + b[i] * 4.9) / 10.78; }); };

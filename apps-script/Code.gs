@@ -1312,9 +1312,9 @@ function roofPickMethod_(days, methods) {
   return best;
 }
 
-/** What each roof has learned: { east: {cal, days, byHour, byBin, method}, west: {...} } from the RoofCheck sheet. method says which correction the forecast uses for that roof (see roofPickMethod_).
+/** What each roof has learned (beforeMs: only readings from before that moment, to see what it would have known then): { east: {cal, days, byHour, byBin, method}, west: {...} } from the RoofCheck sheet. method says which correction the forecast uses for that roof (see roofPickMethod_).
  *  full = true also returns the leave-one-day-out scores under _score (used by the Solar tab). */
-function learnedRoofCal_(full) {
+function learnedRoofCal_(full, beforeMs) {
   var L = CONFIG.learn, sh = sheet_('RoofCheck'), last = sh.getLastRow(), none = { cal: 1, days: 0, byHour: [], byBin: [], method: 'raw' };
   if (last < 2) return { east: none, west: none };
   var from = Math.max(2, last - L.windowDays * 48), vals = sh.getRange(from, 1, last - from + 1, 6).getValues(), out = {}, scored = {};
@@ -1322,9 +1322,9 @@ function learnedRoofCal_(full) {
     var rows = vals.map(function (r) {
       var t = new Date(r[0]);
       return { t: t.getTime(), fc: Number(r[c[1]]), act: r[c[2]] === '' ? null : Number(r[c[2]]), soc: r[5] === '' ? 0 : Number(r[5]), hour: Number(Utilities.formatDate(t, CONFIG.tz, 'H')), bin: sunBin_(slotStart_(t)), dayKey: Utilities.formatDate(t, CONFIG.tz, 'yyyy-MM-dd') };
-    }).filter(function (r) { return r.act !== null && !isNaN(r.fc); });
+    }).filter(function (r) { return r.act !== null && !isNaN(r.fc) && (!beforeMs || r.t < beforeMs); });
     if (!rows.length) { out[c[0]] = none; return; }
-    var o = calByHour_(rows, Date.now(), L), bs = calBySun_(rows, Date.now(), L), ms = null;
+    var nowRef = beforeMs || Date.now(), o = calByHour_(rows, nowRef, L), bs = calBySun_(rows, nowRef, L), ms = null;
     try { ms = roofMethods_(rows, L); } catch (e) { ms = null; }
     o.byBin = bs.byBin; o.binWeight = bs.weight; o.method = roofPickMethod_(o.days, ms && ms.methods);
     scored[c[0]] = ms; out[c[0]] = o;
@@ -2251,9 +2251,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '290';
-var BUILD_ID = 'a0c5c24caf';
-var BUILD_TIME = '2026-11-29 21:00 UTC';
+var BUILD_NO = '291';
+var BUILD_ID = '0ae1130541';
+var BUILD_TIME = '2026-11-29 21:11 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5581,11 +5581,12 @@ function getSolarModel(key, dateStr) {
       var rcc = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs2), CONFIG.tz, 'H')), bs2) * manualMul;
       z[3][bk] = solRoofFromWx_(snaps, bs2, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs2)), rcc); }
   });
-  // the same half hours rebuilt from the saved weather with what the roofs have learned since (so it has seen this day: it shows what the model would say now, not a fair forecast)
+  // the same half hours rebuilt from the saved weather using ONLY what the roofs had learned from days before this one (no hindsight: nothing from this day or later is used)
+  var rcalThen = null; try { rcalThen = learnedRoofCal_(false, start); } catch (e4) { rcalThen = null; }
   [['east', 'gE', 0, 'eastRe'], ['west', 'gW', 1, 'westRe']].forEach(function (z) {
     var arr = [];
     for (var rb = 0; rb < 48; rb++) { var bs3 = start + rb * 1800e3, vv = null;
-      if (bs3 < nowSlot) { var rc3 = roofFactor_(rcal, z[0], Number(Utilities.formatDate(new Date(bs3), CONFIG.tz, 'H')), bs3) * manualMul; vv = solRoofFromWx_(snaps, bs3, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs3)), rc3); }
+      if (bs3 < nowSlot) { var rc3 = roofFactor_(rcalThen, z[0], Number(Utilities.formatDate(new Date(bs3), CONFIG.tz, 'H')), bs3) * manualMul; vv = solRoofFromWx_(snaps, bs3, z[1], CONFIG.arrays[z[2]].kwp, CONFIG.pvPerformance, shade_(new Date(bs3)), rc3); }
       arr.push(vv); }
     out.day[z[3]] = arr;
   });
