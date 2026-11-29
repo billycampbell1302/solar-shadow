@@ -1432,8 +1432,8 @@ function roofFit_(pts) {
     var cfgA = 180 + CONFIG.arrays[z[1]].azimuth, cfgT = CONFIG.arrays[z[1]].tilt, cf = fit(cfgA, cfgT);
     var gk = z[1] === 0 ? 'gE' : 'gW', gsm = 0, gmm = 0, gOk = use.filter(function (p) { return p[gk] !== null && p[gk] !== undefined; });
     gOk.forEach(function (p) { gsm += p[z[0]] * p[gk]; gmm += p[gk] * p[gk]; });
-    var gResid = null; if (gOk.length >= 30 && gmm > 0) { var gkk = gsm / gmm, gr = 0, ga = 0; gOk.forEach(function (p) { var e = p[z[0]] - gkk * p[gk]; gr += e * e; ga += p[z[0]] * p[z[0]]; }); gResid = round_(gr / Math.max(ga, 1e-9), 3); }
-    out[z[0]] = { n: use.length, best: { az: best.az, tilt: best.tilt, resid: round_(best.resid, 3), perf: round_(best.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) }, config: { az: cfgA, tilt: cfgT, gtiResid: gResid, resid: round_(cf.resid, 3), perf: round_(cf.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) } };
+    var gResid = null, gPerf = null; if (gOk.length >= 30 && gmm > 0) { var gkk = gsm / gmm, gr = 0, ga = 0; gPerf = round_(gkk * 1000 / CONFIG.arrays[z[1]].kwp, 2); gOk.forEach(function (p) { var e = p[z[0]] - gkk * p[gk]; gr += e * e; ga += p[z[0]] * p[z[0]]; }); gResid = round_(gr / Math.max(ga, 1e-9), 3); }
+    out[z[0]] = { n: use.length, best: { az: best.az, tilt: best.tilt, resid: round_(best.resid, 3), perf: round_(best.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) }, config: { az: cfgA, tilt: cfgT, gtiResid: gResid, gtiPerf: gPerf, resid: round_(cf.resid, 3), perf: round_(cf.k / (CONFIG.arrays[z[1]].kwp * 1000), 2) } };
   });
   return out;
 }
@@ -2292,9 +2292,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '296';
-var BUILD_ID = '6ca9695f54';
-var BUILD_TIME = '2026-11-29 21:39 UTC';
+var BUILD_NO = '297';
+var BUILD_ID = '211c35e7ff';
+var BUILD_TIME = '2026-11-29 21:47 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'f8d0daaa70', u = new URL(location.href);
+    var id = '530fd646b2', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1399,7 +1399,7 @@
         ['east', 'west'].forEach(function (k) {
           var q = RF[k]; if (!q || !q.best) return;
           var gap = q.config ? Math.abs(q.best.az - q.config.az) : 0;
-          hh.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, (k === 'east' ? 'East' : 'West') + ' roof: the readings fit best with it facing ' + dirName(q.best.az) + ', tilted ' + q.best.tilt + '\u00B0. The installer\'s figures the app uses: ' + dirName(q.config.az) + ', tilted ' + q.config.tilt + '\u00B0. Fit error ' + Math.round(q.best.resid * 100) + '% against ' + Math.round(q.config.resid * 100) + '% with the installer\'s figures (' + q.n + ' half hours). For comparison, the weather service\'s own tilted-roof sunlight, which the forecast uses now, fits with ' + (q.config.gtiResid === null || q.config.gtiResid === undefined ? 'no' : Math.round(q.config.gtiResid * 100) + '%') + ' error.' + (gap >= 30 ? ' That is ' + gap + '\u00B0 different, which is enough to explain a forecast this far out.' : '')));
+          hh.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, (k === 'east' ? 'East' : 'West') + ' roof: the readings fit best with it facing ' + dirName(q.best.az) + ', tilted ' + q.best.tilt + '\u00B0. The installer\'s figures the app uses: ' + dirName(q.config.az) + ', tilted ' + q.config.tilt + '\u00B0. Fit error ' + Math.round(q.best.resid * 100) + '% against ' + Math.round(q.config.resid * 100) + '% with the installer\'s figures (' + q.n + ' half hours). For comparison, the weather service\'s own tilted-roof sunlight, which the forecast uses now, fits with ' + (q.config.gtiResid === null || q.config.gtiResid === undefined ? 'no' : Math.round(q.config.gtiResid * 100) + '%') + ' error' + (q.config.gtiPerf ? ', and would need the panels to turn ' + Math.round(q.config.gtiPerf * 100) + '% of that sunlight into power (the app assumes 58%)' : '') + '.' + (gap >= 30 ? ' That is ' + gap + '\u00B0 different, which is enough to explain a forecast this far out.' : '')));
         });
         hh.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'An estimate from the shape of each roof\'s day, so trees and neighbours can pull it. The installer\'s direction in the quote is a design figure; the handover pack or MCS certificate may give the measured one. Nothing is changed by this.'));
       })();
