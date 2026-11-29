@@ -2289,9 +2289,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '294';
-var BUILD_ID = 'ed85d8a7be';
-var BUILD_TIME = '2026-11-29 21:27 UTC';
+var BUILD_NO = '295';
+var BUILD_ID = '25069cdc91';
+var BUILD_TIME = '2026-11-29 21:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5612,7 +5612,7 @@ function getSolarModel(key, dateStr) {
       var s1v = o.a / o.n, s2v = o.b / o.n; fitPts.push({ ms: ms, ghi: g, east: e1 ? s1v : s2v, west: e1 ? s2v : s1v });
     });
     out.roofFit = roofFit_(fitPts);
-  } catch (efit) { out.roofFit = { error: String(efit && efit.message ? efit.message : efit).slice(0, 120) }; }
+  } catch (efit) { out.roofFit = { error: String(efit && efit.message ? efit.message : efit).slice(0, 120) }; log_('WARN', 'roof fit: ' + String(efit && efit.message ? efit.message : efit).slice(0, 120)); }
 
   // each roof's own forecast, saved at the time, and what each roof has learned about itself
   var rsn = [], rl = sheet_('RoofForecasts').getLastRow();
@@ -5622,7 +5622,7 @@ function getSolarModel(key, dateStr) {
   var rcal = null; try { rcal = learnedRoofCal_(true); } catch (e3) { rcal = null; }
   if (rcal && rcal._score) {   // how each way of correcting a roof would have done, tested by predicting every day from all the others
     var scE = rcal._score.east, scW = rcal._score.west;
-    try { out.stringCheck = roofStringCheck_(); } catch (esc) { out.stringCheck = null; }
+    try { out.stringCheck = roofStringCheck_(); } catch (esc) { out.stringCheck = { verdict: 'error', msg: String(esc && esc.message ? esc.message : esc).slice(0, 140) }; log_('WARN', 'string check: ' + String(esc && esc.message ? esc.message : esc).slice(0, 120)); }
     out.roofScore = { days: { east: scE ? scE.days : 0, west: scW ? scW.days : 0 }, east: scE ? scE.methods : null, west: scW ? scW.methods : null, all: roofScoreAll_(scE, scW), used: { east: rcal.east.method, west: rcal.west.method } };
     delete rcal._score;
   }

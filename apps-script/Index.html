@@ -1356,11 +1356,11 @@
     // how well each way of correcting a roof would have done (leave-one-day-out)
     (function () {
       (function () {
-        var RF = d.roofFit, hh = $('solRoofFit'); if (!hh) return; clear(hh);
+        var RF = r.roofFit, hh = $('solRoofFit'); if (!hh) return; clear(hh);
         hh.hidden = false;
         if (!RF || RF.error || !((RF.east && RF.east.best) || (RF.west && RF.west.best))) {
           hh.appendChild(el('h2', { style: 'font-size:14px' }, 'Which way does each roof really face?'));
-          hh.appendChild(el('div', { class: 'sub' }, RF && RF.error ? 'Could not work it out: ' + RF.error : !RF ? 'Not worked out yet.' : 'Not enough matching data yet: it needs about 30 daylight half hours of both roofs beside the saved sunlight forecast. So far east ' + ((RF.east && RF.east.n) || 0) + ', west ' + ((RF.west && RF.west.n) || 0) + '.'));
+          hh.appendChild(el('div', { class: 'sub' }, RF && RF.error ? 'Could not work it out: ' + RF.error : !RF ? 'The server did not send this estimate. It may still be on an older version: wait a minute and reload.' : 'Not enough matching data yet: it needs about 30 daylight half hours of both roofs beside the saved sunlight forecast. So far east ' + ((RF.east && RF.east.n) || 0) + ', west ' + ((RF.west && RF.west.n) || 0) + '.'));
           return;
         }
         function dirName(az) { var off = az - 180, side = off < 0 ? 'east' : 'west', a = Math.abs(Math.round(off)); return a < 5 ? 'due south' : a + '\u00B0 ' + side + ' of south'; }
@@ -1373,14 +1373,16 @@
         hh.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'An estimate from the shape of each roof\'s day, so trees and neighbours can pull it. The installer\'s direction in the quote is a design figure; the handover pack or MCS certificate may give the measured one. Nothing is changed by this.'));
       })();
       (function () {
-        var SCK = d.stringCheck, sh = $('solStrCheck'); if (!sh) return; clear(sh);
+        var SCK = r.stringCheck, sh = $('solStrCheck'); if (!sh) return; clear(sh);
+        if (SCK && SCK.verdict === 'error') { sh.hidden = false; sh.appendChild(el('h2', { style: 'font-size:14px' }, 'Checking which string is which roof')); sh.appendChild(el('div', { class: 'sub' }, 'Could not run the check: ' + SCK.msg)); return; }
+        if (!SCK) { sh.hidden = false; sh.appendChild(el('h2', { style: 'font-size:14px' }, 'Checking which string is which roof')); sh.appendChild(el('div', { class: 'sub' }, 'The server did not send this check. It may still be on an older version: wait a minute and reload.')); return; }
         if (!SCK || SCK.verdict === 'none') { sh.hidden = false; sh.appendChild(el('h2', { style: 'font-size:14px' }, 'Checking which string is which roof')); sh.appendChild(el('div', { class: 'sub' }, 'No per-roof readings saved yet to test with.')); return; }
         sh.hidden = false;
         var t = SCK.verdict === 'early' ? 'Checking which string is which roof: too little data so far (' + SCK.rows + ' half hours over ' + SCK.days + ' day' + (SCK.days === 1 ? '' : 's') + ').' : SCK.verdict === 'swapped' ? 'The east and west panel strings look swapped.' : SCK.verdict === 'ok' ? 'The east and west panel strings look the right way round.' : 'Not clear yet which string is which roof.';
         sh.appendChild(el('h2', { style: 'font-size:14px' }, t));
         sh.appendChild(el('div', { class: 'sub' }, '' + (SCK.verdict === 'early' ? 'Early numbers over ' : 'Tested over ') + SCK.days + ' days: each roof\'s forecast against what its string made. Average miss as labelled ' + fmt(SCK.labelledMae, 2) + ' kW, if swapped ' + fmt(SCK.swappedMae, 2) + ' kW. On average the string called East peaks at ' + SCK.eastPeakHour + ':00 and the one called West at ' + SCK.westPeakHour + ':00 (a real east roof should peak earlier than a west one).' + (SCK.verdict === 'swapped' ? ' To fix it: Settings, Solar panels, "Swap east and west panel strings".' : '')));
       })();
-      var RS = d.roofScore, host = $('solScore'), sub = $('solScoreSub'); clear(host);
+      var RS = r.roofScore, host = $('solScore'), sub = $('solScoreSub'); clear(host);
       var lab = { raw: 'No correction (the model as built)', overall: 'One factor per roof', hour: 'By hour of day', sun: 'By sun direction', yesterday: 'Yesterday\'s ratio' };
       if (!RS || !RS.all) { sub.textContent = 'Needs at least 3 days with readings from both roofs. Each way of correcting is tested by predicting every day from all the other days; lower error is better.'; return; }
       sub.textContent = 'Each way is tested by predicting every day from all the other days, using only usable half hours (battery not full). Lower error is better. Tested over ' + RS.days.east + ' days (east) and ' + RS.days.west + ' days (west). A roof uses one factor until it has 5 days, then the best method, which has to beat the single factor by 2%. In use now: east ' + (lab[RS.used.east] || RS.used.east).toLowerCase() + ', west ' + (lab[RS.used.west] || RS.used.west).toLowerCase() + '.';
