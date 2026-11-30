@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'bc505fd49d', u = new URL(location.href);
+    var id = 'ff25a0c65d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -532,65 +532,84 @@
   #viewSetup .card:not(.headline) { padding:14px; } }
 
   /* Summerhouse tab */
-  :is(#viewSh, #viewCar, #viewLog) .shtop { display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
-  @media (min-width:860px) { :is(#viewSh, #viewCar, #viewLog) .shtop { grid-template-columns:1fr 1fr; } }
-  :is(#viewSh, #viewCar, #viewLog) .shcard { margin-top:12px; }
-  :is(#viewSh, #viewCar, #viewLog) .shin-fade, :is(#viewSh, #viewCar, #viewLog) .shtop > .card, :is(#viewSh, #viewCar, #viewLog) .shcard { animation:shfade .45s ease both; }
-  :is(#viewSh, #viewCar, #viewLog) .shtop > .card:nth-child(2) { animation-delay:.06s; } :is(#viewSh, #viewCar, #viewLog) #shPlan { animation-delay:.1s; } :is(#viewSh, #viewCar, #viewLog) #shWeek { animation-delay:.14s; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop { display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
+  @media (min-width:860px) { :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop { grid-template-columns:1fr 1fr; } }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shcard { margin-top:12px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shin-fade, :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop > .card, :is(#viewSh, #viewCar, #viewLog, #viewDash) .shcard { animation:shfade .45s ease both; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop > .card:nth-child(2) { animation-delay:.06s; } :is(#viewSh, #viewCar, #viewLog, #viewDash) #shPlan { animation-delay:.1s; } :is(#viewSh, #viewCar, #viewLog, #viewDash) #shWeek { animation-delay:.14s; }
   @keyframes shfade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
-  :is(#viewSh, #viewCar, #viewLog) .k { font-size:15px; font-weight:650; }
-  :is(#viewSh, #viewCar, #viewLog) .big { font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1.05; font-variant-numeric:tabular-nums; margin-top:4px; }
-  :is(#viewSh, #viewCar, #viewLog) .big small { font-size:22px; font-weight:600; color:var(--ink2); margin-left:2px; }
-  :is(#viewSh, #viewCar, #viewLog) .pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-  :is(#viewSh, #viewCar, #viewLog) .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:99px; background:var(--chip, var(--grid)); color:var(--ink2); }
-  :is(#viewSh, #viewCar, #viewLog) .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog) .pill.hot { color:var(--ours); background:color-mix(in srgb, var(--ours) 16%, transparent); } :is(#viewSh, #viewCar, #viewLog) .pill.hot .dot { background:var(--ours); animation:shpulse 1.6s ease-in-out infinite; }
-  :is(#viewSh, #viewCar, #viewLog) .pill.on { color:var(--good); background:color-mix(in srgb, var(--good) 14%, transparent); } :is(#viewSh, #viewCar, #viewLog) .pill.on .dot { background:var(--good); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .k { font-size:15px; font-weight:650; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .big { font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1.05; font-variant-numeric:tabular-nums; margin-top:4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .big small { font-size:22px; font-weight:600; color:var(--ink2); margin-left:2px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:99px; background:var(--chip, var(--grid)); color:var(--ink2); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.hot { color:var(--ours); background:color-mix(in srgb, var(--ours) 16%, transparent); } :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.hot .dot { background:var(--ours); animation:shpulse 1.6s ease-in-out infinite; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.on { color:var(--good); background:color-mix(in srgb, var(--good) 14%, transparent); } :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.on .dot { background:var(--good); }
   @keyframes shpulse { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--ours) 55%, transparent); } 50% { box-shadow:0 0 0 6px transparent; } }
-  :is(#viewSh, #viewCar, #viewLog) .scale { position:relative; height:10px; border-radius:6px; margin:22px 0 6px; background:linear-gradient(90deg, color-mix(in srgb, var(--solis) 55%, transparent), color-mix(in srgb, var(--ours) 35%, transparent) 55%, var(--ours)); }
-  :is(#viewSh, #viewCar, #viewLog) .scale .mk { position:absolute; top:-5px; width:20px; height:20px; margin-left:-10px; border-radius:50%; background:var(--surface); border:3px solid var(--ink); transition:left .9s cubic-bezier(.2,.8,.2,1); }
-  :is(#viewSh, #viewCar, #viewLog) .scale .tg { position:absolute; top:-9px; width:2px; height:28px; margin-left:-1px; background:var(--ink2); border-radius:1px; transition:left .9s cubic-bezier(.2,.8,.2,1); }
-  :is(#viewSh, #viewCar, #viewLog) .scale .tg span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--ink2); white-space:nowrap; }
-  :is(#viewSh, #viewCar, #viewLog) .scl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog) .rows > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--grid); align-items:baseline; }
-  :is(#viewSh, #viewCar, #viewLog) .rows > div > :first-child { flex:none; }
-  :is(#viewSh, #viewCar, #viewLog) .rows .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:normal; }
-  :is(#viewSh, #viewCar, #viewLog) .rows .n { display:block; font-size:12px; color:var(--muted); font-weight:400; }
-  :is(#viewSh, #viewCar, #viewLog) .segs { display:grid; grid-template-columns:repeat(10,1fr); gap:4px; margin:8px 0 4px; }
-  :is(#viewSh, #viewCar, #viewLog) .segs i { display:block; height:12px; border-radius:3px; background:var(--grid); transform-origin:left; }
-  :is(#viewSh, #viewCar, #viewLog) .segs i.f { background:var(--ours); animation:shseg .35s ease both; }
-  :is(#viewSh, #viewCar, #viewLog) .segs i.p { background:transparent; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--ours) 70%, transparent); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale { position:relative; height:10px; border-radius:6px; margin:22px 0 6px; background:linear-gradient(90deg, color-mix(in srgb, var(--solis) 55%, transparent), color-mix(in srgb, var(--ours) 35%, transparent) 55%, var(--ours)); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale .mk { position:absolute; top:-5px; width:20px; height:20px; margin-left:-10px; border-radius:50%; background:var(--surface); border:3px solid var(--ink); transition:left .9s cubic-bezier(.2,.8,.2,1); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale .tg { position:absolute; top:-9px; width:2px; height:28px; margin-left:-1px; background:var(--ink2); border-radius:1px; transition:left .9s cubic-bezier(.2,.8,.2,1); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale .tg span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--ink2); white-space:nowrap; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--grid); align-items:baseline; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows > div > :first-child { flex:none; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:normal; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows .n { display:block; font-size:12px; color:var(--muted); font-weight:400; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs { display:grid; grid-template-columns:repeat(10,1fr); gap:4px; margin:8px 0 4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs i { display:block; height:12px; border-radius:3px; background:var(--grid); transform-origin:left; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs i.f { background:var(--ours); animation:shseg .35s ease both; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs i.p { background:transparent; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--ours) 70%, transparent); }
   @keyframes shseg { from { transform:scaleX(0); opacity:0; } to { transform:none; opacity:1; } }
-  :is(#viewSh, #viewCar, #viewLog) .battline { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:14px; }
-  :is(#viewSh, #viewCar, #viewLog) .battline b { font-size:22px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-  :is(#viewSh, #viewCar, #viewLog) .tl { position:relative; display:flex; height:34px; border-radius:9px; overflow:hidden; margin:14px 0 4px; }
-  :is(#viewSh, #viewCar, #viewLog) .tl > div { height:100%; display:flex; align-items:center; justify-content:flex-start; padding-left:6px; box-sizing:border-box; font-size:11.5px; font-weight:650; color:#fff; overflow:hidden; white-space:nowrap; border-right:1px solid var(--surface); }
-  :is(#viewSh, #viewCar, #viewLog) .tl .now { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; padding:0; background:var(--ink); border:0; border-radius:2px; box-shadow:0 0 0 1.5px var(--surface); animation:shnow 2s ease-in-out infinite; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .battline { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:14px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .battline b { font-size:22px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tl { position:relative; display:flex; height:34px; border-radius:9px; overflow:hidden; margin:14px 0 4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tl > div { height:100%; display:flex; align-items:center; justify-content:flex-start; padding-left:6px; box-sizing:border-box; font-size:11.5px; font-weight:650; color:#fff; overflow:hidden; white-space:nowrap; border-right:1px solid var(--surface); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tl .now { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; padding:0; background:var(--ink); border:0; border-radius:2px; box-shadow:0 0 0 1.5px var(--surface); animation:shnow 2s ease-in-out infinite; }
   @keyframes shnow { 50% { opacity:.45; } }
-  :is(#viewSh, #viewCar, #viewLog) .tlx { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog) .blist { margin-top:10px; }
-  :is(#viewSh, #viewCar, #viewLog) .blist > div { display:grid; grid-template-columns:92px 50px 1fr; gap:6px; padding:7px 4px; border-top:1px solid var(--grid); align-items:start; font-size:14px; }
-  :is(#viewSh, #viewCar, #viewLog) .blist > div.cur { background:color-mix(in srgb, var(--ours) 12%, transparent); border-radius:8px; }
-  :is(#viewSh, #viewCar, #viewLog) .blist .t { font-variant-numeric:tabular-nums; color:var(--ink2); }
-  :is(#viewSh, #viewCar, #viewLog) .blist .c { font-weight:700; }
-  :is(#viewSh, #viewCar, #viewLog) .blist .w { font-size:12px; color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog) .wk { width:100%; border-collapse:collapse; margin-top:8px; font-size:13.5px; table-layout:fixed; }
-  :is(#viewSh, #viewCar, #viewLog) .wk col.c1 { width:26%; } :is(#viewSh, #viewCar, #viewLog) .wk col.c2 { width:30%; }
-  @media (max-width:560px) { :is(#viewSh, #viewCar, #viewLog) .wk .hx { display:none; } }
-  :is(#viewSh, #viewCar, #viewLog) .wk th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:650; text-align:right; padding:6px 4px; }
-  :is(#viewSh, #viewCar, #viewLog) .wk th:first-child, :is(#viewSh, #viewCar, #viewLog) .wk td:first-child { text-align:left; }
-  :is(#viewSh, #viewCar, #viewLog) .wk td { padding:8px 4px; text-align:right; border-top:1px solid var(--grid); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
-  :is(#viewSh, #viewCar, #viewLog) .wk tr.off td { color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog) .wk .bar { display:inline-block; height:6px; border-radius:3px; background:var(--ours); vertical-align:middle; margin-right:6px; opacity:.85; transform-origin:right; animation:shseg .5s ease both; }
-  :is(#viewSh, #viewCar, #viewLog) .shmore summary { cursor:pointer; font-weight:650; font-size:14.5px; }
-  :is(#viewSh, #viewCar, #viewLog) .note { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.4; }
-  @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog) * { animation:none !important; transition:none !important; } }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tlx { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist { margin-top:10px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist > div { display:grid; grid-template-columns:92px 50px 1fr; gap:6px; padding:7px 4px; border-top:1px solid var(--grid); align-items:start; font-size:14px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist > div.cur { background:color-mix(in srgb, var(--ours) 12%, transparent); border-radius:8px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist .t { font-variant-numeric:tabular-nums; color:var(--ink2); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist .c { font-weight:700; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist .w { font-size:12px; color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk { width:100%; border-collapse:collapse; margin-top:8px; font-size:13.5px; table-layout:fixed; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk col.c1 { width:26%; } :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk col.c2 { width:30%; }
+  @media (max-width:560px) { :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk .hx { display:none; } }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:650; text-align:right; padding:6px 4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk th:first-child, :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk td:first-child { text-align:left; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk td { padding:8px 4px; text-align:right; border-top:1px solid var(--grid); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk tr.off td { color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk .bar { display:inline-block; height:6px; border-radius:3px; background:var(--ours); vertical-align:middle; margin-right:6px; opacity:.85; transform-origin:right; animation:shseg .5s ease both; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shmore summary { cursor:pointer; font-weight:650; font-size:14.5px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash) .note { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.4; }
+  @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog, #viewDash) * { animation:none !important; transition:none !important; } }
   .mdet { margin-top:6px; border-top:1px solid var(--grid); }
   .mdet > summary { cursor:pointer; padding:10px 0 6px; font-weight:600; color:var(--ink2); list-style:none; display:flex; justify-content:space-between; align-items:center; }
   .mdet > summary::-webkit-details-marker { display:none; }
   .mdet > summary::after { content:'›'; font-size:20px; line-height:1; transform:rotate(90deg); transition:transform .25s ease; color:var(--muted); }
   .mdet[open] > summary::after { transform:rotate(-90deg); }
   .mdet[open] > div { animation:shfade .3s ease both; }
+  /* Overview */
+  #viewDash .ecard .epair { padding:12px 0 10px; border-top:1px solid var(--grid); }
+  #viewDash .ecard .epair:first-of-type { margin-top:8px; }
+  #viewDash .ecard .eh { display:flex; align-items:center; gap:8px; font-size:14px; } #viewDash .ecard .eh .sub { margin-left:auto; font-size:12px; }
+  #viewDash .ecard .eic { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:var(--grid); }
+  #viewDash .ecard .ev { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 8px; }
+  #viewDash .ecard .ev > div { display:grid; grid-template-columns:auto 1fr; column-gap:6px; align-items:center; font-size:12.5px; color:var(--ink2); }
+  #viewDash .ecard .ev i { width:8px; height:8px; border-radius:50%; display:inline-block; flex:none; align-self:center; }
+  #viewDash .ecard .ev b { grid-column:1 / -1; font-size:20px; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.01em; white-space:nowrap; margin-top:1px; }
+  #viewDash .ecard .ev > div:nth-child(2) { text-align:right; justify-items:end; grid-template-columns:1fr auto; }
+  #viewDash .ecard .ebar { display:flex; gap:3px; height:8px; border-radius:4px; overflow:hidden; background:var(--grid); }
+  #viewDash .ecard .ebar > div { height:100%; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .chsw { margin-top:12px; }
+  #viewDash .chsw .seg { margin:8px 0 10px; }
+  #viewDash .chsw .chpane[hidden] { display:none !important; }
+  #viewDash .chsw .chpane { box-shadow:none; border:0; padding:0; background:transparent; margin:0 !important; }
+  #viewDash .chsw .chpane > h2 { display:none; }
+  #viewDash .pcard .pk { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; margin-top:10px; }
+  #viewDash .pcard .pk > div .l { font-size:12.5px; color:var(--ink2); } #viewDash .pcard .pk > div .n { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } #viewDash .pcard .pk > div .d { font-size:12px; color:var(--muted); }
   /* Results tab */
   #viewLog .big.neg { color:var(--crit); }
   #viewLog .cmpbars { margin-top:14px; display:grid; gap:8px; }
@@ -1192,15 +1211,26 @@
     // 3. today's totals, grouped and explained
     var est = L.totalsEstimated ? ' (worked out from the readings)' : '';
     function kwhv(v) { return v === null || v === undefined ? '–' : fmt(v, 1) + ' kWh'; }
-    sect('Energy today', 'since midnight');
-    t2('sun', '#fab219', 'Solar made', kwhv(L.pvTodayKwh), 'Made by the panels');
-    t2('house', '#3987e5', 'House used', kwhv(L.loadTodayKwh), 'Whole house, car included' + (L.loadTodayKwh !== null && L.loadTodayKwh !== undefined ? est : ''));
-    t2('battery', '#0ca30c', 'Battery charged', kwhv(L.chargeTodayKwh), 'Into the battery' + (L.chargeTodayKwh !== null && L.chargeTodayKwh !== undefined ? est : ''));
-    t2('battery', '#3987e5', 'Battery discharged', kwhv(L.dischargeTodayKwh), 'Out of the battery' + (L.dischargeTodayKwh !== null && L.dischargeTodayKwh !== undefined ? est : ''));
-    t2('plug', '#d95926', 'Bought from grid', kwhv(L.importTodayKwh), 'Imported, paid for');
     var TS = D.today && !D.today.error ? D.today : null, exK = L.exportTodayKwh !== undefined && L.exportTodayKwh !== null ? L.exportTodayKwh : (TS ? TS.exportKwh : null), exP = null, exKs = 0;
     if (TS) { if (TS.exportP !== undefined && TS.exportP !== null) { exP = TS.exportP; exKs = TS.exportKwh || 0; } else if (TS.slots) { exP = 0; TS.slots.forEach(function (q) { if (q && q.ok !== false && q.exportKwh) { exP += q.exportKwh * (q.exp || 0); exKs += q.exportKwh; } }); } }
-    t2('pylon', '#199e70', 'Sold to grid', kwhv(exK), 'Exported, paid for');
+    (function () {
+      var c = el('div', { class: 'card ecard', style: 'grid-column:1 / -1' });
+      var hd = el('div', { class: 'k' }, 'Energy today'); hd.appendChild(el('span', { class: 'sub', style: 'font-weight:400' }, ' since midnight' + est)); c.appendChild(hd);
+      function pair(ic, title, a, b, colA, colB, note) {
+        var r = el('div', { class: 'epair' }), h = el('div', { class: 'eh' }), ib = el('span', { class: 'eic' }); ib.appendChild(icon(ic, 'var(--ink2)', 16)); h.appendChild(ib); h.appendChild(el('b', null, title)); if (note) h.appendChild(el('span', { class: 'sub' }, note)); r.appendChild(h);
+        var vals = el('div', { class: 'ev' });
+        [a, b].forEach(function (x, i) { var v = el('div'); var dot = el('i'); dot.style.background = i ? colB : colA; if (i) { v.appendChild(el('span', null, x[0])); v.appendChild(dot); } else { v.appendChild(dot); v.appendChild(el('span', null, x[0])); } v.appendChild(el('b', null, kwhv(x[1]))); vals.appendChild(v); });
+        r.appendChild(vals);
+        var A0 = Number(a[1]) || 0, B0 = Number(b[1]) || 0, T0 = A0 + B0 || 1, bar = el('div', { class: 'ebar' }), s1 = el('div'), s2 = el('div');
+        s1.style.background = colA; s2.style.background = colB; s1.style.width = '0%'; s2.style.width = '0%'; bar.appendChild(s1); bar.appendChild(s2); r.appendChild(bar);
+        setTimeout(function () { s1.style.width = (A0 / T0 * 100) + '%'; s2.style.width = (B0 / T0 * 100) + '%'; }, 80);
+        c.appendChild(r);
+      }
+      pair('sun', 'Solar and house', ['Solar made', L.pvTodayKwh], ['House used', L.loadTodayKwh], '#fab219', '#3987e5', 'house includes the car');
+      pair('battery', 'Battery', ['Charged', L.chargeTodayKwh], ['Discharged', L.dischargeTodayKwh], '#0ca30c', '#3987e5');
+      pair('pylon', 'Grid', ['Bought', L.importTodayKwh], ['Sold', exK], '#d95926', '#199e70');
+      k.appendChild(c);
+    })();
   }
 
   // ---- day picker: null = follow today, otherwise a yyyy-mm-dd the person chose
@@ -1272,7 +1302,7 @@
     }
     else if (solisOnly) {
       var Lv = D.live || {};
-      bars.appendChild(el('div', { class: 'sub' }, 'What today has cost, bought and sold, is in Money today at the top of this page.'));
+
       bars.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Battery now ' + fmt(stored.solis, 1) + ' kWh · solar made ' + fmt(T.pvKwh, 1) + ' kWh · house used ' + fmt(T.loadKwh, 1) + ' kWh'));
       keys = ['solis'];
     }
@@ -1338,7 +1368,25 @@
     $('dayPrev').disabled = P.date <= P.minDate; $('dayNext').disabled = P.date >= P.maxDate; $('dayToday').disabled = P.date >= P.maxDate;
     renderToday(); renderDayCharts(); try { if (D) renderKpis(); } catch (ek) { /* the top card fills in when the day arrives */ }
   }
+  var CHSW = null, CHNAMES = ['Battery level', 'Solar and house', 'Price', 'Cost', 'Grid', 'Battery in and out'];
+  function chartSwitch() {
+    if (CHSW) return;
+    var first = $('chToday').closest('.card'), cards = [first].concat(Array.prototype.slice.call(document.querySelectorAll('#dayCharts .grid2 > .card')));
+    var grid = first.parentNode, host = el('div', { class: 'card chsw' }), sg = el('div', { class: 'seg', role: 'tablist' });
+    host.appendChild(el('div', { class: 'k' }, 'Charts for the day')); host.appendChild(sg);
+    grid.parentNode.insertBefore(host, grid.nextSibling); grid.style.gridTemplateColumns = '1fr';
+    var act = 0; try { act = Number(localStorage.getItem('chsw') || 0) || 0; } catch (e) { act = 0; }
+    var btns = cards.map(function (c, i) {
+      c.classList.add('chpane'); host.appendChild(c);
+      var b = el('button', { role: 'tab', type: 'button' }, CHNAMES[i] || ('Chart ' + (i + 1)));
+      b.onclick = function () { CHSW.act = i; try { localStorage.setItem('chsw', String(i)); } catch (e) { /* not kept */ } chApply(); if (D) { renderToday(); renderDayCharts(); } };
+      sg.appendChild(b); return b;
+    });
+    CHSW = { cards: cards, btns: btns, act: Math.min(act, cards.length - 1) }; chApply();
+  }
+  function chApply() { CHSW.cards.forEach(function (c, i) { c.hidden = i !== CHSW.act; CHSW.btns[i].setAttribute('aria-selected', String(i === CHSW.act)); }); }
   function renderDayCharts() {
+    try { chartSwitch(); } catch (ecs) { /* charts still draw without the switcher */ }
     var P = dayPack, ids = ['chDayPow', 'chDayPrice', 'chDayGrid', 'chDayBatt'], notes = $('dayNotes'); clear(notes); notes.className = 'daynote';
     if (!P) return;
     if (P.error) { ids.forEach(function (id) { clear($(id)); $(id).appendChild(el('div', { class: 'empty' }, 'Nothing to draw for this day.')); }); clear($('tblDay')); $('daySummary').textContent = ''; return; }
@@ -1579,11 +1627,16 @@
     var Q = P.slice(0, 48), x = Q.map(function (r) { return hhmm(r.t); }), tickIdx = [0, 8, 16, 24, 32, 40];
     var pv = 0, ld = 0, lo = Infinity, hi = -Infinity, loI = 0, hiI = 0;
     Q.forEach(function (r, i) { pv += (r.pvKw || 0) / 2; ld += (r.loadKw || 0) / 2; if (r.impP < lo) { lo = r.impP; loI = i; } if (r.impP > hi) { hi = r.impP; hiI = i; } });
-    function tile(t, v, s) { var c = el('div', { class: 'card' }); c.appendChild(el('div', { class: 'sub' }, t)); c.appendChild(el('div', { style: 'font-size:22px;font-weight:600' }, v)); if (s) c.appendChild(el('div', { class: 'sub' }, s)); k.appendChild(c); }
-    tile('Solar expected', fmt(pv, 1) + ' kWh', 'over the next 24 hours');
-    tile('House use expected', fmt(ld, 1) + ' kWh', 'over the next 24 hours');
-    tile('Cheapest electricity', fmt(lo, 1) + 'p', 'from ' + x[loI]);
-    tile('Dearest electricity', fmt(hi, 1) + 'p', 'from ' + x[hiI]);
+    k.className = ''; var pc = el('div', { class: 'card pcard' }); k.appendChild(pc);
+    pc.appendChild(el('div', { class: 'k' }, 'Expected over the next 24 hours'));
+    var cheap = Q.filter(function (r) { return r.impP <= lo + 0.05; }), cs = cheap.length ? hhmm(cheap[0].t) : x[loI], ce = cheap.length ? hhmm(cheap[cheap.length - 1].t + 1800e3) : '';
+    var pk = el('div', { class: 'pk' }); pc.appendChild(pk);
+    function tile(t, v, sub) { var c = el('div'); c.appendChild(el('div', { class: 'l' }, t)); var n = el('div', { class: 'n' }); c.appendChild(n); shCount(n, v[0], v[1], 650); if (sub) c.appendChild(el('div', { class: 'd' }, sub)); pk.appendChild(c); }
+    tile('Solar', [pv, function (v) { return fmt(v, 1) + ' kWh'; }], 'from the panels');
+    tile('House use', [ld, function (v) { return fmt(v, 1) + ' kWh'; }], 'including the car');
+    tile('Cheapest', [lo, function (v) { return fmt(v, 1) + 'p'; }], cs + (ce ? '–' + ce : ''));
+    tile('Dearest', [hi, function (v) { return fmt(v, 1) + 'p'; }], 'from ' + x[hiI]);
+    var net = ld - pv; pc.appendChild(el('div', { class: 'note' }, net > 0 ? 'The house should need about ' + fmt(net, 1) + ' kWh more than the panels make; the battery fills up in the cheap window to cover it.' : 'Solar should cover the house, with about ' + fmt(-net, 1) + ' kWh to spare.'));
     $('planSub').textContent = 'Forecast from ' + x[0] + ': what we expect for solar, house use and the electricity price. What Solis AI does with the battery is shown on Today once it has happened.';
     lineChart($('chPlanPv'), { x: x, series: [{ name: 'Solar', color: 'var(--ours)', values: Q.map(function (r) { return r.pvKw || 0; }) }, { name: 'House', color: 'var(--solis)', values: Q.map(function (r) { return r.loadKw || 0; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 1) + ' kW'; }, xTickIdx: tickIdx, label: 'Solar and house use expected' });
     lineChart($('chPrice'), { x: x, series: [{ name: 'Import price', color: C.plain, values: Q.map(function (r) { return r.impP; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 0) + 'p'; }, xTickIdx: tickIdx, label: 'Import price' });
