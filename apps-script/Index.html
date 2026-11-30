@@ -566,6 +566,22 @@
   :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk .bar { display:inline-block; height:6px; border-radius:3px; background:var(--ours); vertical-align:middle; margin-right:6px; opacity:.85; transform-origin:right; animation:shseg .5s ease both; }
   :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shmore summary { cursor:pointer; font-weight:650; font-size:14.5px; }
   :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .note { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.4; }
+  /* Solar page */
+  #viewDash .solbar { position:relative; height:12px; border-radius:7px; background:var(--grid); margin:22px 0 6px; overflow:visible; }
+  #viewDash .solbar > i { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:7px; background:linear-gradient(90deg, color-mix(in srgb, var(--warn) 55%, transparent), var(--warn)); transition:width 1s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .solbar > b { position:absolute; top:-8px; width:2px; height:28px; margin-left:-1px; background:var(--ink2); border-radius:1px; transition:left 1s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .solbar > b span { position:absolute; top:-17px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--ink2); white-space:nowrap; }
+  #viewDash .roof { display:grid; grid-template-columns:64px 1fr auto; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--grid); }
+  #viewDash .roof .bars i { display:block; height:9px; border-radius:5px; margin:3px 0; width:0; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .roof .bars i.f { background:transparent; box-shadow:inset 0 0 0 1.5px var(--rc); height:7px; }
+  #viewDash .roof .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; }
+  #viewDash .roof .v .n { display:block; font-size:12px; font-weight:400; color:var(--muted); }
+  #viewDash .split { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:12px 0 4px; background:var(--grid); }
+  #viewDash .split > i { display:block; height:100%; width:0; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .splitx { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+  #viewDash .pill.sun { color:color-mix(in srgb, var(--warn) 70%, var(--ink)); background:color-mix(in srgb, var(--warn) 18%, transparent); } #viewDash .pill.sun .dot { background:var(--warn); animation:shpulse 1.8s ease-in-out infinite; }
+  #viewDash .pill.bad { color:var(--crit); background:color-mix(in srgb, var(--crit) 12%, transparent); } #viewDash .pill.bad .dot { background:var(--crit); }
+  #viewDash section[aria-label="Solar accuracy"], #viewDash section[aria-label="Solar forecasts"] { animation:shfade .45s ease both; animation-delay:.12s; }
   @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) * { animation:none !important; transition:none !important; } }
   .mdet { margin-top:6px; border-top:1px solid var(--grid); }
   .mdet > summary { cursor:pointer; padding:10px 0 6px; font-weight:600; color:var(--ink2); list-style:none; display:flex; justify-content:space-between; align-items:center; }
@@ -713,7 +729,8 @@
       <button class="btn dstep" id="solPrev" aria-label="Previous day">&lsaquo;</button><input type="date" id="solDate" aria-label="Day to show"><button class="btn dstep" id="solNext" aria-label="Next day">&rsaquo;</button><button class="btn dtoday" id="solToday">Today</button><span class="sub" id="solMsg"></span>
     </div>
     
-    <div id="solTiles" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px"></div>
+    <div id="solTop" class="shtop"></div>
+    <div id="solTiles" hidden></div>
     <div class="card" style="margin-top:10px"><h2 style="font-size:14px">All panels: forecast against made</h2><div class="legend"><span><i style="background:var(--plain)"></i>Solar made</span><span><i class="dot" style="border-top:3px dotted var(--plain);background:transparent;height:0"></i>Forecast made beforehand</span><span><i class="dot" style="border-top:3px dashed #2ecc71;background:transparent;height:0"></i>Rebuilt from earlier days only</span></div><div class="chart" id="chSolAll"></div><div class="sub" id="solAllNote" style="margin-top:6px"></div><div class="sub" id="solBlendNote" style="margin-top:4px"></div><div id="solTotals" style="margin-top:10px"></div><div id="solBlend" style="margin-top:8px"></div><div class="sub" id="solDayNotes" style="margin-top:4px"></div></div>
     
     <details class="setgrp solgrp"><summary>East and west roofs<span class="chip sub">each roof on its own</span></summary><div class="body"><div class="grid2" style="margin-top:10px">
@@ -753,6 +770,12 @@
     <div class="card scroll" style="margin-top:14px"><table id="tblDaily"></table></div>
   </section>
 
+  <section aria-label="Solar accuracy">
+    <h2>Solar forecast against actual</h2>
+    <div class="sub" id="accSum">Loading…</div>
+    <div class="card scroll" style="margin-top:10px"><h2 style="font-size:14px">Day by day</h2><div id="accRows"></div></div>
+  </section>
+
   <section aria-label="Solar forecasts">
     <h2>Which solar forecast is better?</h2>
     <div class="sub" id="fcSub">Open-Meteo (ours, with our learned correction for Dad's panels) against Solcast, each scored only on forecasts made before the time they predict.</div>
@@ -785,11 +808,6 @@
     </div>
   </section>
 
-  <section aria-label="Solar accuracy">
-    <h2>Solar forecast against actual</h2>
-    <div class="sub" id="accSum">Loading…</div><div class="sub">The half-hour chart for any day is at the top of the Solar tab.</div>
-    <div class="card scroll" style="margin-top:10px"><h2 style="font-size:14px">Day by day</h2><div id="accRows"></div></div>
-  </section>
   <section aria-label="Quality and learning">
     <div class="grid2">
       <div class="card"><h2>Data quality</h2><ul class="q" id="quality"></ul></div>
@@ -1447,6 +1465,61 @@
   var SOLD = null, solSel = '';
   function solHalf(startMs) { var x = []; for (var i = 0; i < 48; i++) x.push(hhmm(startMs + i * 1800e3)); return x; }
   function solLegend(host, items) { clear(host); items.forEach(function (it) { var s = el('span'); var i = el('i', { style: 'background:' + it[1] + (it[2] ? ';height:0;border-top:3px dotted ' + it[1] : '') }); s.appendChild(i); s.appendChild(document.createTextNode(it[0])); host.appendChild(s); }); }
+  function solTopRender(r, d, tot, fc, totR) {
+    var box = $('solTop'); if (!box) return; clear(box);
+    var isToday = r.date === r.today, future = r.date > r.today, start = d.startMs || Date.now();
+    var made = kwhSum(tot), fcDay = kwhSum(fc), pr = kwhPair(tot, fc), soFar = pr.n >= 4 ? pr.fc : null, diff = soFar && soFar > 0.2 ? Math.round((pr.made - soFar) / soFar * 100) : null;
+    var peak = null, pi = -1, lastI = -1; (tot || []).forEach(function (v, i) { if (v !== null && v !== undefined) { lastI = i; if (peak === null || v > peak) { peak = v; pi = i; } } });
+    var nowKw = isToday && lastI >= 0 ? tot[lastI] : null;
+    // 1. the day
+    var h = el('div', { class: 'card' });
+    h.appendChild(el('div', { class: 'k' }, future ? 'Solar forecast for ' + (r.date === r.tomorrow ? 'tomorrow' : dayLabel(r.date)) : isToday ? 'Solar today' : 'Solar on ' + dayLabel(r.date)));
+    var big = el('div', { class: 'big' }), bn = el('span'); big.appendChild(bn); big.appendChild(el('small', null, 'kWh')); h.appendChild(big);
+    var show = future ? fcDay : made; shCount(bn, show || 0, function (v) { return fmt(v, 1); }, 800);
+    var pills = el('div', { class: 'pills' });
+    function pill(cls, txt) { var p = el('span', { class: 'pill ' + cls }); p.appendChild(el('span', { class: 'dot' })); p.appendChild(el('span', null, txt)); pills.appendChild(p); }
+    if (future) pill('', 'Forecast only');
+    else if (diff !== null) pill(diff >= 5 ? 'on' : diff <= -15 ? 'bad' : '', (diff >= 0 ? '+' : '−') + Math.abs(diff) + '% against forecast' + (isToday ? ' so far' : ''));
+    if (nowKw !== null) pill(nowKw > 0.05 ? 'sun' : '', nowKw > 0.05 ? 'Making ' + fmt(nowKw, 2) + ' kW now' : 'Not generating now');
+    h.appendChild(pills);
+    if (!future && fcDay > 0) {
+      var top = Math.max(fcDay, made || 0) * 1.08, bar = el('div', { class: 'solbar', role: 'img', 'aria-label': fmt(made, 1) + ' kWh made against ' + fmt(fcDay, 1) + ' forecast for the day' }), fill = el('i'), tick = el('b');
+      tick.appendChild(el('span', null, 'forecast ' + fmt(fcDay, 1))); bar.appendChild(fill); bar.appendChild(tick); h.appendChild(bar);
+      var sl = el('div', { class: 'scl' }); sl.appendChild(el('span', null, '0')); sl.appendChild(el('span', null, fmt(top, 0) + ' kWh')); h.appendChild(sl);
+      setTimeout(function () { fill.style.width = Math.min(100, (made || 0) / top * 100) + '%'; tick.style.left = Math.min(100, fcDay / top * 100) + '%'; }, 60);
+    }
+    shRows(h, [future ? null : ['Forecast for the day', fmt(fcDay, 1) + ' kWh'],
+      !future && soFar !== null && isToday ? ['Forecast up to now', fmt(soFar, 1) + ' kWh'] : null,
+      isToday && fcDay !== null && soFar !== null ? ['Still to come', fmt(Math.max(0, fcDay - soFar), 1) + ' kWh', 'forecast'] : null,
+      future ? ['Busiest half hour', (function () { var m = null, mi = -1; (fc || []).forEach(function (v, i) { if (v !== null && (m === null || v > m)) { m = v; mi = i; } }); return m === null ? '–' : fmt(m, 2) + ' kW at ' + hhmm(start + mi * 1800e3); })()] : peak !== null ? ['Peak', fmt(peak, 2) + ' kW', 'at ' + hhmm(start + pi * 1800e3)] : null]);
+    box.appendChild(h);
+    // 2. east and west
+    var c = el('div', { class: 'card' });
+    c.appendChild(el('div', { class: 'k' }, 'East and west roofs'));
+    var E = d.stringsFound ? kwhSum(d.east) : null, W = d.stringsFound ? kwhSum(d.west) : null, Ef = kwhSum(d.eastFc), Wf = kwhSum(d.westFc);
+    var mx = Math.max(E || 0, W || 0, Ef || 0, Wf || 0, 0.1);
+    c.appendChild(el('div', { class: 'sub' }, future ? 'What each roof is forecast to make.' : d.stringsFound ? 'Each roof against its own forecast. Solid is made, outline is forecast.' : 'Separate roof readings start once the inverter reports each string; until then only the forecast is shown.'));
+    [['East', E, Ef, 'var(--ours)', '10 panels'], ['West', W, Wf, 'var(--solis)', '12 panels']].forEach(function (z, zi) {
+      var row = el('div', { class: 'roof' }), nm = el('div'); nm.appendChild(el('b', null, z[0])); nm.appendChild(el('div', { class: 'note', style: 'margin:0' }, z[4]));
+      var bars = el('div', { class: 'bars' }); bars.style.setProperty('--rc', z[3]);
+      var bm = el('i'), bf = el('i', { class: 'f' }); bm.style.background = z[3]; if (z[1] !== null && !future) bars.appendChild(bm); bars.appendChild(bf);
+      var v = el('div', { class: 'v' }, future || z[1] === null ? fmt(z[2], 1) + ' kWh' : fmt(z[1], 1) + ' kWh');
+      var dd = z[1] !== null && z[2] > 0.2 && !future ? Math.round((z[1] - z[2]) / z[2] * 100) : null;
+      v.appendChild(el('span', { class: 'n' }, future || z[1] === null ? 'forecast' : 'of ' + fmt(z[2], 1) + (dd === null ? '' : ' · ' + (dd >= 0 ? '+' : '−') + Math.abs(dd) + '%')));
+      row.appendChild(nm); row.appendChild(bars); row.appendChild(v); c.appendChild(row);
+      setTimeout(function () { bm.style.width = Math.max(1, (z[1] || 0) / mx * 100) + '%'; bf.style.width = Math.max(1, (z[2] || 0) / mx * 100) + '%'; }, 80 + zi * 90);
+    });
+    if (E !== null && W !== null && E + W > 0.05) {
+      var sp = el('div', { class: 'split' }), ie = el('i'), iw = el('i'); ie.style.background = 'var(--ours)'; iw.style.background = 'var(--solis)'; sp.appendChild(ie); sp.appendChild(iw); c.appendChild(sp);
+      var pe = Math.round(E / (E + W) * 100), sx = el('div', { class: 'splitx' }); sx.appendChild(el('span', null, 'East ' + pe + '%')); sx.appendChild(el('span', null, 'West ' + (100 - pe) + '%')); c.appendChild(sx);
+      setTimeout(function () { ie.style.width = pe + '%'; iw.style.width = (100 - pe) + '%'; }, 120);
+    }
+    var lim = (d.limited || []).reduce(function (a2, b2) { return a2 + (b2 || 0); }, 0);
+    if (!future && d.stringsFound) c.appendChild(el('div', { class: 'note' }, lim ? 'The inverter looked to be holding solar back for about ' + Math.round(lim / 6 * 10) / 10 + ' hours (battery full, nothing going to or from the grid), so the panels could have made more.' : 'Nothing suggests the inverter held solar back on this day.'));
+    var preM = 0; (tot || []).forEach(function (v, i) { var e0 = (d.east || [])[i], w0 = (d.west || [])[i]; if ((e0 === null || e0 === undefined || w0 === null || w0 === undefined) && v !== null && v !== undefined) preM += v * 0.5; });
+    if (d.stringsFound && preM > 0.05) c.appendChild(el('div', { class: 'note' }, fmt(preM, 1) + ' kWh of the day\'s total came before the roofs were recorded separately, so it is in the total but not in either roof.'));
+    box.appendChild(c);
+  }
   function renderSolar(r) {
     SOLD = r; var d = r.day || {}, x = solHalf(d.startMs || Date.now()), tk = [0, 8, 16, 24, 32, 40];
     $('solDate').value = r.date; $('solMsg').textContent = '';
@@ -1474,6 +1547,7 @@
       tile.appendChild(el('div', { class: 's' }, bo && bo[1] > 0.2 ? 'So far ' + (bo[0] >= bo[1] ? '+' : '-') + Math.abs(Math.round((bo[0] - bo[1]) / bo[1] * 100)) + '% against forecast' : 'Not enough to compare yet'));
       tl.appendChild(tile);
     });
+    try { solTopRender(r, d, tot, fc, totR); } catch (eT) { var st = $('solTop'); if (st) { clear(st); st.appendChild(el('div', { class: 'card sub' }, 'Could not draw the summary: ' + eT.message)); } }
     var RCg = (r.config && r.config.roofCal) || {}, cfg = r.config || {};
     function rcTxt(k) { var q = RCg[k]; if (!q) return k + ': none'; var mt = { raw: 'no correction yet', overall: 'one factor', hour: 'by hour of day', sun: 'by sun direction' }[q.method] || 'one factor'; return k + ': ' + q.days + ' day' + (q.days === 1 ? '' : 's') + ', ' + mt; }
     var tbx = $('solTotals'); if (tbx) clear(tbx);
