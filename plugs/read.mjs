@@ -3,7 +3,7 @@
 // Credentials come from the repo's Actions secrets TAPO_EMAIL and TAPO_PASSWORD; nothing about the account is written to the file.
 //
 // READ-ONLY by construction: sign-in, the device list, the IoT-server look-up, GETs (thing list, a plug's usage, its reported state and
-// model), and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
+// model), POSTs to a plug's usage carrying only get_energy_usage / get_current_power, and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
 // get/query/read...energy|power with no inputs. Nothing that switches a plug (shadow writes, set_*, on/off services) passes the lock. Certificates ARE checked: public roots plus TP-Link's own CA chain
 // (tplink-ca-chain.pem from the GPL-3 project github.com/vicmiletsky/Tapo; tplink-cloud-server-ca.pem from the MIT project
 // github.com/yude/tplink-tapo-power-grafana-cloud, whose per-device server and headers are followed here). Protocol from github.com/piekstra/tplink-cloud-api (GPL-3).
@@ -71,6 +71,7 @@ const READ_METHODS = ['get_energy_usage', 'get_current_power', 'get_device_usage
 export function serviceOk(id) { const l = String(id || '').toLowerCase(); return /^(get|query|read)/.test(l) && /(energy|power|usage|electric)/.test(l) && !/(set|switch|toggle|reboot|reset|upgrade|update|delete|bind|on_off|onoff)/.test(l); }
 export function nbuOk(method, path, body) {
   if (method === 'GET') return /^\/v1\/things(\?page=0|\/[A-Za-z0-9_%-]+\/usage|\/shadows\?thingNames=[A-Za-z0-9_%-]+|\/models\/[A-Za-z0-9_%.:-]+)$/.test(path);
+  if (method === 'POST' && /^\/v1\/things\/[A-Za-z0-9_%-]+\/usage$/.test(path)) return !!body && READ_METHODS.includes(body.method) && Object.keys(body).every(k => k === 'method');
   if (method !== 'POST' || !/^\/v1\/things\/[A-Za-z0-9_%-]+\/services-sync$/.test(path) || !body) return false;
   if (body.serviceId === 'passthrough') {
     let rd = body.inputParams && body.inputParams.requestData; if (!rd) return false;
@@ -88,7 +89,12 @@ async function nbuReq(nbu, method, path, token, bodyObj) {
   return Array.isArray(r.json) ? { data: r.json } : (r.json || {});
 }
 const enc = encodeURIComponent;
-const usage = (nbu, id, token) => nbuReq(nbu, 'GET', `/v1/things/${enc(id)}/usage`, token);
+// The Tapo app's own call (found in the app, 30 Nov 2026): POST .../usage with {"method":"get_energy_usage"}. The plain GET times out.
+async function usage(nbu, id, token) {
+  const e = await nbuReq(nbu, 'POST', `/v1/things/${enc(id)}/usage`, token, { method: 'get_energy_usage' });
+  try { const c = await nbuReq(nbu, 'POST', `/v1/things/${enc(id)}/usage`, token, { method: 'get_current_power' }); const w = c?.current_power ?? c?.result?.current_power; if (w !== undefined && e.energy_usage && e.energy_usage.current_power === undefined) e.energy_usage.current_power = Number(w) * 1000; } catch (err) { /* energy alone is fine */ }
+  return e;
+}
 
 // Other read-only ways to the same figures, tried when the usage call times out (as the Tapo app and github.com/vicmiletsky/Tapo do).
 async function otherWays(nbu, d, token, info) {
