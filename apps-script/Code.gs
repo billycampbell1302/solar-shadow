@@ -2295,9 +2295,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '302';
-var BUILD_ID = 'e030ec293d';
-var BUILD_TIME = '2026-11-30 09:38 UTC';
+var BUILD_NO = '303';
+var BUILD_ID = '3a93ec66b0';
+var BUILD_TIME = '2026-11-30 09:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6029,15 +6029,24 @@ function zappiPaidMap_() {
 /** Pure: one entry per day from the hours, with paid and still-owed amounts. priceFn(ms) -> {imp, exp}. */
 function zappiLedger_(rows, priceFn, paid) {
   var days = {};
+  function add(d, k, rate, kwh) { if (kwh <= 0) return; var key = k + '|' + (Math.round(rate * 10) / 10), o = d.parts[key] = d.parts[key] || { k: k, rate: Math.round(rate * 10) / 10, kwh: 0, p: 0 }; o.kwh += kwh; o.p += kwh * rate; }
   rows.forEach(function (r) {
-    var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0 }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), pr = priceFn(m);
-    d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * pr.imp + r.divertKwh * pr.exp;
+    var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0, parts: {} }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), pr = priceFn(m);
+    d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * pr.imp + r.divertKwh * pr.exp; add(d, 'grid', pr.imp, r.boostKwh); add(d, 'solar', pr.exp, r.divertKwh);
   });
   return Object.keys(days).sort().map(function (k) {
     var d = days[k], pd = paid && paid[k] ? paid[k] : { kwh: 0, p: 0, t: 0 }, owedKwh = Math.max(0, d.kwh - pd.kwh), owedP = Math.max(0, d.p - pd.p);
     if (owedKwh < 0.05) { owedKwh = 0; owedP = 0; }
-    return { date: k, kwh: round_(d.kwh, 1), p: Math.round(d.p), paidKwh: round_(pd.kwh, 1), paidP: Math.round(pd.p), paidAt: pd.t || null, owedKwh: round_(owedKwh, 1), owedP: Math.round(owedP), status: owedKwh === 0 && d.kwh > 0 ? 'paid' : pd.kwh > 0 ? 'part' : 'owed' };
+    var parts = Object.keys(d.parts).map(function (x) { var o = d.parts[x]; return { k: o.k, rate: o.rate, kwh: round_(o.kwh, 2), p: Math.round(o.p) }; }).sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.rate - b.rate; });
+    return { date: k, kwh: round_(d.kwh, 1), p: Math.round(d.p), paidKwh: round_(pd.kwh, 1), paidP: Math.round(pd.p), paidAt: pd.t || null, owedKwh: round_(owedKwh, 1), owedP: Math.round(owedP), status: owedKwh === 0 && d.kwh > 0 ? 'paid' : pd.kwh > 0 ? 'part' : 'owed', parts: parts };
   }).filter(function (d) { return d.kwh > 0; });
+}
+
+/** Pure: add up the parts of several ledger days into one breakdown (same kind and rate together). */
+function zappiPartsTotal_(ledger) {
+  var m = {};
+  ledger.forEach(function (d) { (d.parts || []).forEach(function (x) { var key = x.k + '|' + x.rate, o = m[key] = m[key] || { k: x.k, rate: x.rate, kwh: 0, p: 0 }; o.kwh += x.kwh; o.p += x.p; }); });
+  return Object.keys(m).map(function (k) { var o = m[k]; return { k: o.k, rate: o.rate, kwh: round_(o.kwh, 1), p: Math.round(o.p) }; }).sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.rate - b.rate; });
 }
 
 /** The charging for the Cars tab: last 7 days, plus every stored day with what is paid and what is owed. null when nothing is stored. */
@@ -6050,7 +6059,7 @@ function zappiWeek_(now) {
   ledger.forEach(function (d) { owedP += d.owedP; owedKwh += d.owedKwh; paidP += d.paidP; paidKwh += Math.min(d.paidKwh, d.kwh); });
   var wk = zappiLedger_(rows, priceFn, null);
   return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from,
-    days: wk.map(function (d) { return [d.date, d.kwh, d.p]; }), ledger: ledger, owedP: owedP, owedKwh: round_(owedKwh, 1), paidP: paidP, paidKwh: round_(paidKwh, 1), firstDay: ledger.length ? ledger[0].date : null };
+    days: wk.map(function (d) { return [d.date, d.kwh, d.p]; }), ledger: ledger, owedP: owedP, owedKwh: round_(owedKwh, 1), paidP: paidP, paidKwh: round_(paidKwh, 1), firstDay: ledger.length ? ledger[0].date : null, parts: zappiPartsTotal_(ledger), allKwh: round_(owedKwh + paidKwh, 1) };
 }
 
 /** Owner only: mark days as paid ('all' or a list of yyyy-mm-dd). Stores what was owed at that moment. Returns the refreshed Cars model. */

@@ -2073,9 +2073,19 @@
       var lc2 = el('div', { class: 'card', style: 'margin-top:10px' });
       lc2.appendChild(el('h2', { style: 'font-size:14px' }, 'Charged and paid'));
       lc2.appendChild(el('div', { class: 'sub' }, 'Every day the Zappi has charged the car since ' + dayLabel(Z.firstDay) + ': ' + fmt(Z.owedKwh + Z.paidKwh, 1) + ' kWh in all, ' + pounds(Z.owedP + Z.paidP) + ', of which ' + pounds(Z.paidP) + ' is paid and ' + pounds(Z.owedP) + ' is owed. A paid day keeps the amount it was paid at.'));
+      function partLabel(x) { return x.k === 'solar' ? 'Spare solar' : Math.abs(x.rate - C2.nightP) < 0.06 ? 'Grid, night rate' : 'Grid, day rate'; }
+      if ((Z.parts || []).length) {
+        var bs = el('div', { class: 'scroll', style: 'margin-top:8px' }), bt = el('table'), bh = el('tr'), totP = 0, totK = 0;
+        ['Where it came from', 'kWh', 'Price per kWh', 'Cost'].forEach(function (x) { bh.appendChild(el('th', null, x)); }); bt.appendChild(bh);
+        Z.parts.forEach(function (x) { totP += x.p; totK += x.kwh; var tr = el('tr'); [partLabel(x), fmt(x.kwh, 1), fmt(x.rate, 1) + 'p', pounds(x.p)].forEach(function (c) { tr.appendChild(el('td', null, c)); }); bt.appendChild(tr); });
+        var tt = el('tr'); ['Total', fmt(totK, 1), '', pounds(totP)].forEach(function (c) { tt.appendChild(el('td', { style: 'font-weight:700' }, c)); }); bt.appendChild(tt);
+        bs.appendChild(bt); lc2.appendChild(bs);
+        lc2.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'Grid kWh are charged at the import rate in force that hour (the cheap night rate overnight). Spare solar is charged at the export rate Dad gives up by not selling it. Each day below shows its own split.'));
+      }
       Z.ledger.slice().reverse().forEach(function (d) {
         var row = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line, rgba(128,128,128,.25))' }), tx = el('div', { style: 'flex:1;min-width:0' });
         tx.appendChild(el('div', { style: 'font-weight:600' }, dayLabel(d.date) + ' · ' + fmt(d.kwh, 1) + ' kWh · ' + pounds(d.p)));
+        if ((d.parts || []).length) tx.appendChild(el('div', { class: 'sub' }, d.parts.map(function (x) { return partLabel(x) + ' ' + fmt(x.kwh, 1) + ' kWh at ' + fmt(x.rate, 1) + 'p = ' + pounds(x.p); }).join('; ')));
         tx.appendChild(el('div', { class: 'sub' }, (d.paidP ? 'Paid ' + pounds(d.paidP) + (d.paidAt ? ' on ' + dayLabel(localDateOf(d.paidAt)) : '') : '') + (d.paidP && d.owedP ? ', ' : '') + (d.owedP ? 'Owed ' + pounds(d.owedP) : ''))); row.appendChild(tx);
         if (C2.owner && d.paidKwh > 0) { var ub = el('button', { class: 'btn sm', type: 'button' }, 'Undo'); ub.addEventListener('click', function () { payCall('zappiUnpay', d.date, ub); }); row.appendChild(ub); }
         lc2.appendChild(row);
