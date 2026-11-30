@@ -1,0 +1,37 @@
+name: Tapo app query (one-off, no login)
+on:
+  workflow_dispatch:
+    inputs:
+      pattern: { description: 'grep -E pattern', required: true }
+      files: { description: 'extra file globs to copy', required: false, default: '' }
+permissions:
+  contents: write
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: App
+        run: |
+          curl -sSL -o apkeep https://github.com/EFForg/apkeep/releases/download/0.17.0/apkeep-x86_64-unknown-linux-gnu && chmod +x apkeep
+          mkdir apk && ./apkeep -a com.tplink.iot -d apk-pure apk || true
+          cd apk && unzip -o -q *.xapk -d x; cd .. && cp apk/x/com.tplink.iot.apk base.apk
+      - uses: actions/cache@v4
+        with:
+          path: out
+          key: jadx-tapo-${{ hashFiles('base.apk') }}
+      - name: Decompile if not cached
+        run: |
+          [ -d out/sources ] && echo cached || { curl -sSL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip && unzip -q jadx.zip -d jadx && jadx/bin/jadx -j 4 --no-res --show-bad-code -d out base.apk > /dev/null 2>&1 || true; }
+      - name: Query
+        env: { P: '${{ inputs.pattern }}', F: '${{ inputs.files }}' }
+        run: |
+          set +e; mkdir -p study; cd out/sources
+          grep -rnE "$P" . | grep -vE '^\./(androidx|kotlin|kotlinx|com/google|okhttp3|io/netty|org/|io/reactivex|com/facebook|com/airbnb)' | cut -c1-400 | head -600 > ../../study/hits.txt
+          grep -rlE "$P" . | grep -vE '^\./(androidx|kotlin|kotlinx|com/google|okhttp3|io/netty|org/|io/reactivex|com/facebook|com/airbnb)' | head -150 > ../../study/files.txt
+          for g in $F; do ls $g >> ../../study/files.txt 2>/dev/null; done
+          while read f; do mkdir -p "../../study/$(dirname "$f")"; cp "$f" "../../study/$f"; done < ../../study/files.txt
+          cd ../..; wc -l study/hits.txt study/files.txt
+          cd study && git init -q -b tapo-study && git add -A && git -c user.name=bot -c user.email=bot@example.com commit -qm q && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tapo-study
