@@ -1561,12 +1561,12 @@ function tickBody_() {
         try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
         try { zappiCaptureIfDue_(now); } catch (ez) { log_('WARN', 'Zappi: ' + String(ez.message).slice(0, 120)); }
         try { tessieCaptureCars_(now); } catch (et) { log_('WARN', 'Tessie: ' + String(et.message).slice(0, 120)); }
-        try { archiveBackfillIfDue_(now); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
         try { stateShareIfDue_(now); } catch (es) { log_('WARN', 'state share: ' + String(es.message).slice(0, 120)); }
         try { captureWeatherActualIfDue_(now); } catch (ea) { log_('WARN', 'past weather: ' + String(ea.message).slice(0, 160)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
     }
+    try { archiveBackfillIfDue_(new Date()); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
   } finally { lock.releaseLock(); }
 }
 
@@ -2297,9 +2297,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '306';
-var BUILD_ID = '18ac96309f';
-var BUILD_TIME = '2026-11-30 12:40 UTC';
+var BUILD_NO = '307';
+var BUILD_ID = '7bdc76533c';
+var BUILD_TIME = '2026-11-30 12:45 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5340,17 +5340,19 @@ function stateShareIfDue_(now) {
 
 /** Once per half hour: archive ONE older day, walking back from the first archived day to ARCHIVE_FIRST (default 29 Oct 2026), so history before the archive began is kept too. Stops at the first day with no readings. */
 function archiveBackfillIfDue_(now) {
-  if (!ghConfigured_()) return false;
-  var props = PropertiesService.getScriptProperties(), done = props.getProperty('CAP_BACKFILL_DONE'); if (done) return false;
-  var first = props.getProperty('ARCHIVE_FIRST') || '2026-10-29', cur = props.getProperty('CAP_BACKFILL') || '2026-11-27';
-  var d = localDate_(dayStartMs_(cur) - 12 * 3600e3);
-  if (d < first) { props.setProperty('CAP_BACKFILL_DONE', '1'); return false; }
-  var o = archiveDayBuild_(d);
-  if (!o.Readings || !o.Readings.length) { props.setProperty('CAP_BACKFILL_DONE', '1'); log_('INFO', 'History copy finished: no readings before ' + cur); return false; }
-  o.backfilled = true;
-  ghWriteJson_('archive/' + d + '.json', o, 'Archive ' + d + ' (history)', true);
-  props.setProperty('CAP_BACKFILL', d);
-  return true;
+  if (!ghConfigured_()) return 0;
+  var props = PropertiesService.getScriptProperties(); if (props.getProperty('CAP_BACKFILL_DONE')) return 0;
+  var first = props.getProperty('ARCHIVE_FIRST') || '2026-10-29', t0 = new Date().getTime(), n = 0;
+  while (n < 8 && new Date().getTime() - t0 < 45e3) {
+    var cur = props.getProperty('CAP_BACKFILL') || '2026-11-27', d = localDate_(dayStartMs_(cur) - 12 * 3600e3);
+    if (d < first) { props.setProperty('CAP_BACKFILL_DONE', '1'); log_('INFO', 'History copy finished at ' + cur); break; }
+    var o = archiveDayBuild_(d);
+    if (!o.Readings || !o.Readings.length) { props.setProperty('CAP_BACKFILL_DONE', '1'); log_('INFO', 'History copy finished: no readings before ' + cur); break; }
+    o.backfilled = true;
+    ghWriteJson_('archive/' + d + '.json', o, 'Archive ' + d + ' (history)', true);
+    props.setProperty('CAP_BACKFILL', d); n++;
+  }
+  return n;
 }
 
 
