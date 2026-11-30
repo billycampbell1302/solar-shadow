@@ -229,3 +229,5 @@ async function main() {
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   main().catch(e => { console.error('Plugs: ' + e.message); try { const o = JSON.parse(fs.readFileSync(OUT, 'utf8')); o.status = 'Failed: ' + e.message; o.made = Date.now(); fs.writeFileSync(OUT, JSON.stringify(o)); } catch (e2) { fs.mkdirSync('live', { recursive: true }); fs.writeFileSync(OUT, JSON.stringify({ made: Date.now(), status: 'Failed: ' + e.message, plugs: [], hist: [] })); } });
 }
+
+export { request, v1, v2, tapoLogin, TAPO, V1, TERM, TAPO_APP, THING_VER, READ_METHODS, plugName };
