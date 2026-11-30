@@ -1,20 +1,14 @@
-// One-off, READ-ONLY: GETs the Tapo app's other thing endpoints for the heater plug and logs the answers (ids masked). No writes.
-import { request, tapoLogin, TERM, TAPO_APP, THING_VER, plugName, hostOk } from './read.mjs';
-const mask = s => String(s).replace(/[A-Fa-f0-9]{24,}/g, '<id>').replace(/"(token|email|mac|ssid|ip|ownerUsername|ownerAccountId|nickname|latitude|longitude)":"?[^",}]*"?/g, '"$1":"…"');
+// One-off, READ-ONLY: the Tapo app's V2 usage call — POST /v1/things/{id}/usage with {"method":"get_energy_usage"} (a read).
+import { request, tapoLogin, TERM, TAPO_APP, THING_VER } from './read.mjs';
 const H = tok => ({ Authorization: 'ut|' + tok, 'app-cid': `app:${TAPO_APP}:${TERM}`, 'x-app-name': TAPO_APP, 'x-app-version': THING_VER, 'x-term-id': TERM, 'x-ospf': 'Android 15', 'x-net-type': 'wifi', 'x-strict': '0', 'x-locale': 'en_US', 'x-app-brand': 'TPLINK', Accept: 'application/json' });
 const t = await tapoLogin('', null); if (!t.token) { console.log('sign-in: ' + JSON.stringify(t)); process.exit(0); }
 const base = 'https://euw1-app-server.iot.i.tplinkcloud.com';
-const th = (await request('GET', base + '/v1/things?page=0', null, H(t.token))).json.data;
-const d = th.find(x => /heater/i.test(Buffer.from(x.nickname || '', 'base64').toString()) || /heater/i.test(x.nickname || '')) || th.find(x => x.category === 'plug');
-const id = encodeURIComponent(d.thingName), host = String(d.appServerUrlV2 || base).replace(/\/$/, '');
-console.log('plug model ' + d.model + ' category ' + d.category);
-const now = Math.floor(Date.now() / 1000), day = now - 86400;
-const paths = ['rt-info', 'fullView', 'connect-info', 'support-function', 'components', 'support-info', 'sync/status',
-  'history-data/runtime', 'history-data/energy', 'history-data/power', 'history-data/energy_usage', 'history-data/electricity',
-  `history-data/energy?startTime=${day}&endTime=${now}`, `history-data/power?startTime=${day}&endTime=${now}`, `history-data/energy?interval=hour&startTime=${day}&endTime=${now}`];
-for (const p of paths) {
-  if (!/^[a-z0-9/_\-?=&]+$/i.test(p)) continue;
-  try { const r = await request('GET', `${host}/v1/things/${id}/${p}`, null, H(t.token)); console.log(`${p}: HTTP ${r.code} ${mask(r.json ? JSON.stringify(r.json) : r.text).slice(0, 700)}`); }
-  catch (e) { console.log(`${p}: ${e.message}`); }
+const th = (await request('GET', base + '/v1/things?page=0', null, H(t.token))).json.data.filter(x => x.category === 'plug');
+for (const d of th) {
+  const name = (() => { try { return Buffer.from(d.nickname, 'base64').toString(); } catch (e) { return '?'; } })();
+  for (const body of [{ method: 'get_energy_usage' }, { method: 'get_energy_usage', params: null }, { method: 'get_current_power' }]) {
+    const r = await request('POST', `${String(d.appServerUrlV2 || base).replace(/\/$/, '')}/v1/things/${encodeURIComponent(d.thingName)}/usage`, JSON.stringify(body), H(t.token));
+    console.log(`${name} ${JSON.stringify(body)}: HTTP ${r.code} ${String(r.json ? JSON.stringify(r.json) : r.text).replace(/[A-Fa-f0-9]{24,}/g, '<id>').slice(0, 600)}`);
+    if (r.code === 200) break;
+  }
 }
-try { const r = await request('GET', `${host}/v1/things/shadows/specific-properties?thingNames=${id}`, null, H(t.token)); console.log(`specific-properties: HTTP ${r.code} ${mask(JSON.stringify(r.json || r.text)).slice(0, 500)}`); } catch (e) { console.log('specific-properties: ' + e.message); }
