@@ -1,5 +1,7 @@
 name: Tapo app study (one-off, no login)
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   study:
     runs-on: ubuntu-latest
@@ -20,14 +22,17 @@ jobs:
           curl -sSL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip && unzip -q jadx.zip -d jadx
           jadx/bin/jadx -j 4 --no-res --show-bad-code -d out base.apk > /dev/null 2>&1 || true
           find out -name '*.java' | wc -l
-      - name: Find the cloud gateway and usage code
+      - name: Find the cloud API, gateway and energy code
         run: |
           mkdir -p hits
-          grep -rlE "cloudgateway|CloudGateway|cloudGatewayUrl|app-cloudgateway|/v1/things/|services-sync|iot-security|appdevice-v2|getEnergyUsage|energy_usage" out/sources > hits/files.txt || true
-          wc -l hits/files.txt
-          grep -rnoE "\"(wss?://)?[^\"]{0,60}(cloudgateway|/v1/[a-z-]+|/v2/[a-z-]+|/ws[^\"]{0,30})[^\"]{0,60}\"" out/sources | sort -u | head -300 > hits/strings.txt || true
-          head -150 hits/strings.txt
-          tar czf hits.tgz hits $(head -120 hits/files.txt)
-          ls -la hits.tgz
-      - uses: actions/upload-artifact@v4
-        with: { name: tapo-hits, path: hits.tgz, retention-days: 2 }
+          cd out/sources
+          grep -rhoE '"\{url\}/v[0-9]+/[^"]+"|"/v[0-9]+/things[^"]*"|"/v[0-9]+/[a-z-]+/[^"]*"' . | sort -u > ../../hits/endpoints.txt || true
+          grep -rlE '\{url\}/v[0-9]+/things|cloudgateway|CloudGateway|cloudGatewayUrl|newWebSocket|WebSocketListener|"ut\|"|app-cid|securePassthrough|get_energy_usage|getEnergyUsage|current_power|energy_usage|/usage"|iot-security|appdevice|services-sync|thingShadow|TPAP|spake|Spake' . | grep -E '^\./com/tplink' > ../../hits/files.txt || true
+          cd ../..
+          wc -l hits/endpoints.txt hits/files.txt
+          mkdir -p study && cp hits/*.txt study/ && while read f; do mkdir -p "study/$(dirname "$f")"; cp "out/sources/$f" "study/$f"; done < <(head -400 hits/files.txt)
+          du -sh study
+      - name: Save to a temporary branch (deleted after reading)
+        run: |
+          cd study && git init -q -b tapo-study && git add -A && git -c user.name=bot -c user.email=bot@example.com commit -qm study
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tapo-study
