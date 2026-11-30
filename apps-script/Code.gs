@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '335';
-var BUILD_ID = '8c2e6f9561';
-var BUILD_TIME = '2026-11-30 16:33 UTC';
+var BUILD_NO = '336';
+var BUILD_ID = '23084ebf07';
+var BUILD_TIME = '2026-11-30 16:38 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6233,6 +6233,10 @@ function zappiUnpay(date) {
  * TP-Link's newer IoT platform: the old service lists them as offline (-20571), the IoT server answers them. If TP-Link changes this,
  * readings stop and the test says why; nothing else in the app is affected.
  *
+ * CERTIFICATES. TP-Link's newer servers use certificates from TP-Link's own private authority, which Google's servers don't recognise and
+ * Apps Script can't be told to trust. So for TP-Link's own addresses only (the lock above) the certificate check is skipped: the link is
+ * still encrypted but not verified. Billy chose this on 30 Nov 2026; use a Tapo password that isn't used anywhere else.
+ *
  * Settings (entered by Billy in Setup): TAPO_EMAIL, TAPO_PASSWORD, and TAPO_CODE only if TP-Link emails a verification code.
  */
 var TAPO_HOST = 'https://n-wap.i.tplinkcloud.com';
@@ -6263,7 +6267,7 @@ function tapoV2_(base, path, body, token) {
   if (token) q.token = token;
   var qs = Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'), bj = JSON.stringify(body);
   var h = tapoSign_(bj, path); h['User-Agent'] = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
-  var res = UrlFetchApp.fetch(base.replace(/\/$/, '') + path + '?' + qs, { method: 'post', contentType: 'application/json;charset=UTF-8', payload: bj, headers: h, muteHttpExceptions: true });
+  var res = UrlFetchApp.fetch(base.replace(/\/$/, '') + path + '?' + qs, { method: 'post', contentType: 'application/json;charset=UTF-8', payload: bj, headers: h, muteHttpExceptions: true, validateHttpsCertificates: false });
   var j = parseJson_(res.getContentText(), null);
   if (!j) throw new Error('TP-Link HTTP ' + res.getResponseCode() + ' on ' + path.split('/').pop());
   return j;
@@ -6273,7 +6277,7 @@ function tapoV2_(base, path, body, token) {
 function tapoNbu_(nbu, path, token) {
   if (!tapoHostOk_(nbu)) throw new Error('Tapo lock: IoT server is not TP-Link\'s');
   if (!/^\/v1\/things(\?page=0|\/[A-Za-z0-9_%-]+\/usage)$/.test(path)) throw new Error('Tapo lock: ' + path + ' is not a read');
-  var res = UrlFetchApp.fetch(nbu.replace(/\/$/, '') + path, { method: 'get', muteHttpExceptions: true,
+  var res = UrlFetchApp.fetch(nbu.replace(/\/$/, '') + path, { method: 'get', muteHttpExceptions: true, validateHttpsCertificates: false,
     headers: { Authorization: 'ut|' + token, 'app-cid': 'app:' + TAPO_APP + ':' + tapoTerm_(), 'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)' } });
   var code = res.getResponseCode(), j = parseJson_(res.getContentText(), null);
   if (Array.isArray(j)) j = { data: j };
@@ -6952,7 +6956,7 @@ var SETTINGS = [
   { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
   { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },
   { name: 'TAPO_EMAIL', label: 'Tapo app email', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The email the Tapo app signs in with. Used only to read the plugs.' },
-  { name: 'TAPO_PASSWORD', label: 'Tapo app password', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The Tapo app password. Stored privately, never shown again. Then press Test the Tapo plugs in Tools.' },
+  { name: 'TAPO_PASSWORD', label: 'Tapo app password', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The Tapo app password. Stored privately, never shown again. Use one you use nowhere else (TP-Link\'s certificate can\'t be checked from Google). Then press Test the Tapo plugs in Tools.' },
   { name: 'TAPO_CODE', label: 'Tapo verification code', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'Only if the test says TP-Link has emailed a code: type the code here, save, and press the test again. It is used once and then forgotten.' },
   { name: 'ZAPPI_HUB', label: 'myenergi hub serial number', group: 'Zappi (charging history, optional)', secret: true, help: 'The 8-digit hub serial from the myenergi app (Dad, as account holder).' },
   { name: 'ZAPPI_KEY', label: 'myenergi API key', group: 'Zappi (charging history, optional)', secret: true, help: 'Made by the account holder in the myenergi app. Reads only. Treat it like a password.' },
