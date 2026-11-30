@@ -1461,7 +1461,9 @@ function roofFit_(pts) {
 
 function sheet_(name) {
   var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(name);
-  return sh || ss.insertSheet(name);
+  if (sh) return sh;
+  try { return ss.insertSheet(name); }
+  catch (e) { var again = ss.getSheetByName(name); if (again) return again; throw e; }   // two requests made it at the same moment: use the one that won
 }
 var READINGS_HEAD = ['time', 'soc_pct', 'pv_kw', 'ac_kw', 'load_kw', 'grid_kw', 'batt_kw', 'pv_today_kwh', 'import_today_kwh', 'export_today_kwh', 'load_today_kwh', 'charge_today_kwh', 'discharge_today_kwh'];
 function rawSheet_() { return sheet_('Raw'); }
@@ -2293,9 +2295,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '301';
-var BUILD_ID = '6d4ca3f757';
-var BUILD_TIME = '2026-11-30 09:33 UTC';
+var BUILD_NO = '302';
+var BUILD_ID = 'e030ec293d';
+var BUILD_TIME = '2026-11-30 09:38 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
