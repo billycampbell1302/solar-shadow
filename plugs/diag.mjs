@@ -18,7 +18,7 @@ const t = await tapoLogin('', null); if (!t.token) { console.log('Tapo sign-in: 
 const tok = t.token;
 const l1 = await v1({ method: 'login', params: { appType: 'Tapo_Android', cloudUserName: process.env.TAPO_EMAIL, cloudPassword: process.env.TAPO_PASSWORD, terminalUUID: TERM } });
 const list = (await v1({ method: 'getDeviceList', params: { token: l1.result.token } })).result.deviceList;
-const d = list.find(x => /summerhouse/i.test(plugName(x))) || list[0];
+const d = list.find(x => /heater/i.test(plugName(x)) && /PLUG/i.test(x.deviceType)) || list[0];
 console.log('Plug: ' + plugName(d) + '; V1 list fields: ' + Object.keys(d).join(',') + '; appServerUrl ' + d.appServerUrl + '; status ' + d.status);
 const th = (await request('GET', 'https://euw1-app-server.iot.i.tplinkcloud.com/v1/things?page=0', null, thingHeaders(tok))).json;
 const thing = (th.data || []).find(x => x.thingName === d.deviceId) || {};
