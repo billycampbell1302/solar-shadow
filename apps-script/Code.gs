@@ -2301,9 +2301,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '317';
-var BUILD_ID = '907c6245ee';
-var BUILD_TIME = '2026-11-30 14:29 UTC';
+var BUILD_NO = '318';
+var BUILD_ID = 'c294c0394e';
+var BUILD_TIME = '2026-11-30 14:32 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6302,21 +6302,21 @@ function shControlTick_() {
   try {
     var cur = shHeaterTarget_(); st.mode = cur.mode; st.seen = cur.c;
     if (Math.abs(cur.c - b.c) < 0.25) {
-      if (st.state !== 'holding') sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'at plan temperature']);
+      if (st.state !== 'holding') shLog_([new Date(now), ds, b.name, b.c, cur.c, 'at plan temperature']);
       st.state = 'holding'; st.tries = 0; st.at = now; st.note = 'holding ' + b.c + '°C (checked ' + Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm') + ')';
     } else if (st.tries >= 3) {
       st.state = 'failed'; st.at = now; st.note = 'the heater stayed at ' + cur.c + '°C after 3 tries; trying again in 30 minutes';
-      sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'FAILED: ' + st.note]);
+      shLog_([new Date(now), ds, b.name, b.c, cur.c, 'FAILED: ' + st.note]);
       log_('WARN', 'Summerhouse plan: could not set ' + b.c + '°C for "' + b.name + '": ' + st.note);
       st.tries = 0;
     } else {
       tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: Math.round(b.c * cur.factor) }] });
       st.tries++; st.state = 'sent'; st.at = now; st.note = 'set to ' + b.c + '°C (it was ' + cur.c + '°C)';
-      sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'set']);
+      shLog_([new Date(now), ds, b.name, b.c, cur.c, 'set']);
     }
   } catch (e) {
     st.tries = (st.tries || 0) + 1; st.at = now; st.note = String(e.message).slice(0, 140);
-    if (st.tries >= 3) { st.state = 'failed'; st.tries = 0; log_('WARN', 'Summerhouse plan: ' + st.note); sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, '', 'FAILED: ' + st.note]); }
+    if (st.tries >= 3) { st.state = 'failed'; st.tries = 0; log_('WARN', 'Summerhouse plan: ' + st.note); shLog_([new Date(now), ds, b.name, b.c, '', 'FAILED: ' + st.note]); }
     else st.state = 'retry';
   }
   props.setProperty('SH_CTRL', JSON.stringify(st));
@@ -6360,6 +6360,9 @@ function shActualDays_(rows, nowMs, days, opts) {
       t8: d.t8, avgWork: d.nW ? Math.round(d.sumW / d.nW * 10) / 10 : null, coverage: Math.round(Math.min(1, d.n / 144) * 100), known: d.n ? Math.round(d.known / d.n * 100) : 0 };
   }).slice(0, days);
 }
+
+/** One line in the ShControl tab (its header is written first if the tab is new). */
+function shLog_(row) { var sh = sheet_('ShControl'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'date', 'block', 'wanted_c', 'heater_was_c', 'result']); sh.appendRow(row); }
 
 
 // ======== Loads.gs ========
