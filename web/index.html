@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '6db92e4ea5', u = new URL(location.href);
+    var id = '107be6b7f9', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1877,7 +1877,8 @@
       { t: 'Everyday', n: ['testSolis', 'solisFields', 'tick', 'installTriggers'] },
       { t: 'Solar panels', n: ['swapStrings'], need: null },
       { t: 'Past days', n: ['solisHistoryLoad', 'restoreHistory', 'weatherActual', 'octopusDaysLoad'], need: null },
-      { t: 'Tapo plugs (test)', n: ['tapoTest'], need: 'TAPO_EMAIL' },
+      { t: 'Tapo plugs', n: ['tapoTest'] },
+      { t: 'Washing machine', n: ['washerTest'], need: 'CANDY_EMAIL' },
       { t: 'Zappi (charging history)', n: ['zappiNow'], need: 'ZAPPI_KEY' },
       { t: 'Cars (Tessie)', n: ['tessieNow'], need: 'TESSIE_TOKEN' },
       { t: 'Forecasts and prices', n: ['solcastFetch', 'checkRates', 'scoreToday'] },
@@ -1897,7 +1898,7 @@
     // settings
     var g = $('setupGroups'); clear(g); var groups = {}, order = [];
     st.items.forEach(function (i) { if (!groups[i.group]) { groups[i.group] = []; order.push(i.group); } groups[i.group].push(i); });
-    var CATS = [['Connections', 'The services the app reads from', /solis|octopus|solcast|tessie|zappi|tapo|summerhouse|smart life|github/i], ['House and cars', 'What the plans and comparisons assume', /car|plan assumptions|tariff|daily log|export|battery/i], ['App', 'Alerts, the phone site and extras', /./]];
+    var CATS = [['Connections', 'The services the app reads from', /solis|octopus|solcast|tessie|zappi|tapo|washing|summerhouse|smart life|github/i], ['House and cars', 'What the plans and comparisons assume', /car|plan assumptions|tariff|daily log|export|battery/i], ['App', 'Alerts, the phone site and extras', /./]];
     function catOf(n) { for (var ci = 0; ci < CATS.length; ci++) if (CATS[ci][2].test(n)) return ci; return CATS.length - 1; }
     order = order.map(function (n, i) { return { n: n, c: catOf(n), i: i }; }).sort(function (x, y) { return x.c - y.c || x.i - y.i; }).map(function (x) { return x.n; });
     var lastCat = -1;

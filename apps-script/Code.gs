@@ -1541,7 +1541,7 @@ function alert_(subject, body) {
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
 }
 
-function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
+function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); washerCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
   try { ensureRescore_(); ensureLossFit_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '341';
-var BUILD_ID = 'b08550b110';
-var BUILD_TIME = '2026-11-30 23:03 UTC';
+var BUILD_NO = '342';
+var BUILD_ID = '1d4e7b3202';
+var BUILD_TIME = '2026-11-30 23:12 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5344,7 +5344,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -6288,6 +6288,175 @@ function tapoCaptureSafe_() {
 }
 
 
+// ======== Washer.gs ========
+/**
+ * Washer.gs - Dad's Candy washing machine, read from Candy's simply-Fi cloud (the simply-Fi app's own service). READ-ONLY.
+ *
+ * Login: the simply-Fi app's email and password from Setup (CANDY_EMAIL, CANDY_PASSWORD), used the way the app does (Salesforce web login
+ * on account.candy-home.com) to get a long-lived refresh token, kept privately in CANDY_REFRESH. Each reading swaps it for a short-lived
+ * bearer and GETs the machine's status from simply-fi.herokuapp.com. Protocol from the MIT project github.com/zonya/candy-simplyfi.
+ * The lock below allows only the login pages and two GETs (the appliance list, one appliance's status): nothing that starts, stops or
+ * changes the machine can be sent.
+ */
+var CANDY_AUTH = 'https://account.candy-home.com/CandyApp', CANDY_ROOT = 'https://account.candy-home.com', CANDY_API = 'https://simply-fi.herokuapp.com';
+var CANDY_CLIENT = '3MVG9QDx8IX8nP5T2Ha8ofvlmjKuido4mcuSVCv4GwStG0Lf84ccYQylvDYy9d_ZLtnyAPzJt4khJoNYn_QVB';
+var CANDY_REDIRECT = 'candy://mobilesdk/detect/oauth/done';
+var CANDY_LOGIN_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+var CANDY_APP_UA = 'SalesforceMobileSDK/10.2.0 android mobile/13 (Pixel) simply-Fi/3.7.1(211) Native';
+var CANDY_STATE = { 1: 'Idle', 2: 'Running', 3: 'Paused', 4: 'Choosing a delayed start', 5: 'Delayed start set', 6: 'Error', 7: 'Finished', 8: 'Finished' };
+var CANDY_PHASE = { 0: 'Stopped', 1: 'Pre-wash', 2: 'Wash', 3: 'Rinse', 4: 'Last rinse', 5: 'End', 6: 'Drying', 7: 'Error', 8: 'Steam', 9: 'Spin (Good Night)', 10: 'Spin' };
+
+/** Pure: the only API reads allowed. */
+function candyPathOk_(p) { return /^\/api\/v1\/appliances(\.json\?with_hidden_programs=1|\/[A-Za-z0-9_-]+\.json\?with_programs=0)$/.test(String(p || '')); }
+function candyLoginHostOk_(u) { return /^https:\/\/account\.candy-home\.com\//.test(String(u || '')); }
+
+function candyCookies_(jar, res) {
+  var h = res.getAllHeaders(), sc = h['Set-Cookie'] || h['set-cookie'];
+  (Array.isArray(sc) ? sc : sc ? [sc] : []).forEach(function (c) { var kv = String(c).split(';')[0], i = kv.indexOf('='); if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); });
+}
+function candyCookieHeader_(jar) { return Object.keys(jar).map(function (k) { return k + '=' + jar[k]; }).join('; '); }
+function candyRefreshIn_(s) { var m = String(s || '').match(/candy:\/\/[^\s"'<>]*refresh_token=([^&\s"'<>]+)/); return m ? decodeURIComponent(m[1]) : null; }
+function candyJsRedirect_(s) { var m = String(s || '').match(/window\.location\.replace\(['"]([^'"]+)['"]/) || String(s || '').match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/); return m ? m[1].replace(/&amp;/g, '&') : null; }
+
+/** One login-site request, following redirects by hand so cookies carry over. Stops at the candy:// callback. */
+function candyWeb_(jar, url, post) {
+  var u = url, payload = post || null;
+  for (var i = 0; i < 10; i++) {
+    if (!candyLoginHostOk_(u)) throw new Error('Washer lock: only Candy\'s login site may be called');
+    var o = { method: payload ? 'post' : 'get', followRedirects: false, muteHttpExceptions: true, headers: { 'User-Agent': CANDY_LOGIN_UA, 'Accept-Language': 'en-us', Cookie: candyCookieHeader_(jar) } };
+    if (payload) { o.payload = payload; o.contentType = 'application/x-www-form-urlencoded'; }
+    var res = UrlFetchApp.fetch(u, o), code = res.getResponseCode(), h = res.getAllHeaders(), loc = h.Location || h.location;
+    candyCookies_(jar, res);
+    if (code >= 300 && code < 400 && loc) {
+      if (/^candy:\/\//.test(loc)) return { text: '', loc: loc };
+      u = /^https?:\/\//.test(loc) ? loc : (loc.charAt(0) === '/' ? CANDY_ROOT + loc : u.replace(/[^\/]*$/, '') + loc); payload = null; continue;
+    }
+    return { text: res.getContentText(), loc: null, code: code };
+  }
+  throw new Error('Candy login went round in circles');
+}
+
+/** Signs in with the simply-Fi email and password and keeps the long-lived refresh token. */
+function candyLogin_() {
+  var email = prop_('CANDY_EMAIL'), pw = prop_('CANDY_PASSWORD');
+  if (!email || !pw) throw new Error('Save the simply-Fi app email and password in Setup first');
+  var jar = {};
+  var authorize = CANDY_AUTH + '/services/oauth2/authorize/expid_mobileCandy?display=touch&response_type=hybrid_token&client_id=' + CANDY_CLIENT +
+    '&scope=api%20id%20openid%20refresh_token%20web&redirect_uri=' + CANDY_REDIRECT + '&device_id=solarshadow';
+  var r0 = UrlFetchApp.fetch(authorize, { followRedirects: false, muteHttpExceptions: true, headers: { 'User-Agent': CANDY_LOGIN_UA } }); candyCookies_(jar, r0);
+  var h0 = r0.getAllHeaders(), loc0 = String(h0.Location || h0.location || ''), sm = loc0.match(/[?&]source=([^&]+)/);
+  if (!sm) throw new Error('Candy login did not start (HTTP ' + r0.getResponseCode() + ')');
+  var startURL = '/CandyApp/setup/secur/RemoteAccessAuthorizationPage.apexp?source=' + sm[1] + '&display=touch';
+  var page = candyWeb_(jar, CANDY_AUTH + '/login?display=touch&ec=302&startURL=' + encodeURIComponent(startURL)), form = {}, re = /<input\b([^>]*)>/g, m;
+  while ((m = re.exec(page.text))) { var n = m[1].match(/name="([^"]*)"/), v = m[1].match(/value="([^"]*)"/); if (n) form[n[1]] = v ? v[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"') : ''; }
+  form.un = email; form.username = email; form.pw = pw; form.startURL = startURL; form.hasRememberUn = 'true'; form.rememberUn = 'on';
+  if (!form.lt) form.lt = 'standard'; if (!form.display) form.display = 'touch';
+  var body = Object.keys(form).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(form[k]); }).join('&');
+  var r = candyWeb_(jar, CANDY_AUTH + '/login', body), tok = candyRefreshIn_(r.loc) || candyRefreshIn_(r.text);
+  for (var i = 0; !tok && i < 8; i++) {
+    var nx = candyJsRedirect_(r.text);
+    if (!nx) throw new Error(/check your username|oauth_error|password/i.test(r.text) ? 'Candy says the simply-Fi email or password is wrong' : 'Candy login did not reach the token step');
+    if (/^candy:\/\//.test(nx)) { tok = candyRefreshIn_(nx); break; }
+    if (nx.charAt(0) === '/') nx = CANDY_ROOT + nx;
+    r = candyWeb_(jar, nx); tok = candyRefreshIn_(r.loc) || candyRefreshIn_(r.text);
+  }
+  if (!tok) throw new Error('Candy login gave no token');
+  PropertiesService.getScriptProperties().setProperty('CANDY_REFRESH', tok);
+  return tok;
+}
+
+/** A short-lived bearer, from the kept refresh token (signing in again only if that stops working). Cached for 45 minutes. */
+function candyBearer_(fresh) {
+  var cache = CacheService.getScriptCache(), b = fresh ? null : cache.get('CANDY_BEARER');
+  if (b) return b;
+  var props = PropertiesService.getScriptProperties(), rt = props.getProperty('CANDY_REFRESH');
+  for (var attempt = 0; attempt < 2; attempt++) {
+    if (!rt) rt = candyLogin_();
+    var res = UrlFetchApp.fetch(CANDY_AUTH + '/services/oauth2/token', { method: 'post', muteHttpExceptions: true, contentType: 'application/x-www-form-urlencoded',
+      headers: { 'User-Agent': CANDY_APP_UA, Cookie: 'CookieConsentPolicy=0:1; LSKey-c$CookieConsentPolicy=0:1' },
+      payload: 'grant_type=hybrid_refresh&client_id=' + encodeURIComponent(CANDY_CLIENT) + '&refresh_token=' + encodeURIComponent(rt) + '&format=json' });
+    var j = parseJson_(res.getContentText(), {}); b = j.id_token || j.access_token;
+    if (b) { cache.put('CANDY_BEARER', b, 45 * 60); return b; }
+    props.deleteProperty('CANDY_REFRESH'); rt = null;   // expired or revoked: sign in again once
+  }
+  throw new Error('Candy would not give a sign-in token');
+}
+
+/** One read from the simply-Fi service. GET only, allowed paths only. */
+function candyGet_(path) {
+  if (!candyPathOk_(path)) throw new Error('Washer lock: ' + path + ' is not a read');
+  for (var attempt = 0; attempt < 2; attempt++) {
+    var res = UrlFetchApp.fetch(CANDY_API + path, { method: 'get', muteHttpExceptions: true, headers: { 'Salesforce-Auth': '1', 'Device-Language': 'en', 'Device-Model': 'Pixel', 'Device-Os': 'Android 13',
+      'App-Version-Name': '3.7.1', 'App-Version-Code': '211', 'Player-Id': '00000000-0000-0000-0000-000000000000', 'User-Agent': CANDY_APP_UA, Authorization: 'Bearer ' + candyBearer_(attempt > 0) } });
+    if (res.getResponseCode() === 401 && attempt === 0) continue;
+    if (res.getResponseCode() !== 200) throw new Error('simply-Fi HTTP ' + res.getResponseCode());
+    return parseJson_(res.getContentText(), null);
+  }
+  throw new Error('simply-Fi refused the sign-in');
+}
+
+/** Pure: the washer's status in plain fields. */
+function candySummary_(a) {
+  var p = (a && (a.current_status_parameters || a.currentStatusParameters)) || {};
+  function n(k) { var v = p[k]; return v === undefined || v === null || v === '' || isNaN(Number(v)) ? null : Number(v); }
+  var md = n('MachMd'), ph = n('PrPh'), sp = n('SpinSp');
+  return { state: md === null ? null : (CANDY_STATE[md] || 'Code ' + md), running: md === 2 || md === 3, phase: ph === null ? null : (CANDY_PHASE[ph] || null), remainingMin: n('RemTime'),
+    tempC: n('Temp'), spin: sp === null ? null : (sp < 100 ? sp * 100 : sp), program: n('Pr') !== null ? n('Pr') : n('PrNm'), wifi: p.WiFiStatus === undefined ? null : String(p.WiFiStatus) === '1',
+    delayed: md === 5, updated: (a && (a.updated_at || a.last_update)) || null };
+}
+
+/** The washer's id (found once and kept). */
+function candyApplianceId_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('CANDY_APPLIANCE');
+  if (id) return id;
+  var L = candyGet_('/api/v1/appliances.json?with_hidden_programs=1'); L = Array.isArray(L) ? L : ((L && L.appliances) || []);
+  L = L.map(function (x) { return x && x.appliance ? x.appliance : x; });
+  var a = L.filter(function (x) { return /wash/i.test(String((x && (x.appliance_type || x.type || x.name)) || '')); })[0] || L[0];
+  if (!a) throw new Error('Signed in, but there is no appliance on this simply-Fi account');
+  id = String(a.id || a.appliance_id || '').replace(/[^A-Za-z0-9_-]/g, '');
+  props.setProperty('CANDY_APPLIANCE', id);
+  return id;
+}
+
+function candyRead_() { var a = candyGet_('/api/v1/appliances/' + candyApplianceId_() + '.json?with_programs=0'); return candySummary_(a && a.appliance ? a.appliance : a); }
+
+/** Setup button: sign in, find the washer and read it. */
+function washerTest() {
+  var props = PropertiesService.getScriptProperties();
+  props.deleteProperty('CANDY_APPLIANCE'); CacheService.getScriptCache().remove('CANDY_BEARER');
+  var w = candyRead_(), out = ['Signed in to simply-Fi and found the washing machine.'];
+  out.push('State: ' + (w.state || 'not reported') + (w.phase ? ', ' + w.phase : '') + (w.remainingMin ? ', ' + w.remainingMin + ' min left' : '') + '.');
+  if (w.tempC !== null || w.spin !== null) out.push('Programme: ' + (w.tempC !== null ? w.tempC + '°C' : '') + (w.spin !== null ? ', ' + w.spin + ' rpm' : '') + '.');
+  if (w.wifi !== null) out.push('Machine on Wi-Fi: ' + (w.wifi ? 'yes' : 'no') + '.');
+  if (w.updated) out.push('Candy last heard from it: ' + w.updated + '.');
+  out.push('It is now read with each 10-minute reading. Read only: the app can\'t start or stop it.');
+  props.setProperty('CANDY_OK', '1'); props.deleteProperty('CANDY_FAIL_AT');
+  washerSave_(w, new Date().getTime(), true);
+  return out.join('\n');
+}
+
+function washerSave_(w, nowMs, force) {
+  var props = PropertiesService.getScriptProperties(), last = parseJson_(props.getProperty('CANDY_LAST'), {}), key = [w.state, w.phase, w.remainingMin].join('|');
+  if (!force && !w.running && key === last.k && nowMs - (last.t || 0) < 3600e3) return;   // idle and unchanged: one row an hour is enough
+  var sh = sheet_('Washer'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'state', 'phase', 'remaining_min', 'temp_c', 'spin_rpm', 'program', 'wifi']);
+  sh.appendRow([new Date(nowMs), w.state || '', w.phase || '', w.remainingMin === null ? '' : w.remainingMin, w.tempC === null ? '' : w.tempC, w.spin === null ? '' : w.spin, w.program === null ? '' : w.program, w.wifi === null ? '' : (w.wifi ? 1 : 0)]);
+  props.setProperty('CANDY_LAST', JSON.stringify({ k: key, t: nowMs, w: w }));
+}
+
+/** Every reading, once the test has worked. Never throws; backs off 30 minutes after a failure. */
+function washerCaptureSafe_() {
+  try {
+    var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
+    if (props.getProperty('CANDY_OK') !== '1' || !prop_('CANDY_EMAIL')) return;
+    if (now - Number(props.getProperty('CANDY_FAIL_AT') || 0) < 30 * 60e3) return;
+    washerSave_(candyRead_(), now, false);
+  } catch (e) { PropertiesService.getScriptProperties().setProperty('CANDY_FAIL_AT', String(new Date().getTime())); log_('WARN', 'Washer: ' + String(e.message).slice(0, 140)); }
+}
+
+/** For the app: the latest washer status (from the last saved reading). */
+function washerLatest_() { var l = parseJson_(PropertiesService.getScriptProperties().getProperty('CANDY_LAST'), null); return l && l.w ? { t: l.t, w: l.w } : null; }
+
+
 // ======== ShPlan.gs ========
 /**
  * ShPlan.gs - the summerhouse heating plan, and (only when SH_CONTROL is "on") the app setting the heater's target temperature to follow it.
@@ -6914,6 +7083,8 @@ var SETTINGS = [
   { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
   { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
   { name: 'TAPO_CODE', label: 'Tapo verification code', group: 'Tapo plugs (optional)', secret: true, pattern: '^[0-9 ]{4,10}$', help: 'Only if Read the Tapo plugs says TP-Link has emailed a code: type it here, save, and press Read the Tapo plugs again. It is passed to GitHub once and then forgotten.' },
+  { name: 'CANDY_EMAIL', label: 'simply-Fi app email', group: 'Washing machine (optional)', help: 'The email you sign in to the Candy simply-Fi app with (the account the washer is on). Read only: the app can\'t start or stop the machine.' },
+  { name: 'CANDY_PASSWORD', label: 'simply-Fi app password', group: 'Washing machine (optional)', secret: true, help: 'Stored privately, never shown again. Used once to sign in; after that a sign-in token is kept. Then press Test the washing machine in Tools.' },
   { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },
   { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: every 10 minutes the app checks the summerhouse heater is at the plan\'s temperature (Summerhouse tab) and sets it if not. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
   { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },
@@ -6942,6 +7113,7 @@ var SETUP_ACTIONS = {
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
+  washerTest: { label: 'Test the washing machine', help: 'Signs in to Candy simply-Fi with the app login, finds the washer and reads its state, phase and time left. Read only: it never starts, stops or changes the machine. Once it works the washer is read every 10 minutes.' },
   tapoTest: { label: 'Read the Tapo plugs', help: 'Shows the latest plug readings (power now, energy today) that GitHub saved, and asks GitHub for a fresh read if they are old. Read only: never switches a plug. The Tapo login lives only in the GitHub repo\'s Actions secrets.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
@@ -7028,6 +7200,7 @@ function runSetupAction(name) {
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
     else if (name === 'tapoTest') res = tapoTest();
+    else if (name === 'washerTest') res = washerTest();
     else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
