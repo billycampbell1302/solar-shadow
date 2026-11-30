@@ -1478,6 +1478,7 @@ function setup() {
     DayPacks: ['date', 'made', 'json'],
     TariffScan: ['made', 'json'],
     UsageDaily: ['day_start_ms', 'import_kwh', 'export_kwh', 'solar_kwh', 'house_use_kwh', 'coverage'],
+    ShControl: ['time', 'date', 'block', 'wanted_c', 'heater_was_c', 'result'],
     ZappiHours: ['date_utc', 'hour_utc', 'boost_kwh (grid)', 'divert_kwh (spare solar)'],
     ZappiPaid: ['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms'],
     CarLog: ['time_ms', 'car (billy or dad)', 'battery_pct', 'odometer_miles'],
@@ -2300,9 +2301,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '310';
-var BUILD_ID = '6ea445ad69';
-var BUILD_TIME = '2026-11-30 13:15 UTC';
+var BUILD_NO = '314';
+var BUILD_ID = 'd86efd4317';
+var BUILD_TIME = '2026-11-30 14:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2623,7 +2624,8 @@ function getActivity(key) {
  * Summerhouse.gs - READ-ONLY monitor for Dad's summerhouse heater (Smart Life, signed in with the account's User Code).
  * Every inverter read (10 min) it also notes the room temperature and whether the heater is heating, plus the outside temperature,
  * then learns two things from the history: how fast the room cools for a given inside/outside gap, and how fast the heater warms it.
- * It switches NOTHING. Only GET requests are made (home list, device list, the ONE configured heater), apart from the "ask the heater to report" nudge (automatic before each reading unless TUYA_AUTO_REFRESH is off, or by the Setup button), which can only re-send the heater's own current target unchanged.
+ * It switches nothing itself. The ONE exception is ShPlan.gs: when SH_CONTROL is on, it sets this heater's target temperature (5-25 C) to follow the heating plan.
+ * Otherwise only GET requests are made (home list, device list, the ONE configured heater), apart from the "ask the heater to report" nudge (automatic before each reading unless TUYA_AUTO_REFRESH is off, or by the Setup button), which can only re-send the heater's own current target unchanged.
  * Needs Setup: the Smart Life User Code, a one-off QR sign-in (two buttons) and the heater's device ID.
  */
 var SH_RELIABLE_FROM = Date.UTC(2026, 10, 25, 19, 0); // earlier rows without a power reading treated 'on' as 'heating'
@@ -2780,7 +2782,8 @@ function tuyaCall_(path, params, sess, body) {
   if (!TUYA_PATHS.some(function (re) { return re.test(path); })) throw new Error('READ-ONLY lock: ' + path + ' is not allowed');
   if (/\/commands$/.test(path)) {
     var cm = path.match(/^\/v1\.1\/m\/thing\/([A-Za-z0-9]+)\/commands$/), cs = body && body.commands;
-    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || cs[0].code !== 'temp_set' || typeof cs[0].value !== 'number' || params) throw new Error('READ-ONLY lock: only the heater target may be re-sent, and only unchanged');
+    var v0 = cs && cs[0] && typeof cs[0].value === 'number' ? (Math.abs(cs[0].value) > 60 ? cs[0].value / 10 : cs[0].value) : NaN;
+    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || cs[0].code !== 'temp_set' || !(v0 >= 5 && v0 <= 25) || params) throw new Error('READ-ONLY lock: the only change allowed is the summerhouse heater\'s target temperature, between 5 and 25°C');
   } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
   if (/\/devices\/detail$/.test(path) && (!params || params.devIds !== prop_('TUYA_DEVICE_ID'))) throw new Error('READ-ONLY lock: only the configured heater may be read');
   var sm = path.match(/^\/v1\.1\/m\/life\/([A-Za-z0-9]+)\/specifications$/);
@@ -2991,6 +2994,7 @@ function summerhouseSample_() {
 function summerhouseSampleSafe_() {
   if (!summerhouseConfigured_()) return;
   try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); }
+  try { shControlTick_(); } catch (e2) { log_('WARN', 'Summerhouse plan: ' + String(e2.message).slice(0, 140)); }
 }
 
 /** Pure. Least squares through the origin: y ~ sum(coef[i] * X[i]). Returns coefficients (tiny ridge keeps it stable), or null. */
@@ -3127,7 +3131,7 @@ function getSummerhouse(key) {
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
   return { configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
-    series: series, forecast: fc, model: fit };
+    series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
 }
 
 
@@ -5321,7 +5325,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -6151,6 +6155,169 @@ function zappiUnpay(date) {
 }
 
 
+// ======== ShPlan.gs ========
+/**
+ * ShPlan.gs - the summerhouse heating plan, and (only when SH_CONTROL is "on") the app setting the heater's target temperature to follow it.
+ *
+ * This is the ONE place the app changes anything. It can only set the target temperature (temp_set) of the ONE configured heater,
+ * between 5 and 25 C, through the lock in Summerhouse.gs. Nothing else in the house, the inverter, the car or the charger is ever switched.
+ *
+ * The plan (from the heat model fitted to the summerhouse readings, 30 Nov 2026):
+ *   working days (Mon-Fri, not bank holidays or days listed in SH_DAYS_OFF):
+ *     00:30-05:30  soak: 24 C (the heater simply runs the whole cheap window), or 22 C when the forecast night low is 8 C or more
+ *     05:30-07:00  10 C (coast; nobody is in and power is full price)
+ *     07:00-12:00  19 C (SH_MORNING_C)
+ *     12:00-17:00  16 C (SH_AFTERNOON_C): stored heat, sun and people keep it near 18-19 C
+ *     17:00-24:00  10 C frost protection
+ *   other days: 10 C all day.
+ * The app sets the target once at the start of each block, so a change made by hand in Smart Life holds until the next block starts.
+ * Tomorrow's plan is fixed at 6pm the evening before (from the forecast then) and shown in the app.
+ */
+var SH_BLOCKS = [
+  { from: 0, to: 0.5, kind: 'off', name: 'Before the cheap rate' },
+  { from: 0.5, to: 5.5, kind: 'soak', name: 'Night soak at the 9.4p rate' },
+  { from: 5.5, to: 7, kind: 'off', name: 'Coasting (nobody in, power at full price)' },
+  { from: 7, to: 12, kind: 'morning', name: 'Morning' },
+  { from: 12, to: 17, kind: 'afternoon', name: 'Afternoon (heater only tops up)' },
+  { from: 17, to: 24, kind: 'off', name: 'Frost protection' }
+];
+// England and Wales bank holidays (gov.uk). Extra days off go in the SH_DAYS_OFF setting.
+var SH_BANK_HOLIDAYS = ['2026-12-25', '2026-12-28', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28'];
+var SH_OFF_C = 10, SH_SOAK_COLD_C = 24, SH_SOAK_MILD_C = 22, SH_MILD_LOW_C = 8, SH_MIN_C = 5, SH_MAX_C = 25;
+// What the heat model expects per working day, by the day's mean outside temperature (C): heater kWh overnight and in the day with this plan,
+// and in the day when heating in the morning only (how it was run before). Averages of the two model fits (with and without heat from people).
+var SH_EST = { t: [2, 6, 10], night: [9.3, 9.15, 8.15], day: [3.2, 1.1, 0.3], before: [8.9, 6.85, 4.8] };
+
+function shNum_(name, dflt) { var v = Number(prop_(name, '')); return v >= SH_MIN_C && v <= SH_MAX_C ? v : dflt; }
+
+/** Pure: is this date (yyyy-MM-dd, local) a working day? weekday = 1 Mon .. 7 Sun. */
+function shWorkday_(dateStr, weekday, extraOff) {
+  if (weekday > 5) return false;
+  if (SH_BANK_HOLIDAYS.indexOf(dateStr) >= 0) return false;
+  return String(extraOff || '').split(/[\s,]+/).indexOf(dateStr) < 0;
+}
+
+/** Pure: linear between the model points, flat beyond them. */
+function shInterp_(xs, ys, x) {
+  if (x === null || x === undefined || isNaN(x)) x = xs[1];
+  if (x <= xs[0]) return ys[0];
+  for (var i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+  return ys[ys.length - 1];
+}
+
+/**
+ * Pure: one day's plan. low = forecast lowest outside temperature 00:30-05:30 (or null), mean = mean outside temperature 00:00-17:00 (or null).
+ * usableKwh = battery energy between full and the reserve. Prices in pence.
+ */
+function shPlanBuild_(dateStr, workday, low, mean, opts) {
+  var o = opts || {}, morning = o.morningC || 19, afternoon = o.afternoonC || 16, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8;
+  var soak = low !== null && low !== undefined && low >= SH_MILD_LOW_C ? SH_SOAK_MILD_C : SH_SOAK_COLD_C;
+  var blocks = (workday ? SH_BLOCKS : [{ from: 0, to: 24, kind: 'off', name: 'Day off: frost protection only' }]).map(function (b) {
+    var c = b.kind === 'soak' ? soak : b.kind === 'morning' ? morning : b.kind === 'afternoon' ? afternoon : SH_OFF_C, why = '';
+    if (b.kind === 'soak') why = low === null || low === undefined ? 'No forecast yet, so the colder-night setting' : 'Forecast low ' + Math.round(low * 10) / 10 + '°C' + (soak === SH_SOAK_MILD_C ? ': a mild night, so a little lower' : ': the heater runs the whole cheap window');
+    return { from: b.from, to: b.to, kind: b.kind, name: b.name, c: c, why: why };
+  });
+  var est = null;
+  if (workday) {
+    var t = mean === null || mean === undefined ? (low === null || low === undefined ? null : low + 2) : mean;
+    var n = shInterp_(SH_EST.t, SH_EST.night, t), d = shInterp_(SH_EST.t, SH_EST.day, t), b0 = shInterp_(SH_EST.t, SH_EST.before, t);
+    if (soak === SH_SOAK_MILD_C) n = Math.max(0, n - 0.8);
+    est = { meanC: t === null ? null : Math.round(t * 10) / 10, nightKwh: Math.round(n * 10) / 10, dayKwh: Math.round(d * 10) / 10,
+      costP: Math.round(n * nightP + d * dayP), battPct: Math.round(d / usable * 100),
+      beforeDayKwh: Math.round(b0 * 10) / 10, beforeCostP: Math.round(b0 * dayP), beforeBattPct: Math.round(b0 / usable * 100), usableKwh: Math.round(usable * 10) / 10 };
+  }
+  return { date: dateStr, workday: workday, low: low === null || low === undefined ? null : Math.round(low * 10) / 10, blocks: blocks, est: est };
+}
+
+/** The forecast night low (00:30-05:30) and the mean 00:00-17:00 for a local date, from the weather copy we hold. */
+function shForecastFor_(dateStr) {
+  var c = weatherCache_(), start = dayStartMs_(dateStr), lo = null, sum = 0, n = 0;
+  if (!c || !c.temps) return { low: null, mean: null };
+  for (var h = 0; h < 17; h++) {
+    var v = c.temps[start + h * 3600e3]; if (v === undefined || v === null) continue;
+    v = Number(v); sum += v; n++;
+    if (h >= 0 && h <= 6 && (lo === null || v < lo)) lo = v;
+  }
+  return { low: lo, mean: n >= 6 ? sum / n : null };
+}
+
+function shPlanOpts_() {
+  var p = {}; try { p = plannerOverrides_(); } catch (e) { p = {}; }
+  var cap = p.capKwh || CONFIG.planner.capKwh, res = CONFIG.planner.reserveFrac || 0.11;
+  var tf = CONFIG.tariffs[CONFIG.tariffs.length - 1];
+  return { morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16), nightP: tf.night, dayP: tf.day, usableKwh: cap * (1 - res) };
+}
+
+/** The plan for a date: kept once fixed (from 6pm the evening before), so the page shows what will really be done. */
+function shPlanFor_(dateStr, nowMs) {
+  var props = PropertiesService.getScriptProperties(), key = 'SH_PLAN_' + dateStr, saved = parseJson_(props.getProperty(key), null);
+  if (saved && saved.blocks) { saved.fixed = true; return saved; }
+  var start = dayStartMs_(dateStr), wd = Number(Utilities.formatDate(new Date(start + 12 * 3600e3), CONFIG.tz, 'u'));
+  var f = shForecastFor_(dateStr), plan = shPlanBuild_(dateStr, shWorkday_(dateStr, wd, prop_('SH_DAYS_OFF', '')), f.low, f.mean, shPlanOpts_());
+  plan.made = nowMs;
+  if (nowMs >= start - 6 * 3600e3) { props.setProperty(key, JSON.stringify(plan)); plan.fixed = true; } else plan.fixed = false;
+  return plan;
+}
+
+/** Pure: which block of a plan covers local hour h (0-24). */
+function shBlockAt_(plan, h) { for (var i = 0; i < plan.blocks.length; i++) if (h >= plan.blocks[i].from && h < plan.blocks[i].to) return i; return plan.blocks.length - 1; }
+
+function shControlOn_() { return String(prop_('SH_CONTROL', 'off')).toLowerCase() === 'on'; }
+
+/** The heater's target as it reports it, in C, and the factor its numbers use (1, or 10 when it reports 205 for 20.5 C). */
+function shHeaterTarget_() {
+  var cur = null, mode = null;
+  (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); if (/^(mode|work_mode|preset)$/.test(x.code)) mode = String(x.value); });
+  if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature');
+  var f = Math.abs(cur) > 60 ? 10 : 1;
+  return { c: cur / f, factor: f, mode: mode };
+}
+
+/**
+ * Every reading (10 minutes): when a new block of today's plan starts, set the heater's target to the block's temperature, check it took,
+ * and try up to 3 times. Each block is acted on once, so a change made by hand in Smart Life holds until the next block. Never throws.
+ */
+function shControlTick_() {
+  if (!shControlOn_() || !summerhouseConfigured_()) return;
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), ds = localDate_(now);
+  var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
+  var plan = shPlanFor_(ds, now), bi = shBlockAt_(plan, h), b = plan.blocks[bi], key = ds + '|' + bi;
+  var st = parseJson_(props.getProperty('SH_CTRL'), {});
+  if (st.key === key && (st.state === 'done' || st.state === 'failed')) return;
+  if (st.key !== key) st = { key: key, tries: 0, want: b.c, block: b.name };
+  try {
+    var cur = shHeaterTarget_();
+    if (Math.abs(cur.c - b.c) < 0.25) {
+      st.state = 'done'; st.at = now; st.note = st.tries ? 'set to ' + b.c + '°C' : 'already ' + b.c + '°C'; st.mode = cur.mode;
+      sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, st.note]);
+    } else if (st.tries >= 3) {
+      st.state = 'failed'; st.at = now; st.note = 'the heater stayed at ' + cur.c + '°C after 3 tries';
+      sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'FAILED: ' + st.note]);
+      log_('WARN', 'Summerhouse plan: could not set ' + b.c + '°C for "' + b.name + '": ' + st.note);
+    } else {
+      tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: Math.round(b.c * cur.factor) }] });
+      st.tries++; st.state = 'sent'; st.at = now; st.from = cur.c; st.mode = cur.mode; st.note = 'asked for ' + b.c + '°C (was ' + cur.c + '°C)';
+    }
+  } catch (e) {
+    st.tries++; st.at = now; st.note = String(e.message).slice(0, 140);
+    if (st.tries >= 3) { st.state = 'failed'; log_('WARN', 'Summerhouse plan: ' + st.note); sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, '', 'FAILED: ' + st.note]); }
+    else st.state = 'retry';
+  }
+  props.setProperty('SH_CTRL', JSON.stringify(st));
+  // keep only recent fixed plans
+  if (Math.random() < 0.05) props.getKeys().forEach(function (k) { if (/^SH_PLAN_\d{4}-\d{2}-\d{2}$/.test(k) && k.slice(8) < localDate_(now - 3 * 86400e3)) props.deleteProperty(k); });
+}
+
+/** For the page: today's and tomorrow's plans, the block now, and what the app last did. */
+function shPlanView_(nowMs) {
+  var today = localDate_(nowMs), tomorrow = localDate_(dayStartMs_(today) + 36 * 3600e3);
+  var h = Number(Utilities.formatDate(new Date(nowMs), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(nowMs), CONFIG.tz, 'm')) / 60;
+  var p0 = shPlanFor_(today, nowMs), p1 = shPlanFor_(tomorrow, nowMs);
+  return { control: shControlOn_(), today: p0, tomorrow: p1, nowBlock: shBlockAt_(p0, h), last: parseJson_(PropertiesService.getScriptProperties().getProperty('SH_CTRL'), null),
+    fixAt: '18:00', morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16) };
+}
+
+
 // ======== Loads.gs ========
 /**
  * Big loads: spots spells when the whole-house load sat well above its usual level and names the likely appliance from its size, length and time of day.
@@ -6524,14 +6691,18 @@ var SETTINGS = [
   { name: 'FIXED_UNIT_P', label: 'Best fixed rate: unit rate (p/kWh)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'The unit rate of the best fixed tariff Dad could have taken instead, for the "best fixed" comparison. Pence, for example 24.5.' },
   { name: 'FIXED_STANDING_P', label: 'Best fixed rate: standing charge (p/day)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'Its standing charge in pence a day, for example 52.' },
   { name: 'FIXED_LABEL', label: 'Best fixed rate: name and date', group: 'Daily log comparison (optional)', help: 'For example "Octopus 12M fixed, 24 Nov 2026".' },
-  { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional, read-only)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
-  { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional, read-only)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
-  { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional, read-only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },
-  { name: 'TUYA_TEMP_CODE', label: 'Temperature value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'Leave empty unless "Test Smart Life heater" says it could not find the room temperature. Use the name it lists.' },
-  { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
-  { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
-  { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
-  { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional, read-only)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
+  { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
+  { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
+  { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },
+  { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: the app sets the summerhouse heater\'s target temperature at the start of each part of the plan shown on the Summerhouse tab. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
+  { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },
+  { name: 'SH_AFTERNOON_C', label: 'Afternoon temperature, noon to 5pm (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 16. Stored heat, sun and people usually keep it near 18 to 19.' },
+  { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating)', group: 'Summerhouse heater (optional)', pattern: '^[0-9, -]{0,400}$', help: 'Dates like 2026-12-24, 2026-12-31, separated by commas. Weekends and bank holidays are already off.' },
+  { name: 'TUYA_TEMP_CODE', label: 'Temperature value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Leave empty unless "Test Smart Life heater" says it could not find the room temperature. Use the name it lists.' },
+  { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
+  { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
+  { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
+  { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },

@@ -716,8 +716,9 @@
   <div id="viewSh" hidden>
     <section aria-label="Summerhouse">
       <h2>Summerhouse</h2>
-      <div class="sub">Watching how the summerhouse heats up and loses heat, with the weather taken into account (outside temperature, wind speed and direction, sunshine and rain). It only reads; it switches nothing.</div>
+      <div class="sub">How the summerhouse heats up and loses heat, with the weather taken into account, and the heating plan. The heater's target temperature is the only thing the app can ever change, and only when "Let the app run the heating plan" is on in Setup.</div>
       <div id="shMsg" class="banner" style="margin-top:10px" hidden></div>
+      <div id="shPlan" class="card" style="margin-top:10px" hidden></div>
       <div id="shNow" class="grid2" style="margin-top:10px"></div>
       <div class="card" style="margin-top:14px"><h2 style="font-size:14px">Last 48 hours</h2><div class="legend" id="shLegend"></div><div class="chart" id="chSh"></div><div id="shHeat" style="margin-top:4px"></div><div class="sub" id="shHeatNote"></div></div>
       <div class="card" style="margin-top:14px"><h2 style="font-size:14px">What it has learned</h2><ul class="q" id="shLearn"></ul></div>
@@ -2175,8 +2176,56 @@
     return Math.log((from - eq) / (to - eq)) / ke * 60;
   }
   function shFmtMin(m) { return m === null ? 'not reachable in these conditions' : m < 90 ? 'about ' + Math.max(1, Math.round(m)) + ' minutes' : 'about ' + (m / 60).toFixed(1) + ' hours'; }
+  function shHm(h) { var m = Math.round(h * 60); return (m >= 1440 ? '24' : String(Math.floor(m / 60)).padStart(2, '0')) + ':' + String(m % 60).padStart(2, '0'); }
+  function shDayName(ds) { var d = new Date(ds + 'T12:00:00Z'); return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+  function shBar(label, pct, kwh, accent) {
+    var w = el('div', { style: 'margin:6px 0' }), top = el('div', { style: 'display:flex;justify-content:space-between;font-size:13px' });
+    top.appendChild(el('span', null, label)); top.appendChild(el('b', null, pct + '% of the battery (' + fmt(kwh, 1) + ' kWh)')); w.appendChild(top);
+    var bg = el('div', { style: 'height:10px;border-radius:5px;background:var(--axis);opacity:0.9;position:relative;overflow:hidden' });
+    bg.appendChild(el('div', { style: 'position:absolute;left:0;top:0;bottom:0;width:' + Math.min(100, Math.max(1, pct)) + '%;background:' + (accent ? 'var(--ours)' : 'var(--plain)') }));
+    w.appendChild(bg); return w;
+  }
+  function shRenderPlan(P, nowMs) {
+    var box = $('shPlan'); clear(box);
+    if (!P || P.error) { box.hidden = !P; if (P) box.appendChild(el('div', { class: 'sub' }, 'Heating plan not available: ' + P.error)); return; }
+    box.hidden = false;
+    box.appendChild(el('h2', { style: 'font-size:16px;margin:0 0 4px' }, 'Heating plan'));
+    var st = el('div', { class: 'banner', style: 'margin:6px 0 10px' });
+    st.textContent = P.control ? 'The app is running this plan. At the start of each part it sets the heater to the temperature shown, once, so a change you make in Smart Life lasts until the next part starts.' : 'Plan only: the app is not changing the heater yet. To let it, delete any Smart Life schedules for the heater, then set "Let the app run the heating plan" to on in Setup.';
+    box.appendChild(st);
+    var L = P.last;
+    if (P.control && L && L.note) box.appendChild(el('div', { class: 'sub', style: 'margin-bottom:8px' }, 'Last action, ' + hhmm(L.at) + ': ' + (L.block ? L.block + ', ' : '') + L.note + (L.state === 'failed' ? '. It will try again at the next part.' : '') + (L.mode && !/comfort|manual|hot|heat/i.test(L.mode) ? ' Note: the heater is in "' + L.mode + '" mode; for the plan to work it needs its normal heating mode.' : '')));
+    [[P.today, 'Today'], [P.tomorrow, 'Tomorrow']].forEach(function (x) {
+      var p = x[0]; if (!p) return;
+      var sec = el('div', { style: 'margin-top:12px' });
+      sec.appendChild(el('div', { style: 'font-weight:650' }, x[1] + ', ' + shDayName(p.date) + (x[1] === 'Tomorrow' ? (p.fixed ? ' (planned from the 6pm forecast)' : ' (provisional: fixed at 6pm today from the latest forecast)') : '')));
+      if (!p.workday) { sec.appendChild(el('div', { class: 'sub' }, 'Not a working day: 10°C frost protection all day. No heating cost.')); box.appendChild(sec); return; }
+      var tbl = el('table', { style: 'width:100%;margin-top:4px;border-collapse:collapse;table-layout:fixed' }), cg = el('colgroup'); [96, 50, null].forEach(function (w) { cg.appendChild(el('col', w ? { style: 'width:' + w + 'px' } : null)); }); tbl.appendChild(cg);
+      p.blocks.forEach(function (b, i) {
+        var cur = x[1] === 'Today' && i === P.nowBlock, tr = el('tr', { style: cur ? 'background:color-mix(in srgb, var(--ours) 14%, transparent)' : '' });
+        tr.appendChild(el('td', { style: 'padding:4px 6px;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:left;vertical-align:top' }, shHm(b.from) + '–' + shHm(b.to)));
+        tr.appendChild(el('td', { style: 'padding:4px 6px;font-weight:650;white-space:nowrap;text-align:left;vertical-align:top' }, b.c + '°C'));
+        var d = el('td', { style: 'padding:4px 6px;text-align:left;white-space:normal' }); d.appendChild(el('div', null, b.name + (cur ? ' (now)' : ''))); if (b.why) d.appendChild(el('div', { class: 'sub' }, b.why)); tr.appendChild(d);
+        tbl.appendChild(tr);
+      });
+      sec.appendChild(tbl);
+      var E = p.est;
+      if (E) {
+        var eb = el('div', { style: 'margin-top:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb, var(--axis) 25%, transparent)' });
+        eb.appendChild(el('div', { style: 'font-weight:650' }, 'Expected cost £' + (E.costP / 100).toFixed(2) + (E.meanC !== null ? ' (outside about ' + fmt(E.meanC, 0) + '°C)' : '')));
+        eb.appendChild(el('div', { class: 'sub' }, 'Overnight: ' + fmt(E.nightKwh, 1) + ' kWh from the grid at the 9.4p rate, about £' + (E.nightKwh * 0.094).toFixed(2) + '. This does not use the house battery.'));
+        eb.appendChild(el('div', { class: 'sub' }, 'In the day: ' + fmt(E.dayKwh, 1) + ' kWh from the house battery, about £' + (E.dayKwh * 0.347).toFixed(2) + ' (day power is worth 34.7p, as the battery is bought back at that rate when it runs out).'));
+        eb.appendChild(shBar('This plan, in the day', E.battPct, E.dayKwh, true));
+        eb.appendChild(shBar('Heating in the morning only (how it was run before)', E.beforeBattPct, E.beforeDayKwh, false));
+        eb.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Heating in the morning only would cost about £' + (E.beforeCostP / 100).toFixed(2) + '. Battery share is of the ' + fmt(E.usableKwh, 1) + ' kWh it can give between full and its reserve. Estimates from the heat model fitted to the summerhouse readings.'));
+        sec.appendChild(eb);
+      }
+      box.appendChild(sec);
+    });
+  }
   function renderSh(S) {
     var msg = $('shMsg'), now = $('shNow'); clear(now);
+    try { shRenderPlan(S.plan, S.now); } catch (ep) { var pb = $('shPlan'); pb.hidden = false; pb.textContent = 'Heating plan: ' + ep.message; }
     ['shLearn', 'shOut', 'shInputs'].forEach(function (id) { clear($(id)); });
     if (!S.configured) { msg.hidden = false; msg.textContent = 'Not set up yet. Set up Smart Life in Setup (User Code, sign-in, heater), then press "Test Smart Life heater".'; $('shCalc').hidden = true; clear($('chSh')); clear($('shHeat')); clear($('tblShFc')); return; }
     msg.hidden = true;
