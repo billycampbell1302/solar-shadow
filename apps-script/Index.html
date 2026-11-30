@@ -2047,15 +2047,41 @@
   function renderCar() {
     var out = $('carOut'); clear(out); $('carMsg').hidden = true; var C2 = CAR; if (!C2) return;
     if (!C2.enabled) { out.appendChild(el('div', { class: 'card', style: 'margin-top:10px' }, 'The car advisor is switched off. Turn it on in Setup under "Electric cars" (CAR_ADVISOR).')); return; }
-    // actually charged: what the Zappi metered for the car, last 7 days
-    var Z = C2.zappi, zc = el('div', { class: 'card', style: 'margin-top:10px' }), zs = el('div', { class: 'scroll' });
-    zc.appendChild(el('h2', { style: 'font-size:14px' }, 'Actually charged, last 7 days' + (Z ? ' (' + (Z.car === 'dad' ? 'Dad' : 'Billy') + '\'s car)' : '')));
+    // what the Zappi metered for the car: what is owed, then every day with paid or owed
+    var Z = C2.zappi, billyCar = !Z || Z.car === 'billy', zc = el('div', { class: 'card', style: 'margin-top:10px' });
+    function payCall(fn, arg, btn) { btn.disabled = true; gs(fn, [arg], function (r) { CAR = r; renderCar(); }, function (e) { btn.disabled = false; var m = $('carMsg'); m.hidden = false; m.textContent = 'Could not save: ' + e; }); }
+    zc.appendChild(el('h2', { style: 'font-size:14px' }, Z ? (billyCar ? 'Billy owes' : 'Charging not yet settled (Dad\'s car)') : 'Actually charged'));
     if (Z) {
-      zc.appendChild(el('div', { style: 'font-size:26px;font-weight:700;margin-top:6px' }, pounds(Z.totalP)));
-      zc.appendChild(el('div', { class: 'sub' }, 'What was really put into the car, from the Zappi\'s own meter, not a prediction: ' + fmt(Z.kwh, 1) + ' kWh. ' + fmt(Z.gridKwh, 1) + ' kWh from the grid at the rate in force (' + pounds(Z.gridP) + ') and ' + fmt(Z.solarKwh, 1) + ' kWh of spare solar at the export rate Dad gives up (' + pounds(Z.solarP) + '). From ' + dayLabel(Z.from) + '. The plan below is a prediction only.'));
-      zc.appendChild(zs); table(zs, ['Day', 'kWh into the car', 'Cost'], Z.days.map(function (d) { return [dayLabel(d[0]), fmt(d[1], 1), pounds(d[2])]; }));
-    } else zc.appendChild(el('div', { class: 'sub' }, C2.zappiError ? 'Could not work this out: ' + C2.zappiError : 'No charging has been read yet. Add the myenergi hub serial and API key in Settings and press "Read the Zappi now"; this card then shows what was actually charged and what it cost.'));
+      var led = Z.ledger || [], unpaid = led.filter(function (d) { return d.owedKwh > 0; });
+      zc.appendChild(el('div', { style: 'font-size:26px;font-weight:700;margin-top:6px' }, pounds(Z.owedP)));
+      zc.appendChild(el('div', { class: 'sub' }, (unpaid.length ? fmt(Z.owedKwh, 1) + ' kWh put into the car and not yet paid for, from the Zappi\'s own meter. ' : 'Nothing owed: everything charged so far is paid. ') + 'Each day is the grid kWh at the rate in force, plus any spare solar at the export rate Dad gives up. Last 7 days: ' + fmt(Z.kwh, 1) + ' kWh, ' + pounds(Z.totalP) + ' (' + fmt(Z.gridKwh, 1) + ' kWh from the grid for ' + pounds(Z.gridP) + ', ' + fmt(Z.solarKwh, 1) + ' kWh of spare solar for ' + pounds(Z.solarP) + ').'));
+      if (unpaid.length) {
+        var us = el('div', { style: 'margin-top:8px' });
+        unpaid.slice().reverse().forEach(function (d) {
+          var row = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line, rgba(128,128,128,.25))' }), tx = el('div', { style: 'flex:1;min-width:0' });
+          tx.appendChild(el('div', { style: 'font-weight:600' }, dayLabel(d.date) + ' · ' + pounds(d.owedP)));
+          tx.appendChild(el('div', { class: 'sub' }, fmt(d.owedKwh, 1) + ' kWh' + (d.status === 'part' ? ', charged more since the part you paid' : ''))); row.appendChild(tx);
+          if (C2.owner) { var b = el('button', { class: 'btn sm', type: 'button' }, 'Paid'); b.addEventListener('click', function () { payCall('zappiMarkPaid', [d.date], b); }); row.appendChild(b); }
+          us.appendChild(row);
+        });
+        zc.appendChild(us);
+        if (C2.owner && unpaid.length > 1) { var ab = el('button', { class: 'btn', type: 'button', style: 'margin-top:8px' }, 'Mark all as paid (' + pounds(Z.owedP) + ')'); ab.addEventListener('click', function () { payCall('zappiMarkPaid', 'all', ab); }); zc.appendChild(ab); }
+      }
+    } else zc.appendChild(el('div', { class: 'sub' }, C2.zappiError ? 'Could not work this out: ' + C2.zappiError : 'No charging has been read yet. Add the myenergi hub serial and API key in Settings and press "Read the Zappi now"; this card then shows what was really put into the car and what is owed.'));
     out.appendChild(zc);
+    if (Z && (Z.ledger || []).length) {
+      var lc2 = el('div', { class: 'card', style: 'margin-top:10px' });
+      lc2.appendChild(el('h2', { style: 'font-size:14px' }, 'Charged and paid'));
+      lc2.appendChild(el('div', { class: 'sub' }, 'Every day the Zappi has charged the car since ' + dayLabel(Z.firstDay) + ': ' + fmt(Z.owedKwh + Z.paidKwh, 1) + ' kWh in all, ' + pounds(Z.owedP + Z.paidP) + ', of which ' + pounds(Z.paidP) + ' is paid and ' + pounds(Z.owedP) + ' is owed. A paid day keeps the amount it was paid at.'));
+      Z.ledger.slice().reverse().forEach(function (d) {
+        var row = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line, rgba(128,128,128,.25))' }), tx = el('div', { style: 'flex:1;min-width:0' });
+        tx.appendChild(el('div', { style: 'font-weight:600' }, dayLabel(d.date) + ' · ' + fmt(d.kwh, 1) + ' kWh · ' + pounds(d.p)));
+        tx.appendChild(el('div', { class: 'sub' }, (d.paidP ? 'Paid ' + pounds(d.paidP) + (d.paidAt ? ' on ' + dayLabel(localDateOf(d.paidAt)) : '') : '') + (d.paidP && d.owedP ? ', ' : '') + (d.owedP ? 'Owed ' + pounds(d.owedP) : ''))); row.appendChild(tx);
+        if (C2.owner && d.paidKwh > 0) { var ub = el('button', { class: 'btn sm', type: 'button' }, 'Undo'); ub.addEventListener('click', function () { payCall('zappiUnpay', d.date, ub); }); row.appendChild(ub); }
+        lc2.appendChild(row);
+      });
+      out.appendChild(lc2);
+    }
     (function () {
       var r0 = (C2.plan || [])[0], hd = el('div', { class: 'card headline', style: 'margin-top:10px' }), lines = [];
       if (r0) C2.cars.forEach(function (c) { var x = r0.cars.filter(function (y) { return y.id === c.id; })[0]; if (x && x.charge) lines.push(c.owner + '\'s car: charge from ' + x.fromPct + '% to ' + x.toPct + '% (' + fmt(x.kwh, 1) + ' kWh, about ' + pounds(x.costP) + ')'); });

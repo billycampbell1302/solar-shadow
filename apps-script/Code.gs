@@ -1474,6 +1474,7 @@ function setup() {
     TariffScan: ['made', 'json'],
     UsageDaily: ['day_start_ms', 'import_kwh', 'export_kwh', 'solar_kwh', 'house_use_kwh', 'coverage'],
     ZappiHours: ['date_utc', 'hour_utc', 'boost_kwh (grid)', 'divert_kwh (spare solar)'],
+    ZappiPaid: ['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms'],
     CarLog: ['time_ms', 'car (billy or dad)', 'battery_pct', 'odometer_miles'],
     PriceOutlook: ['from_month (YYYY-MM)', 'price_level_vs_today_pct', 'note'],
     OtherExports: ['name', 'p_per_kwh_exported', 'needs_import_from (octopus, edf, eonnext or any)'],
@@ -2292,9 +2293,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '299';
-var BUILD_ID = '862f64f185';
-var BUILD_TIME = '2026-11-30 09:06 UTC';
+var BUILD_NO = '301';
+var BUILD_ID = '6d4ca3f757';
+var BUILD_TIME = '2026-11-30 09:33 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6000,15 +6001,79 @@ function zappiCaptureIfDue_(now) {
   props.setProperty('ZAPPI_HOUR', String(h)); zappiCapture_(now, 2);
 }
 
-/** The last 7 days of charging for the card on the Cars tab. null when nothing is stored. */
+/** Every stored Zappi hour, one row per date+hour (a repeated hour keeps the latest copy). */
+function zappiRowsAll_() {
+  var sh = sheet_('ZappiHours'), last = sh.getLastRow(), seen = {}, rows = [];
+  if (last < 2) return rows;
+  sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) {
+    var k = zappiDateKey_(r[0], sh); if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    var row = { date: k, hr: Number(r[1]), boostKwh: Number(r[2]) || 0, divertKwh: Number(r[3]) || 0 }, id = k + '|' + row.hr;
+    if (seen[id] !== undefined) rows[seen[id]] = row; else { seen[id] = rows.length; rows.push(row); }
+  });
+  return rows;
+}
+
+/** What has been paid so far: {date: {kwh, p, t}} summed over the ZappiPaid sheet. */
+function zappiPaidMap_() {
+  var sh = sheet_('ZappiPaid'), last = sh.getLastRow(), out = {};
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) {
+    var k = zappiDateKey_(r[0], sh); if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    var o = out[k] = out[k] || { kwh: 0, p: 0, t: 0 }; o.kwh += Number(r[1]) || 0; o.p += Number(r[2]) || 0; o.t = Math.max(o.t, Number(r[3]) || 0);
+  });
+  return out;
+}
+
+/** Pure: one entry per day from the hours, with paid and still-owed amounts. priceFn(ms) -> {imp, exp}. */
+function zappiLedger_(rows, priceFn, paid) {
+  var days = {};
+  rows.forEach(function (r) {
+    var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0 }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), pr = priceFn(m);
+    d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * pr.imp + r.divertKwh * pr.exp;
+  });
+  return Object.keys(days).sort().map(function (k) {
+    var d = days[k], pd = paid && paid[k] ? paid[k] : { kwh: 0, p: 0, t: 0 }, owedKwh = Math.max(0, d.kwh - pd.kwh), owedP = Math.max(0, d.p - pd.p);
+    if (owedKwh < 0.05) { owedKwh = 0; owedP = 0; }
+    return { date: k, kwh: round_(d.kwh, 1), p: Math.round(d.p), paidKwh: round_(pd.kwh, 1), paidP: Math.round(pd.p), paidAt: pd.t || null, owedKwh: round_(owedKwh, 1), owedP: Math.round(owedP), status: owedKwh === 0 && d.kwh > 0 ? 'paid' : pd.kwh > 0 ? 'part' : 'owed' };
+  }).filter(function (d) { return d.kwh > 0; });
+}
+
+/** The charging for the Cars tab: last 7 days, plus every stored day with what is paid and what is owed. null when nothing is stored. */
 function zappiWeek_(now) {
-  var sh = sheet_('ZappiHours'), last = sh.getLastRow(); if (last < 2) return null;
-  var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_(), rows = [];
-  var fromKey = from; sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { var k = zappiDateKey_(r[0], sh); if (k >= fromKey) rows.push({ date: k, hr: Number(r[1]), boostKwh: Number(r[2]) || 0, divertKwh: Number(r[3]) || 0 }); });
-  if (!rows.length) return null;
-  var t = zappiCost_(rows, function (m) { return { imp: ctx.rateAt(m), exp: ctx.expAt(m, ms) }; }), days = {};
-  rows.forEach(function (r) { var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0 }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr); d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * ctx.rateAt(m) + r.divertKwh * ctx.expAt(m, ms); });
-  return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from, days: Object.keys(days).sort().map(function (k) { return [k, round_(days[k].kwh, 1), Math.round(days[k].p)]; }) };
+  var all = zappiRowsAll_(); if (!all.length) return null;
+  var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_();
+  var priceFn = function (m) { return { imp: ctx.rateAt(m), exp: ctx.expAt(m, ms) }; };
+  var rows = all.filter(function (r) { return r.date >= from; }); if (!rows.length) rows = all.slice(-24);
+  var t = zappiCost_(rows, priceFn), ledger = zappiLedger_(all, priceFn, zappiPaidMap_()), owedP = 0, owedKwh = 0, paidP = 0, paidKwh = 0;
+  ledger.forEach(function (d) { owedP += d.owedP; owedKwh += d.owedKwh; paidP += d.paidP; paidKwh += Math.min(d.paidKwh, d.kwh); });
+  var wk = zappiLedger_(rows, priceFn, null);
+  return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from,
+    days: wk.map(function (d) { return [d.date, d.kwh, d.p]; }), ledger: ledger, owedP: owedP, owedKwh: round_(owedKwh, 1), paidP: paidP, paidKwh: round_(paidKwh, 1), firstDay: ledger.length ? ledger[0].date : null };
+}
+
+/** Owner only: mark days as paid ('all' or a list of yyyy-mm-dd). Stores what was owed at that moment. Returns the refreshed Cars model. */
+function zappiMarkPaid(dates) {
+  requireOwner_();
+  var now = new Date(), week = zappiWeek_(now); if (!week) throw new Error('No charging has been read yet');
+  var want = dates === 'all' ? null : [].concat(dates || []).map(String);
+  if (want) want.forEach(function (d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Bad date'); });
+  var rows = week.ledger.filter(function (d) { return d.owedKwh > 0 && (!want || want.indexOf(d.date) >= 0); }).map(function (d) { return [d.date, d.owedKwh, d.owedP, now.getTime()]; });
+  if (!rows.length) return getCars('');
+  var sh = sheet_('ZappiPaid'); if (sh.getLastRow() < 1) sh.appendRow(['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms']);
+  var at = sh.getLastRow() + 1;
+  sh.getRange(at, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(at, 1, rows.length, 4).setValues(rows);
+  try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
+  return getCars('');
+}
+
+/** Owner only: take a day back to unpaid (undo a mistaken tap). */
+function zappiUnpay(date) {
+  requireOwner_();
+  var d = String(date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Bad date');
+  var sh = sheet_('ZappiPaid'), last = sh.getLastRow();
+  if (last >= 2) { var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (zappiDateKey_(v[i][0], sh) === d) sh.deleteRows(i + 2, 1); }
+  try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
+  return getCars('');
 }
 
 
@@ -6112,7 +6177,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
