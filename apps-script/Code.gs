@@ -2300,9 +2300,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '308';
-var BUILD_ID = 'df515711e2';
-var BUILD_TIME = '2026-11-30 12:49 UTC';
+var BUILD_NO = '309';
+var BUILD_ID = 'ab259d3e7d';
+var BUILD_TIME = '2026-11-30 13:03 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5344,16 +5344,16 @@ function stateShareIfDue_(now) {
 /** Once per half hour: archive ONE older day, walking back from the first archived day to ARCHIVE_FIRST (default 29 Oct 2026), so history before the archive began is kept too. Stops at the first day with no readings. */
 function archiveBackfillIfDue_(now) {
   if (!ghConfigured_()) return 0;
-  var props = PropertiesService.getScriptProperties(); if (props.getProperty('CAP_BACKFILL_DONE')) return 0;
+  var props = PropertiesService.getScriptProperties(); if (props.getProperty('CAP_BACKFILL2_DONE')) return 0;
   var first = props.getProperty('ARCHIVE_FIRST') || '2026-10-29', t0 = new Date().getTime(), n = 0;
   while (n < 8 && new Date().getTime() - t0 < 45e3) {
-    var cur = props.getProperty('CAP_BACKFILL') || '2026-11-27', d = localDate_(dayStartMs_(cur) - 12 * 3600e3);
-    if (d < first) { props.setProperty('CAP_BACKFILL_DONE', '1'); log_('INFO', 'History copy finished at ' + cur); break; }
+    var cur = props.getProperty('CAP_BACKFILL2') || '2026-11-30', d = localDate_(dayStartMs_(cur) - 12 * 3600e3);
+    if (d < first) { props.setProperty('CAP_BACKFILL2_DONE', '1'); log_('INFO', 'History copy finished at ' + cur); break; }
     var o = archiveDayBuild_(d);
-    if (!o.Readings || !o.Readings.length) { props.setProperty('CAP_BACKFILL_DONE', '1'); log_('INFO', 'History copy finished: no readings before ' + cur); break; }
+    if ((!o.Readings || !o.Readings.length) && !(o.ReadingsHist && o.ReadingsHist.length) && !o.dayPack && !(o.Summerhouse && o.Summerhouse.length)) { props.setProperty('CAP_BACKFILL2_DONE', '1'); log_('INFO', 'History copy finished: no readings before ' + cur); break; }
     o.backfilled = true;
     ghWriteJson_('archive/' + d + '.json', o, 'Archive ' + d + ' (history)', true);
-    props.setProperty('CAP_BACKFILL', d); n++;
+    props.setProperty('CAP_BACKFILL2', d); n++;
   }
   return n;
 }
