@@ -2300,9 +2300,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '309';
-var BUILD_ID = 'ab259d3e7d';
-var BUILD_TIME = '2026-11-30 13:03 UTC';
+var BUILD_NO = '310';
+var BUILD_ID = '6ea445ad69';
+var BUILD_TIME = '2026-11-30 13:15 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4516,7 +4516,7 @@ function projCfg_() {
 function projDaily_(now) {
   var sh = sheet_('UsageDaily'), last = sh.getLastRow(), have = {}, rows = [], first = dayStartMs_(CONFIG.tariffs[0].from);
   if (last >= 2) sh.getRange(2, 1, last - 1, 6).getValues().forEach(function (r) {
-    var ms = Number(r[0]); if (!ms) return; have[ms] = 1; rows.push({ ms: ms, imp: Number(r[1]), exp: Number(r[2]), pv: Number(r[3]), load: Number(r[4]) });
+    var ms = Number(r[0]); if (!ms || have[ms]) return; have[ms] = 1;   // a day stored twice (two runs at once) counts once rows.push({ ms: ms, imp: Number(r[1]), exp: Number(r[2]), pv: Number(r[3]), load: Number(r[4]) });
   });
   var d = localDate_(now), tries = 0, t0 = new Date().getTime(), add = [];
   while (tries < 40 && new Date().getTime() - t0 < 100e3) {
@@ -5346,7 +5346,7 @@ function archiveBackfillIfDue_(now) {
   if (!ghConfigured_()) return 0;
   var props = PropertiesService.getScriptProperties(); if (props.getProperty('CAP_BACKFILL2_DONE')) return 0;
   var first = props.getProperty('ARCHIVE_FIRST') || '2026-10-29', t0 = new Date().getTime(), n = 0;
-  while (n < 8 && new Date().getTime() - t0 < 45e3) {
+  while (n < 8 && new Date().getTime() - t0 < 100e3) {
     var cur = props.getProperty('CAP_BACKFILL2') || '2026-11-30', d = localDate_(dayStartMs_(cur) - 12 * 3600e3);
     if (d < first) { props.setProperty('CAP_BACKFILL2_DONE', '1'); log_('INFO', 'History copy finished at ' + cur); break; }
     var o = archiveDayBuild_(d);
