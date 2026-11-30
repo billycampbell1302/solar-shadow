@@ -26,6 +26,20 @@ jobs:
       - name: Decompile if not cached
         run: |
           [ -d out/sources ] && echo cached || { curl -sSL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip && unzip -q jadx.zip -d jadx && jadx/bin/jadx -j 4 --no-res --show-bad-code -d out base.apk > /dev/null 2>&1 || true; }
+      - uses: actions/cache@v4
+        with:
+          path: smali
+          key: smali-tapo-${{ hashFiles('base.apk') }}
+      - name: Smali if not cached
+        run: |
+          [ -d smali ] && echo cached || { curl -sSL -o baksmali.jar https://github.com/baksmali/smali/releases/download/3.0.9/baksmali-3.0.9-fat-release.jar 2>/dev/null || curl -sSL -o baksmali.jar https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar; mkdir -p dex smali; cd dex && unzip -q ../base.apk 'classes*.dex' && cd ..; for d in dex/*.dex; do java -jar baksmali.jar d "$d" -o smali/$(basename $d .dex) || true; done; du -sh smali; }
+      - name: Smali query
+        env: { P: '${{ inputs.pattern }}' }
+        run: |
+          set +e; mkdir -p study/smali
+          grep -rlE "$P" smali | head -60 > study/smali-files.txt
+          while read f; do mkdir -p "study/$(dirname "$f")"; cp "$f" "study/$f"; done < study/smali-files.txt
+          wc -l study/smali-files.txt
       - name: Query
         env: { P: '${{ inputs.pattern }}', F: '${{ inputs.files }}', ALL: '${{ inputs.all }}' }
         run: |
