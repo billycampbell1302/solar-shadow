@@ -25,7 +25,9 @@ jobs:
           for so in nat/lib/*/*.so; do c=$(strings -n 6 "$so" | grep -ciE "cloudgateway|app-cloudgateway|tpap|spake|securePassthrough|/v1/things"); [ "$c" -gt 0 ] && echo "$(basename $so): $c" && strings -n 6 "$so" | grep -iE "cloudgateway|wss://|tpap|spake|securePassthrough|/v1/things|Sec-WebSocket|ut\||app-cid" | sort -u | head -80 > "hits/so-$(basename $so).txt"; done; true
       - uses: actions/cache@v4
         id: jx
-        with: { path: out, key: jadx-tapo-${{ hashFiles('base.apk') }} }
+        with:
+          path: out
+          key: jadx-tapo-${{ hashFiles('base.apk') }}
       - name: Decompile (jadx)
         run: |
           curl -sSL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip && unzip -q jadx.zip -d jadx
