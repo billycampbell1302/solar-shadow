@@ -1541,7 +1541,7 @@ function alert_(subject, body) {
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
 }
 
-function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); try { warmCaches_(); } catch (e) {} return r; }
+function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
   try { ensureRescore_(); ensureLossFit_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '334';
-var BUILD_ID = '1b86247b92';
-var BUILD_TIME = '2026-11-30 16:12 UTC';
+var BUILD_NO = '335';
+var BUILD_ID = '8c2e6f9561';
+var BUILD_TIME = '2026-11-30 16:33 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5344,7 +5344,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -6222,73 +6222,174 @@ function zappiUnpay(date) {
 
 // ======== Tapo.gs ========
 /**
- * Tapo.gs - TEST of reading Dad's Tapo plugs through TP-Link's online service (no device at the house needed).
- * READ-ONLY by construction: the only requests are the account login, the device list, and "passthrough" questions to a plug that are on the
- * read list below (device info, power now, energy). Nothing can switch a plug. TP-Link does not officially offer this for Tapo plugs and has been
- * blocking it on newer ones, so the test reports exactly what worked and what was refused.
- * Settings (entered by Billy in Setup): TAPO_EMAIL, TAPO_PASSWORD (the Tapo app login). Never logged or shown.
+ * Tapo.gs - reading Dad's Tapo plugs (power now, energy today) through TP-Link's online service, with no device at the house.
+ *
+ * READ-ONLY by construction. The lock below lets through only: the account sign-in calls, the device list, the look-up of the account's
+ * IoT server, and two GETs on that server (the list of devices and one device's energy usage). Nothing that writes to a plug (shadows,
+ * services, passthrough) can be sent.
+ *
+ * UNOFFICIAL. TP-Link does not publish this. The protocol (endpoints, the request signing, and the app-level keys taken from TP-Link's
+ * Android app) follows public open-source clients: github.com/piekstra/tplink-cloud-api and github.com/vicmiletsky/Tapo. Dad's plugs sit on
+ * TP-Link's newer IoT platform: the old service lists them as offline (-20571), the IoT server answers them. If TP-Link changes this,
+ * readings stop and the test says why; nothing else in the app is affected.
+ *
+ * Settings (entered by Billy in Setup): TAPO_EMAIL, TAPO_PASSWORD, and TAPO_CODE only if TP-Link emails a verification code.
  */
-var TAPO_CLOUD = 'https://wap.tplinkcloud.com';
-var TAPO_READ = ['get_device_info', 'get_current_power', 'get_energy_usage'];
+var TAPO_HOST = 'https://n-wap.i.tplinkcloud.com';
+var TAPO_APP = 'TP-Link_Tapo_Android', TAPO_VER = '3.4.451';
+var TAPO_AK = '4d11b6b9d5ea4d19a829adbb9714b057', TAPO_SK = '6ed7d97f3e73467f8a5bab90b577ba4c';   // app-level keys (identify the app, not the user)
+var TAPO_SIGN_TS = '9999999999';
+var TAPO_NBU_SERVICE = 'nbu.iot-app-server.app-v2';
+var TAPO_V2_PATHS = ['/api/v2/account/getAccountStatusAndUrl', '/api/v2/account/login', '/api/v2/account/refreshToken', '/api/v2/account/getEmailVC4TerminalMFA',
+  '/api/v2/account/checkMFACodeAndLogin', '/api/v2/common/getDeviceListByPage', '/api/v2/common/getAppServiceUrl'];
 
-function tapoPost_(url, body) {
-  if (!/^https:\/\/([a-z0-9-]+\.)*tplinkcloud\.com(\/|\?|$)/.test(url)) throw new Error('Tapo lock: only TP-Link\'s own service may be called');
-  var m = body && body.method;
-  if (['login', 'getDeviceList', 'passthrough'].indexOf(m) < 0) throw new Error('Tapo lock: ' + m + ' is not allowed');
-  if (m === 'passthrough') { var rq = body.params && body.params.requestData, rm = typeof rq === 'string' ? (parseJson_(rq, {}) || {}).method : rq && rq.method; if (TAPO_READ.indexOf(rm) < 0) throw new Error('Tapo lock: only reading is allowed'); }
-  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+function tapoHostOk_(url) { return /^https:\/\/([a-z0-9-]+\.)*(tplinkcloud\.com|tplinknbu\.com)(\/|\?|$)/i.test(String(url || '')); }
+function tapoTerm_() { var p = PropertiesService.getScriptProperties(), t = p.getProperty('TAPO_UUID'); if (!t) { t = Utilities.getUuid(); p.setProperty('TAPO_UUID', t); } return t; }
+function tapoHex_(bytes) { return bytes.map(function (b) { return ((b & 255) + 256).toString(16).slice(1); }).join(''); }
+
+/** Pure: the signing headers for a V2 request (Content-MD5 and X-Authorization). nonce given for tests. */
+function tapoSign_(bodyJson, path, nonce) {
+  var md5 = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bodyJson, Utilities.Charset.UTF_8));
+  var n = nonce || Utilities.getUuid(), s = md5 + '\n' + TAPO_SIGN_TS + '\n' + n + '\n' + path;
+  var sig = tapoHex_(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, s, TAPO_SK, Utilities.Charset.UTF_8));
+  return { 'Content-MD5': md5, 'X-Authorization': 'Timestamp=' + TAPO_SIGN_TS + ', Nonce=' + n + ', AccessKey=' + TAPO_AK + ', Signature=' + sig };
+}
+
+/** One signed V2 POST. Only the paths on the list, only on TP-Link's own hosts. */
+function tapoV2_(base, path, body, token) {
+  if (!tapoHostOk_(base)) throw new Error('Tapo lock: only TP-Link\'s own service may be called');
+  if (TAPO_V2_PATHS.indexOf(path) < 0) throw new Error('Tapo lock: ' + path + ' is not allowed');
+  var q = { appName: TAPO_APP, appVer: TAPO_VER, netType: 'wifi', termID: tapoTerm_(), ospf: 'Android 14', brand: 'TPLINK', locale: 'en_US', model: 'Pixel', termName: 'Pixel', termMeta: 'Pixel' };
+  if (token) q.token = token;
+  var qs = Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'), bj = JSON.stringify(body);
+  var h = tapoSign_(bj, path); h['User-Agent'] = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
+  var res = UrlFetchApp.fetch(base.replace(/\/$/, '') + path + '?' + qs, { method: 'post', contentType: 'application/json;charset=UTF-8', payload: bj, headers: h, muteHttpExceptions: true });
   var j = parseJson_(res.getContentText(), null);
-  if (!j) throw new Error('TP-Link HTTP ' + res.getResponseCode() + ' (not understood)');
+  if (!j) throw new Error('TP-Link HTTP ' + res.getResponseCode() + ' on ' + path.split('/').pop());
   return j;
 }
 
-function tapoToken_(fresh) {
-  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), t = parseJson_(props.getProperty('TAPO_TOKEN'), null);
-  if (!fresh && t && t.token && now - t.at < 6 * 3600e3) return t.token;
-  var email = prop_('TAPO_EMAIL'), pw = prop_('TAPO_PASSWORD'); if (!email || !pw) throw new Error('Save the Tapo app email and password in Setup first');
-  var uuid = props.getProperty('TAPO_UUID'); if (!uuid) { uuid = Utilities.getUuid(); props.setProperty('TAPO_UUID', uuid); }
-  var j = tapoPost_(TAPO_CLOUD, { method: 'login', params: { appType: 'Tapo_Android', cloudUserName: email, cloudPassword: pw, terminalUUID: uuid } });
-  if (j.error_code !== 0 || !j.result || !j.result.token) throw new Error('TP-Link refused the login (code ' + j.error_code + (j.msg ? ': ' + String(j.msg).slice(0, 80) : '') + ')');
-  props.setProperty('TAPO_TOKEN', JSON.stringify({ token: j.result.token, at: now }));
-  return j.result.token;
+/** One GET on the account's IoT server. Only the device list and one device's usage. */
+function tapoNbu_(nbu, path, token) {
+  if (!tapoHostOk_(nbu)) throw new Error('Tapo lock: IoT server is not TP-Link\'s');
+  if (!/^\/v1\/things(\?page=0|\/[A-Za-z0-9_%-]+\/usage)$/.test(path)) throw new Error('Tapo lock: ' + path + ' is not a read');
+  var res = UrlFetchApp.fetch(nbu.replace(/\/$/, '') + path, { method: 'get', muteHttpExceptions: true,
+    headers: { Authorization: 'ut|' + token, 'app-cid': 'app:' + TAPO_APP + ':' + tapoTerm_(), 'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)' } });
+  var code = res.getResponseCode(), j = parseJson_(res.getContentText(), null);
+  if (Array.isArray(j)) j = { data: j };
+  if (code === 401 || code === 403) { PropertiesService.getScriptProperties().deleteProperty('TAPO_SESSION'); throw new Error('TP-Link refused the sign-in token (HTTP ' + code + '); it signs in again next time'); }
+  if (code === 408 || code === 504) throw new Error('the plug did not answer (HTTP ' + code + ')');
+  if (code !== 200) throw new Error('IoT server HTTP ' + code + (j && (j.msg || j.message) ? ': ' + String(j.msg || j.message).slice(0, 80) : ''));
+  return j || {};
 }
 
-function tapoName_(a) { try { var s = Utilities.newBlob(Utilities.base64Decode(a)).getDataAsString(); return /^[\x20-\x7E -￿]+$/.test(s) ? s : a; } catch (e) { return a; } }
+function tapoInner_(r) { var v = r && r.errorCode; if (v === undefined || v === null) return null; var n = Number(v); return isNaN(n) ? null : n; }
 
-/** Setup button: log in, list the plugs, and ask each one (read-only) for its info, power now and energy. Reports what worked. */
+/**
+ * Signs in (or reuses the saved session). When TP-Link wants an emailed code it asks for one and throws a plain message; once the code is
+ * saved in Setup (TAPO_CODE) the next run finishes the sign-in and forgets the code. Returns { token, host }.
+ */
+function tapoSession_() {
+  var props = PropertiesService.getScriptProperties(), s = parseJson_(props.getProperty('TAPO_SESSION'), null), now = new Date().getTime();
+  if (s && s.token && now - s.at < 20 * 3600e3) return s;
+  var email = prop_('TAPO_EMAIL'), pw = prop_('TAPO_PASSWORD'); if (!email || !pw) throw new Error('Save the Tapo app email and password in Setup first');
+  var host = TAPO_HOST, term = tapoTerm_();
+  if (s && s.refresh) {
+    try { var rf = tapoV2_(s.host, '/api/v2/account/refreshToken', { appType: TAPO_APP, refreshToken: s.refresh, terminalUUID: term });
+      if (rf.error_code === 0 && rf.result && rf.result.token) { s.token = rf.result.token; s.refresh = rf.result.refreshToken || s.refresh; s.at = now; props.setProperty('TAPO_SESSION', JSON.stringify(s)); return s; } } catch (e) { /* fall back to a full sign-in */ }
+  }
+  var st = tapoV2_(TAPO_HOST, '/api/v2/account/getAccountStatusAndUrl', { appType: TAPO_APP, cloudUserName: email });
+  if (st.error_code === 0 && st.result) host = st.result.appServerUrlV2 || st.result.appServerUrl || TAPO_HOST;
+  if (!tapoHostOk_(host)) host = TAPO_HOST;
+  var code = String(prop_('TAPO_CODE', '') || '').trim(), mfa = parseJson_(props.getProperty('TAPO_MFA'), null), lj;
+  if (code && mfa) {
+    var legacy = { appType: TAPO_APP, cloudPassword: pw, cloudUserName: email, code: code, terminalUUID: term };
+    var full = Object.assign({}, legacy, mfa.pid ? { mfaProcessId: mfa.pid, mfaType: 1, terminalBindEnabled: true, supportBindAccount: false } : {});
+    lj = tapoV2_(mfa.host || host, '/api/v2/account/checkMFACodeAndLogin', full);
+    if (!(lj.error_code === 0 && lj.result && lj.result.token) && mfa.pid) lj = tapoV2_(mfa.host || host, '/api/v2/account/checkMFACodeAndLogin', legacy);
+    props.deleteProperty('TAPO_CODE'); props.deleteProperty('TAPO_MFA');
+    if (!(lj.error_code === 0 && lj.result && lj.result.token)) throw new Error('TP-Link did not accept the verification code (' + (lj.error_code || tapoInner_(lj.result)) + '). Press the test again to get a new code.');
+  } else {
+    lj = tapoV2_(host, '/api/v2/account/login', { appType: TAPO_APP, appVersion: TAPO_VER, cloudPassword: pw, cloudUserName: email, platform: 'Android', refreshTokenNeeded: true,
+      supportBindAccount: false, terminalUUID: term, terminalName: 'Pixel', terminalMeta: 'Pixel' });
+    var r = lj.result || {}, inner = tapoInner_(r);
+    if (!(lj.error_code === 0 && r.token)) {
+      var pid = r.mfaProcessId || r.MFAProcessId;
+      if (lj.error_code === -20677 || inner === -20677 || pid) {
+        props.setProperty('TAPO_MFA', JSON.stringify({ pid: pid || null, host: host, at: now }));
+        try { tapoV2_(host, '/api/v2/account/getEmailVC4TerminalMFA', { appType: TAPO_APP, cloudUserName: email, cloudPassword: pw, terminalUUID: term, locale: 'en_US' }); } catch (e2) { /* the login may already have sent it */ }
+        throw new Error('TP-Link has emailed a verification code to the Tapo account\'s email. Type it into Setup, "Tapo verification code", save, and press the test again.');
+      }
+      var why = lj.error_code !== 0 ? lj.error_code : inner;
+      if (why === -20601) throw new Error('TP-Link says the Tapo email or password is wrong (-20601)');
+      if (why === -20661 || why === -20675) throw new Error('TP-Link has locked sign-ins for a while (' + why + '). Wait, then try again.');
+      throw new Error('TP-Link refused the sign-in (' + why + ')');
+    }
+  }
+  s = { token: lj.result.token, refresh: lj.result.refreshToken || null, host: host, at: now };
+  props.setProperty('TAPO_SESSION', JSON.stringify(s));
+  return s;
+}
+
+function tapoNbuUrl_(s) {
+  var props = PropertiesService.getScriptProperties(), u = props.getProperty('TAPO_NBU');
+  if (u && tapoHostOk_(u)) return u;
+  var j = tapoV2_(s.host, '/api/v2/common/getAppServiceUrl', { serviceIds: [TAPO_NBU_SERVICE] }, s.token);
+  u = j.error_code === 0 && j.result && j.result.serviceUrls ? j.result.serviceUrls[TAPO_NBU_SERVICE] : null;
+  if (!u || !tapoHostOk_(u)) throw new Error('TP-Link did not name an IoT server for this account (' + j.error_code + ')');
+  u = String(u).replace(/\/$/, ''); props.setProperty('TAPO_NBU', u); return u;
+}
+
+function tapoName_(a) { try { var s = Utilities.newBlob(Utilities.base64Decode(a)).getDataAsString(); return /^[\x20-\x7E -￿]+$/.test(s) && s.trim() ? s : a; } catch (e) { return a; } }
+
+/** The plugs on the account: [{ id, name, model, iot }]. */
+function tapoPlugs_(s) {
+  var j = tapoV2_(s.host, '/api/v2/common/getDeviceListByPage', { deviceTypeList: ['SMART.TAPOPLUG'], index: 0, limit: 20 }, s.token);
+  if (j.error_code !== 0) throw new Error('TP-Link would not list the plugs (' + j.error_code + ')');
+  return ((j.result && j.result.deviceList) || []).map(function (d) { return { id: d.deviceId, name: tapoName_(d.alias || d.deviceName || d.deviceId), model: d.deviceModel || '', iot: String(d.accessPlatform || '').toUpperCase() === 'IOT' }; });
+}
+
+/** Pure: power (W) and energy today (kWh) from a usage answer, wherever TP-Link nests it. */
+function tapoReading_(ans) {
+  function find(v, depth) { if (!v || typeof v !== 'object') return null; if (v.current_power !== undefined || v.today_energy !== undefined || v.power_mw !== undefined) return v; if (depth > 2) return null; for (var k in v) { var f = find(v[k], depth + 1); if (f) return f; } return null; }
+  var u = find(ans, 0); if (!u) return null;
+  var mw = u.current_power !== undefined ? Number(u.current_power) : Number(u.power_mw);
+  return { w: isNaN(mw) ? null : Math.round(mw / 1000 * 10) / 10, todayKwh: u.today_energy === undefined ? null : Math.round(Number(u.today_energy)) / 1000, monthKwh: u.month_energy === undefined ? null : Math.round(Number(u.month_energy)) / 1000 };
+}
+
+/** Setup button: sign in, list the plugs, read each one's power and energy today. Read only. */
 function tapoTest() {
-  var token = tapoToken_(true), out = [];
-  var dl = tapoPost_(TAPO_CLOUD + '?token=' + encodeURIComponent(token), { method: 'getDeviceList' });
-  if (dl.error_code !== 0) return 'Logged in, but TP-Link would not list the devices (code ' + dl.error_code + ').';
-  var devs = ((dl.result && dl.result.deviceList) || []).filter(function (d) { return /PLUG/i.test(d.deviceType || '') || /^P1/.test(d.deviceModel || ''); });
-  out.push('Logged in. TP-Link lists ' + devs.length + ' plug' + (devs.length === 1 ? '' : 's') + '.');
-  var keep = [];
-  devs.forEach(function (d) {
-    var name = tapoName_(d.alias || ''), url = (d.appServerUrl || TAPO_CLOUD) + '?token=' + encodeURIComponent(token), got = [];
-    keep.push({ id: d.deviceId, name: name, model: d.deviceModel, url: d.appServerUrl || TAPO_CLOUD });
-    TAPO_READ.forEach(function (rm) {
-      var ok = null, why = '';
-      [{ method: rm }, JSON.stringify({ method: rm })].some(function (rq) {
-        try {
-          var j = tapoPost_(url, { method: 'passthrough', params: { deviceId: d.deviceId, requestData: rq } });
-          if (j.error_code !== 0) { why = 'code ' + j.error_code; return false; }
-          var r = j.result && j.result.responseData; r = typeof r === 'string' ? parseJson_(r, r) : r;
-          if (r && r.error_code && r.error_code !== 0) { why = 'plug said ' + r.error_code; return false; }
-          ok = r && (r.result || r); return true;
-        } catch (e) { why = String(e.message).slice(0, 60); return false; }
-      });
-      if (ok) {
-        if (rm === 'get_current_power') got.push('power now ' + (ok.current_power !== undefined ? ok.current_power + ' W' : JSON.stringify(ok).slice(0, 60)));
-        else if (rm === 'get_energy_usage') got.push('energy today ' + (ok.today_energy !== undefined ? (ok.today_energy / 1000).toFixed(2) + ' kWh' : JSON.stringify(ok).slice(0, 60)));
-        else got.push('info ok');
-      } else got.push(rm.replace('get_', '').replace(/_/g, ' ') + ' refused (' + why + ')');
-    });
-    out.push(name + ' (' + (d.deviceModel || '?') + (d.status === 1 ? ', online' : ', offline?') + '): ' + got.join('; ') + '.');
+  var s = tapoSession_(), out = ['Signed in to TP-Link (newer service).'];
+  var plugs = tapoPlugs_(s), nbu = null;
+  out.push('Plugs on the account: ' + plugs.length + '.');
+  try { nbu = tapoNbuUrl_(s); out.push('IoT server found.'); } catch (e) { out.push('No IoT server: ' + e.message); }
+  var ok = 0;
+  plugs.forEach(function (p) {
+    if (!nbu) { out.push(p.name + ': cannot be read without the IoT server.'); return; }
+    try {
+      var r = tapoReading_(tapoNbu_(nbu, '/v1/things/' + encodeURIComponent(p.id) + '/usage', s.token));
+      if (r) { ok++; out.push(p.name + ' (' + p.model + '): ' + (r.w === null ? '?' : r.w + ' W now') + ', ' + (r.todayKwh === null ? '?' : r.todayKwh.toFixed(2) + ' kWh today') + '.'); }
+      else out.push(p.name + ': answered, but with no energy figures.');
+    } catch (e3) { out.push(p.name + ': ' + String(e3.message).slice(0, 100) + '.'); }
   });
-  PropertiesService.getScriptProperties().setProperty('TAPO_DEVICES', JSON.stringify(keep));
-  var anyOk = out.some(function (s) { return /power now \d|energy today \d/.test(s); });
-  out.push(anyOk ? 'It works: the app can read these plugs online. Tell Claude, and the readings get added to the app.' : 'TP-Link would not pass the questions on to the plugs, so this route is blocked for these plugs. The plugs need a device at the house instead.');
+  PropertiesService.getScriptProperties().setProperty('TAPO_DEVICES', JSON.stringify(plugs));
+  out.push(ok ? 'It works: ' + ok + ' of ' + plugs.length + ' plugs read. They are now read with each 10-minute reading.' : 'No plug gave a reading this way.');
+  if (ok) PropertiesService.getScriptProperties().setProperty('TAPO_OK', '1');
   return out.join('\n');
+}
+
+/** Every reading (10 minutes), once the test has worked: save each plug's power and energy today to the Plugs tab. Never throws. */
+function tapoCaptureSafe_() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('TAPO_OK') !== '1' || !prop_('TAPO_EMAIL')) return;
+    if (new Date().getTime() - Number(props.getProperty('TAPO_FAIL_AT') || 0) < 30 * 60e3) return;
+    var s = tapoSession_(), nbu = tapoNbuUrl_(s), plugs = parseJson_(props.getProperty('TAPO_DEVICES'), null) || tapoPlugs_(s), now = new Date(), rows = [];
+    plugs.forEach(function (p) {
+      try { var r = tapoReading_(tapoNbu_(nbu, '/v1/things/' + encodeURIComponent(p.id) + '/usage', s.token)); if (r) rows.push([now, p.name, r.w === null ? '' : r.w, r.todayKwh === null ? '' : r.todayKwh, r.monthKwh === null ? '' : r.monthKwh]); } catch (e) { /* one plug missing is fine */ }
+    });
+    if (rows.length) { var sh = sheet_('Plugs'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'plug', 'power_w', 'today_kwh', 'month_kwh']); sh.getRange(sh.getLastRow() + 1, 1, rows.length, 5).setValues(rows); props.deleteProperty('TAPO_FAIL_AT'); }
+  } catch (e2) { PropertiesService.getScriptProperties().setProperty('TAPO_FAIL_AT', String(new Date().getTime())); log_('WARN', 'Tapo plugs: ' + String(e2.message).slice(0, 140)); }
 }
 
 
@@ -6852,6 +6953,7 @@ var SETTINGS = [
   { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },
   { name: 'TAPO_EMAIL', label: 'Tapo app email', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The email the Tapo app signs in with. Used only to read the plugs.' },
   { name: 'TAPO_PASSWORD', label: 'Tapo app password', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The Tapo app password. Stored privately, never shown again. Then press Test the Tapo plugs in Tools.' },
+  { name: 'TAPO_CODE', label: 'Tapo verification code', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'Only if the test says TP-Link has emailed a code: type the code here, save, and press the test again. It is used once and then forgotten.' },
   { name: 'ZAPPI_HUB', label: 'myenergi hub serial number', group: 'Zappi (charging history, optional)', secret: true, help: 'The 8-digit hub serial from the myenergi app (Dad, as account holder).' },
   { name: 'ZAPPI_KEY', label: 'myenergi API key', group: 'Zappi (charging history, optional)', secret: true, help: 'Made by the account holder in the myenergi app. Reads only. Treat it like a password.' },
   { name: 'ZAPPI_CAR', label: 'Car the Zappi charges', group: 'Zappi (charging history, optional)', pattern: '^(billy|dad)$', help: 'billy or dad (empty = billy). The Zappi cannot tell cars apart, so its charging is billed to this one.' },
@@ -6905,7 +7007,7 @@ var SETUP_ACTIONS = {
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
-  tapoTest: { label: 'Test the Tapo plugs', help: 'Logs in to TP-Link with the Tapo app login, lists the plugs and asks each one, read only, for its power and energy. Shows what worked and what TP-Link refused.' },
+  tapoTest: { label: 'Test the Tapo plugs', help: 'Signs in to TP-Link with the Tapo app login, lists the plugs and reads each one\'s power and energy today (read only, never switches them). If TP-Link emails a code, enter it in Tapo verification code and press again. Once it works the plugs are read every 10 minutes.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
   swapStrings: { label: 'Swap east and west panel strings', help: 'Only if the Solar tab says the strings look swapped. Treats the inverter\'s first string as the other roof and swaps the saved roof readings to match, so the forecast learns the right roof. Press again to undo.' },
