@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'ff25a0c65d', u = new URL(location.href);
+    var id = 'beed191515', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -532,59 +532,59 @@
   #viewSetup .card:not(.headline) { padding:14px; } }
 
   /* Summerhouse tab */
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop { display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
-  @media (min-width:860px) { :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop { grid-template-columns:1fr 1fr; } }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shcard { margin-top:12px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shin-fade, :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop > .card, :is(#viewSh, #viewCar, #viewLog, #viewDash) .shcard { animation:shfade .45s ease both; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shtop > .card:nth-child(2) { animation-delay:.06s; } :is(#viewSh, #viewCar, #viewLog, #viewDash) #shPlan { animation-delay:.1s; } :is(#viewSh, #viewCar, #viewLog, #viewDash) #shWeek { animation-delay:.14s; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shtop { display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
+  @media (min-width:860px) { :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shtop { grid-template-columns:1fr 1fr; } }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shcard { margin-top:12px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shin-fade, :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shtop > .card, :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shcard { animation:shfade .45s ease both; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shtop > .card:nth-child(2) { animation-delay:.06s; } :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) #shPlan { animation-delay:.1s; } :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) #shWeek { animation-delay:.14s; }
   @keyframes shfade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .k { font-size:15px; font-weight:650; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .big { font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1.05; font-variant-numeric:tabular-nums; margin-top:4px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .big small { font-size:22px; font-weight:600; color:var(--ink2); margin-left:2px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:99px; background:var(--chip, var(--grid)); color:var(--ink2); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.hot { color:var(--ours); background:color-mix(in srgb, var(--ours) 16%, transparent); } :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.hot .dot { background:var(--ours); animation:shpulse 1.6s ease-in-out infinite; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.on { color:var(--good); background:color-mix(in srgb, var(--good) 14%, transparent); } :is(#viewSh, #viewCar, #viewLog, #viewDash) .pill.on .dot { background:var(--good); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .k { font-size:15px; font-weight:650; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .big { font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1.05; font-variant-numeric:tabular-nums; margin-top:4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .big small { font-size:22px; font-weight:600; color:var(--ink2); margin-left:2px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:99px; background:var(--chip, var(--grid)); color:var(--ink2); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pill.hot { color:var(--ours); background:color-mix(in srgb, var(--ours) 16%, transparent); } :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pill.hot .dot { background:var(--ours); animation:shpulse 1.6s ease-in-out infinite; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pill.on { color:var(--good); background:color-mix(in srgb, var(--good) 14%, transparent); } :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .pill.on .dot { background:var(--good); }
   @keyframes shpulse { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--ours) 55%, transparent); } 50% { box-shadow:0 0 0 6px transparent; } }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale { position:relative; height:10px; border-radius:6px; margin:22px 0 6px; background:linear-gradient(90deg, color-mix(in srgb, var(--solis) 55%, transparent), color-mix(in srgb, var(--ours) 35%, transparent) 55%, var(--ours)); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale .mk { position:absolute; top:-5px; width:20px; height:20px; margin-left:-10px; border-radius:50%; background:var(--surface); border:3px solid var(--ink); transition:left .9s cubic-bezier(.2,.8,.2,1); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale .tg { position:absolute; top:-9px; width:2px; height:28px; margin-left:-1px; background:var(--ink2); border-radius:1px; transition:left .9s cubic-bezier(.2,.8,.2,1); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scale .tg span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--ink2); white-space:nowrap; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .scl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--grid); align-items:baseline; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows > div > :first-child { flex:none; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:normal; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .rows .n { display:block; font-size:12px; color:var(--muted); font-weight:400; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs { display:grid; grid-template-columns:repeat(10,1fr); gap:4px; margin:8px 0 4px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs i { display:block; height:12px; border-radius:3px; background:var(--grid); transform-origin:left; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs i.f { background:var(--ours); animation:shseg .35s ease both; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .segs i.p { background:transparent; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--ours) 70%, transparent); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .scale { position:relative; height:10px; border-radius:6px; margin:22px 0 6px; background:linear-gradient(90deg, color-mix(in srgb, var(--solis) 55%, transparent), color-mix(in srgb, var(--ours) 35%, transparent) 55%, var(--ours)); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .scale .mk { position:absolute; top:-5px; width:20px; height:20px; margin-left:-10px; border-radius:50%; background:var(--surface); border:3px solid var(--ink); transition:left .9s cubic-bezier(.2,.8,.2,1); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .scale .tg { position:absolute; top:-9px; width:2px; height:28px; margin-left:-1px; background:var(--ink2); border-radius:1px; transition:left .9s cubic-bezier(.2,.8,.2,1); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .scale .tg span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--ink2); white-space:nowrap; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .scl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .rows > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--grid); align-items:baseline; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .rows > div > :first-child { flex:none; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .rows .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:normal; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .rows .n { display:block; font-size:12px; color:var(--muted); font-weight:400; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .segs { display:grid; grid-template-columns:repeat(10,1fr); gap:4px; margin:8px 0 4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .segs i { display:block; height:12px; border-radius:3px; background:var(--grid); transform-origin:left; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .segs i.f { background:var(--ours); animation:shseg .35s ease both; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .segs i.p { background:transparent; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--ours) 70%, transparent); }
   @keyframes shseg { from { transform:scaleX(0); opacity:0; } to { transform:none; opacity:1; } }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .battline { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:14px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .battline b { font-size:22px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tl { position:relative; display:flex; height:34px; border-radius:9px; overflow:hidden; margin:14px 0 4px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tl > div { height:100%; display:flex; align-items:center; justify-content:flex-start; padding-left:6px; box-sizing:border-box; font-size:11.5px; font-weight:650; color:#fff; overflow:hidden; white-space:nowrap; border-right:1px solid var(--surface); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tl .now { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; padding:0; background:var(--ink); border:0; border-radius:2px; box-shadow:0 0 0 1.5px var(--surface); animation:shnow 2s ease-in-out infinite; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .battline { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:14px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .battline b { font-size:22px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .tl { position:relative; display:flex; height:34px; border-radius:9px; overflow:hidden; margin:14px 0 4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .tl > div { height:100%; display:flex; align-items:center; justify-content:flex-start; padding-left:6px; box-sizing:border-box; font-size:11.5px; font-weight:650; color:#fff; overflow:hidden; white-space:nowrap; border-right:1px solid var(--surface); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .tl .now { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; padding:0; background:var(--ink); border:0; border-radius:2px; box-shadow:0 0 0 1.5px var(--surface); animation:shnow 2s ease-in-out infinite; }
   @keyframes shnow { 50% { opacity:.45; } }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .tlx { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist { margin-top:10px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist > div { display:grid; grid-template-columns:92px 50px 1fr; gap:6px; padding:7px 4px; border-top:1px solid var(--grid); align-items:start; font-size:14px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist > div.cur { background:color-mix(in srgb, var(--ours) 12%, transparent); border-radius:8px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist .t { font-variant-numeric:tabular-nums; color:var(--ink2); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist .c { font-weight:700; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .blist .w { font-size:12px; color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk { width:100%; border-collapse:collapse; margin-top:8px; font-size:13.5px; table-layout:fixed; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk col.c1 { width:26%; } :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk col.c2 { width:30%; }
-  @media (max-width:560px) { :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk .hx { display:none; } }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:650; text-align:right; padding:6px 4px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk th:first-child, :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk td:first-child { text-align:left; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk td { padding:8px 4px; text-align:right; border-top:1px solid var(--grid); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk tr.off td { color:var(--muted); }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .wk .bar { display:inline-block; height:6px; border-radius:3px; background:var(--ours); vertical-align:middle; margin-right:6px; opacity:.85; transform-origin:right; animation:shseg .5s ease both; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .shmore summary { cursor:pointer; font-weight:650; font-size:14.5px; }
-  :is(#viewSh, #viewCar, #viewLog, #viewDash) .note { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.4; }
-  @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog, #viewDash) * { animation:none !important; transition:none !important; } }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .tlx { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .blist { margin-top:10px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .blist > div { display:grid; grid-template-columns:92px 50px 1fr; gap:6px; padding:7px 4px; border-top:1px solid var(--grid); align-items:start; font-size:14px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .blist > div.cur { background:color-mix(in srgb, var(--ours) 12%, transparent); border-radius:8px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .blist .t { font-variant-numeric:tabular-nums; color:var(--ink2); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .blist .c { font-weight:700; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .blist .w { font-size:12px; color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk { width:100%; border-collapse:collapse; margin-top:8px; font-size:13.5px; table-layout:fixed; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk col.c1 { width:26%; } :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk col.c2 { width:30%; }
+  @media (max-width:560px) { :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk .hx { display:none; } }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:650; text-align:right; padding:6px 4px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk th:first-child, :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk td:first-child { text-align:left; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk td { padding:8px 4px; text-align:right; border-top:1px solid var(--grid); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk tr.off td { color:var(--muted); }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .wk .bar { display:inline-block; height:6px; border-radius:3px; background:var(--ours); vertical-align:middle; margin-right:6px; opacity:.85; transform-origin:right; animation:shseg .5s ease both; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .shmore summary { cursor:pointer; font-weight:650; font-size:14.5px; }
+  :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) .note { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.4; }
+  @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) * { animation:none !important; transition:none !important; } }
   .mdet { margin-top:6px; border-top:1px solid var(--grid); }
   .mdet > summary { cursor:pointer; padding:10px 0 6px; font-weight:600; color:var(--ink2); list-style:none; display:flex; justify-content:space-between; align-items:center; }
   .mdet > summary::-webkit-details-marker { display:none; }
@@ -610,6 +610,13 @@
   #viewDash .chsw .chpane > h2 { display:none; }
   #viewDash .pcard .pk { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; margin-top:10px; }
   #viewDash .pcard .pk > div .l { font-size:12.5px; color:var(--ink2); } #viewDash .pcard .pk > div .n { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } #viewDash .pcard .pk > div .d { font-size:12px; color:var(--muted); }
+  /* Settings */
+  #viewSetup .setcat { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; margin:22px 2px 2px; }
+  #viewSetup .setcat b { font-size:15px; white-space:nowrap; }
+  #viewSetup #healthCard, #viewSetup #auditCard { margin-top:12px !important; } #viewSetup .setcat span { font-size:12.5px; color:var(--muted); }
+  #viewSetup #statHead { font-size:17px; display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; }
+  #viewSetup section > h2 { margin-top:22px; }
+  #viewSetup details.setgrp { animation:shfade .4s ease both; }
   /* Results tab */
   #viewLog .big.neg { color:var(--crit); }
   #viewLog .cmpbars { margin-top:14px; display:grid; gap:8px; }
@@ -892,18 +899,18 @@
   </div>
 
   <div id="viewSetup" hidden>
-    <section><h2>Appearance</h2><div class="sub">Light or dark. Automatic follows the phone.</div><div class="card" style="margin-top:10px"><button class="btn" type="button" id="themeBtn">Appearance</button> <button class="btn" type="button" id="reloadBtn">Get the latest version of the app</button></div></section>
     <section>
-      <h2>Setup</h2>
-      <div class="sub">Everything needed to get going, in one place. Keys are stored privately in this Google project and are never shown again, in the page or in any message.</div>
-      <div class="card" style="margin-top:10px"><h2 style="font-size:14px">Is it running?</h2><ul class="q" id="setupStatus"></ul></div>
+      <h2>Settings</h2>
+      <div class="sub">Everything the app needs, in one place. Keys are stored privately in this Google project and are never shown again.</div>
+      <div class="card shcard" id="statCard"><div class="k" id="statHead">Is everything running?</div><ul class="q" id="setupStatus"></ul></div>
     </section>
+    <section><div id="setupGroups"></div></section>
     <section><h2>Share a view-only link</h2><div class="sub">Gives someone you trust (such as Dad) the live dashboard and nothing else: no keys, no buttons. Anyone with the link can look, so send it privately. Making a new link cancels the old one.</div>
       <div class="card" style="margin-top:10px"><div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="linkMake">Create a new link</button><button class="btn" type="button" id="linkDrop">Remove the link</button></div>
       <div id="linkOut" class="sub" style="margin-top:8px"></div></div></section>
-    <section><h2>Tools</h2><div class="sub">Nothing here can change the inverter or Solis AI. The one thing the app ever sends is the summerhouse heater's own target, unchanged, to wake it.</div>
+    <section><h2>App</h2><div class="sub">Light or dark (Automatic follows the phone), and fetching the newest version.</div><div class="card" style="margin-top:10px"><button class="btn" type="button" id="themeBtn">Appearance</button> <button class="btn" type="button" id="reloadBtn">Get the latest version of the app</button></div></section>
+    <section><h2>Tools</h2><div class="sub">Nothing here can change the inverter or Solis AI. The only thing the app can ever change is the summerhouse heater's target temperature, and only while the heating plan is switched on.</div>
       <div class="card" style="margin-top:10px;padding-top:4px;padding-bottom:4px"><div id="actions"></div></div><div id="actOut"></div></section>
-    <section><h2>Settings</h2><div class="sub">Open a section to change it. Secret values are stored privately and never shown again.</div><div id="setupGroups"></div></section>
     <details class="setgrp"><summary>Fixed settings (in the code)</summary><div class="body"><div class="sub" style="margin:0 0 6px">Shown so you can check them. Ask for a change if any is wrong.</div><ul class="q" id="cfgList"></ul></div></details>
   </div>
   <footer id="foot"></footer>
@@ -1828,8 +1835,9 @@
     S = st; var list = $('setupStatus'); clear(list);
     function li(state, title, detail) { var l = el('li'), ic = el('span', { class: 'ic ' + state }, state === 'good' ? '✓' : state === 'warn' ? '!' : state === 'crit' ? '×' : '–'); ic.setAttribute('aria-hidden', 'true'); l.appendChild(ic); var d = el('div'); d.appendChild(el('b', null, title)); d.appendChild(el('span', { class: 'd' }, detail)); l.appendChild(d); list.appendChild(l); return l; }
     var chips = $('statChips'); if (!chips) { chips = el('div', { id: 'statChips', class: 'statchips' }); list.parentNode.insertBefore(chips, list); } clear(chips);
-    var li0 = li, shortOf = { 'Latest reading': 1, 'Schedule': 1 };
+    var li0 = li, shortOf = { 'Latest reading': 1, 'Schedule': 1 }, nBad = 0;
     li = function (state, title, detail) {
+      if (state === 'crit' || state === 'warn') nBad++;
       if (state === 'good' || state === 'na') { var ch = el('span', { class: 'chip ' + state, title: detail }, (state === 'good' ? '✓ ' : '– ') + title + (state === 'good' && shortOf[title] ? ' · ' + String(detail).replace(/^Running \((\d+) timers\)\.$/, '$1 timers').replace(/\.$/, '') : '')); chips.appendChild(ch); return; }
       li0(state, title, detail);
     };
@@ -1846,8 +1854,9 @@
       var rec = st.recent || [], groups = {}, order = [];
       rec.forEach(function (r) { var k = r.level + '|' + String(r.msg).replace(/\d+ min ago|\d+ minutes?/g, 'N'); if (!groups[k]) { groups[k] = { r: r, n: 0, recovered: r.recovered }; order.push(k); } groups[k].n++; if (!r.recovered) groups[k].recovered = false; });
       var live = order.filter(function (k) { return !groups[k].recovered; });
+      var hd = $('statHead'); if (hd) { clear(hd); var bad = nBad + (live.length ? 1 : 0); hd.appendChild(el('span', null, bad ? 'Needs attention' : 'Everything is running')); var pl = el('span', { class: 'pill ' + (bad ? 'hot' : 'on'), style: 'margin-left:10px;vertical-align:2px' }); pl.appendChild(el('span', { class: 'dot' })); pl.appendChild(el('span', null, bad ? (nBad ? nBad + ' to fix' : '') + (nBad && live.length ? ' · ' : '') + (live.length ? live.length + ' recent warning' + (live.length > 1 ? 's' : '') : '') : 'All connected')); hd.appendChild(pl); }
       if (live.length) {
-        var dl = el('details', { class: 'recent live', open: 'open' }); dl.appendChild(el('summary', null, '! Needs attention (' + live.length + ')'));
+        var dl = el('details', { class: 'recent live', open: 'open' }); dl.appendChild(el('summary', null, 'Recent warnings (' + live.length + ')'));
         live.forEach(function (k) { var g = groups[k]; dl.appendChild(el('div', { class: 'rl' }, (g.r.level === 'ERROR' ? '× ' : '') + hhmm(g.r.time) + '  ' + g.r.msg + (g.n > 1 ? '  (x' + g.n + ')' : ''))); });
         var l3 = el('li', { class: 'wide' }); l3.appendChild(el('span')); l3.appendChild(dl); list.appendChild(l3);
       }
@@ -1884,7 +1893,12 @@
     // settings
     var g = $('setupGroups'); clear(g); var groups = {}, order = [];
     st.items.forEach(function (i) { if (!groups[i.group]) { groups[i.group] = []; order.push(i.group); } groups[i.group].push(i); });
+    var CATS = [['Connections', 'The services the app reads from', /solis|octopus|solcast|tessie|zappi|summerhouse|smart life|github/i], ['House and cars', 'What the plans and comparisons assume', /car|plan assumptions|tariff|daily log|export|battery/i], ['App', 'Alerts, the phone site and extras', /./]];
+    function catOf(n) { for (var ci = 0; ci < CATS.length; ci++) if (CATS[ci][2].test(n)) return ci; return CATS.length - 1; }
+    order = order.map(function (n, i) { return { n: n, c: catOf(n), i: i }; }).sort(function (x, y) { return x.c - y.c || x.i - y.i; }).map(function (x) { return x.n; });
+    var lastCat = -1;
     order.forEach(function (name, gi) {
+      var cat = catOf(name); if (cat !== lastCat) { lastCat = cat; var ch = el('div', { class: 'setcat' }); ch.appendChild(el('b', null, CATS[cat][0])); ch.appendChild(el('span', null, CATS[cat][1])); g.appendChild(ch); }
       var items = groups[name], nSet = items.filter(function (i) { return i.toggle ? i.value === 'true' : i.isSet; }).length;
       var det = el('details', { class: 'setgrp' }), sm = el('summary'), body = el('div', { class: 'body' });
       sm.appendChild(document.createTextNode(name.replace(/ \(.*\)$/, ''))); var chip = el('span', { class: 'chip' + (nSet === items.length ? ' on' : '') }, nSet + ' of ' + items.length + ' set'); sm.appendChild(chip);
@@ -2918,7 +2932,7 @@
     var h = document.createElement('h2'); h.textContent = 'Number checks'; c.appendChild(h);
     var s = document.createElement('div'); s.className = 'sub'; s.textContent = 'Cross-checks the saved figures against each other and the Octopus meter.'; c.appendChild(s);
     var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Run number checks'; b.style.margin = '8px 0'; c.appendChild(b);
-    var box = document.createElement('div'); c.appendChild(box); v.appendChild(c);
+    var box = document.createElement('div'); c.appendChild(box); var hc0 = document.getElementById('healthCard'), sc1 = document.getElementById('statCard'); if (hc0) hc0.parentNode.insertBefore(c, hc0.nextSibling); else if (sc1) sc1.parentNode.appendChild(c); else v.appendChild(c);
     b.onclick = function () { box.textContent = 'Checking…'; if (!window.__gs) { box.textContent = 'Not ready, try again.'; return; }
       window.__gs('getAuditChecks', [(window.__ACCESS__ || {}).key || ''], function (r) { box.textContent = '';
         (r.checks || []).forEach(function (x) { var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--grid)'; var i = document.createElement('span'); i.textContent = x.ok ? '✅' : '⚠️'; var t = document.createElement('div'); var n = document.createElement('b'); n.textContent = x.name; var dd = document.createElement('div'); dd.className = 'sub'; dd.textContent = x.detail; t.appendChild(n); t.appendChild(dd); row.appendChild(i); row.appendChild(t); box.appendChild(row); }); },
@@ -2938,7 +2952,7 @@
     var h = document.createElement('h2'); h.textContent = 'Is it working?'; c.appendChild(h);
     var s = document.createElement('div'); s.className = 'sub'; s.textContent = 'Checks each outside source (weather, GitHub copies, Solis, the tariff comparison, the scheduled jobs) and says how fresh each one is.'; c.appendChild(s);
     var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Check connections'; b.style.margin = '8px 0'; c.appendChild(b);
-    var box = document.createElement('div'); c.appendChild(box); v.insertBefore(c, v.firstChild.nextSibling || null);
+    var box = document.createElement('div'); c.appendChild(box); var sc0 = document.getElementById('statCard'); if (sc0) sc0.parentNode.insertBefore(c, sc0.nextSibling); else v.insertBefore(c, v.firstChild.nextSibling || null);
     function run() { box.textContent = 'Checking…'; if (!window.__gs) { box.textContent = 'Not ready, try again.'; return; }
       window.__gs('getHealth', [(window.__ACCESS__ || {}).key || ''], function (r) { box.textContent = '';
         (r.items || []).forEach(function (x) { var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--grid)'; var i = document.createElement('span'); i.textContent = x.ok ? '✅' : '⚠️'; var t = document.createElement('div'); var n = document.createElement('b'); n.textContent = x.name; var dd = document.createElement('div'); dd.className = 'sub'; dd.textContent = x.detail; t.appendChild(n); t.appendChild(dd); row.appendChild(i); row.appendChild(t); box.appendChild(row); }); },
