@@ -5,7 +5,7 @@ permissions:
 jobs:
   study:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 100
     steps:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
@@ -21,7 +21,7 @@ jobs:
         run: |
           set +e; mkdir -p hits nat
           for f in apk/x/config.arm64_v8a.apk apk/x/config.armeabi_v7a.apk; do [ -f "$f" ] && unzip -o -q "$f" 'lib/*' -d nat && break; done
-          ls nat/lib/*/ | head -200 > hits/native-libs.txt; cat hits/native-libs.txt | tr '\n' ' ' | head -c 3000; echo
+          ls nat/lib/*/ > hits/native-libs.txt
           for so in nat/lib/*/*.so; do c=$(strings -n 6 "$so" | grep -ciE "cloudgateway|app-cloudgateway|tpap|spake|securePassthrough|/v1/things"); [ "$c" -gt 0 ] && echo "$(basename $so): $c" && strings -n 6 "$so" | grep -iE "cloudgateway|wss://|tpap|spake|securePassthrough|/v1/things|Sec-WebSocket|ut\||app-cid" | sort -u | head -80 > "hits/so-$(basename $so).txt"; done; true
       - uses: actions/cache@v4
         id: jx
