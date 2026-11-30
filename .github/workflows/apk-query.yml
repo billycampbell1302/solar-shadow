@@ -4,6 +4,7 @@ on:
     inputs:
       pattern: { description: 'grep -E pattern', required: true }
       files: { description: 'extra file globs to copy', required: false, default: '' }
+      all: { description: 'search all packages', required: false, default: '' }
 permissions:
   contents: write
 jobs:
@@ -26,12 +27,14 @@ jobs:
         run: |
           [ -d out/sources ] && echo cached || { curl -sSL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip && unzip -q jadx.zip -d jadx && jadx/bin/jadx -j 4 --no-res --show-bad-code -d out base.apk > /dev/null 2>&1 || true; }
       - name: Query
-        env: { P: '${{ inputs.pattern }}', F: '${{ inputs.files }}' }
+        env: { P: '${{ inputs.pattern }}', F: '${{ inputs.files }}', ALL: '${{ inputs.all }}' }
         run: |
           set +e; mkdir -p study; cd out/sources
-          grep -rnE "$P" . | grep -vE '^\./(androidx|kotlin|kotlinx|com/google|okhttp3|io/netty|org/|io/reactivex|com/facebook|com/airbnb)' | cut -c1-400 | head -600 > ../../study/hits.txt
-          grep -rlE "$P" . | grep -vE '^\./(androidx|kotlin|kotlinx|com/google|okhttp3|io/netty|org/|io/reactivex|com/facebook|com/airbnb)' | head -150 > ../../study/files.txt
+          [ -n "$ALL" ] && X='^$' || X='^\./(androidx|kotlin|kotlinx|com/google|okhttp3|io/netty|org/|io/reactivex|com/facebook|com/airbnb)'
+          grep -rnE "$P" . | grep -vE "$X" | cut -c1-400 | head -600 > ../../study/hits.txt
+          grep -rlE "$P" . | grep -vE "$X" | head -150 > ../../study/files.txt
           for g in $F; do ls $g >> ../../study/files.txt 2>/dev/null; done
           while read f; do mkdir -p "../../study/$(dirname "$f")"; cp "$f" "../../study/$f"; done < ../../study/files.txt
           cd ../..; wc -l study/hits.txt study/files.txt
+          for d in base.apk; do unzip -p $d 'classes*.dex' | strings -n 5 | grep -E "$P" | sort -u | head -300 > study/dexstrings.txt; done; wc -l study/dexstrings.txt
           cd study && git init -q -b tapo-study && git add -A && git -c user.name=bot -c user.email=bot@example.com commit -qm q && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tapo-study
