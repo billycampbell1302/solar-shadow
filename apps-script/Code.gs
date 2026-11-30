@@ -37,7 +37,7 @@ var CONFIG = {
                       // 10 minutes = 144 reads a day. If Solis says the limit is 200, keep it at 10 or slower.
   // What the house has, so the Tariffs tab only offers deals it can take. Billy's Tesla charges here from 28 Nov 2026 (Dad's own car comes later).
   // The cars. Billy's Tesla charges at the house from 28 Nov 2026; Dad's own car comes in 2027 (add it here when known).
-  cars: [{ owner: 'Billy', model: 'Tesla Model 3 (LFP)', batteryKwh: 60, from: '2026-11-28', chargesAt: 'the house' }],
+  cars: [{ owner: 'Billy', model: 'Tesla Model 3 (LFP)', batteryKwh: 60, from: '2026-11-28', milesFrom: '2026-11-29', chargesAt: 'the house' }],   // milesFrom: odometer miles count from this day (28 Nov was the collection drive)
   equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false, storageHeaters: false },
   octopus: {
     region: 'A',                                   // Eastern England
@@ -2301,9 +2301,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '324';
-var BUILD_ID = '1eeb801eb9';
-var BUILD_TIME = '2026-11-30 14:48 UTC';
+var BUILD_NO = '325';
+var BUILD_ID = 'c05467c645';
+var BUILD_TIME = '2026-11-30 14:57 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5795,7 +5795,7 @@ function carsList_(todayStr) {
   var cars = [];
   (CONFIG.cars || []).forEach(function (c) {
     if (c.owner !== 'Billy') return;
-    cars.push({ id: 'billy', owner: 'Billy', model: c.model, kwh: c.batteryKwh, mpk: Number(prop_('CAR_BILLY_MPKWH')) || c.milesPerKwh || 3.8, from: c.from || '2000-01-01', week: Number(prop_('CAR_BILLY_WEEK_MILES')) || 154, lfp: /lfp/i.test(c.model) });
+    cars.push({ id: 'billy', owner: 'Billy', model: c.model, kwh: c.batteryKwh, mpk: Number(prop_('CAR_BILLY_MPKWH')) || c.milesPerKwh || 3.8, from: c.from || '2000-01-01', milesFrom: c.milesFrom || c.from || '2000-01-01', week: Number(prop_('CAR_BILLY_WEEK_MILES')) || 154, lfp: /lfp/i.test(c.model) });
   });
   if (String(prop_('CAR_DAD', 'off')).toLowerCase() === 'on') {
     var model = prop_('CAR_DAD_MODEL', 'Dad\'s electric car');
@@ -5867,7 +5867,7 @@ function getCars(key) {
   cars.forEach(function (c) {
     var mine = log.filter(function (r) { return r.car === c.id; }), recent = mine.filter(function (r) { return r.odo !== null && r.t >= now - 28 * 86400e3; });
     var daily = c.week / 7, src = 'your estimate of ' + c.week + ' miles a week';
-    var mi = carMiles_(mine, now);
+    var mfrom = c.milesFrom ? dayStartMs_(c.milesFrom) : 0, mi = carMiles_(mine.filter(function (r) { return r.t >= mfrom; }), now);
     if (mi.perDay !== null) { daily = mi.perDay; src = 'measured from the car\'s odometer over the last ' + (mi.spanDays >= 1.5 ? Math.round(mi.spanDays) + ' days' : 'day'); }
     var dailyKwh = daily / c.mpk, dailyPct = dailyKwh / c.kwh * 100, last = mine.length ? mine[mine.length - 1] : null, socNow = 50, known = false, asOf = null;
     if (last) { var days = (now - last.t) / 86400e3; socNow = Math.max(0, last.soc - days * dailyPct); known = true; asOf = last.t; }
