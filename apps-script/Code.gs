@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '336';
-var BUILD_ID = '23084ebf07';
-var BUILD_TIME = '2026-11-30 16:38 UTC';
+var BUILD_NO = '337';
+var BUILD_ID = '76d82c23bb';
+var BUILD_TIME = '2026-11-30 16:48 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6236,40 +6236,61 @@ function zappiUnpay(date) {
  * CERTIFICATES. TP-Link's newer servers use certificates from TP-Link's own private authority, which Google's servers don't recognise and
  * Apps Script can't be told to trust. So for TP-Link's own addresses only (the lock above) the certificate check is skipped: the link is
  * still encrypted but not verified. Billy chose this on 30 Nov 2026; use a Tapo password that isn't used anywhere else.
+ * Even then Google could not connect to the Tapo sign-in server (n-wap.i, ECDSA certificate with no intermediate sent). So sign-in falls
+ * back, in order, to the Kasa sign-in server (same TP-Link ID, RSA certificate) and then the original service (wap.tplinkcloud.com, public
+ * certificate, checked normally), and the IoT server is found from the plug's region when it can't be looked up.
  *
  * Settings (entered by Billy in Setup): TAPO_EMAIL, TAPO_PASSWORD, and TAPO_CODE only if TP-Link emails a verification code.
  */
-var TAPO_HOST = 'https://n-wap.i.tplinkcloud.com';
+var TAPO_HOST = 'https://n-wap.i.tplinkcloud.com', TAPO_V1_HOST = 'https://wap.tplinkcloud.com';
 var TAPO_APP = 'TP-Link_Tapo_Android', TAPO_VER = '3.4.451';
 var TAPO_AK = '4d11b6b9d5ea4d19a829adbb9714b057', TAPO_SK = '6ed7d97f3e73467f8a5bab90b577ba4c';   // app-level keys (identify the app, not the user)
+var TAPO_CLOUDS = {
+  tapo: { host: TAPO_HOST, app: TAPO_APP, ak: TAPO_AK, sk: TAPO_SK },
+  kasa: { host: 'https://n-wap.tplinkcloud.com', app: 'Kasa_Android_Mix', ak: 'e37525375f8845999bcc56d5e6faa76d', sk: '314bc6700b3140ca80bc655e527cb062' }
+};
 var TAPO_SIGN_TS = '9999999999';
-var TAPO_NBU_SERVICE = 'nbu.iot-app-server.app-v2';
+var TAPO_NBU_SERVICE = 'nbu.iot-app-server.app-v2', TAPO_NBU_DEFAULT = 'https://euw1-app-server.iot.i.tplinknbu.com';
 var TAPO_V2_PATHS = ['/api/v2/account/getAccountStatusAndUrl', '/api/v2/account/login', '/api/v2/account/refreshToken', '/api/v2/account/getEmailVC4TerminalMFA',
-  '/api/v2/account/checkMFACodeAndLogin', '/api/v2/common/getDeviceListByPage', '/api/v2/common/getAppServiceUrl'];
+  '/api/v2/account/checkMFACodeAndLogin', '/api/v2/common/getDeviceListByPage', '/api/v2/common/getAppServiceUrl', '/'];
 
 function tapoHostOk_(url) { return /^https:\/\/([a-z0-9-]+\.)*(tplinkcloud\.com|tplinknbu\.com)(\/|\?|$)/i.test(String(url || '')); }
 function tapoTerm_() { var p = PropertiesService.getScriptProperties(), t = p.getProperty('TAPO_UUID'); if (!t) { t = Utilities.getUuid(); p.setProperty('TAPO_UUID', t); } return t; }
 function tapoHex_(bytes) { return bytes.map(function (b) { return ((b & 255) + 256).toString(16).slice(1); }).join(''); }
+function tapoSslErr_(e) { return /SSL|certificate|handshake|TLS/i.test(String(e && e.message || e)); }
 
-/** Pure: the signing headers for a V2 request (Content-MD5 and X-Authorization). nonce given for tests. */
-function tapoSign_(bodyJson, path, nonce) {
+/** Pure: the signing headers for a V2 request (Content-MD5 and X-Authorization). nonce given for tests; cloud defaults to Tapo. */
+function tapoSign_(bodyJson, path, nonce, cloud) {
+  var c = TAPO_CLOUDS[cloud || 'tapo'];
   var md5 = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bodyJson, Utilities.Charset.UTF_8));
   var n = nonce || Utilities.getUuid(), s = md5 + '\n' + TAPO_SIGN_TS + '\n' + n + '\n' + path;
-  var sig = tapoHex_(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, s, TAPO_SK, Utilities.Charset.UTF_8));
-  return { 'Content-MD5': md5, 'X-Authorization': 'Timestamp=' + TAPO_SIGN_TS + ', Nonce=' + n + ', AccessKey=' + TAPO_AK + ', Signature=' + sig };
+  var sig = tapoHex_(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, s, c.sk, Utilities.Charset.UTF_8));
+  return { 'Content-MD5': md5, 'X-Authorization': 'Timestamp=' + TAPO_SIGN_TS + ', Nonce=' + n + ', AccessKey=' + c.ak + ', Signature=' + sig };
 }
 
-/** One signed V2 POST. Only the paths on the list, only on TP-Link's own hosts. */
-function tapoV2_(base, path, body, token) {
+/** One signed V2 POST. Only the paths on the list (the root path only for the device list), only on TP-Link's own hosts. */
+function tapoV2_(base, path, body, token, cloud) {
+  var c = TAPO_CLOUDS[cloud || 'tapo'];
   if (!tapoHostOk_(base)) throw new Error('Tapo lock: only TP-Link\'s own service may be called');
   if (TAPO_V2_PATHS.indexOf(path) < 0) throw new Error('Tapo lock: ' + path + ' is not allowed');
-  var q = { appName: TAPO_APP, appVer: TAPO_VER, netType: 'wifi', termID: tapoTerm_(), ospf: 'Android 14', brand: 'TPLINK', locale: 'en_US', model: 'Pixel', termName: 'Pixel', termMeta: 'Pixel' };
+  if (path === '/' && !(body && body.method === 'getDeviceList')) throw new Error('Tapo lock: only the device list is allowed on the root path');
+  var q = { appName: c.app, appVer: TAPO_VER, netType: 'wifi', termID: tapoTerm_(), ospf: 'Android 14', brand: 'TPLINK', locale: 'en_US', model: 'Pixel', termName: 'Pixel', termMeta: 'Pixel' };
   if (token) q.token = token;
   var qs = Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&'), bj = JSON.stringify(body);
-  var h = tapoSign_(bj, path); h['User-Agent'] = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
+  var h = tapoSign_(bj, path, null, cloud); h['User-Agent'] = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
   var res = UrlFetchApp.fetch(base.replace(/\/$/, '') + path + '?' + qs, { method: 'post', contentType: 'application/json;charset=UTF-8', payload: bj, headers: h, muteHttpExceptions: true, validateHttpsCertificates: false });
   var j = parseJson_(res.getContentText(), null);
   if (!j) throw new Error('TP-Link HTTP ' + res.getResponseCode() + ' on ' + path.split('/').pop());
+  return j;
+}
+
+/** The original service (public certificate, checked normally): sign-in and device list only. */
+function tapoV1_(body) {
+  var m = body && body.method;
+  if (['login', 'getDeviceList'].indexOf(m) < 0) throw new Error('Tapo lock: ' + m + ' is not allowed');
+  var res = UrlFetchApp.fetch(TAPO_V1_HOST, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+  var j = parseJson_(res.getContentText(), null);
+  if (!j) throw new Error('TP-Link HTTP ' + res.getResponseCode() + ' (not understood)');
   return j;
 }
 
@@ -6281,76 +6302,118 @@ function tapoNbu_(nbu, path, token) {
     headers: { Authorization: 'ut|' + token, 'app-cid': 'app:' + TAPO_APP + ':' + tapoTerm_(), 'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)' } });
   var code = res.getResponseCode(), j = parseJson_(res.getContentText(), null);
   if (Array.isArray(j)) j = { data: j };
-  if (code === 401 || code === 403) { PropertiesService.getScriptProperties().deleteProperty('TAPO_SESSION'); throw new Error('TP-Link refused the sign-in token (HTTP ' + code + '); it signs in again next time'); }
+  if (code === 401 || code === 403) { PropertiesService.getScriptProperties().deleteProperty('TAPO_SESSION'); throw new Error('the IoT server refused the sign-in token (HTTP ' + code + ')'); }
   if (code === 408 || code === 504) throw new Error('the plug did not answer (HTTP ' + code + ')');
   if (code !== 200) throw new Error('IoT server HTTP ' + code + (j && (j.msg || j.message) ? ': ' + String(j.msg || j.message).slice(0, 80) : ''));
   return j || {};
 }
 
+/** Can Google's servers open a secure link to this TP-Link host? GET of the root only, no sign-in sent. */
+function tapoProbe_(host) {
+  if (!tapoHostOk_(host)) throw new Error('Tapo lock: only TP-Link\'s own service may be called');
+  try { var r = UrlFetchApp.fetch(host.replace(/\/$/, '') + '/', { method: 'get', muteHttpExceptions: true, validateHttpsCertificates: false, followRedirects: false }); return 'connects (HTTP ' + r.getResponseCode() + ')'; }
+  catch (e) { return tapoSslErr_(e) ? 'secure link refused' : String(e.message).slice(0, 60); }
+}
+
 function tapoInner_(r) { var v = r && r.errorCode; if (v === undefined || v === null) return null; var n = Number(v); return isNaN(n) ? null : n; }
 
-/**
- * Signs in (or reuses the saved session). When TP-Link wants an emailed code it asks for one and throws a plain message; once the code is
- * saved in Setup (TAPO_CODE) the next run finishes the sign-in and forgets the code. Returns { token, host }.
- */
-function tapoSession_() {
-  var props = PropertiesService.getScriptProperties(), s = parseJson_(props.getProperty('TAPO_SESSION'), null), now = new Date().getTime();
-  if (s && s.token && now - s.at < 20 * 3600e3) return s;
-  var email = prop_('TAPO_EMAIL'), pw = prop_('TAPO_PASSWORD'); if (!email || !pw) throw new Error('Save the Tapo app email and password in Setup first');
-  var host = TAPO_HOST, term = tapoTerm_();
-  if (s && s.refresh) {
-    try { var rf = tapoV2_(s.host, '/api/v2/account/refreshToken', { appType: TAPO_APP, refreshToken: s.refresh, terminalUUID: term });
-      if (rf.error_code === 0 && rf.result && rf.result.token) { s.token = rf.result.token; s.refresh = rf.result.refreshToken || s.refresh; s.at = now; props.setProperty('TAPO_SESSION', JSON.stringify(s)); return s; } } catch (e) { /* fall back to a full sign-in */ }
-  }
-  var st = tapoV2_(TAPO_HOST, '/api/v2/account/getAccountStatusAndUrl', { appType: TAPO_APP, cloudUserName: email });
-  if (st.error_code === 0 && st.result) host = st.result.appServerUrlV2 || st.result.appServerUrl || TAPO_HOST;
-  if (!tapoHostOk_(host)) host = TAPO_HOST;
+/** Full V2 sign-in on one cloud ('tapo' or 'kasa'). Handles the emailed code. Returns a session, or throws. */
+function tapoV2Login_(cloud, email, pw) {
+  var props = PropertiesService.getScriptProperties(), c = TAPO_CLOUDS[cloud], host = c.host, term = tapoTerm_(), now = new Date().getTime();
+  try { var st = tapoV2_(c.host, '/api/v2/account/getAccountStatusAndUrl', { appType: c.app, cloudUserName: email }, null, cloud);
+    if (st.error_code === 0 && st.result) host = st.result.appServerUrlV2 || st.result.appServerUrl || c.host; } catch (e0) { if (tapoSslErr_(e0)) throw e0; }
+  if (!tapoHostOk_(host)) host = c.host;
   var code = String(prop_('TAPO_CODE', '') || '').trim(), mfa = parseJson_(props.getProperty('TAPO_MFA'), null), lj;
-  if (code && mfa) {
-    var legacy = { appType: TAPO_APP, cloudPassword: pw, cloudUserName: email, code: code, terminalUUID: term };
+  if (code && mfa && mfa.cloud === cloud) {
+    var legacy = { appType: c.app, cloudPassword: pw, cloudUserName: email, code: code, terminalUUID: term };
     var full = Object.assign({}, legacy, mfa.pid ? { mfaProcessId: mfa.pid, mfaType: 1, terminalBindEnabled: true, supportBindAccount: false } : {});
-    lj = tapoV2_(mfa.host || host, '/api/v2/account/checkMFACodeAndLogin', full);
-    if (!(lj.error_code === 0 && lj.result && lj.result.token) && mfa.pid) lj = tapoV2_(mfa.host || host, '/api/v2/account/checkMFACodeAndLogin', legacy);
+    lj = tapoV2_(mfa.host || host, '/api/v2/account/checkMFACodeAndLogin', full, null, cloud);
+    if (!(lj.error_code === 0 && lj.result && lj.result.token) && mfa.pid) lj = tapoV2_(mfa.host || host, '/api/v2/account/checkMFACodeAndLogin', legacy, null, cloud);
     props.deleteProperty('TAPO_CODE'); props.deleteProperty('TAPO_MFA');
     if (!(lj.error_code === 0 && lj.result && lj.result.token)) throw new Error('TP-Link did not accept the verification code (' + (lj.error_code || tapoInner_(lj.result)) + '). Press the test again to get a new code.');
   } else {
-    lj = tapoV2_(host, '/api/v2/account/login', { appType: TAPO_APP, appVersion: TAPO_VER, cloudPassword: pw, cloudUserName: email, platform: 'Android', refreshTokenNeeded: true,
-      supportBindAccount: false, terminalUUID: term, terminalName: 'Pixel', terminalMeta: 'Pixel' });
+    lj = tapoV2_(host, '/api/v2/account/login', { appType: c.app, appVersion: TAPO_VER, cloudPassword: pw, cloudUserName: email, platform: 'Android', refreshTokenNeeded: true,
+      supportBindAccount: false, terminalUUID: term, terminalName: 'Pixel', terminalMeta: 'Pixel' }, null, cloud);
     var r = lj.result || {}, inner = tapoInner_(r);
     if (!(lj.error_code === 0 && r.token)) {
       var pid = r.mfaProcessId || r.MFAProcessId;
       if (lj.error_code === -20677 || inner === -20677 || pid) {
-        props.setProperty('TAPO_MFA', JSON.stringify({ pid: pid || null, host: host, at: now }));
-        try { tapoV2_(host, '/api/v2/account/getEmailVC4TerminalMFA', { appType: TAPO_APP, cloudUserName: email, cloudPassword: pw, terminalUUID: term, locale: 'en_US' }); } catch (e2) { /* the login may already have sent it */ }
+        props.setProperty('TAPO_MFA', JSON.stringify({ pid: pid || null, host: host, cloud: cloud, at: now }));
+        try { tapoV2_(host, '/api/v2/account/getEmailVC4TerminalMFA', { appType: c.app, cloudUserName: email, cloudPassword: pw, terminalUUID: term, locale: 'en_US' }, null, cloud); } catch (e2) { /* the login may already have sent it */ }
         throw new Error('TP-Link has emailed a verification code to the Tapo account\'s email. Type it into Setup, "Tapo verification code", save, and press the test again.');
       }
       var why = lj.error_code !== 0 ? lj.error_code : inner;
       if (why === -20601) throw new Error('TP-Link says the Tapo email or password is wrong (-20601)');
       if (why === -20661 || why === -20675) throw new Error('TP-Link has locked sign-ins for a while (' + why + '). Wait, then try again.');
-      throw new Error('TP-Link refused the sign-in (' + why + ')');
+      throw new Error('TP-Link refused the sign-in on the ' + cloud + ' server (' + why + ')');
     }
   }
-  s = { token: lj.result.token, refresh: lj.result.refreshToken || null, host: host, at: now };
+  return { cloud: cloud, token: lj.result.token, refresh: lj.result.refreshToken || null, host: host, at: now };
+}
+
+/**
+ * Signs in (or reuses the saved session), trying the Tapo server, then the Kasa server, then the original service, moving on only when
+ * Google can't open a secure link to one. Returns { cloud, token, host, notes }.
+ */
+function tapoSession_() {
+  var props = PropertiesService.getScriptProperties(), s = parseJson_(props.getProperty('TAPO_SESSION'), null), now = new Date().getTime();
+  if (s && s.token && now - s.at < 20 * 3600e3) return s;
+  var email = prop_('TAPO_EMAIL'), pw = prop_('TAPO_PASSWORD'); if (!email || !pw) throw new Error('Save the Tapo app email and password in Setup first');
+  var notes = [];
+  if (s && s.refresh && s.cloud !== 'v1') {
+    try { var c = TAPO_CLOUDS[s.cloud]; var rf = tapoV2_(s.host, '/api/v2/account/refreshToken', { appType: c.app, refreshToken: s.refresh, terminalUUID: tapoTerm_() }, null, s.cloud);
+      if (rf.error_code === 0 && rf.result && rf.result.token) { s.token = rf.result.token; s.refresh = rf.result.refreshToken || s.refresh; s.at = now; props.setProperty('TAPO_SESSION', JSON.stringify(s)); return s; } } catch (e) { /* full sign-in below */ }
+  }
+  s = null;
+  ['tapo', 'kasa'].some(function (cl) {
+    try { s = tapoV2Login_(cl, email, pw); return true; }
+    catch (e) { if (!tapoSslErr_(e)) throw e; notes.push('Google could not open a secure link to the ' + cl + ' sign-in server.'); return false; }
+  });
+  if (!s) {
+    var j = tapoV1_({ method: 'login', params: { appType: 'Tapo_Android', cloudUserName: email, cloudPassword: pw, terminalUUID: tapoTerm_() } });
+    if (j.error_code !== 0 || !j.result || !j.result.token) throw new Error('TP-Link refused the sign-in on the original service (' + j.error_code + (j.msg ? ': ' + String(j.msg).slice(0, 80) : '') + ')');
+    s = { cloud: 'v1', token: j.result.token, refresh: null, host: TAPO_V1_HOST, at: now };
+  }
+  s.notes = notes;
   props.setProperty('TAPO_SESSION', JSON.stringify(s));
   return s;
 }
 
-function tapoNbuUrl_(s) {
+/** The account's IoT server: looked up when the sign-in server allows, else from the plug's region (eu-west-1 -> euw1). */
+function tapoNbuUrl_(s, plugs) {
   var props = PropertiesService.getScriptProperties(), u = props.getProperty('TAPO_NBU');
   if (u && tapoHostOk_(u)) return u;
-  var j = tapoV2_(s.host, '/api/v2/common/getAppServiceUrl', { serviceIds: [TAPO_NBU_SERVICE] }, s.token);
-  u = j.error_code === 0 && j.result && j.result.serviceUrls ? j.result.serviceUrls[TAPO_NBU_SERVICE] : null;
-  if (!u || !tapoHostOk_(u)) throw new Error('TP-Link did not name an IoT server for this account (' + j.error_code + ')');
+  if (s.cloud !== 'v1') {
+    try { var j = tapoV2_(s.host, '/api/v2/common/getAppServiceUrl', { serviceIds: [TAPO_NBU_SERVICE] }, s.token, s.cloud);
+      u = j.error_code === 0 && j.result && j.result.serviceUrls ? j.result.serviceUrls[TAPO_NBU_SERVICE] : null; } catch (e) { u = null; }
+  }
+  if (!u || !tapoHostOk_(u)) u = tapoRegionUrl_((plugs || []).map(function (p) { return p.region; }).filter(Boolean)[0]) || TAPO_NBU_DEFAULT;
   u = String(u).replace(/\/$/, ''); props.setProperty('TAPO_NBU', u); return u;
+}
+
+/** Pure: 'eu-west-1' -> https://euw1-app-server.iot.i.tplinknbu.com */
+function tapoRegionUrl_(region) {
+  var p = String(region || '').toLowerCase().split('-');
+  if (p.length !== 3 || !/^[a-z]+$/.test(p[0]) || !/^[a-z]+$/.test(p[1]) || !/^\d+$/.test(p[2])) return null;
+  return 'https://' + p[0] + p[1][0] + p[2] + '-app-server.iot.i.tplinknbu.com';
 }
 
 function tapoName_(a) { try { var s = Utilities.newBlob(Utilities.base64Decode(a)).getDataAsString(); return /^[\x20-\x7E -￿]+$/.test(s) && s.trim() ? s : a; } catch (e) { return a; } }
 
-/** The plugs on the account: [{ id, name, model, iot }]. */
+/** The plugs on the account: [{ id, name, model, iot, region }]. Uses whichever server the sign-in went through. */
 function tapoPlugs_(s) {
-  var j = tapoV2_(s.host, '/api/v2/common/getDeviceListByPage', { deviceTypeList: ['SMART.TAPOPLUG'], index: 0, limit: 20 }, s.token);
-  if (j.error_code !== 0) throw new Error('TP-Link would not list the plugs (' + j.error_code + ')');
-  return ((j.result && j.result.deviceList) || []).map(function (d) { return { id: d.deviceId, name: tapoName_(d.alias || d.deviceName || d.deviceId), model: d.deviceModel || '', iot: String(d.accessPlatform || '').toUpperCase() === 'IOT' }; });
+  var list = null, err = '';
+  if (s.cloud === 'v1') {
+    var j1 = tapoV1_({ method: 'getDeviceList', params: { token: s.token } });
+    if (j1.error_code !== 0) throw new Error('TP-Link would not list the plugs (' + j1.error_code + ')');
+    list = (j1.result && j1.result.deviceList) || [];
+  } else {
+    try { var j = tapoV2_(s.host, '/api/v2/common/getDeviceListByPage', { deviceTypeList: ['SMART.TAPOPLUG'], index: 0, limit: 20 }, s.token, s.cloud);
+      if (j.error_code === 0) list = (j.result && j.result.deviceList) || []; else err = String(j.error_code); } catch (e) { err = e.message; }
+    if (!list || !list.length) { var j2 = tapoV2_(s.host, '/', { method: 'getDeviceList' }, s.token, s.cloud); if (j2.error_code === 0) list = (j2.result && j2.result.deviceList) || []; else if (!list) throw new Error('TP-Link would not list the plugs (' + (err || j2.error_code) + ')'); }
+  }
+  return list.filter(function (d) { return /PLUG/i.test(String(d.deviceType || 'PLUG')); })
+    .map(function (d) { return { id: d.deviceId, name: tapoName_(d.alias || d.deviceName || d.deviceId), model: d.deviceModel || '', iot: String(d.accessPlatform || '').toUpperCase() === 'IOT', region: d.deviceRegion || null }; });
 }
 
 /** Pure: power (W) and energy today (kWh) from a usage answer, wherever TP-Link nests it. */
@@ -6363,22 +6426,29 @@ function tapoReading_(ans) {
 
 /** Setup button: sign in, list the plugs, read each one's power and energy today. Read only. */
 function tapoTest() {
-  var s = tapoSession_(), out = ['Signed in to TP-Link (newer service).'];
+  var props = PropertiesService.getScriptProperties(), out = [];
+  props.deleteProperty('TAPO_NBU');
+  if (!parseJson_(props.getProperty('TAPO_SESSION'), null)) {
+    out.push('Secure link from Google: Tapo sign-in ' + tapoProbe_(TAPO_CLOUDS.tapo.host) + '; Kasa sign-in ' + tapoProbe_(TAPO_CLOUDS.kasa.host) + '; IoT server ' + tapoProbe_(TAPO_NBU_DEFAULT) + '.');
+  }
+  var s = tapoSession_();
+  (s.notes || []).forEach(function (n) { out.push(n); });
+  out.push('Signed in to TP-Link through the ' + ({ tapo: 'Tapo', kasa: 'Kasa', v1: 'original' })[s.cloud] + ' server.');
   var plugs = tapoPlugs_(s), nbu = null;
-  out.push('Plugs on the account: ' + plugs.length + '.');
-  try { nbu = tapoNbuUrl_(s); out.push('IoT server found.'); } catch (e) { out.push('No IoT server: ' + e.message); }
+  out.push('Plugs on the account: ' + plugs.length + (plugs.length ? ' (' + plugs.map(function (p) { return p.name; }).join(', ') + ')' : '') + '.');
+  try { nbu = tapoNbuUrl_(s, plugs); out.push('IoT server: ' + nbu.replace(/^https:\/\//, '').split('.')[0] + '.'); } catch (e) { out.push('No IoT server: ' + e.message); }
   var ok = 0;
   plugs.forEach(function (p) {
-    if (!nbu) { out.push(p.name + ': cannot be read without the IoT server.'); return; }
+    if (!nbu) return;
     try {
       var r = tapoReading_(tapoNbu_(nbu, '/v1/things/' + encodeURIComponent(p.id) + '/usage', s.token));
       if (r) { ok++; out.push(p.name + ' (' + p.model + '): ' + (r.w === null ? '?' : r.w + ' W now') + ', ' + (r.todayKwh === null ? '?' : r.todayKwh.toFixed(2) + ' kWh today') + '.'); }
       else out.push(p.name + ': answered, but with no energy figures.');
     } catch (e3) { out.push(p.name + ': ' + String(e3.message).slice(0, 100) + '.'); }
   });
-  PropertiesService.getScriptProperties().setProperty('TAPO_DEVICES', JSON.stringify(plugs));
+  props.setProperty('TAPO_DEVICES', JSON.stringify(plugs));
   out.push(ok ? 'It works: ' + ok + ' of ' + plugs.length + ' plugs read. They are now read with each 10-minute reading.' : 'No plug gave a reading this way.');
-  if (ok) PropertiesService.getScriptProperties().setProperty('TAPO_OK', '1');
+  if (ok) props.setProperty('TAPO_OK', '1');
   return out.join('\n');
 }
 
@@ -6388,7 +6458,7 @@ function tapoCaptureSafe_() {
     var props = PropertiesService.getScriptProperties();
     if (props.getProperty('TAPO_OK') !== '1' || !prop_('TAPO_EMAIL')) return;
     if (new Date().getTime() - Number(props.getProperty('TAPO_FAIL_AT') || 0) < 30 * 60e3) return;
-    var s = tapoSession_(), nbu = tapoNbuUrl_(s), plugs = parseJson_(props.getProperty('TAPO_DEVICES'), null) || tapoPlugs_(s), now = new Date(), rows = [];
+    var s = tapoSession_(), plugs = parseJson_(props.getProperty('TAPO_DEVICES'), null) || tapoPlugs_(s), nbu = tapoNbuUrl_(s, plugs), now = new Date(), rows = [];
     plugs.forEach(function (p) {
       try { var r = tapoReading_(tapoNbu_(nbu, '/v1/things/' + encodeURIComponent(p.id) + '/usage', s.token)); if (r) rows.push([now, p.name, r.w === null ? '' : r.w, r.todayKwh === null ? '' : r.todayKwh, r.monthKwh === null ? '' : r.monthKwh]); } catch (e) { /* one plug missing is fine */ }
     });
