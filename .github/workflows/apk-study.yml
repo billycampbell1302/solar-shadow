@@ -1,0 +1,33 @@
+name: Tapo app study (one-off, no login)
+on: workflow_dispatch
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Download the Tapo app (apkeep, from APKPure)
+        run: |
+          curl -sSL -o apkeep https://github.com/EFForg/apkeep/releases/download/0.17.0/apkeep-x86_64-unknown-linux-gnu && chmod +x apkeep
+          mkdir apk && ./apkeep -a com.tplink.iot -d apk-pure apk || true
+          ls -la apk
+          cd apk && for f in *.xapk; do [ -f "$f" ] && unzip -o -q "$f" -d x; done; ls -la x 2>/dev/null | head; cd ..
+          B=$(ls apk/x/com.tplink.iot.apk apk/x/*base*.apk apk/*.apk 2>/dev/null | head -1); echo "base: $B"; cp "$B" base.apk
+          unzip -l base.apk | grep -E "classes|\.so$" | head -40
+      - name: Decompile (jadx)
+        run: |
+          curl -sSL -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip && unzip -q jadx.zip -d jadx
+          jadx/bin/jadx -j 4 --no-res --show-bad-code -d out base.apk > /dev/null 2>&1 || true
+          find out -name '*.java' | wc -l
+      - name: Find the cloud gateway and usage code
+        run: |
+          mkdir -p hits
+          grep -rlE "cloudgateway|CloudGateway|cloudGatewayUrl|app-cloudgateway|/v1/things/|services-sync|iot-security|appdevice-v2|getEnergyUsage|energy_usage" out/sources > hits/files.txt || true
+          wc -l hits/files.txt
+          grep -rnoE "\"(wss?://)?[^\"]{0,60}(cloudgateway|/v1/[a-z-]+|/v2/[a-z-]+|/ws[^\"]{0,30})[^\"]{0,60}\"" out/sources | sort -u | head -300 > hits/strings.txt || true
+          head -150 hits/strings.txt
+          tar czf hits.tgz hits $(head -120 hits/files.txt)
+          ls -la hits.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: tapo-hits, path: hits.tgz, retention-days: 2 }
