@@ -3,7 +3,7 @@
 // Credentials come from the repo's Actions secrets TAPO_EMAIL and TAPO_PASSWORD; nothing about the account is written to the file.
 //
 // READ-ONLY by construction: sign-in, the device list, the IoT-server look-up, GETs (thing list, a plug's usage, its reported state and
-// model), POSTs to a plug's usage carrying only get_energy_usage / get_current_power, and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
+// model), POSTs to a plug's usage carrying only get_energy_usage / get_current_power / get_energy_data / get_power_data (a time window only), and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
 // get/query/read...energy|power with no inputs. Nothing that switches a plug (shadow writes, set_*, on/off services) passes the lock. Certificates ARE checked: public roots plus TP-Link's own CA chain
 // (tplink-ca-chain.pem from the GPL-3 project github.com/vicmiletsky/Tapo; tplink-cloud-server-ca.pem from the MIT project
 // github.com/yude/tplink-tapo-power-grafana-cloud, whose per-device server and headers are followed here). Protocol from github.com/piekstra/tplink-cloud-api (GPL-3).
@@ -67,11 +67,13 @@ async function v2(base, path, bodyObj, token, keys = KASA) {
   return r.json;
 }
 
-const READ_METHODS = ['get_energy_usage', 'get_current_power', 'get_device_usage', 'get_device_info'];
+const READ_METHODS = ['get_energy_usage', 'get_current_power', 'get_device_usage', 'get_device_info', 'get_energy_data', 'get_power_data'];
+// The history reads may carry only a time window and an interval (numbers). Nothing else passes.
+export function readParamsOk(p) { return p === undefined || p === null || (typeof p === 'object' && !Array.isArray(p) && Object.keys(p).every(k => ['start_timestamp', 'end_timestamp', 'interval'].includes(k) && Number.isFinite(p[k]))); }
 export function serviceOk(id) { const l = String(id || '').toLowerCase(); return /^(get|query|read)/.test(l) && /(energy|power|usage|electric)/.test(l) && !/(set|switch|toggle|reboot|reset|upgrade|update|delete|bind|on_off|onoff)/.test(l); }
 export function nbuOk(method, path, body) {
   if (method === 'GET') return /^\/v1\/things(\?page=0|\/[A-Za-z0-9_%-]+\/usage|\/shadows\?thingNames=[A-Za-z0-9_%-]+|\/models\/[A-Za-z0-9_%.:-]+)$/.test(path);
-  if (method === 'POST' && /^\/v1\/things\/[A-Za-z0-9_%-]+\/usage$/.test(path)) return !!body && READ_METHODS.includes(body.method) && Object.keys(body).every(k => k === 'method');
+  if (method === 'POST' && /^\/v1\/things\/[A-Za-z0-9_%-]+\/usage$/.test(path)) return !!body && READ_METHODS.includes(body.method) && Object.keys(body).every(k => k === 'method' || k === 'params') && readParamsOk(body.params);
   if (method !== 'POST' || !/^\/v1\/things\/[A-Za-z0-9_%-]+\/services-sync$/.test(path) || !body) return false;
   if (body.serviceId === 'passthrough') {
     let rd = body.inputParams && body.inputParams.requestData; if (!rd) return false;
@@ -128,13 +130,36 @@ async function survey(nbu, list, token) {
 
 const plugName = d => { const a = d.alias || d.deviceName || ''; try { const s = Buffer.from(a, 'base64').toString('utf8'); return /^[\x20-\x7E -￿]+$/.test(s) && Buffer.from(s, 'utf8').toString('base64') === a ? s.trim() : a.trim(); } catch (e) { return a.trim(); } };
 
+
+// The plug counts time in UK wall-clock seconds; these turn real time into that and back (the same in winter, an hour apart in summer).
+function ukOffsetMin(ms) { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)), g = t => Number(p.find(x => x.type === t).value); return Math.round((Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - Math.floor(ms / 60000) * 60000) / 60000); }
+const toWall = ms => Math.floor((ms + ukOffsetMin(ms) * 60000) / 1000);
+const fromWall = sec => { const g = sec * 1000; return g - ukOffsetMin(g - ukOffsetMin(g) * 60000) * 60000; };
+export function ukDate(ms) { return new Date(ms + ukOffsetMin(ms) * 60000).toISOString().slice(0, 10); }
+
+// Each plug's energy hour by hour (Wh) for yesterday and today, and its power every 5 minutes for the last 3 hours. Reads only.
+async function history(host, id, token, nowMs) {
+  const out = { hours: {}, power: {} }, today = ukDate(nowMs), y = new Date(Date.parse(today + 'T00:00:00Z') - 86400e3).toISOString().slice(0, 10);
+  try {
+    const s0 = Date.parse(y + 'T00:00:00Z') / 1000, e = await nbuReq(host, 'POST', `/v1/things/${enc(id)}/usage`, token, { method: 'get_energy_data', params: { start_timestamp: s0, end_timestamp: s0 + 2 * 86400, interval: 60 } });
+    const ed = e.energy_data || {}, data = ed.data || [], st = Number(ed.start_timestamp || s0);
+    data.forEach((wh, i) => { const wall = st + i * 3600, ds = new Date(wall * 1000).toISOString().slice(0, 10), h = new Date(wall * 1000).getUTCHours(); if (ds > today) return; (out.hours[ds] = out.hours[ds] || Array(24).fill(null))[h] = Number(wh); });
+  } catch (err) { console.log('energy history: ' + err.message); }
+  try {
+    const e2 = toWall(nowMs), s2 = e2 - 3 * 3600, p = await nbuReq(host, 'POST', `/v1/things/${enc(id)}/usage`, token, { method: 'get_power_data', params: { start_timestamp: s2, end_timestamp: e2, interval: 5 } });
+    const pd = p.power_data || {}, st2 = Number(pd.start_timestamp || s2), iv = Number(pd.interval || 5) * 60;
+    (pd.data || []).forEach((w, i) => { const t = fromWall(st2 + i * iv); if (t <= nowMs) out.power[String(Math.round(t / 300000) * 300000)] = Number(w); });
+  } catch (err) { console.log('power history: ' + err.message); }
+  return out;
+}
+
 async function readAll(token, list, nbu) {
   const plugs = []; let authFail = false, fails = [], infos = null, hosts = {};
   try { const t = await nbuReq(nbu, 'GET', '/v1/things?page=0', token); (t.data || t.things || t.list || []).forEach(th => { if (hostOk(th.appServerUrlV2)) hosts[th.thingName] = th.appServerUrlV2.replace(/\/$/, ''); }); } catch (e) { console.log('things list: ' + e.message); }
   for (const d of list) {
     const base = { name: plugName(d), model: d.deviceModel || '' }, host = hosts[d.deviceId] || nbu;
     if (host !== nbu) console.log(`${base.name}: device server ${host.replace(/^https:\/\//, '')}`);
-    try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); plugs.push({ ...base, ...r, ok: true, via: 'usage' }); continue; }
+    try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); const hz = await history(host, d.deviceId, token, Date.now()); const lastW = Object.keys(hz.power).sort().map(k => hz.power[k]).pop(); plugs.push({ ...base, ...r, w: r.w !== null ? r.w : (lastW === undefined ? null : lastW), ok: true, via: 'usage', hz }); continue; }
     catch (e) {
       if (e.auth) { authFail = true; fails.push(base.name + ': ' + e.message); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: e.message }); continue; }
       if (!infos) infos = await survey(nbu, list, token);
@@ -175,8 +200,15 @@ async function main() {
   const save = (status, via, plugs) => {
     const now = Date.now(), hist = (old.hist || []).filter(h => now - h[0] < 72 * 3600e3);
     (plugs || []).filter(p => p.ok).forEach(p => hist.push([now, p.name, p.w, p.todayKwh]));
+    // hour-by-hour energy (21 days) and 5-minute power (72 hours) per plug, merged with what was saved before
+    const hours = old.hours || {}, power = old.power || {}, keepD = ukDate(now - 21 * 86400e3);
+    (plugs || []).filter(p => p.ok && p.hz).forEach(p => {
+      const H = hours[p.name] = hours[p.name] || {}; Object.keys(p.hz.hours).forEach(ds => { H[ds] = p.hz.hours[ds]; }); Object.keys(H).forEach(ds => { if (ds < keepD) delete H[ds]; });
+      const P = power[p.name] = power[p.name] || {}; Object.assign(P, p.hz.power); Object.keys(P).forEach(t => { if (now - Number(t) > 72 * 3600e3) delete P[t]; });
+      delete p.hz;
+    });
     fs.mkdirSync('live', { recursive: true });
-    fs.writeFileSync(OUT, JSON.stringify({ made: now, status, via: via || null, plugs: plugs || old.plugs || [], hist, needCode: /(emailed a|emailed) verification code/.test(status) || undefined, mfa: /(emailed a|emailed) verification code/.test(status) ? old.mfa : undefined }));
+    fs.writeFileSync(OUT, JSON.stringify({ made: now, status, via: via || null, plugs: plugs || old.plugs || [], hist, hours, power, needCode: /(emailed a|emailed) verification code/.test(status) || undefined, mfa: /(emailed a|emailed) verification code/.test(status) ? old.mfa : undefined }));
     console.log(status);
   };
   if (!EMAIL || !PASSWORD) return save('Not set up: add TAPO_EMAIL and TAPO_PASSWORD as Actions secrets in the GitHub repo.');
