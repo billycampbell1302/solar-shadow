@@ -1561,6 +1561,7 @@ function tickBody_() {
         try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
         try { zappiCaptureIfDue_(now); } catch (ez) { log_('WARN', 'Zappi: ' + String(ez.message).slice(0, 120)); }
         try { tessieCaptureCars_(now); } catch (et) { log_('WARN', 'Tessie: ' + String(et.message).slice(0, 120)); }
+        try { stateShareIfDue_(now); } catch (es) { log_('WARN', 'state share: ' + String(es.message).slice(0, 120)); }
         try { captureWeatherActualIfDue_(now); } catch (ea) { log_('WARN', 'past weather: ' + String(ea.message).slice(0, 160)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
@@ -2295,9 +2296,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '304';
-var BUILD_ID = '0d9cfc403f';
-var BUILD_TIME = '2026-11-30 10:02 UTC';
+var BUILD_NO = '305';
+var BUILD_ID = '4792c9cd4d';
+var BUILD_TIME = '2026-11-30 12:11 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5217,6 +5218,8 @@ function capRowsBetween_(rows, fromMs, toMs) { return rows.filter(function (r) {
 function archiveDayBuild_(dateStr) {
   var from = dayStartMs_(dateStr), to = nextDayStartMs_(from), cut = function (name, n) { return capRowsBetween_(lastRows_(name, n, from), from, to); };
   var out = { date: dateStr, made: new Date().getTime(), Readings: cut('Readings', 13), PVDetail: cut('PVDetail', 17), PVCheck: cut('PVCheck', 4), Forecasts: cut('Forecasts', 5), Plans: cut('Plans', 10), SolcastSnaps: cut('SolcastSnaps', 4), WeatherFc: cut('WeatherFc', 3), WeatherModels: cut('WeatherModels', 3), RoofForecasts: cut('RoofForecasts', 4), BlendForecasts: cut('BlendForecasts', 7), RoofCheck: cut('RoofCheck', 6), Notes: cut('Notes', 4), InverterSettings: cut('InverterSettings', 4) };
+  try { var zh = sheet_('ZappiHours'), zl = zh.getLastRow(), zk = dayStartMs_(dateStr), zd0 = Utilities.formatDate(new Date(zk + 12 * 3600e3), 'GMT', 'yyyy-MM-dd'); out.ZappiHours = zl >= 2 ? zh.getRange(Math.max(2, zl - 120), 1, Math.min(121, zl - 1), 4).getValues().filter(function (r) { return zappiDateKey_(r[0], zh) === zd0; }).map(function (r) { return [zd0, r[1], r[2], r[3]]; }) : []; } catch (ez) { out.ZappiHours = []; }
+  try { out.Daily = tailRows_('Daily', 40, 3); out.Tuning = tailRows_('Tuning', 5, 20); out.Reconcile = tailRows_('Reconcile', 5, 5); } catch (ed) { /* extras never stop the archive */ }
   var c = dayCacheGet_(dateStr); out.dayPack = c ? c.pack : null;
   var wa = sheet_('WeatherActual'), wl = wa.getLastRow(), wd = Utilities.formatDate(new Date(from + 12 * 3600e3), 'GMT', 'yyyy-MM-dd');
   if (wl >= 2) wa.getRange(Math.max(2, wl - 20), 1, Math.min(21, wl - 1), 3).getValues().forEach(function (r) { var k = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]); if (k === wd) out.WeatherActual = parseJson_(r[2], null); });
@@ -5294,6 +5297,43 @@ function saveRoofForecasts_(start, now, pv) {
   var e = [], w = [];
   for (var k = 0; k < CONFIG.horizonSlots; k++) { var s = start + k * SLOT_MS; e.push(Math.round((pv.__roofF.east[s] || 0) * 1000) / 1000); w.push(Math.round((pv.__roofF.west[s] || 0) * 1000) / 1000); }
   sheet_('RoofForecasts').appendRow([start, now, JSON.stringify(e), JSON.stringify(w)]);
+}
+
+/** The last n rows of a tab (all columns up to ncols), as plain values. Small tabs only. */
+function tailRows_(name, ncols, n) {
+  var sh = sheet_(name), last = sh.getLastRow(); if (last < 2) return [];
+  var from = Math.max(2, last - n + 1);
+  return sh.getRange(from, 1, last - from + 1, Math.min(ncols, sh.getLastColumn() || ncols)).getValues().map(function (r) { return r.map(function (v) { return Object.prototype.toString.call(v) === '[object Date]' ? v.getTime() : v; }); });
+}
+
+/** Settings that are safe to share: everything in the Setup list that is not a secret, serial, account, email or key. */
+function sharedSettings_() {
+  var bad = /KEY|SECRET|TOKEN|VIN|MPAN|SERIAL|_SN$|HUB|ACCOUNT|EMAIL|PROXY|PASS|TUYA|GITHUB/i, out = {};
+  SETTINGS.forEach(function (s) { if (s.secret || bad.test(s.name)) return; var v = PropertiesService.getScriptProperties().getProperty(s.name); if (v !== null && v !== '') out[s.name] = String(v).slice(0, 80); });
+  return out;
+}
+
+/** Pure: the live state document (small, no secrets). */
+function stateShareBuild_(now) {
+  var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
+  var specs = { Daily: [40, 60], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100] };
+  Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
+  var from = dayStartMs_(localDate_(now.getTime()));
+  ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
+  try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
+  return o;
+}
+
+/** At most every 3 hours: write live/state.json so the whole picture can be read from the repo. Never holds keys. */
+function stateShareIfDue_(now) {
+  if (!ghConfigured_()) return false;
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime();
+  if (ms - Number(props.getProperty('STATE_SHARED') || 0) < 3 * 3600e3 - 60e3) return false;
+  props.setProperty('STATE_SHARED', String(ms));
+  var o = stateShareBuild_(now), js = JSON.stringify(o);
+  if (js.length > 900000) { ['today_PVDetail', 'Log', 'Runs'].forEach(function (k) { if (js.length > 900000) { o[k] = []; js = JSON.stringify(o); } }); }
+  ghWriteJson_('live/state.json', o, 'State ' + localDate_(ms), true);
+  return true;
 }
 
 
