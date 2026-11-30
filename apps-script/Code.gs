@@ -2292,9 +2292,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '298';
-var BUILD_ID = 'a9f87d8975';
-var BUILD_TIME = '2026-11-29 21:53 UTC';
+var BUILD_NO = '299';
+var BUILD_ID = '862f64f185';
+var BUILD_TIME = '2026-11-30 09:06 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5964,6 +5964,15 @@ function zappiCost_(rows, priceFn) {
   t.totalP = t.gridP + t.solarP; t.kwh = t.gridKwh + t.solarKwh; return t;
 }
 
+/** Sheets turns a typed "2026-11-30" into a real date, so a stored day can come back as a Date. Always read it back as yyyy-mm-dd. */
+function zappiDateKey_(v, sh) {
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    var tz = 'UTC'; try { tz = sh.getParent().getSpreadsheetTimeZone() || 'UTC'; } catch (e) { /* keep UTC */ }
+    return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  }
+  return String(v);
+}
+
 function zappiDateUtc_(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); }
 
 /** Read the Zappi's hours for the last `days` days and store them (replacing any stored hours for those dates). Returns one line. */
@@ -5975,10 +5984,10 @@ function zappiCapture_(now, days) {
   for (var i = 0; i < days; i++) rows = rows.concat(zappiParseHours_(zappiGet_('/cgi-jdayhour-Z' + sno + '-' + zappiDateUtc_(ms - i * 86400e3))));
   var sh = sheet_('ZappiHours'), have = {}; rows.forEach(function (r) { have[r.date] = 1; });
   var last = sh.getLastRow(), keep = [];
-  if (last >= 2) sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { if (!have[String(r[0])]) keep.push(r); });
+  if (last >= 2) sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { var k = zappiDateKey_(r[0], sh); if (!have[k]) keep.push([k, r[1], r[2], r[3]]); });
   var all = keep.concat(rows.map(function (r) { return [r.date, r.hr, r.boostKwh, r.divertKwh]; }));
   if (last >= 2) sh.getRange(2, 1, last - 1, 4).clearContent();
-  if (all.length) sh.getRange(2, 1, all.length, 4).setValues(all);
+  if (all.length) { sh.getRange(2, 1, all.length, 1).setNumberFormat('@'); sh.getRange(2, 1, all.length, 4).setValues(all); }
   var kwh = rows.reduce(function (a, r) { return a + r.boostKwh + r.divertKwh; }, 0);
   return 'Zappi ' + sno + ': read ' + rows.length + ' hours over the last ' + days + ' days, ' + (Math.round(kwh * 10) / 10) + ' kWh into the car.';
 }
@@ -5995,7 +6004,7 @@ function zappiCaptureIfDue_(now) {
 function zappiWeek_(now) {
   var sh = sheet_('ZappiHours'), last = sh.getLastRow(); if (last < 2) return null;
   var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_(), rows = [];
-  var fromKey = from; sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { if (String(r[0]) >= fromKey) rows.push({ date: String(r[0]), hr: Number(r[1]), boostKwh: Number(r[2]) || 0, divertKwh: Number(r[3]) || 0 }); });
+  var fromKey = from; sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { var k = zappiDateKey_(r[0], sh); if (k >= fromKey) rows.push({ date: k, hr: Number(r[1]), boostKwh: Number(r[2]) || 0, divertKwh: Number(r[3]) || 0 }); });
   if (!rows.length) return null;
   var t = zappiCost_(rows, function (m) { return { imp: ctx.rateAt(m), exp: ctx.expAt(m, ms) }; }), days = {};
   rows.forEach(function (r) { var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0 }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr); d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * ctx.rateAt(m) + r.divertKwh * ctx.expAt(m, ms); });
