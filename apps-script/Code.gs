@@ -1601,6 +1601,7 @@ function runPlan_(now, m, raw) {
   var socKwh = m.socPct / 100 * (p.capKwh || CONFIG.planner.capKwh);
   var pv = solarForecast_(); logPvCheck_(now, pv, m);
   try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
+  var pvOurs = pv; try { pv = planPv_(pvOurs, now.getTime()); } catch (epb) { pv = pvOurs; }   // the planner runs on the blended forecast (Blend.gs)
   var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm);
   var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [];
   for (var k = 0; k < CONFIG.horizonSlots; k++) {
@@ -1612,7 +1613,7 @@ function runPlan_(now, m, raw) {
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
   sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw), JSON.stringify(loadFc)]);
   try { saveRoofForecasts_(start, now, pv); } catch (esr) { /* roof forecasts are optional */ }
-  try { saveBlend_(start, now, pv); } catch (esb) { /* the blend is optional */ }
+  try { saveBlend_(start, now, pvOurs); } catch (esb) { /* the blend is optional */ }
   var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
   var fc6 = 0; for (var i = 0; i < 12; i++) fc6 += slots[i].pv * 0.5;
   sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
@@ -2145,6 +2146,20 @@ function octopusDaysLoad() {
   return 'Added ' + added + ' day' + (added === 1 ? '' : 's') + ' of Octopus meter data' + (days.length ? ' (' + days[0] + ' to ' + days[days.length - 1] + ')' : '') + '. The newest day or two may not be available yet; they stay on Solis figures until Octopus delivers them.';
 }
 
+/**
+ * How the Octopus meter's import compares with the inverter's own count, over the last 14 days both were read: meter / inverter.
+ * The inverter has read 3-5% high every day since 22 Nov 2026, so live costs are scaled by this until the meter's own day arrives.
+ * 1 when there is not enough to go on (fewer than 3 days) or the figure looks wrong (outside 0.85-1.10).
+ */
+function meterScale_() {
+  var sh = sheet_('Reconcile'), last = sh.getLastRow(); if (last < 2) return { k: 1, days: 0 };
+  var vals = sh.getRange(Math.max(2, last - 13), 1, Math.min(14, last - 1), 3).getValues(), m = 0, i = 0, n = 0;
+  vals.forEach(function (r) { var a = Number(r[1]), b = Number(r[2]); if (a > 1 && b > 1 && Math.abs(a / b - 1) < 0.2) { m += a; i += b; n++; } });
+  if (n < 3 || !(i > 0)) return { k: 1, days: n };
+  var k = m / i; if (k < 0.85 || k > 1.10) return { k: 1, days: n };
+  return { k: Math.round(k * 1000) / 1000, days: n };
+}
+
 
 // ======== Github.gs ========
 /**
@@ -2301,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '331';
-var BUILD_ID = '13fcc691c1';
-var BUILD_TIME = '2026-11-30 15:06 UTC';
+var BUILD_NO = '333';
+var BUILD_ID = '4276628da0';
+var BUILD_TIME = '2026-11-30 15:20 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5558,6 +5573,30 @@ function blendLearnRoofs_(blastRow, prior, now) {
   return out;
 }
 
+/**
+ * The solar forecast the planner uses: the blend of our own forecast, Solcast (scaled by how it has really done) and the other weather models,
+ * with the weights learned from how close each has been (BlendScores). On the data to 30 Nov 2026 our own forecast ran 24-64% low on most days
+ * and Solcast missed by about a third less, so the blend now leads. PV_SOURCE = "ours" switches back to our own forecast alone.
+ * Slots with no Solcast or weather-model figure keep our own forecast. The per-roof figures (__roofU, __roofF) are passed through unchanged.
+ */
+function planPv_(pv, nowMs) {
+  if (String(prop_('PV_SOURCE', 'blend')).toLowerCase() === 'ours') return pv;
+  var st = blendState_(), ens = null, sc = [], out = {}, n = 0;
+  try { ens = blendEns_(nowMs); } catch (e) { ens = null; }
+  try { sc = solcastSnapObjs_(nowMs - 2 * 86400e3); } catch (e2) { sc = []; }
+  Object.keys(pv).forEach(function (k) { if (k.indexOf('__') === 0) out[k] = pv[k]; else out[k] = pv[k]; });
+  var start = slotStart_(new Date(nowMs));
+  for (var k = 0; k < CONFIG.horizonSlots + 4; k++) {
+    var s = start + k * SLOT_MS, o = pv[s]; if (o === undefined) continue;
+    var c = fcValueAt_(sc, s, nowMs); c = c === null || c === undefined ? null : c * st.calSc;
+    var e = null; if (ens) { var idx = Math.round((Math.floor(s / 3600e3) * 3600e3 + 3600e3 - ens.first) / 3600e3); if (idx >= 0 && idx < 24) e = o * ens.ratio[idx]; }
+    var b = blendCombine_({ om: o, sc: c, ens: e }, st.w);
+    if (b !== null && b !== undefined && !isNaN(b)) { out[s] = Math.max(0, b); if (c !== null || e !== null) n++; }
+  }
+  out.__src = n ? 'blend' : 'ours'; out.__w = st.w;
+  return out;
+}
+
 
 // ======== Solar.gs ========
 /**
@@ -6613,6 +6652,7 @@ function dashboardBuild_() {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
   out.rateNowP = importRate_(new Date(now));
+  try { out.meter = meterScale_(); } catch (emk) { out.meter = { k: 1, days: 0 }; }
   try { var zw = zappiWeek_(new Date(now)), zd = localDate_(now), zt = ((zw && zw.ledger) || []).filter(function (d) { return d.date === zd; })[0]; out.carToday = zt ? { car: zw.car, kwh: zt.kwh, p: zt.p, parts: zt.parts } : (zw ? { car: zw.car, kwh: 0, p: 0, parts: [] } : null); } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   out.tariff = currentTariff_().name;
@@ -6774,6 +6814,7 @@ var SETTINGS = [
   { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
+  { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|BLEND|OURS)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
   { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
