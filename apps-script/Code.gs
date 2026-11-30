@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '333';
-var BUILD_ID = '4276628da0';
-var BUILD_TIME = '2026-11-30 15:20 UTC';
+var BUILD_NO = '334';
+var BUILD_ID = '1b86247b92';
+var BUILD_TIME = '2026-11-30 16:12 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6220,6 +6220,78 @@ function zappiUnpay(date) {
 }
 
 
+// ======== Tapo.gs ========
+/**
+ * Tapo.gs - TEST of reading Dad's Tapo plugs through TP-Link's online service (no device at the house needed).
+ * READ-ONLY by construction: the only requests are the account login, the device list, and "passthrough" questions to a plug that are on the
+ * read list below (device info, power now, energy). Nothing can switch a plug. TP-Link does not officially offer this for Tapo plugs and has been
+ * blocking it on newer ones, so the test reports exactly what worked and what was refused.
+ * Settings (entered by Billy in Setup): TAPO_EMAIL, TAPO_PASSWORD (the Tapo app login). Never logged or shown.
+ */
+var TAPO_CLOUD = 'https://wap.tplinkcloud.com';
+var TAPO_READ = ['get_device_info', 'get_current_power', 'get_energy_usage'];
+
+function tapoPost_(url, body) {
+  if (!/^https:\/\/([a-z0-9-]+\.)*tplinkcloud\.com(\/|\?|$)/.test(url)) throw new Error('Tapo lock: only TP-Link\'s own service may be called');
+  var m = body && body.method;
+  if (['login', 'getDeviceList', 'passthrough'].indexOf(m) < 0) throw new Error('Tapo lock: ' + m + ' is not allowed');
+  if (m === 'passthrough') { var rq = body.params && body.params.requestData, rm = typeof rq === 'string' ? (parseJson_(rq, {}) || {}).method : rq && rq.method; if (TAPO_READ.indexOf(rm) < 0) throw new Error('Tapo lock: only reading is allowed'); }
+  var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+  var j = parseJson_(res.getContentText(), null);
+  if (!j) throw new Error('TP-Link HTTP ' + res.getResponseCode() + ' (not understood)');
+  return j;
+}
+
+function tapoToken_(fresh) {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), t = parseJson_(props.getProperty('TAPO_TOKEN'), null);
+  if (!fresh && t && t.token && now - t.at < 6 * 3600e3) return t.token;
+  var email = prop_('TAPO_EMAIL'), pw = prop_('TAPO_PASSWORD'); if (!email || !pw) throw new Error('Save the Tapo app email and password in Setup first');
+  var uuid = props.getProperty('TAPO_UUID'); if (!uuid) { uuid = Utilities.getUuid(); props.setProperty('TAPO_UUID', uuid); }
+  var j = tapoPost_(TAPO_CLOUD, { method: 'login', params: { appType: 'Tapo_Android', cloudUserName: email, cloudPassword: pw, terminalUUID: uuid } });
+  if (j.error_code !== 0 || !j.result || !j.result.token) throw new Error('TP-Link refused the login (code ' + j.error_code + (j.msg ? ': ' + String(j.msg).slice(0, 80) : '') + ')');
+  props.setProperty('TAPO_TOKEN', JSON.stringify({ token: j.result.token, at: now }));
+  return j.result.token;
+}
+
+function tapoName_(a) { try { var s = Utilities.newBlob(Utilities.base64Decode(a)).getDataAsString(); return /^[\x20-\x7E -￿]+$/.test(s) ? s : a; } catch (e) { return a; } }
+
+/** Setup button: log in, list the plugs, and ask each one (read-only) for its info, power now and energy. Reports what worked. */
+function tapoTest() {
+  var token = tapoToken_(true), out = [];
+  var dl = tapoPost_(TAPO_CLOUD + '?token=' + encodeURIComponent(token), { method: 'getDeviceList' });
+  if (dl.error_code !== 0) return 'Logged in, but TP-Link would not list the devices (code ' + dl.error_code + ').';
+  var devs = ((dl.result && dl.result.deviceList) || []).filter(function (d) { return /PLUG/i.test(d.deviceType || '') || /^P1/.test(d.deviceModel || ''); });
+  out.push('Logged in. TP-Link lists ' + devs.length + ' plug' + (devs.length === 1 ? '' : 's') + '.');
+  var keep = [];
+  devs.forEach(function (d) {
+    var name = tapoName_(d.alias || ''), url = (d.appServerUrl || TAPO_CLOUD) + '?token=' + encodeURIComponent(token), got = [];
+    keep.push({ id: d.deviceId, name: name, model: d.deviceModel, url: d.appServerUrl || TAPO_CLOUD });
+    TAPO_READ.forEach(function (rm) {
+      var ok = null, why = '';
+      [{ method: rm }, JSON.stringify({ method: rm })].some(function (rq) {
+        try {
+          var j = tapoPost_(url, { method: 'passthrough', params: { deviceId: d.deviceId, requestData: rq } });
+          if (j.error_code !== 0) { why = 'code ' + j.error_code; return false; }
+          var r = j.result && j.result.responseData; r = typeof r === 'string' ? parseJson_(r, r) : r;
+          if (r && r.error_code && r.error_code !== 0) { why = 'plug said ' + r.error_code; return false; }
+          ok = r && (r.result || r); return true;
+        } catch (e) { why = String(e.message).slice(0, 60); return false; }
+      });
+      if (ok) {
+        if (rm === 'get_current_power') got.push('power now ' + (ok.current_power !== undefined ? ok.current_power + ' W' : JSON.stringify(ok).slice(0, 60)));
+        else if (rm === 'get_energy_usage') got.push('energy today ' + (ok.today_energy !== undefined ? (ok.today_energy / 1000).toFixed(2) + ' kWh' : JSON.stringify(ok).slice(0, 60)));
+        else got.push('info ok');
+      } else got.push(rm.replace('get_', '').replace(/_/g, ' ') + ' refused (' + why + ')');
+    });
+    out.push(name + ' (' + (d.deviceModel || '?') + (d.status === 1 ? ', online' : ', offline?') + '): ' + got.join('; ') + '.');
+  });
+  PropertiesService.getScriptProperties().setProperty('TAPO_DEVICES', JSON.stringify(keep));
+  var anyOk = out.some(function (s) { return /power now \d|energy today \d/.test(s); });
+  out.push(anyOk ? 'It works: the app can read these plugs online. Tell Claude, and the readings get added to the app.' : 'TP-Link would not pass the questions on to the plugs, so this route is blocked for these plugs. The plugs need a device at the house instead.');
+  return out.join('\n');
+}
+
+
 // ======== ShPlan.gs ========
 /**
  * ShPlan.gs - the summerhouse heating plan, and (only when SH_CONTROL is "on") the app setting the heater's target temperature to follow it.
@@ -6778,6 +6850,8 @@ var SETTINGS = [
   { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
   { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
   { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },
+  { name: 'TAPO_EMAIL', label: 'Tapo app email', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The email the Tapo app signs in with. Used only to read the plugs.' },
+  { name: 'TAPO_PASSWORD', label: 'Tapo app password', group: 'Tapo plugs (optional, read-only test)', secret: true, help: 'The Tapo app password. Stored privately, never shown again. Then press Test the Tapo plugs in Tools.' },
   { name: 'ZAPPI_HUB', label: 'myenergi hub serial number', group: 'Zappi (charging history, optional)', secret: true, help: 'The 8-digit hub serial from the myenergi app (Dad, as account holder).' },
   { name: 'ZAPPI_KEY', label: 'myenergi API key', group: 'Zappi (charging history, optional)', secret: true, help: 'Made by the account holder in the myenergi app. Reads only. Treat it like a password.' },
   { name: 'ZAPPI_CAR', label: 'Car the Zappi charges', group: 'Zappi (charging history, optional)', pattern: '^(billy|dad)$', help: 'billy or dad (empty = billy). The Zappi cannot tell cars apart, so its charging is billed to this one.' },
@@ -6831,6 +6905,7 @@ var SETUP_ACTIONS = {
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
+  tapoTest: { label: 'Test the Tapo plugs', help: 'Logs in to TP-Link with the Tapo app login, lists the plugs and asks each one, read only, for its power and energy. Shows what worked and what TP-Link refused.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
   swapStrings: { label: 'Swap east and west panel strings', help: 'Only if the Solar tab says the strings look swapped. Treats the inverter\'s first string as the other roof and swaps the saved roof readings to match, so the forecast learns the right roof. Press again to undo.' },
@@ -6915,6 +6990,7 @@ function runSetupAction(name) {
     else if (name === 'pushPredbatInputs') res = pushPredbatInputs();
     else if (name === 'pullPredbat') res = pullPredbat();
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
+    else if (name === 'tapoTest') res = tapoTest();
     else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
