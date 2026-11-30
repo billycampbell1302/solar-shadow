@@ -2060,7 +2060,10 @@
         unpaid.slice().reverse().forEach(function (d) {
           var row = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line, rgba(128,128,128,.25))' }), tx = el('div', { style: 'flex:1;min-width:0' });
           tx.appendChild(el('div', { style: 'font-weight:600' }, dayLabel(d.date) + ' · ' + pounds(d.owedP)));
-          tx.appendChild(el('div', { class: 'sub' }, fmt(d.owedKwh, 1) + ' kWh' + (d.status === 'part' ? ', charged more since the part you paid' : ''))); row.appendChild(tx);
+          tx.appendChild(el('div', { class: 'sub' }, fmt(d.owedKwh, 1) + ' kWh' + (d.status === 'part' ? ', charged more since the part you paid' : '')));
+          var sc = d.kwh > 0 ? d.owedKwh / d.kwh : 1;
+          (d.parts || []).forEach(function (x) { if (x.kwh * sc >= 0.05) tx.appendChild(el('div', { class: 'sub' }, (x.k === 'solar' ? 'Spare solar' : Math.abs(x.rate - C2.nightP) < 0.06 ? 'Night rate' : 'Day rate') + ': ' + fmt(x.kwh * sc, 1) + ' kWh at ' + fmt(x.rate, 1) + 'p = ' + pounds(x.p * sc))); });
+          row.appendChild(tx);
           if (C2.owner) { var b = el('button', { class: 'btn sm', type: 'button' }, 'Paid'); b.addEventListener('click', function () { payCall('zappiMarkPaid', [d.date], b); }); row.appendChild(b); }
           us.appendChild(row);
         });
@@ -2080,7 +2083,7 @@
         Z.parts.forEach(function (x) { totP += x.p; totK += x.kwh; var tr = el('tr'); [partLabel(x), fmt(x.kwh, 1), fmt(x.rate, 1) + 'p', pounds(x.p)].forEach(function (c) { tr.appendChild(el('td', null, c)); }); bt.appendChild(tr); });
         var tt = el('tr'); ['Total', fmt(totK, 1), '', pounds(totP)].forEach(function (c) { tt.appendChild(el('td', { style: 'font-weight:700' }, c)); }); bt.appendChild(tt);
         bs.appendChild(bt); lc2.appendChild(bs);
-        lc2.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'Grid kWh are charged at the import rate in force that hour (the cheap night rate overnight). Spare solar is charged at the export rate Dad gives up by not selling it. Each day below shows its own split.'));
+        lc2.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'Grid kWh are charged at the import rate in force that hour (the cheap night rate overnight; an hour that crosses the start or end of the cheap window is priced at the cheap rate, because the charger runs inside it). Spare solar is charged at the export rate Dad gives up by not selling it. Each day below shows its own split.'));
       }
       Z.ledger.slice().reverse().forEach(function (d) {
         var row = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line, rgba(128,128,128,.25))' }), tx = el('div', { style: 'flex:1;min-width:0' });

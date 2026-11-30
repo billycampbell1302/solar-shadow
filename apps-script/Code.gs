@@ -2295,9 +2295,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '303';
-var BUILD_ID = '3a93ec66b0';
-var BUILD_TIME = '2026-11-30 09:43 UTC';
+var BUILD_NO = '304';
+var BUILD_ID = '0d9cfc403f';
+var BUILD_TIME = '2026-11-30 10:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6053,7 +6053,8 @@ function zappiPartsTotal_(ledger) {
 function zappiWeek_(now) {
   var all = zappiRowsAll_(); if (!all.length) return null;
   var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_();
-  var priceFn = function (m) { return { imp: ctx.rateAt(m), exp: ctx.expAt(m, ms) }; };
+  // The Zappi reports whole hours. An hour that crosses the start or end of a cheap window (00:30 on Go) is priced at the cheaper half, because the charger runs inside the window.
+  var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, ms) }; };
   var rows = all.filter(function (r) { return r.date >= from; }); if (!rows.length) rows = all.slice(-24);
   var t = zappiCost_(rows, priceFn), ledger = zappiLedger_(all, priceFn, zappiPaidMap_()), owedP = 0, owedKwh = 0, paidP = 0, paidKwh = 0;
   ledger.forEach(function (d) { owedP += d.owedP; owedKwh += d.owedKwh; paidP += d.paidP; paidKwh += Math.min(d.paidKwh, d.kwh); });
