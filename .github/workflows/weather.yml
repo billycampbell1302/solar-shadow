@@ -1,3 +1,4 @@
+# Also reads Dad's Tapo plugs (plugs/read.mjs, read only) into live/plugs.json, because Google's servers can't reach TP-Link's newer service.
 # Fetches the Open-Meteo forecast from GitHub every hour and saves it to live/weather.json, because Open-Meteo refuses Google's shared
 # addresses (HTTP 429) for hours at a time. The Apps Script reads that copy whenever it is refused. Free: well inside the private-repo minutes.
 name: Weather copy
@@ -6,7 +7,7 @@ on:
     - cron: '17 * * * *'
   workflow_dispatch: {}
   push:
-    paths: ['live/weather-request.json']   # the app writes this when its copy is old: GitHub's hourly timer can run hours late
+    paths: ['live/weather-request.json', 'live/plugs-request.json']   # the app writes these when its copy is old or the plugs are asked for: GitHub's hourly timer can run hours late
 permissions:
   contents: write
 concurrency:
@@ -19,11 +20,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
+      - name: Tapo plugs (read only)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          TAPO_EMAIL: ${{ secrets.TAPO_EMAIL }}
+          TAPO_PASSWORD: ${{ secrets.TAPO_PASSWORD }}
+        run: node plugs/read.mjs
       - run: node weather/fetch.mjs
+        continue-on-error: true
       - name: Save
+        if: always()
         run: |
           git config user.name "weather-bot"; git config user.email "weather-bot@users.noreply.github.com"
-          git add live/weather.json
+          [ -f live/weather.json ] && git add live/weather.json
+          [ -f live/plugs.json ] && git add live/plugs.json
           [ -f live/models.json ] && git add live/models.json
           [ -f live/weather-actual.json ] && git add live/weather-actual.json
           git diff --cached --quiet && exit 0
