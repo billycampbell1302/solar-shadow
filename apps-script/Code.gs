@@ -2301,9 +2301,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '322';
-var BUILD_ID = '74d64469b5';
-var BUILD_TIME = '2026-11-30 14:42 UTC';
+var BUILD_NO = '324';
+var BUILD_ID = '1eeb801eb9';
+var BUILD_TIME = '2026-11-30 14:48 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5867,13 +5867,14 @@ function getCars(key) {
   cars.forEach(function (c) {
     var mine = log.filter(function (r) { return r.car === c.id; }), recent = mine.filter(function (r) { return r.odo !== null && r.t >= now - 28 * 86400e3; });
     var daily = c.week / 7, src = 'your estimate of ' + c.week + ' miles a week';
-    if (recent.length >= 2) { var a = recent[0], b = recent[recent.length - 1], span = (b.t - a.t) / 86400e3; if (span >= 2 && b.odo >= a.odo) { daily = (b.odo - a.odo) / span; src = 'logged odometer readings over ' + Math.round(span) + ' days'; } }
+    var mi = carMiles_(mine, now);
+    if (mi.perDay !== null) { daily = mi.perDay; src = 'measured from the car\'s odometer over the last ' + (mi.spanDays >= 1.5 ? Math.round(mi.spanDays) + ' days' : 'day'); }
     var dailyKwh = daily / c.mpk, dailyPct = dailyKwh / c.kwh * 100, last = mine.length ? mine[mine.length - 1] : null, socNow = 50, known = false, asOf = null;
     if (last) { var days = (now - last.t) / 86400e3; socNow = Math.max(0, last.soc - days * dailyPct); known = true; asOf = last.t; }
     var lastFull = null; mine.forEach(function (r) { if (r.soc >= 99) lastFull = r.t; });
     c.dailyPct = dailyPct; c.socNow = socNow; c.from_ = c.from; c.daysSinceFull = lastFull ? Math.floor((now - lastFull) / 86400e3) : null;
     out.cars.push({ id: c.id, owner: c.owner, model: c.model, kwh: c.kwh, mpk: c.mpk, from: c.from, started: c.started, lfp: c.lfp, dailyMiles: round_(daily, 1), dailySource: src, weekMiles: round_(daily * 7, 0), weekKwh: round_(dailyKwh * 7 / CAR_CHARGE_EFF, 1), weekCostP: Math.round(dailyKwh * 7 / CAR_CHARGE_EFF * nightP),
-      socNow: Math.round(socNow), socKnown: known, asOf: asOf, rangeMiles: Math.round(socNow / 100 * c.kwh * c.mpk), fullRangeMiles: Math.round(c.kwh * c.mpk), daysToMin: round_(Math.max(0, (socNow - minPct) / Math.max(dailyPct, 0.1)), 1), logged: mine.length });
+      miles: mi, socNow: Math.round(socNow), socKnown: known, asOf: asOf, rangeMiles: Math.round(socNow / 100 * c.kwh * c.mpk), fullRangeMiles: Math.round(c.kwh * c.mpk), daysToMin: round_(Math.max(0, (socNow - minPct) / Math.max(dailyPct, 0.1)), 1), logged: mine.length });
   });
   var dates = []; for (var i = 0; i < 7; i++) dates.push(localDate_(now + i * 86400e3 + 12 * 3600e3));
   var nh = t.nightTo > t.nightFrom ? t.nightTo - t.nightFrom : 24 - t.nightFrom + t.nightTo, chargerKw = Math.max(1, Math.min(22, Number(prop_('CAR_CHARGER_KW')) || 7));
@@ -5888,6 +5889,27 @@ function getCars(key) {
     out.exportCap = model.cap;
   } catch (e) { out.monthsError = e.message; }
   try { out.zappi = zappiWeek_(new Date(now)); } catch (ez) { out.zappiError = String(ez.message).slice(0, 80); }
+  return out;
+}
+
+/**
+ * Pure: real miles from the odometer readings Tessie logs (rows of {t, odo} for one car, oldest first).
+ * today = since the last reading before local midnight; week = over the last 7 days; perDay = the week's miles per day once the readings
+ * span at least 20 hours (until then null, and the plan uses the estimate in Settings). odoNow = the latest odometer.
+ */
+function carMiles_(rows, nowMs) {
+  var r = (rows || []).filter(function (x) { return x.odo !== null && x.odo !== undefined && !isNaN(x.odo); });
+  var out = { today: null, week: null, perDay: null, spanDays: 0, odoNow: r.length ? r[r.length - 1].odo : null, since: null };
+  if (r.length < 2) return out;
+  var last = r[r.length - 1], mid = dayStartMs_(localDate_(nowMs)), wk = nowMs - 7 * 86400e3;
+  var before = null; r.forEach(function (x) { if (x.t <= mid) before = x; });
+  var base = before || r.filter(function (x) { return x.t >= mid; })[0];
+  if (base && last.odo >= base.odo) out.today = Math.round((last.odo - base.odo) * 10) / 10;
+  var w0 = null; r.forEach(function (x) { if (!w0 && x.t >= wk) w0 = x; });
+  if (w0 && last.t > w0.t && last.odo >= w0.odo) {
+    out.week = Math.round((last.odo - w0.odo) * 10) / 10; out.spanDays = Math.round((nowMs - w0.t) / 86400e3 * 10) / 10; out.since = w0.t;
+    if (nowMs - w0.t >= 20 * 3600e3) out.perDay = Math.round(out.week / Math.max(1, (nowMs - w0.t) / 86400e3) * 10) / 10;
+  }
   return out;
 }
 
@@ -6591,6 +6613,7 @@ function dashboardBuild_() {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
   out.rateNowP = importRate_(new Date(now));
+  try { var zw = zappiWeek_(new Date(now)), zd = localDate_(now), zt = ((zw && zw.ledger) || []).filter(function (d) { return d.date === zd; })[0]; out.carToday = zt ? { car: zw.car, kwh: zt.kwh, p: zt.p, parts: zt.parts } : (zw ? { car: zw.car, kwh: 0, p: 0, parts: [] } : null); } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
