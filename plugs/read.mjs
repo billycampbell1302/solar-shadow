@@ -5,7 +5,8 @@
 // READ-ONLY by construction: sign-in, the device list, the IoT-server look-up, GETs (thing list, a plug's usage, its reported state and
 // model), and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
 // get/query/read...energy|power with no inputs. Nothing that switches a plug (shadow writes, set_*, on/off services) passes the lock. Certificates ARE checked: public roots plus TP-Link's own CA chain
-// (tplink-ca-chain.pem, from the GPL-3 project github.com/vicmiletsky/Tapo). Protocol from github.com/piekstra/tplink-cloud-api (GPL-3).
+// (tplink-ca-chain.pem from the GPL-3 project github.com/vicmiletsky/Tapo; tplink-cloud-server-ca.pem from the MIT project
+// github.com/yude/tplink-tapo-power-grafana-cloud, whose per-device server and headers are followed here). Protocol from github.com/piekstra/tplink-cloud-api (GPL-3).
 // Unofficial: if TP-Link changes it, the status says why and the app keeps going without plug readings.
 import fs from 'node:fs';
 import https from 'node:https';
@@ -14,11 +15,11 @@ import crypto from 'node:crypto';
 
 const OUT = 'live/plugs.json';
 const EMAIL = process.env.TAPO_EMAIL, PASSWORD = process.env.TAPO_PASSWORD;
-const CA = [...tls.rootCertificates, fs.readFileSync(new URL('./tplink-ca-chain.pem', import.meta.url), 'utf8')];
+const CA = [...tls.rootCertificates, fs.readFileSync(new URL('./tplink-ca-chain.pem', import.meta.url), 'utf8'), fs.readFileSync(new URL('./tplink-cloud-server-ca.pem', import.meta.url), 'utf8')];
 const TERM = crypto.createHash('sha256').update('solar-shadow-plugs:' + (EMAIL || '')).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*/, '$1-$2-$3-$4-$5');
 const V1 = 'https://wap.tplinkcloud.com';
 const KASA = { host: 'https://n-wap.tplinkcloud.com', app: 'Kasa_Android_Mix', ak: 'e37525375f8845999bcc56d5e6faa76d', sk: '314bc6700b3140ca80bc655e527cb062' };
-const TAPO_APP = 'TP-Link_Tapo_Android', VER = '3.4.451', NBU_SERVICE = 'nbu.iot-app-server.app-v2', NBU_DEFAULT = 'https://euw1-app-server.iot.i.tplinknbu.com';
+const TAPO_APP = 'TP-Link_Tapo_Android', THING_VER = '3.13.818', VER = '3.4.451', NBU_SERVICE = 'nbu.iot-app-server.app-v2', NBU_DEFAULT = 'https://euw1-app-server.iot.i.tplinknbu.com';
 const V2_PATHS = ['/api/v2/account/getAccountStatusAndUrl', '/api/v2/account/login', '/api/v2/common/getDeviceListByPage', '/api/v2/common/getAppServiceUrl'];
 const UA = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
 
@@ -80,7 +81,7 @@ export function nbuOk(method, path, body) {
 
 async function nbuReq(nbu, method, path, token, bodyObj) {
   if (!nbuOk(method, path, bodyObj)) throw new Error('lock: ' + method + ' ' + path.replace(/[A-Za-z0-9]{20,}/g, '<id>') + ' is not a read');
-  const r = await request(method, nbu.replace(/\/$/, '') + path, bodyObj ? JSON.stringify(bodyObj) : null, { Authorization: 'ut|' + token, 'app-cid': `app:${TAPO_APP}:${TERM}` });
+  const r = await request(method, nbu.replace(/\/$/, '') + path, bodyObj ? JSON.stringify(bodyObj) : null, { Authorization: 'ut|' + token, 'app-cid': `app:${TAPO_APP}:${TERM}`, 'x-app-name': TAPO_APP, 'x-app-version': THING_VER, 'x-term-id': TERM, 'x-ospf': 'Android 15', 'x-net-type': 'wifi', 'x-strict': '0', 'x-locale': 'en_US', 'x-app-brand': 'TPLINK', Accept: 'application/json', 'User-Agent': `${TAPO_APP}/${THING_VER}(Pixel/;Android 15)` });
   if (r.code === 401 || r.code === 403) { const e = new Error('IoT server refused the token (HTTP ' + r.code + ')'); e.auth = true; throw e; }
   if (r.code !== 200) { const e = new Error('IoT server HTTP ' + r.code + (r.code === 408 || r.code === 504 ? ' (plug did not answer in time)' : ' ' + r.text.slice(0, 80))); e.code = r.code; throw e; }
   return Array.isArray(r.json) ? { data: r.json } : (r.json || {});
@@ -121,14 +122,16 @@ async function survey(nbu, list, token) {
 const plugName = d => { const a = d.alias || d.deviceName || ''; try { const s = Buffer.from(a, 'base64').toString('utf8'); return /^[\x20-\x7E -￿]+$/.test(s) && Buffer.from(s, 'utf8').toString('base64') === a ? s.trim() : a.trim(); } catch (e) { return a.trim(); } };
 
 async function readAll(token, list, nbu) {
-  const plugs = []; let authFail = false, fails = [], infos = null;
+  const plugs = []; let authFail = false, fails = [], infos = null, hosts = {};
+  try { const t = await nbuReq(nbu, 'GET', '/v1/things?page=0', token); (t.data || t.things || t.list || []).forEach(th => { if (hostOk(th.appServerUrlV2)) hosts[th.thingName] = th.appServerUrlV2.replace(/\/$/, ''); }); } catch (e) { console.log('things list: ' + e.message); }
   for (const d of list) {
-    const base = { name: plugName(d), model: d.deviceModel || '' };
-    try { const r = reading(await usage(nbu, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); plugs.push({ ...base, ...r, ok: true, via: 'usage' }); continue; }
+    const base = { name: plugName(d), model: d.deviceModel || '' }, host = hosts[d.deviceId] || nbu;
+    if (host !== nbu) console.log(`${base.name}: device server ${host.replace(/^https:\/\//, '')}`);
+    try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); plugs.push({ ...base, ...r, ok: true, via: 'usage' }); continue; }
     catch (e) {
       if (e.auth) { authFail = true; fails.push(base.name + ': ' + e.message); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: e.message }); continue; }
       if (!infos) infos = await survey(nbu, list, token);
-      const o = await otherWays(nbu, d, token, infos[d.deviceId] || {});
+      const o = await otherWays(host, d, token, infos[d.deviceId] || {});
       console.log(`${base.name}: usage ${e.message}; ${o.tried.join('; ')}`);
       if (o.r) plugs.push({ ...base, ...o.r, ok: true, via: o.label });
       else { const m = 'usage: ' + String(e.message).slice(0, 60) + '; ' + o.tried.join('; '); fails.push(base.name + ': ' + m); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: m.slice(0, 300) }); }
