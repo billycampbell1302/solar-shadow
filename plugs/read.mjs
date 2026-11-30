@@ -2,8 +2,9 @@
 // Writes live/plugs.json = { made, status, via, plugs: [{ name, model, w, todayKwh, monthKwh }], hist: [[time, name, w, todayKwh], ...] (72 h) }.
 // Credentials come from the repo's Actions secrets TAPO_EMAIL and TAPO_PASSWORD; nothing about the account is written to the file.
 //
-// READ-ONLY by construction: sign-in, the device list, the IoT-server look-up, and GETs of one plug's usage. Nothing that switches a plug
-// (shadows, services, passthrough) is in the allowlists below. Certificates ARE checked: public roots plus TP-Link's own CA chain
+// READ-ONLY by construction: sign-in, the device list, the IoT-server look-up, GETs (thing list, a plug's usage, its reported state and
+// model), and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
+// get/query/read...energy|power with no inputs. Nothing that switches a plug (shadow writes, set_*, on/off services) passes the lock. Certificates ARE checked: public roots plus TP-Link's own CA chain
 // (tplink-ca-chain.pem, from the GPL-3 project github.com/vicmiletsky/Tapo). Protocol from github.com/piekstra/tplink-cloud-api (GPL-3).
 // Unofficial: if TP-Link changes it, the status says why and the app keeps going without plug readings.
 import fs from 'node:fs';
@@ -64,22 +65,74 @@ async function v2(base, path, bodyObj, token) {
   return r.json;
 }
 
-async function usage(nbu, id, token) {
-  const path = `/v1/things/${encodeURIComponent(id)}/usage`;
-  if (!usagePathOk(path)) throw new Error('lock: not a read');
-  const r = await request('GET', nbu.replace(/\/$/, '') + path, null, { Authorization: 'ut|' + token, 'app-cid': `app:${TAPO_APP}:${TERM}` });
+const READ_METHODS = ['get_energy_usage', 'get_current_power', 'get_device_usage', 'get_device_info'];
+export function serviceOk(id) { const l = String(id || '').toLowerCase(); return /^(get|query|read)/.test(l) && /(energy|power|usage|electric)/.test(l) && !/(set|switch|toggle|reboot|reset|upgrade|update|delete|bind|on_off|onoff)/.test(l); }
+export function nbuOk(method, path, body) {
+  if (method === 'GET') return /^\/v1\/things(\?page=0|\/[A-Za-z0-9_%-]+\/usage|\/shadows\?thingNames=[A-Za-z0-9_%-]+|\/models\/[A-Za-z0-9_%.:-]+)$/.test(path);
+  if (method !== 'POST' || !/^\/v1\/things\/[A-Za-z0-9_%-]+\/services-sync$/.test(path) || !body) return false;
+  if (body.serviceId === 'passthrough') {
+    let rd = body.inputParams && body.inputParams.requestData; if (!rd) return false;
+    const reqs = rd.method === 'multipleRequest' ? (rd.params && rd.params.requests) || [] : [rd];
+    return reqs.length > 0 && reqs.every(r => r && READ_METHODS.includes(r.method));
+  }
+  return serviceOk(body.serviceId) && JSON.stringify(body.inputParams || {}) === '{}';
+}
+
+async function nbuReq(nbu, method, path, token, bodyObj) {
+  if (!nbuOk(method, path, bodyObj)) throw new Error('lock: ' + method + ' ' + path.replace(/[A-Za-z0-9]{20,}/g, '<id>') + ' is not a read');
+  const r = await request(method, nbu.replace(/\/$/, '') + path, bodyObj ? JSON.stringify(bodyObj) : null, { Authorization: 'ut|' + token, 'app-cid': `app:${TAPO_APP}:${TERM}` });
   if (r.code === 401 || r.code === 403) { const e = new Error('IoT server refused the token (HTTP ' + r.code + ')'); e.auth = true; throw e; }
-  if (r.code !== 200) throw new Error('IoT server HTTP ' + r.code + ' ' + r.text.slice(0, 80));
-  return r.json;
+  if (r.code !== 200) { const e = new Error('IoT server HTTP ' + r.code + (r.code === 408 || r.code === 504 ? ' (plug did not answer in time)' : ' ' + r.text.slice(0, 80))); e.code = r.code; throw e; }
+  return Array.isArray(r.json) ? { data: r.json } : (r.json || {});
+}
+const enc = encodeURIComponent;
+const usage = (nbu, id, token) => nbuReq(nbu, 'GET', `/v1/things/${enc(id)}/usage`, token);
+
+// Other read-only ways to the same figures, tried when the usage call times out (as the Tapo app and github.com/vicmiletsky/Tapo do).
+async function otherWays(nbu, d, token, info) {
+  const id = d.deviceId, tried = [];
+  const tryOne = async (label, fn) => { try { const a = await fn(); const r = reading(a); tried.push(label + (r ? ': ok' : ': answered, no figures (' + Object.keys(a || {}).slice(0, 8).join(',') + ')')); return r ? { r, label } : null; } catch (e) { tried.push(label + ': ' + String(e.message).slice(0, 60)); return null; } };
+  let hit = await tryOne('passthrough', () => nbuReq(nbu, 'POST', `/v1/things/${enc(id)}/services-sync`, token, { serviceId: 'passthrough', inputParams: { requestData: { method: 'get_energy_usage' } } }).then(a => a.outputParams?.responseData?.result ?? a.outputParams ?? a));
+  if (hit) return { ...hit, tried };
+  hit = await tryOne('passthrough (wrapped)', () => nbuReq(nbu, 'POST', `/v1/things/${enc(id)}/services-sync`, token, { serviceId: 'passthrough', inputParams: { requestData: { method: 'multipleRequest', params: { requests: [{ method: 'get_energy_usage' }] } } } }).then(a => a.outputParams ?? a));
+  if (hit) return { ...hit, tried };
+  for (const sv of (info.services || []).filter(serviceOk).slice(0, 4)) {
+    hit = await tryOne('service ' + sv, () => nbuReq(nbu, 'POST', `/v1/things/${enc(id)}/services-sync`, token, { serviceId: sv, inputParams: {} }).then(a => a.outputParams ?? a));
+    if (hit) return { ...hit, tried };
+  }
+  return { r: null, tried };
+}
+
+// What the IoT server says about each plug (online, model, services), for the log only.
+async function survey(nbu, list, token) {
+  const out = {};
+  let things = []; try { const t = await nbuReq(nbu, 'GET', '/v1/things?page=0', token); things = t.data || t.things || t.list || []; } catch (e) { console.log('things list: ' + e.message); }
+  for (const d of list) {
+    const th = things.find(t => t.thingName === d.deviceId || t.deviceId === d.deviceId) || {}, info = { services: [] };
+    const modelId = th.thingModelId || th.modelId || th.model;
+    console.log(`${plugName(d)}: thing fields ${Object.keys(th).join(',')}; status ${th.status ?? th.online ?? th.isOnline ?? '?'}; model ${modelId ?? '?'}`);
+    try { const sh = await nbuReq(nbu, 'GET', `/v1/things/shadows?thingNames=${enc(d.deviceId)}`, token); const rep = (sh.shadows || [])[0]?.state?.reported || {}; console.log(`  shadow reported: ${Object.keys(rep).slice(0, 30).join(',')}`); info.reported = rep; } catch (e) { console.log('  shadow: ' + e.message); }
+    if (modelId) { try { const m = await nbuReq(nbu, 'GET', `/v1/things/models/${enc(modelId)}`, token); const sv = m.services || m.data?.services || []; info.services = (Array.isArray(sv) ? sv.map(x => x.identifier || x.id || x.name) : Object.keys(sv)).filter(Boolean); console.log(`  services: ${info.services.join(',')}`); } catch (e) { console.log('  model: ' + e.message); } }
+    out[d.deviceId] = info;
+  }
+  return out;
 }
 
 const plugName = d => { const a = d.alias || d.deviceName || ''; try { const s = Buffer.from(a, 'base64').toString('utf8'); return /^[\x20-\x7E -￿]+$/.test(s) && Buffer.from(s, 'utf8').toString('base64') === a ? s.trim() : a.trim(); } catch (e) { return a.trim(); } };
 
 async function readAll(token, list, nbu) {
-  const plugs = []; let authFail = false, fails = [];
+  const plugs = []; let authFail = false, fails = [], infos = null;
   for (const d of list) {
-    try { const r = reading(await usage(nbu, d.deviceId, token)); plugs.push({ name: plugName(d), model: d.deviceModel || '', ...(r || { w: null, todayKwh: null, monthKwh: null }), ok: !!r }); }
-    catch (e) { if (e.auth) authFail = true; const m = String(e.message).replace(/\[[^\]]*\]?/g, '').slice(0, 90); fails.push(plugName(d) + ': ' + m); plugs.push({ name: plugName(d), model: d.deviceModel || '', w: null, todayKwh: null, monthKwh: null, ok: false, error: m }); }
+    const base = { name: plugName(d), model: d.deviceModel || '' };
+    try { const r = reading(await usage(nbu, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); plugs.push({ ...base, ...r, ok: true, via: 'usage' }); continue; }
+    catch (e) {
+      if (e.auth) { authFail = true; fails.push(base.name + ': ' + e.message); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: e.message }); continue; }
+      if (!infos) infos = await survey(nbu, list, token);
+      const o = await otherWays(nbu, d, token, infos[d.deviceId] || {});
+      console.log(`${base.name}: usage ${e.message}; ${o.tried.join('; ')}`);
+      if (o.r) plugs.push({ ...base, ...o.r, ok: true, via: o.label });
+      else { const m = 'usage: ' + String(e.message).slice(0, 60) + '; ' + o.tried.join('; '); fails.push(base.name + ': ' + m); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: m.slice(0, 300) }); }
+    }
   }
   return { plugs, authFail, fails };
 }
