@@ -18,9 +18,10 @@ const EMAIL = process.env.TAPO_EMAIL, PASSWORD = process.env.TAPO_PASSWORD;
 const CA = [...tls.rootCertificates, fs.readFileSync(new URL('./tplink-ca-chain.pem', import.meta.url), 'utf8'), fs.readFileSync(new URL('./tplink-cloud-server-ca.pem', import.meta.url), 'utf8')];
 const TERM = crypto.createHash('sha256').update('solar-shadow-plugs:' + (EMAIL || '')).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*/, '$1-$2-$3-$4-$5');
 const V1 = 'https://wap.tplinkcloud.com';
+const TAPO = { app: 'TP-Link_Tapo_Android', ak: '4d11b6b9d5ea4d19a829adbb9714b057', sk: '6ed7d97f3e73467f8a5bab90b577ba4c' };
 const KASA = { host: 'https://n-wap.tplinkcloud.com', app: 'Kasa_Android_Mix', ak: 'e37525375f8845999bcc56d5e6faa76d', sk: '314bc6700b3140ca80bc655e527cb062' };
 const TAPO_APP = 'TP-Link_Tapo_Android', THING_VER = '3.13.818', VER = '3.4.451', NBU_SERVICE = 'nbu.iot-app-server.app-v2', NBU_DEFAULT = 'https://euw1-app-server.iot.i.tplinknbu.com';
-const V2_PATHS = ['/api/v2/account/getAccountStatusAndUrl', '/api/v2/account/login', '/api/v2/common/getDeviceListByPage', '/api/v2/common/getAppServiceUrl'];
+const V2_PATHS = ['/api/v2/account/getAccountStatusAndUrl', '/api/v2/account/login', '/api/v2/account/getEmailVC4TerminalMFA', '/api/v2/account/checkMFACodeAndLogin', '/api/v2/common/getDeviceListByPage', '/api/v2/common/getAppServiceUrl'];
 const UA = 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A)';
 
 export const hostOk = u => /^https:\/\/([a-z0-9-]+\.)*(tplinkcloud\.com|tplinknbu\.com)(\/|\?|$)/i.test(String(u || ''));
@@ -56,12 +57,12 @@ async function v1(bodyObj) {
   return r.json;
 }
 
-async function v2(base, path, bodyObj, token) {
+async function v2(base, path, bodyObj, token, keys = KASA) {
   if (!V2_PATHS.includes(path)) throw new Error('lock: ' + path + ' is not allowed');
   const body = JSON.stringify(bodyObj), md5 = crypto.createHash('md5').update(body).digest('base64'), nonce = crypto.randomUUID();
-  const sig = crypto.createHmac('sha1', KASA.sk).update(`${md5}\n9999999999\n${nonce}\n${path}`).digest('hex');
-  const q = new URLSearchParams({ appName: KASA.app, appVer: VER, netType: 'wifi', termID: TERM, ospf: 'Android 14', brand: 'TPLINK', locale: 'en_US', model: 'Pixel', termName: 'Pixel', termMeta: 'Pixel', ...(token ? { token } : {}) });
-  const r = await request('POST', base.replace(/\/$/, '') + path + '?' + q, body, { 'Content-MD5': md5, 'X-Authorization': `Timestamp=9999999999, Nonce=${nonce}, AccessKey=${KASA.ak}, Signature=${sig}` });
+  const sig = crypto.createHmac('sha1', keys.sk).update(`${md5}\n9999999999\n${nonce}\n${path}`).digest('hex');
+  const q = new URLSearchParams({ appName: keys.app, appVer: VER, netType: 'wifi', termID: TERM, ospf: 'Android 14', brand: 'TPLINK', locale: 'en_US', model: 'Pixel', termName: 'Pixel', termMeta: 'Pixel', ...(token ? { token } : {}) });
+  const r = await request('POST', base.replace(/\/$/, '') + path + '?' + q, body, { 'Content-MD5': md5, 'X-Authorization': `Timestamp=9999999999, Nonce=${nonce}, AccessKey=${keys.ak}, Signature=${sig}` });
   if (!r.json) throw new Error('TP-Link HTTP ' + r.code + ' on ' + path.split('/').pop());
   return r.json;
 }
@@ -83,7 +84,7 @@ async function nbuReq(nbu, method, path, token, bodyObj) {
   if (!nbuOk(method, path, bodyObj)) throw new Error('lock: ' + method + ' ' + path.replace(/[A-Za-z0-9]{20,}/g, '<id>') + ' is not a read');
   const r = await request(method, nbu.replace(/\/$/, '') + path, bodyObj ? JSON.stringify(bodyObj) : null, { Authorization: 'ut|' + token, 'app-cid': `app:${TAPO_APP}:${TERM}`, 'x-app-name': TAPO_APP, 'x-app-version': THING_VER, 'x-term-id': TERM, 'x-ospf': 'Android 15', 'x-net-type': 'wifi', 'x-strict': '0', 'x-locale': 'en_US', 'x-app-brand': 'TPLINK', Accept: 'application/json', 'User-Agent': `${TAPO_APP}/${THING_VER}(Pixel/;Android 15)` });
   if (r.code === 401 || r.code === 403) { const e = new Error('IoT server refused the token (HTTP ' + r.code + ')'); e.auth = true; throw e; }
-  if (r.code !== 200) { const e = new Error('IoT server HTTP ' + r.code + (r.code === 408 || r.code === 504 ? ' (plug did not answer in time)' : ' ' + r.text.slice(0, 80))); e.code = r.code; throw e; }
+  if (r.code !== 200) { const e = new Error('IoT server HTTP ' + r.code + (r.code === 408 || r.code === 504 ? ' (plug did not answer in time)' : ' ' + r.text.replace(/\[[^|\]]*\|?[^\]]*\]/g, '').slice(0, 120))); e.code = r.code; throw e; }
   return Array.isArray(r.json) ? { data: r.json } : (r.json || {});
 }
 const enc = encodeURIComponent;
@@ -140,17 +141,53 @@ async function readAll(token, list, nbu) {
   return { plugs, authFail, fails };
 }
 
+// Tapo-app sign-in (as the Tapo app and github.com/yude/tplink-tapo-power-grafana-cloud do), starting on the public host.
+// Returns { token } or { needCode: true } (TP-Link has emailed a code; the app passes it back in live/plugs-request.json).
+async function tapoLogin(code, mfa) {
+  let host = V1;
+  const st = await v2(V1, '/api/v2/account/getAccountStatusAndUrl', { appType: TAPO.app, cloudUserName: EMAIL }, null, TAPO);
+  if (st.error_code === 0 && hostOk(st.result?.appServerUrl)) host = st.result.appServerUrl;
+  const base = { appType: TAPO.app, cloudPassword: PASSWORD, cloudUserName: EMAIL, terminalUUID: TERM };
+  if (code) {
+    let r = await v2(host, '/api/v2/account/checkMFACodeAndLogin', { ...base, code, ...(mfa?.pid ? { mfaProcessId: mfa.pid, mfaType: 1, terminalBindEnabled: true, supportBindAccount: false } : {}) }, null, TAPO);
+    if (!(r.error_code === 0 && r.result?.token) && mfa?.pid) r = await v2(host, '/api/v2/account/checkMFACodeAndLogin', { ...base, code }, null, TAPO);
+    if (r.error_code === 0 && r.result?.token) return { token: r.result.token };
+    return { error: `TP-Link did not accept the verification code (${r.error_code}). Press Read the Tapo plugs again for a new code.` };
+  }
+  const l = await v2(host, '/api/v2/account/login', { ...base, appVersion: VER, platform: 'Android', refreshTokenNeeded: true, supportBindAccount: false, terminalName: 'solar-shadow', terminalMeta: 'github' }, null, TAPO);
+  if (l.error_code === 0 && l.result?.token) return { token: l.result.token };
+  const pid = l.result?.mfaProcessId || l.result?.MFAProcessId;
+  if (l.error_code === -20677 || l.result?.errorCode === -20677 || pid) {
+    try { await v2(host, '/api/v2/account/getEmailVC4TerminalMFA', { ...base, locale: 'en_GB' }, null, TAPO); } catch (e) { /* the login may have sent it */ }
+    return { needCode: true, pid: pid || null };
+  }
+  return { error: `Tapo sign-in refused (${l.error_code})` };
+}
+
 async function main() {
   let old = {}; try { old = JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch (e) { /* first run */ }
   const save = (status, via, plugs) => {
     const now = Date.now(), hist = (old.hist || []).filter(h => now - h[0] < 72 * 3600e3);
     (plugs || []).filter(p => p.ok).forEach(p => hist.push([now, p.name, p.w, p.todayKwh]));
     fs.mkdirSync('live', { recursive: true });
-    fs.writeFileSync(OUT, JSON.stringify({ made: now, status, via: via || null, plugs: plugs || old.plugs || [], hist }));
+    fs.writeFileSync(OUT, JSON.stringify({ made: now, status, via: via || null, plugs: plugs || old.plugs || [], hist, needCode: /(emailed a|emailed) verification code/.test(status) || undefined, mfa: /(emailed a|emailed) verification code/.test(status) ? old.mfa : undefined }));
     console.log(status);
   };
   if (!EMAIL || !PASSWORD) return save('Not set up: add TAPO_EMAIL and TAPO_PASSWORD as Actions secrets in the GitHub repo.');
   const notes = [];
+  let ask = {}; try { ask = JSON.parse(fs.readFileSync('live/plugs-request.json', 'utf8')); } catch (e) { /* none */ }
+  const code = ask.code && Date.now() - (ask.asked || 0) < 20 * 60e3 ? String(ask.code).replace(/\D/g, '') : '';
+  if (ask.code) { delete ask.code; fs.writeFileSync('live/plugs-request.json', JSON.stringify(ask)); }   // used once, never kept
+  // 0. Tapo-app sign-in: the IoT server may relay plug readings only for this kind of session.
+  let tapoTok = null;
+  const fresh = ask.fresh && Date.now() - (ask.asked || 0) < 20 * 60e3;
+  if (!code && !fresh && old.mfa && Date.now() - old.mfa.at < 24 * 3600e3) notes.push('Tapo sign-in: waiting for the emailed verification code.');   // no new email every hour
+  else try {
+    const t = await tapoLogin(code, old.mfa);
+    if (t.token) tapoTok = t.token;
+    else if (t.needCode) { old.mfa = { pid: t.pid, at: Date.now() }; notes.push('Tapo sign-in: TP-Link has emailed a verification code.'); }
+    else notes.push(t.error);
+  } catch (e) { notes.push('Tapo sign-in: ' + e.message); }
   // 1. Original service (public certificate): sign-in and device list.
   const lj = await v1({ method: 'login', params: { appType: 'Tapo_Android', cloudUserName: EMAIL, cloudPassword: PASSWORD, terminalUUID: TERM } });
   if (lj.error_code !== 0 || !lj.result?.token) return save(`TP-Link refused the sign-in (${lj.error_code}${lj.msg ? ': ' + String(lj.msg).slice(0, 60) : ''}).`);
@@ -158,7 +195,13 @@ async function main() {
   const list = (dj.result?.deviceList || []).filter(d => /PLUG/i.test(String(d.deviceType || 'PLUG')));
   if (!list.length) return save(`No plugs listed (${dj.error_code}).`);
   const nbu = regionUrl(list.map(d => d.deviceRegion).find(Boolean)) || NBU_DEFAULT;
-  let res = await readAll(lj.result.token, list, nbu);
+  let res;
+  if (tapoTok) {
+    res = await readAll(tapoTok, list, nbu);
+    if (res.plugs.some(p => p.ok)) return save(`Read ${res.plugs.filter(p => p.ok).length} of ${list.length} plugs.` + (res.fails.length ? ' ' + res.fails.join('; ') : ''), 'Tapo sign-in', res.plugs);
+    notes.push('Tapo sign-in: ' + (res.fails.join('; ') || 'no readings'));
+  }
+  res = await readAll(lj.result.token, list, nbu);
   if (res.plugs.some(p => p.ok)) return save(`Read ${res.plugs.filter(p => p.ok).length} of ${list.length} plugs.` + (res.fails.length ? ' ' + res.fails.join('; ') : ''), 'original sign-in', res.plugs);
   notes.push('original sign-in: ' + (res.fails.join('; ') || 'no readings'));
   const firstTry = res.plugs;

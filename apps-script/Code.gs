@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '338';
-var BUILD_ID = 'e372bb3687';
-var BUILD_TIME = '2026-11-30 16:56 UTC';
+var BUILD_NO = '339';
+var BUILD_ID = 'd1d09d6382';
+var BUILD_TIME = '2026-11-30 17:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6231,7 +6231,7 @@ function zappiUnpay(date) {
  * READ-ONLY: the job's allowlists contain no command that switches a plug.
  */
 var TAPO_COPY = 'live/plugs.json', TAPO_ASK = 'live/plugs-request.json';
-var TAPO_OLD_PROPS = ['TAPO_EMAIL', 'TAPO_PASSWORD', 'TAPO_CODE', 'TAPO_SESSION', 'TAPO_MFA', 'TAPO_NBU', 'TAPO_UUID', 'TAPO_DEVICES', 'TAPO_OK', 'TAPO_FAIL_AT', 'TAPO_TOKEN'];
+var TAPO_OLD_PROPS = ['TAPO_EMAIL', 'TAPO_PASSWORD', 'TAPO_SESSION', 'TAPO_MFA', 'TAPO_NBU', 'TAPO_UUID', 'TAPO_DEVICES', 'TAPO_OK', 'TAPO_FAIL_AT', 'TAPO_TOKEN'];
 
 /** Forgets the Tapo login and sessions the earlier direct version stored here (the login now lives only in GitHub's secrets). */
 function tapoForgetOld_() {
@@ -6264,9 +6264,12 @@ function tapoTest() {
   tapoForgetOld_();
   if (!ghConfigured_()) return 'GitHub is not set up in Settings, so the plugs cannot be read.';
   var copy = null; try { copy = ghReadJson_(TAPO_COPY); } catch (e) { /* none yet */ }
-  var now = new Date().getTime(), asked = false;
-  if (!copy || now - copy.made > 5 * 60e3) { try { ghWriteJson_(TAPO_ASK, { asked: now }, 'Plugs request', true); asked = true; } catch (e2) { /* shown below */ } }
-  return tapoSummary_(copy, now) + (asked ? '\nAsked GitHub to read the plugs now. It takes about 2 minutes: press again then.' : '');
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), asked = false, code = String(prop_('TAPO_CODE', '') || '').replace(/\D/g, '');
+  if (code) props.deleteProperty('TAPO_CODE');   // passed to GitHub once, then forgotten (the job deletes it from the file too)
+  if (code || !copy || now - copy.made > 5 * 60e3) { try { ghWriteJson_(TAPO_ASK, code ? { asked: now, code: code } : { asked: now, fresh: true }, 'Plugs request', true); asked = true; } catch (e2) { /* shown below */ } }
+  var msg = tapoSummary_(copy, now);
+  if (copy && copy.needCode && !code) msg += '\nTP-Link has emailed a verification code to the Tapo account\'s email. Type it into Settings, "Tapo verification code", save, then press Read the Tapo plugs again.';
+  return msg + (asked ? '\nAsked GitHub to read the plugs now' + (code ? ' with your code' : '') + '. It takes about 2 minutes: press again then.' : '');
 }
 
 /** Every reading: about every 20 minutes, save any newer GitHub copy to the Plugs tab. Never throws. */
@@ -6868,6 +6871,7 @@ var SETTINGS = [
   { name: 'FIXED_LABEL', label: 'Best fixed rate: name and date', group: 'Daily log comparison (optional)', help: 'For example "Octopus 12M fixed, 24 Nov 2026".' },
   { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
   { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
+  { name: 'TAPO_CODE', label: 'Tapo verification code', group: 'Tapo plugs (optional)', secret: true, pattern: '^[0-9 ]{4,10}$', help: 'Only if Read the Tapo plugs says TP-Link has emailed a code: type it here, save, and press Read the Tapo plugs again. It is passed to GitHub once and then forgotten.' },
   { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },
   { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: every 10 minutes the app checks the summerhouse heater is at the plan\'s temperature (Summerhouse tab) and sets it if not. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
   { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },

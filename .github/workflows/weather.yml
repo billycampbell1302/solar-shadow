@@ -35,6 +35,7 @@ jobs:
           git config user.name "weather-bot"; git config user.email "weather-bot@users.noreply.github.com"
           [ -f live/weather.json ] && git add live/weather.json
           [ -f live/plugs.json ] && git add live/plugs.json
+          [ -f live/plugs-request.json ] && git add live/plugs-request.json
           [ -f live/models.json ] && git add live/models.json
           [ -f live/weather-actual.json ] && git add live/weather-actual.json
           git diff --cached --quiet && exit 0
