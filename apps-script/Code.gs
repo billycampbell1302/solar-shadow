@@ -83,7 +83,7 @@ var CONFIG = {
   },
 
   // Summerhouse heater. days: 0 = Sunday ... 6 = Saturday.
-  heater: { kw: 2, schedule: [ { days: [1], from: 5, to: 8 }, { days: [2, 3, 4, 5], from: 7, to: 8 } ] },
+  heater: { kw: 1.85, schedule: [ { days: [1], from: 5, to: 8 }, { days: [2, 3, 4, 5], from: 7, to: 8 } ] },
 
   houseKwhPerDay: 15.3,    // 5,593 kWh a year from the tracker; replaced by learned values
   winterLoadFactor: 1.25,  // Nov to Feb
@@ -2301,9 +2301,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '315';
-var BUILD_ID = '63df53a813';
-var BUILD_TIME = '2026-11-30 14:22 UTC';
+var BUILD_NO = '317';
+var BUILD_ID = '907c6245ee';
+var BUILD_TIME = '2026-11-30 14:29 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3134,7 +3134,8 @@ function getSummerhouse(key) {
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
   return { configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
-    series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+    series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
+    actual: (function () { try { var po = shPlanOpts_(); return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', '') }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
 }
 
 
@@ -6329,6 +6330,35 @@ function shPlanView_(nowMs) {
   var p0 = shPlanFor_(today, nowMs), p1 = shPlanFor_(tomorrow, nowMs);
   return { control: shControlOn_(), today: p0, tomorrow: p1, nowBlock: shBlockAt_(p0, h), last: parseJson_(PropertiesService.getScriptProperties().getProperty('SH_CTRL'), null),
     fixAt: '18:00', morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16) };
+}
+
+/**
+ * Pure: what the heater really did each day, from the summerhouse readings (one every 10 minutes): rows of {t, temp, heat}.
+ * Energy = heater power x time it was heating. Overnight (00:30-05:30) is grid power at the night rate and leaves the house battery alone;
+ * the rest comes out of the battery, worth the day rate. Returns the last `days` local days, newest first.
+ */
+function shActualDays_(rows, nowMs, days, opts) {
+  var o = opts || {}, kw = o.kw || 1.85, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8, tz = o.tz || CONFIG.tz, out = {}, order = [];
+  var first = dayStartMs_(localDate_(nowMs - (days - 1) * 86400e3));
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i]; if (r.t < first) continue;
+    var nx = rows[i + 1], dtH = nx ? Math.min((nx.t - r.t) / 3600e3, 1 / 3) : Math.min((nowMs - r.t) / 3600e3, 1 / 6);
+    if (!(dtH > 0)) continue;
+    var ds = localDate_(r.t), d = out[ds];
+    if (!d) { d = out[ds] = { date: ds, nightKwh: 0, dayKwh: 0, heatH: 0, known: 0, n: 0, t8: null, d8: 99, sumW: 0, nW: 0 }; order.push(ds); }
+    var h = Number(Utilities.formatDate(new Date(r.t), tz, 'H')) + Number(Utilities.formatDate(new Date(r.t), tz, 'm')) / 60;
+    d.n++;
+    if (r.heat !== null && r.heat !== undefined) d.known++;
+    if (r.heat) { var e = kw * dtH; if (h >= 0.5 && h < 5.5) d.nightKwh += e; else d.dayKwh += e; d.heatH += dtH; }
+    if (r.temp !== null && Math.abs(h - 8) < d.d8) { d.d8 = Math.abs(h - 8); d.t8 = d.d8 < 0.34 ? r.temp : d.t8; }
+    if (r.temp !== null && h >= 8 && h < 17) { d.sumW += r.temp; d.nW++; }
+  }
+  return order.reverse().map(function (ds) {
+    var d = out[ds], wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), tz, 'u'));
+    return { date: ds, today: ds === localDate_(nowMs), workday: shWorkday_(ds, wd, o.daysOff || ''), nightKwh: Math.round(d.nightKwh * 10) / 10, dayKwh: Math.round(d.dayKwh * 10) / 10,
+      costP: Math.round(d.nightKwh * nightP + d.dayKwh * dayP), battPct: Math.round(d.dayKwh / usable * 100), heatH: Math.round(d.heatH * 10) / 10,
+      t8: d.t8, avgWork: d.nW ? Math.round(d.sumW / d.nW * 10) / 10 : null, coverage: Math.round(Math.min(1, d.n / 144) * 100), known: d.n ? Math.round(d.known / d.n * 100) : 0 };
+  }).slice(0, days);
 }
 
 

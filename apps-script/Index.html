@@ -512,6 +512,61 @@
   #viewAct .card:not(.headline),
   #viewBr .card:not(.headline),
   #viewSetup .card:not(.headline) { padding:14px; } }
+
+  /* Summerhouse tab */
+  #viewSh .shtop { display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
+  @media (min-width:860px) { #viewSh .shtop { grid-template-columns:1fr 1fr; } }
+  #viewSh .shcard { margin-top:12px; }
+  #viewSh .shin-fade, #viewSh .shtop > .card, #viewSh .shcard { animation:shfade .45s ease both; }
+  #viewSh .shtop > .card:nth-child(2) { animation-delay:.06s; } #viewSh #shPlan { animation-delay:.1s; } #viewSh #shWeek { animation-delay:.14s; }
+  @keyframes shfade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  #viewSh .k { font-size:15px; font-weight:650; }
+  #viewSh .big { font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1.05; font-variant-numeric:tabular-nums; margin-top:4px; }
+  #viewSh .big small { font-size:22px; font-weight:600; color:var(--ink2); margin-left:2px; }
+  #viewSh .pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  #viewSh .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:99px; background:var(--chip, var(--grid)); color:var(--ink2); }
+  #viewSh .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  #viewSh .pill.hot { color:var(--ours); background:color-mix(in srgb, var(--ours) 16%, transparent); } #viewSh .pill.hot .dot { background:var(--ours); animation:shpulse 1.6s ease-in-out infinite; }
+  #viewSh .pill.on { color:var(--good); background:color-mix(in srgb, var(--good) 14%, transparent); } #viewSh .pill.on .dot { background:var(--good); }
+  @keyframes shpulse { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--ours) 55%, transparent); } 50% { box-shadow:0 0 0 6px transparent; } }
+  #viewSh .scale { position:relative; height:10px; border-radius:6px; margin:22px 0 6px; background:linear-gradient(90deg, color-mix(in srgb, var(--solis) 55%, transparent), color-mix(in srgb, var(--ours) 35%, transparent) 55%, var(--ours)); }
+  #viewSh .scale .mk { position:absolute; top:-5px; width:20px; height:20px; margin-left:-10px; border-radius:50%; background:var(--surface); border:3px solid var(--ink); transition:left .9s cubic-bezier(.2,.8,.2,1); }
+  #viewSh .scale .tg { position:absolute; top:-9px; width:2px; height:28px; margin-left:-1px; background:var(--ink2); border-radius:1px; transition:left .9s cubic-bezier(.2,.8,.2,1); }
+  #viewSh .scale .tg span { position:absolute; top:-16px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--ink2); white-space:nowrap; }
+  #viewSh .scl { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  #viewSh .rows > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--grid); align-items:baseline; }
+  #viewSh .rows > div > :first-child { flex:none; }
+  #viewSh .rows .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:normal; }
+  #viewSh .rows .n { display:block; font-size:12px; color:var(--muted); font-weight:400; }
+  #viewSh .segs { display:grid; grid-template-columns:repeat(10,1fr); gap:4px; margin:8px 0 4px; }
+  #viewSh .segs i { display:block; height:12px; border-radius:3px; background:var(--grid); transform-origin:left; }
+  #viewSh .segs i.f { background:var(--ours); animation:shseg .35s ease both; }
+  #viewSh .segs i.p { background:transparent; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--ours) 70%, transparent); }
+  @keyframes shseg { from { transform:scaleX(0); opacity:0; } to { transform:none; opacity:1; } }
+  #viewSh .battline { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:14px; }
+  #viewSh .battline b { font-size:22px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  #viewSh .tl { position:relative; display:flex; height:34px; border-radius:9px; overflow:hidden; margin:14px 0 4px; }
+  #viewSh .tl > div { height:100%; display:flex; align-items:center; justify-content:flex-start; padding-left:6px; box-sizing:border-box; font-size:11.5px; font-weight:650; color:#fff; overflow:hidden; white-space:nowrap; border-right:1px solid var(--surface); }
+  #viewSh .tl .now { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; padding:0; background:var(--ink); border:0; border-radius:2px; box-shadow:0 0 0 1.5px var(--surface); animation:shnow 2s ease-in-out infinite; }
+  @keyframes shnow { 50% { opacity:.45; } }
+  #viewSh .tlx { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  #viewSh .blist { margin-top:10px; }
+  #viewSh .blist > div { display:grid; grid-template-columns:92px 50px 1fr; gap:6px; padding:7px 4px; border-top:1px solid var(--grid); align-items:start; font-size:14px; }
+  #viewSh .blist > div.cur { background:color-mix(in srgb, var(--ours) 12%, transparent); border-radius:8px; }
+  #viewSh .blist .t { font-variant-numeric:tabular-nums; color:var(--ink2); }
+  #viewSh .blist .c { font-weight:700; }
+  #viewSh .blist .w { font-size:12px; color:var(--muted); }
+  #viewSh .wk { width:100%; border-collapse:collapse; margin-top:8px; font-size:13.5px; table-layout:fixed; }
+  #viewSh .wk col.c1 { width:26%; } #viewSh .wk col.c2 { width:30%; }
+  @media (max-width:560px) { #viewSh .wk .hx { display:none; } }
+  #viewSh .wk th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:650; text-align:right; padding:6px 4px; }
+  #viewSh .wk th:first-child, #viewSh .wk td:first-child { text-align:left; }
+  #viewSh .wk td { padding:8px 4px; text-align:right; border-top:1px solid var(--grid); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  #viewSh .wk tr.off td { color:var(--muted); }
+  #viewSh .wk .bar { display:inline-block; height:6px; border-radius:3px; background:var(--ours); vertical-align:middle; margin-right:6px; opacity:.85; transform-origin:right; animation:shseg .5s ease both; }
+  #viewSh .shmore summary { cursor:pointer; font-weight:650; font-size:14.5px; }
+  #viewSh .note { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.4; }
+  @media (prefers-reduced-motion: reduce) { #viewSh * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
@@ -716,15 +771,19 @@
   <div id="viewSh" hidden>
     <section aria-label="Summerhouse">
       <h2>Summerhouse</h2>
-      <div class="sub">How the summerhouse heats up and loses heat, with the weather taken into account, and the heating plan. The heater's target temperature is the only thing the app can ever change, and only when "Let the app run the heating plan" is on in Setup.</div>
+      <div class="sub">The heating plan, what it costs and how much of the house battery it uses. The heater's target temperature is the only thing the app can change, and only while "Let the app run the heating plan" is on in Setup.</div>
       <div id="shMsg" class="banner" style="margin-top:10px" hidden></div>
-      <div id="shPlan" class="card" style="margin-top:10px" hidden></div>
-      <div id="shNow" class="grid2" style="margin-top:10px"></div>
-      <div class="card" style="margin-top:14px"><h2 style="font-size:14px">Last 48 hours</h2><div class="legend" id="shLegend"></div><div class="chart" id="chSh"></div><div id="shHeat" style="margin-top:4px"></div><div class="sub" id="shHeatNote"></div></div>
-      <div class="card" style="margin-top:14px"><h2 style="font-size:14px">What it has learned</h2><ul class="q" id="shLearn"></ul></div>
-      <div class="card" id="shCalc" style="margin-top:14px" hidden><h2 style="font-size:14px">Try it</h2><div class="sub">How long would it take, using what it has learned? Change the numbers.</div><div id="shInputs" class="shin"></div><div id="shOut" style="margin-top:10px"></div></div>
-      <div class="card" style="margin-top:14px"><h2 style="font-size:14px">Big loads around the house (last 7 days)</h2><div class="sub" id="blNote">Looking…</div><div id="blList" style="margin-top:6px"></div></div>
-      <div class="card scroll" style="margin-top:14px"><h2 style="font-size:14px">Weather expected over the next 24 hours</h2><div class="sub">Outside temperature (°C), wind (m/s) and sunshine (W/m²).</div><table id="tblShFc" style="width:100%"></table></div>
+      <div id="shTop" class="shtop"></div>
+      <div id="shPlan" class="card shcard" hidden></div>
+      <div id="shWeek" class="card shcard" hidden></div>
+      <div id="shNow" hidden></div>
+      <div class="card shcard"><h2 style="font-size:15px">Last 48 hours</h2><div class="legend" id="shLegend"></div><div class="chart" id="chSh"></div><div id="shHeat" style="margin-top:4px"></div><div class="sub" id="shHeatNote"></div></div>
+      <details class="card shcard shmore"><summary>More detail: what it has learned, warm-up calculator, big loads, weather</summary>
+        <div style="margin-top:12px"><h2 style="font-size:14px">What it has learned</h2><ul class="q" id="shLearn"></ul></div>
+        <div id="shCalc" style="margin-top:14px" hidden><h2 style="font-size:14px">Try it</h2><div class="sub">How long would it take, using what it has learned? Change the numbers.</div><div id="shInputs" class="shin"></div><div id="shOut" style="margin-top:10px"></div></div>
+        <div style="margin-top:14px"><h2 style="font-size:14px">Big loads around the house (last 7 days)</h2><div class="sub" id="blNote">Looking…</div><div id="blList" style="margin-top:6px"></div></div>
+        <div class="scroll" style="margin-top:14px"><h2 style="font-size:14px">Weather expected over the next 24 hours</h2><div class="sub">Outside temperature (°C), wind (m/s) and sunshine (W/m²).</div><table id="tblShFc" style="width:100%"></table></div>
+      </details>
     </section>
   </div>
 
@@ -2178,61 +2237,125 @@
   function shFmtMin(m) { return m === null ? 'not reachable in these conditions' : m < 90 ? 'about ' + Math.max(1, Math.round(m)) + ' minutes' : 'about ' + (m / 60).toFixed(1) + ' hours'; }
   function shHm(h) { var m = Math.round(h * 60); return (m >= 1440 ? '24' : String(Math.floor(m / 60)).padStart(2, '0')) + ':' + String(m % 60).padStart(2, '0'); }
   function shDayName(ds) { var d = new Date(ds + 'T12:00:00Z'); return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
-  function shBar(label, pct, kwh, accent) {
-    var w = el('div', { style: 'margin:6px 0' }), top = el('div', { style: 'display:flex;justify-content:space-between;font-size:13px' });
-    top.appendChild(el('span', null, label)); top.appendChild(el('b', null, pct + '% of the battery (' + fmt(kwh, 1) + ' kWh)')); w.appendChild(top);
-    var bg = el('div', { style: 'height:10px;border-radius:5px;background:var(--axis);opacity:0.9;position:relative;overflow:hidden' });
-    bg.appendChild(el('div', { style: 'position:absolute;left:0;top:0;bottom:0;width:' + Math.min(100, Math.max(1, pct)) + '%;background:' + (accent ? 'var(--ours)' : 'var(--plain)') }));
-    w.appendChild(bg); return w;
+  function shCount(node, to, fn, ms) {
+    if (to === null || to === undefined || isNaN(to)) { node.textContent = fn(to); return; }
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || !window.requestAnimationFrame) { node.textContent = fn(to); return; }
+    var t0 = null, d = ms || 700; node.textContent = fn(0);
+    function step(t) { if (t0 === null) t0 = t; var k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); node.textContent = fn(to * e); if (k < 1) requestAnimationFrame(step); }
+    requestAnimationFrame(step);
   }
-  function shRenderPlan(P, nowMs) {
+  function shTempColor(c) { return c <= 12 ? 'color-mix(in srgb, var(--plain) 70%, transparent)' : c <= 16 ? 'color-mix(in srgb, var(--ours) 50%, var(--plain))' : c <= 19 ? 'color-mix(in srgb, var(--ours) 80%, var(--plain))' : 'var(--ours)'; }
+  function shSegs(pct, planPct) {
+    var w = el('div', { class: 'segs', role: 'img', 'aria-label': pct + '% of the battery' }), n = Math.round(Math.min(100, Math.max(0, pct)) / 10), pn = planPct === null || planPct === undefined ? 0 : Math.round(Math.min(100, planPct) / 10);
+    for (var i = 0; i < 10; i++) { var s = el('i', { class: i < n ? 'f' : (i < pn ? 'p' : '') }); if (i < n) s.style.animationDelay = (i * 0.05) + 's'; w.appendChild(s); }
+    if (pct > 0 && n === 0) { w.firstChild.className = 'f'; w.firstChild.style.opacity = '0.5'; }
+    return w;
+  }
+  function shRows(box, list) { var r = el('div', { class: 'rows', style: 'margin-top:12px' }); list.forEach(function (x) { if (!x) return; var d = el('div'), l = el('div', null, x[0]), v = el('div', { class: 'v' }, x[1]); if (x[2]) v.appendChild(el('span', { class: 'n' }, x[2])); d.appendChild(l); d.appendChild(v); r.appendChild(d); }); box.appendChild(r); }
+  var SH_DAYSEL = 'today';
+  function shRender2(S) {
+    var top = $('shTop'); clear(top);
+    var L = S.latest, P = S.plan && !S.plan.error ? S.plan : null, A = Array.isArray(S.actual) ? S.actual : [], a0 = A.length && A[0].today ? A[0] : null;
+    var curB = P && P.today ? P.today.blocks[P.nowBlock] : null;
+    // 1. now
+    var h = el('div', { class: 'card' });
+    h.appendChild(el('div', { class: 'k' }, 'Summerhouse now'));
+    var big = el('div', { class: 'big' }); h.appendChild(big);
+    if (L && L.temp !== null) { var bn = el('span'); big.appendChild(bn); big.appendChild(el('small', null, '°C')); shCount(bn, L.temp, function (v) { return fmt(v, 1); }, 650); } else big.textContent = '–';
+    var pills = el('div', { class: 'pills' });
+    function pill(cls, txt) { var p = el('span', { class: 'pill ' + cls }); p.appendChild(el('span', { class: 'dot' })); p.appendChild(el('span', null, txt)); pills.appendChild(p); }
+    if (L) pill(L.heating ? 'hot' : '', L.heating === null ? 'Heater: unknown' : L.heating ? 'Heating' : 'Heater idle');
+    if (P) pill(P.control ? 'on' : '', P.control ? 'Plan running' : 'Plan off');
+    h.appendChild(pills);
+    if (L) {
+      var lo = 8, hi = 26, pos = function (c) { return Math.max(0, Math.min(100, (c - lo) / (hi - lo) * 100)) + '%'; };
+      var sc = el('div', { class: 'scale', role: 'img', 'aria-label': 'Room ' + fmt(L.temp, 1) + '°C' + (curB ? ', target ' + curB.c + '°C' : '') }), mk = el('div', { class: 'mk' }); mk.style.left = pos(lo);
+      if (curB) { var tg = el('div', { class: 'tg' }); tg.style.left = pos(curB.c); tg.appendChild(el('span', null, 'target ' + curB.c + '°')); sc.appendChild(tg); }
+      sc.appendChild(mk); h.appendChild(sc);
+      var sl = el('div', { class: 'scl' }); sl.appendChild(el('span', null, lo + '°')); sl.appendChild(el('span', null, hi + '°')); h.appendChild(sl);
+      setTimeout(function () { mk.style.left = pos(L.temp); }, 60);
+      shRows(h, [curB ? ['Now: ' + curB.name.replace(/ \(.*\)$/, ''), curB.c + '°C', 'until ' + shHm(curB.to)] : null,
+        ['Outside', L.out === null || L.out === undefined ? '–' : fmt(L.out, 1) + '°C'], ['Last reading', ago(L.ageMin)]]);
+    } else h.appendChild(el('div', { class: 'sub' }, 'No readings yet. One is saved every 10 minutes.'));
+    top.appendChild(h);
+    // 2. heating today: actual
+    var c = el('div', { class: 'card' }), E = P && P.today ? P.today.est : null;
+    c.appendChild(el('div', { class: 'k' }, 'Heating cost today'));
+    var cb = el('div', { class: 'big' }); c.appendChild(cb); shCount(cb, a0 ? a0.costP : 0, function (v) { return gbp(v); }, 750);
+    c.appendChild(el('div', { class: 'sub' }, (a0 ? 'So far today' : 'No heating recorded yet today') + (E ? '. Planned for the whole day: ' + gbp(E.costP) + '.' : P && P.today && !P.today.workday ? '. Not a working day: frost protection only.' : '.')));
+    var bp = a0 ? a0.battPct : 0, bl = el('div', { class: 'battline' }); bl.appendChild(el('span', { class: 'k' }, 'House battery used')); var bb = el('b'); bl.appendChild(bb); shCount(bb, bp, function (v) { return Math.round(v) + '%'; }, 750); c.appendChild(bl);
+    c.appendChild(shSegs(bp, E ? E.battPct : null));
+    c.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, (a0 ? fmt(a0.dayKwh, 1) + ' kWh from the battery so far' : 'Nothing from the battery yet') + (E ? '. Plan for the day: ' + E.battPct + '% (outlined). Heating in the morning only would use about ' + E.beforeBattPct + '%.' : '.')));
+    shRows(c, [['Overnight soak', a0 ? fmt(a0.nightKwh, 1) + ' kWh · ' + gbp(a0.nightKwh * 9.4) : '0 kWh', 'grid power at 9.4p, not the battery'],
+      ['Daytime', a0 ? fmt(a0.dayKwh, 1) + ' kWh · ' + gbp(a0.dayKwh * 34.7) : '0 kWh', 'from the house battery, worth 34.7p'],
+      ['Heater on', a0 ? (a0.heatH >= 1 ? Math.floor(a0.heatH) + ' h ' : '') + Math.round((a0.heatH % 1) * 60) + ' min' : '0 min'],
+      a0 && a0.t8 !== null ? ['Room at 8am', fmt(a0.t8, 0) + '°C'] : null]);
+    c.appendChild(el('div', { class: 'note' }, 'Worked out from when the heater was heating (' + fmt(S.heaterKw || 1.85, 2) + ' kW, as the Tapo plug measured). Day power counts at 34.7p because the battery is bought back at that rate when it runs out in the evening.'));
+    top.appendChild(c);
+    // 3. the plan
     var box = $('shPlan'); clear(box);
-    if (!P || P.error) { box.hidden = !P; if (P) box.appendChild(el('div', { class: 'sub' }, 'Heating plan not available: ' + P.error)); return; }
-    box.hidden = false;
-    box.appendChild(el('h2', { style: 'font-size:16px;margin:0 0 4px' }, 'Heating plan'));
-    var st = el('div', { class: 'banner', style: 'margin:6px 0 10px' });
-    st.textContent = P.control ? 'The app is running this plan. Every 10 minutes it checks the heater is at the temperature shown for now, and sets it if not. A change made in Smart Life is put back at the next check: change the temperatures in Setup instead.' : 'Plan only: the app is not changing the heater yet. To let it, delete any Smart Life schedules for the heater, then set "Let the app run the heating plan" to on in Setup.';
-    box.appendChild(st);
-    var L = P.last;
-    if (P.control && L && L.note) box.appendChild(el('div', { class: 'sub', style: 'margin-bottom:8px' }, 'Last action, ' + hhmm(L.at) + ': ' + (L.block ? L.block + ', ' : '') + L.note + (L.state === 'failed' ? '. It will try again at the next part.' : '') + (L.mode && !/comfort|manual|hot|heat/i.test(L.mode) ? ' Note: the heater is in "' + L.mode + '" mode; for the plan to work it needs its normal heating mode.' : '')));
-    [[P.today, 'Today'], [P.tomorrow, 'Tomorrow']].forEach(function (x) {
-      var p = x[0]; if (!p) return;
-      var sec = el('div', { style: 'margin-top:12px' });
-      sec.appendChild(el('div', { style: 'font-weight:650' }, x[1] + ', ' + shDayName(p.date) + (x[1] === 'Tomorrow' ? (p.fixed ? ' (planned from the 6pm forecast)' : ' (provisional: fixed at 6pm today from the latest forecast)') : '')));
-      if (!p.workday) { sec.appendChild(el('div', { class: 'sub' }, 'Not a working day: 10°C frost protection all day. No heating cost.')); box.appendChild(sec); return; }
-      var tbl = el('table', { style: 'width:100%;margin-top:4px;border-collapse:collapse;table-layout:fixed' }), cg = el('colgroup'); [96, 50, null].forEach(function (w) { cg.appendChild(el('col', w ? { style: 'width:' + w + 'px' } : null)); }); tbl.appendChild(cg);
-      p.blocks.forEach(function (b, i) {
-        var cur = x[1] === 'Today' && i === P.nowBlock, tr = el('tr', { style: cur ? 'background:color-mix(in srgb, var(--ours) 14%, transparent)' : '' });
-        tr.appendChild(el('td', { style: 'padding:4px 6px;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:left;vertical-align:top' }, shHm(b.from) + '–' + shHm(b.to)));
-        tr.appendChild(el('td', { style: 'padding:4px 6px;font-weight:650;white-space:nowrap;text-align:left;vertical-align:top' }, b.c + '°C'));
-        var d = el('td', { style: 'padding:4px 6px;text-align:left;white-space:normal' }); d.appendChild(el('div', null, b.name + (cur ? ' (now)' : ''))); if (b.why) d.appendChild(el('div', { class: 'sub' }, b.why)); tr.appendChild(d);
-        tbl.appendChild(tr);
-      });
-      sec.appendChild(tbl);
-      var E = p.est;
-      if (E) {
-        var eb = el('div', { style: 'margin-top:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb, var(--axis) 25%, transparent)' });
-        eb.appendChild(el('div', { style: 'font-weight:650' }, 'Expected cost £' + (E.costP / 100).toFixed(2) + (E.meanC !== null ? ' (outside about ' + fmt(E.meanC, 0) + '°C)' : '')));
-        eb.appendChild(el('div', { class: 'sub' }, 'Overnight: ' + fmt(E.nightKwh, 1) + ' kWh from the grid at the 9.4p rate, about £' + (E.nightKwh * 0.094).toFixed(2) + '. This does not use the house battery.'));
-        eb.appendChild(el('div', { class: 'sub' }, 'In the day: ' + fmt(E.dayKwh, 1) + ' kWh from the house battery, about £' + (E.dayKwh * 0.347).toFixed(2) + ' (day power is worth 34.7p, as the battery is bought back at that rate when it runs out).'));
-        eb.appendChild(shBar('This plan, in the day', E.battPct, E.dayKwh, true));
-        eb.appendChild(shBar('Heating in the morning only (how it was run before)', E.beforeBattPct, E.beforeDayKwh, false));
-        eb.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, 'Heating in the morning only would cost about £' + (E.beforeCostP / 100).toFixed(2) + '. Battery share is of the ' + fmt(E.usableKwh, 1) + ' kWh it can give between full and its reserve. Estimates from the heat model fitted to the summerhouse readings.'));
-        sec.appendChild(eb);
+    if (!P) { box.hidden = !(S.plan && S.plan.error); if (S.plan && S.plan.error) box.appendChild(el('div', { class: 'sub' }, 'Heating plan not available: ' + S.plan.error)); }
+    else {
+      box.hidden = false;
+      var hd = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap' }); hd.appendChild(el('div', { class: 'k' }, 'Heating plan'));
+      var sg = el('div', { class: 'seg', role: 'tablist', style: 'margin:0' });
+      [['today', 'Today'], ['tomorrow', 'Tomorrow']].forEach(function (o) { var b = el('button', { role: 'tab', 'aria-selected': String(SH_DAYSEL === o[0]) }, o[1]); b.onclick = function () { SH_DAYSEL = o[0]; shRender2(S); }; sg.appendChild(b); });
+      hd.appendChild(sg); box.appendChild(hd);
+      var pl = P[SH_DAYSEL], isT = SH_DAYSEL === 'today';
+      box.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, shDayName(pl.date) + (isT ? '' : pl.fixed ? ' · planned from the 6pm forecast' : ' · provisional until 6pm today') + (pl.low !== null && pl.workday ? ' · night low ' + fmt(pl.low, 1) + '°C' : '')));
+      var tl = el('div', { class: 'tl', role: 'img', 'aria-label': 'Plan for ' + shDayName(pl.date) });
+      pl.blocks.forEach(function (b) { var d = el('div', null, (b.to - b.from) >= 2 ? b.c + '°' : ''); d.style.width = ((b.to - b.from) / 24 * 100) + '%'; d.style.background = shTempColor(b.c); d.title = shHm(b.from) + '–' + shHm(b.to) + ': ' + b.c + '°C, ' + b.name; tl.appendChild(d); });
+      if (isT) { var hn = Number(hhmm(S.now).slice(0, 2)) + Number(hhmm(S.now).slice(3)) / 60, nw = el('div', { class: 'now' }); nw.style.left = (hn / 24 * 100) + '%'; tl.appendChild(nw); }
+      box.appendChild(tl);
+      var tx = el('div', { class: 'tlx' }); ['00:00', '06:00', '12:00', '18:00', '24:00'].forEach(function (t) { tx.appendChild(el('span', null, t)); }); box.appendChild(tx);
+      if (!pl.workday) box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' }, 'Not a working day: 10°C frost protection all day. No heating cost.'));
+      else {
+        var ls = el('div', { class: 'blist' });
+        pl.blocks.forEach(function (b, i) { var r = el('div', { class: isT && i === P.nowBlock ? 'cur' : '' }); r.appendChild(el('div', { class: 't' }, shHm(b.from) + '–' + shHm(b.to))); r.appendChild(el('div', { class: 'c' }, b.c + '°C')); var d = el('div'); d.appendChild(el('div', null, b.name + (isT && i === P.nowBlock ? ' · now' : ''))); if (b.why) d.appendChild(el('div', { class: 'w' }, b.why)); r.appendChild(d); ls.appendChild(r); });
+        box.appendChild(ls);
+        var E2 = pl.est;
+        if (E2) shRows(box, [['Expected cost', gbp(E2.costP), 'heating in the morning only: about ' + gbp(E2.beforeCostP)],
+          ['Overnight soak', fmt(E2.nightKwh, 1) + ' kWh · ' + gbp(E2.nightKwh * 9.4), 'grid power at 9.4p, not the battery'],
+          ['From the house battery', E2.battPct + '% · ' + fmt(E2.dayKwh, 1) + ' kWh', 'morning-only heating: ' + E2.beforeBattPct + '% · ' + fmt(E2.beforeDayKwh, 1) + ' kWh']]);
       }
-      box.appendChild(sec);
-    });
+      var Lt = P.last;
+      box.appendChild(el('div', { class: 'note' }, P.control ? 'The app checks the heater every 10 minutes and sets it to the temperature for now if it differs. To change the temperatures, use Setup.' + (Lt && Lt.note ? ' Last: ' + Lt.note + (Lt.state === 'failed' ? '.' : '.') : '') + (Lt && Lt.mode && !/comfort|manual|hot|heat/i.test(Lt.mode) ? ' The heater is in "' + Lt.mode + '" mode: switch it to its normal heating mode.' : '') : 'Plan only: the app is not changing the heater. To let it, set "Let the app run the heating plan" to on in Setup.'));
+    }
+    // 4. last 7 days
+    var wk = $('shWeek'); clear(wk);
+    var past = A.filter(function (d) { return !d.today; }).slice(0, 7);
+    if (!past.length) { wk.hidden = true; }
+    else {
+      wk.hidden = false;
+      wk.appendChild(el('div', { class: 'k' }, 'Last 7 days'));
+      var tot = past.reduce(function (s, d) { return s + d.costP; }, 0), wds = past.filter(function (d) { return d.workday; });
+      wk.appendChild(el('div', { class: 'sub' }, 'Heating cost ' + gbp(tot) + (wds.length ? ', about ' + gbp(tot / wds.length) + ' a working day' : '') + '. Weekends and days off are greyed. Battery is the share of the house battery used in the day.'));
+      var tb = el('table', { class: 'wk' }), cg = el('colgroup'), th = el('tr'); ['c1', 'c2', '', 'hx', ''].forEach(function (k) { cg.appendChild(el('col', { class: k })); }); tb.appendChild(cg); [['Day'], ['Cost'], ['Battery'], ['Heater', 'hx'], ['8am']].forEach(function (x) { th.appendChild(el('th', x[1] ? { class: x[1] } : null, x[0])); }); tb.appendChild(th);
+      var mx = Math.max.apply(null, past.map(function (d) { return d.costP; }).concat([1]));
+      past.forEach(function (d, i) {
+        var tr = el('tr', { class: d.workday ? '' : 'off' }), dn = new Date(d.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+        tr.appendChild(el('td', null, dn));
+        var cc = el('td'), bar = el('span', { class: 'bar' }); bar.style.width = Math.max(2, Math.round(d.costP / mx * 34)) + 'px'; bar.style.animationDelay = (i * 0.05) + 's'; cc.appendChild(bar); cc.appendChild(document.createTextNode(gbp(d.costP))); tr.appendChild(cc);
+        tr.appendChild(el('td', null, d.battPct + '%'));
+        tr.appendChild(el('td', { class: 'hx' }, fmt(d.nightKwh + d.dayKwh, 1) + ' kWh'));
+        tr.appendChild(el('td', null, d.t8 === null ? '–' : fmt(d.t8, 0) + '°'));
+        tb.appendChild(tr);
+      });
+      wk.appendChild(tb);
+      wk.appendChild(el('div', { class: 'note' }, 'Days before 30 Nov ran on the heater\'s own programme. Heater use is worked out from the room readings, so it is approximate until the Tapo plug is linked.'));
+    }
   }
   function renderSh(S) {
     var msg = $('shMsg'), now = $('shNow'); clear(now);
-    try { shRenderPlan(S.plan, S.now); } catch (ep) { var pb = $('shPlan'); pb.hidden = false; pb.textContent = 'Heating plan: ' + ep.message; }
+    if (S.configured) { try { shRender2(S); } catch (ep) { var pb = $('shPlan'); pb.hidden = false; pb.textContent = 'Could not show the heating plan: ' + ep.message; } }
     ['shLearn', 'shOut', 'shInputs'].forEach(function (id) { clear($(id)); });
     if (!S.configured) { msg.hidden = false; msg.textContent = 'Not set up yet. Set up Smart Life in Setup (User Code, sign-in, heater), then press "Test Smart Life heater".'; $('shCalc').hidden = true; clear($('chSh')); clear($('shHeat')); clear($('tblShFc')); return; }
     msg.hidden = true;
     var L = S.latest;
     (function () {
       var old = $('shHead'); if (old) old.remove();
-      if (!L) return;
+      return;   // the 'now' summary is drawn by shRender2
       var hd = el('div', { class: 'card headline', id: 'shHead', style: 'margin-top:10px' }), outT = L.out === null || L.out === undefined ? '' : ' Outside it is ' + fmt(L.out, 1) + '°C.';
       hd.appendChild(el('div', { class: 'sub' }, 'Right now'));
       hd.appendChild(el('div', { style: 'font-size:20px;font-weight:650;margin:2px 0' }, 'The summerhouse is ' + fmt(L.temp, 1) + '°C and the heater is ' + (L.heating === null ? 'unknown (not enough readings yet)' : L.heating ? 'on' : 'off') + '.'));
