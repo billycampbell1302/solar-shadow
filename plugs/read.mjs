@@ -79,7 +79,7 @@ async function readAll(token, list, nbu) {
   const plugs = []; let authFail = false, fails = [];
   for (const d of list) {
     try { const r = reading(await usage(nbu, d.deviceId, token)); plugs.push({ name: plugName(d), model: d.deviceModel || '', ...(r || { w: null, todayKwh: null, monthKwh: null }), ok: !!r }); }
-    catch (e) { if (e.auth) authFail = true; fails.push(plugName(d) + ': ' + e.message); plugs.push({ name: plugName(d), model: d.deviceModel || '', w: null, todayKwh: null, monthKwh: null, ok: false }); }
+    catch (e) { if (e.auth) authFail = true; const m = String(e.message).replace(/\[[^\]]*\]?/g, '').slice(0, 90); fails.push(plugName(d) + ': ' + m); plugs.push({ name: plugName(d), model: d.deviceModel || '', w: null, todayKwh: null, monthKwh: null, ok: false, error: m }); }
   }
   return { plugs, authFail, fails };
 }
@@ -104,7 +104,8 @@ async function main() {
   const nbu = regionUrl(list.map(d => d.deviceRegion).find(Boolean)) || NBU_DEFAULT;
   let res = await readAll(lj.result.token, list, nbu);
   if (res.plugs.some(p => p.ok)) return save(`Read ${res.plugs.filter(p => p.ok).length} of ${list.length} plugs.` + (res.fails.length ? ' ' + res.fails.join('; ') : ''), 'original sign-in', res.plugs);
-  notes.push('original sign-in: ' + (res.fails[0] || 'no readings'));
+  notes.push('original sign-in: ' + (res.fails.join('; ') || 'no readings'));
+  const firstTry = res.plugs;
   // 2. Kasa V2 sign-in (TP-Link CA, checked), then the account's IoT server.
   try {
     let host = KASA.host;
@@ -119,9 +120,9 @@ async function main() {
     try { const sj = await v2(host, '/api/v2/common/getAppServiceUrl', { serviceIds: [NBU_SERVICE] }, k.result.token); const u = sj.result?.serviceUrls?.[NBU_SERVICE]; if (hostOk(u)) nbu2 = u; } catch (e) { /* region guess stands */ }
     res = await readAll(k.result.token, list, nbu2);
     if (res.plugs.some(p => p.ok)) return save(`Read ${res.plugs.filter(p => p.ok).length} of ${list.length} plugs.` + (res.fails.length ? ' ' + res.fails.join('; ') : ''), 'Kasa sign-in', res.plugs);
-    notes.push('Kasa sign-in: ' + (res.fails[0] || 'no readings'));
+    notes.push('Kasa sign-in: ' + (res.fails.join('; ') || 'no readings'));
   } catch (e) { notes.push('Kasa sign-in: ' + e.message); }
-  save('No plug gave a reading. ' + notes.join(' | '));
+  save('No plug gave a reading. ' + notes.join(' | '), null, firstTry);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
