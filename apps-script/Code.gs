@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '339';
-var BUILD_ID = 'd1d09d6382';
-var BUILD_TIME = '2026-11-30 17:10 UTC';
+var BUILD_NO = '341';
+var BUILD_ID = 'b08550b110';
+var BUILD_TIME = '2026-11-30 23:03 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3150,7 +3150,7 @@ function getSummerhouse(key) {
   return { configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
-    actual: (function () { try { var po = shPlanOpts_(); return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', '') }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
 }
 
 
@@ -6466,6 +6466,39 @@ function shPlanView_(nowMs) {
  * Energy = heater power x time it was heating. Overnight (00:30-05:30) is grid power at the night rate and leaves the house battery alone;
  * the rest comes out of the battery, worth the day rate. Returns the last `days` local days, newest first.
  */
+/**
+ * Pure: the summerhouse heater's measured energy per day from the Tapo plug rows ([time, plug, power_w, today_kwh, month_kwh]).
+ * today_kwh counts from local midnight, so each rise between readings is energy used in that gap. A gap up to 3 h is split between the cheap
+ * night window (00:30-05:30) and the rest of the day by how much of it falls in each; a longer gap's energy is left "unsplit" for the caller.
+ * Returns { 'YYYY-MM-DD': { kwh, nightKwh, dayKwh, unsplitKwh, n } }.
+ */
+function shPlugDays_(prows, opts) {
+  var o = opts || {}, re = o.match || /summer.*heat|heat.*summer/i, tz = o.tz || CONFIG.tz, by = {};
+  (prows || []).forEach(function (r) {
+    if (!r || !re.test(String(r[1] || ''))) return;
+    var t = typeof r[0] === 'number' ? r[0] : new Date(r[0]).getTime(), k = Number(r[3]);
+    if (!(t > 0) || r[3] === '' || r[3] === null || isNaN(k)) return;
+    var ds = Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd'); (by[ds] = by[ds] || []).push({ t: t, k: k });
+  });
+  var out = {};
+  Object.keys(by).forEach(function (ds) {
+    var L = by[ds].sort(function (a, b) { return a.t - b.t; }), start = dayStartMs_(ds), prev = { t: start, k: 0 }, d = { kwh: 0, nightKwh: 0, dayKwh: 0, unsplitKwh: 0, n: L.length };
+    var n0 = start + 0.5 * 3600e3, n1 = start + 5.5 * 3600e3;
+    L.forEach(function (c) {
+      var e = c.k - prev.k; if (e < 0) e = c.k;   // plug restarted: today's count began again
+      if (e > 0) {
+        var gap = c.t - prev.t;
+        if (gap > 3 * 3600e3 || gap <= 0) d.unsplitKwh += e;
+        else { var ov = Math.max(0, Math.min(c.t, n1) - Math.max(prev.t, n0)) / gap; d.nightKwh += e * ov; d.dayKwh += e * (1 - ov); }
+      }
+      prev = c;
+    });
+    d.kwh = L[L.length - 1].k;
+    out[ds] = d;
+  });
+  return out;
+}
+
 function shActualDays_(rows, nowMs, days, opts) {
   var o = opts || {}, kw = o.kw || 1.85, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8, tz = o.tz || CONFIG.tz, out = {}, order = [];
   var first = dayStartMs_(localDate_(nowMs - (days - 1) * 86400e3));
@@ -6482,9 +6515,18 @@ function shActualDays_(rows, nowMs, days, opts) {
     if (r.temp !== null && Math.abs(h - 8) < d.d8) { d.d8 = Math.abs(h - 8); d.t8 = d.d8 < 0.34 ? r.temp : d.t8; }
     if (r.temp !== null && h >= 8 && h < 17) { d.sumW += r.temp; d.nW++; }
   }
+  var P = o.plug || {};
+  Object.keys(P).forEach(function (ds) { if (!out[ds] && ds >= localDate_(first) && ds <= localDate_(nowMs)) { out[ds] = { date: ds, nightKwh: 0, dayKwh: 0, heatH: 0, known: 0, n: 0, t8: null, d8: 99, sumW: 0, nW: 0 }; order.push(ds); } });
+  order.sort();
   return order.reverse().map(function (ds) {
-    var d = out[ds], wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), tz, 'u'));
-    return { date: ds, today: ds === localDate_(nowMs), workday: shWorkday_(ds, wd, o.daysOff || ''), nightKwh: Math.round(d.nightKwh * 10) / 10, dayKwh: Math.round(d.dayKwh * 10) / 10,
+    var d = out[ds], wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), tz, 'u')), pg = P[ds], estKwh = d.nightKwh + d.dayKwh, measured = false;
+    if (pg && pg.kwh >= 0) {   // the Tapo plug's own meter replaces the estimate; the split of any long gap follows the estimate's split
+      var nShare = estKwh > 0 ? d.nightKwh / estKwh : 0;
+      d.nightKwh = pg.nightKwh + pg.unsplitKwh * nShare; d.dayKwh = pg.dayKwh + pg.unsplitKwh * (1 - nShare);
+      var sc = d.nightKwh + d.dayKwh > 0 ? pg.kwh / (d.nightKwh + d.dayKwh) : 1; d.nightKwh *= sc; d.dayKwh *= sc;
+      measured = true;
+    }
+    return { date: ds, measured: measured, estKwh: Math.round(estKwh * 10) / 10, today: ds === localDate_(nowMs), workday: shWorkday_(ds, wd, o.daysOff || ''), nightKwh: Math.round(d.nightKwh * 10) / 10, dayKwh: Math.round(d.dayKwh * 10) / 10,
       costP: Math.round(d.nightKwh * nightP + d.dayKwh * dayP), battPct: Math.round(d.dayKwh / usable * 100), heatH: Math.round(d.heatH * 10) / 10,
       t8: d.t8, avgWork: d.nW ? Math.round(d.sumW / d.nW * 10) / 10 : null, coverage: Math.round(Math.min(1, d.n / 144) * 100), known: d.n ? Math.round(d.known / d.n * 100) : 0 };
   }).slice(0, days);

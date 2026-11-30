@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'd525e9a014', u = new URL(location.href);
+    var id = '6db92e4ea5', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2493,7 +2493,7 @@
       ['Daytime', a0 ? fmt(a0.dayKwh, 1) + ' kWh · ' + gbp(a0.dayKwh * 34.7) : '0 kWh', 'from the house battery, worth 34.7p'],
       ['Heater on', a0 ? (a0.heatH >= 1 ? Math.floor(a0.heatH) + ' h ' : '') + Math.round((a0.heatH % 1) * 60) + ' min' : '0 min'],
       a0 && a0.t8 !== null ? ['Room at 8am', fmt(a0.t8, 0) + '°C'] : null]);
-    c.appendChild(el('div', { class: 'note' }, 'Worked out from when the heater was heating (' + fmt(S.heaterKw || 1.85, 2) + ' kW, as the Tapo plug measured). Day power counts at 34.7p because the battery is bought back at that rate when it runs out in the evening.'));
+    c.appendChild(el('div', { class: 'note' }, a0 && a0.measured ? 'Measured by the heater\'s Tapo plug (' + fmt(a0.nightKwh + a0.dayKwh, 2) + ' kWh today); the night and day split comes from when it was heating. Day power counts at 34.7p because the battery is bought back at that rate when it runs out in the evening.' : 'Worked out from when the heater was heating (' + fmt(S.heaterKw || 1.85, 2) + ' kW, as the Tapo plug measured). Day power counts at 34.7p because the battery is bought back at that rate when it runs out in the evening.'));
     top.appendChild(c);
     // 3. the plan
     var box = $('shPlan'); clear(box);
@@ -2537,7 +2537,7 @@
       var mx = Math.max.apply(null, past.map(function (d) { return d.costP; }).concat([1]));
       past.forEach(function (d, i) {
         var tr = el('tr', { class: d.workday ? '' : 'off' }), dn = new Date(d.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
-        tr.appendChild(el('td', null, dn));
+        tr.appendChild(el('td', null, dn + (d.measured ? ' •' : '')));
         var cc = el('td'), bar = el('span', { class: 'bar' }); bar.style.width = Math.max(2, Math.round(d.costP / mx * 34)) + 'px'; bar.style.animationDelay = (i * 0.05) + 's'; cc.appendChild(bar); cc.appendChild(document.createTextNode(gbp(d.costP))); tr.appendChild(cc);
         tr.appendChild(el('td', null, d.battPct + '%'));
         tr.appendChild(el('td', { class: 'hx' }, fmt(d.nightKwh + d.dayKwh, 1) + ' kWh'));
@@ -2545,7 +2545,7 @@
         tb.appendChild(tr);
       });
       wk.appendChild(tb);
-      wk.appendChild(el('div', { class: 'note' }, 'Days before 30 Nov ran on the heater\'s own programme. Heater use is worked out from the room readings, so it is approximate until the Tapo plug is linked.'));
+      wk.appendChild(el('div', { class: 'note' }, 'Days before 30 Nov ran on the heater\'s own programme. ' + (past.some(function (d) { return d.measured; }) ? 'Days marked • are measured by the heater\'s Tapo plug; the rest are worked out from when it was heating.' : 'Heater use is worked out from when it was heating; days measured by the Tapo plug will be marked •.')));
     }
   }
   function renderSh(S) {
