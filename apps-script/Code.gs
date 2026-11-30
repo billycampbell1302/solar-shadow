@@ -2316,9 +2316,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '343';
-var BUILD_ID = '50f3fb69d7';
-var BUILD_TIME = '2026-11-30 23:19 UTC';
+var BUILD_NO = '344';
+var BUILD_ID = '6133e24d5b';
+var BUILD_TIME = '2026-11-30 23:26 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5344,7 +5344,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -6420,8 +6420,23 @@ function candyApplianceId_() {
 
 function candyRead_() { var a = candyGet_('/api/v1/appliances/' + candyApplianceId_() + '.json?with_programs=0'); return candySummary_(a && a.appliance ? a.appliance : a); }
 
-/** Setup button: sign in, find the washer and read it. */
+/** Without the login: checks Candy's sign-in and the simply-Fi service answer Google's servers, so only the email and password are missing. */
+function candyProbe_() {
+  var out = [], ok = 0;
+  var authorize = CANDY_AUTH + '/services/oauth2/authorize/expid_mobileCandy?display=touch&response_type=hybrid_token&client_id=' + CANDY_CLIENT +
+    '&scope=api%20id%20openid%20refresh_token%20web&redirect_uri=' + CANDY_REDIRECT + '&device_id=solarshadow', jar = {}, sm = null;
+  try { var r0 = UrlFetchApp.fetch(authorize, { followRedirects: false, muteHttpExceptions: true, headers: { 'User-Agent': CANDY_LOGIN_UA } }); candyCookies_(jar, r0); var h0 = r0.getAllHeaders(); sm = String(h0.Location || h0.location || '').match(/[?&]source=([^&]+)/);
+    out.push((sm ? '✓' : '✗') + ' Candy sign-in starts (HTTP ' + r0.getResponseCode() + ')'); if (sm) ok++; } catch (e) { out.push('✗ Candy sign-in: ' + String(e.message).slice(0, 80)); }
+  if (sm) { try { var su = '/CandyApp/setup/secur/RemoteAccessAuthorizationPage.apexp?source=' + sm[1] + '&display=touch', pg = candyWeb_(jar, CANDY_AUTH + '/login?display=touch&ec=302&startURL=' + encodeURIComponent(su)), has = /name="un"/.test(pg.text) && /name="pw"/.test(pg.text);
+    out.push((has ? '✓' : '✗') + ' Login form found with email and password boxes'); if (has) ok++; } catch (e2) { out.push('✗ Login form: ' + String(e2.message).slice(0, 80)); } }
+  try { var r2 = UrlFetchApp.fetch(CANDY_API + '/api/v1/appliances.json?with_hidden_programs=1', { method: 'get', muteHttpExceptions: true, headers: { 'Salesforce-Auth': '1', 'User-Agent': CANDY_APP_UA } }), c2 = r2.getResponseCode();
+    out.push((c2 === 401 ? '✓' : '✗') + ' simply-Fi service is up (HTTP ' + c2 + (c2 === 401 ? ', asks for a sign-in as expected' : '') + ')'); if (c2 === 401) ok++; } catch (e3) { out.push('✗ simply-Fi service: ' + String(e3.message).slice(0, 80)); }
+  return { ok: ok === 3, text: out.join('\n') };
+}
+
+/** Setup button: sign in, find the washer and read it (or, with no login saved yet, check everything else is ready). */
 function washerTest() {
+  if (!prop_('CANDY_EMAIL') || !prop_('CANDY_PASSWORD')) { var pr = candyProbe_(); return 'No simply-Fi login saved yet, so this checked everything else:\n' + pr.text + '\n' + (pr.ok ? 'Ready: add the simply-Fi email and password in Settings (Washing machine) and press this again.' : 'Something above failed; send a screenshot.'); }
   var props = PropertiesService.getScriptProperties();
   props.deleteProperty('CANDY_APPLIANCE'); CacheService.getScriptCache().remove('CANDY_BEARER');
   var w = candyRead_(), out = ['Signed in to simply-Fi and found the washing machine.'];
@@ -7113,7 +7128,7 @@ var SETUP_ACTIONS = {
   pullPredbat: { label: 'Collect Predbat results', help: 'Reads finished replays into the sheet.' },
   solisHistoryLoad: { label: 'Load past days from Solis', help: 'Fills in the part of a day from before the app started (such as yesterday morning) and loads earlier days so you can look back on the dashboard. Five days per click: press it again until it says there is nothing left.' },
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
-  washerTest: { label: 'Test the washing machine', help: 'Signs in to Candy simply-Fi with the app login, finds the washer and reads its state, phase and time left. Read only: it never starts, stops or changes the machine. Once it works the washer is read every 10 minutes.' },
+  washerTest: { label: 'Test the washing machine', help: 'With no login saved yet, checks Candy\'s sign-in and the simply-Fi service answer. With the login, signs in to Candy simply-Fi, finds the washer and reads its state, phase and time left. Read only: it never starts, stops or changes the machine. Once it works the washer is read every 10 minutes.' },
   tapoTest: { label: 'Read the Tapo plugs', help: 'Shows the latest plug readings (power now, energy today) that GitHub saved, and asks GitHub for a fresh read if they are old. Read only: never switches a plug. The Tapo login lives only in the GitHub repo\'s Actions secrets.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
