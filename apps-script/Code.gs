@@ -2301,9 +2301,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '314';
-var BUILD_ID = 'd86efd4317';
-var BUILD_TIME = '2026-11-30 14:10 UTC';
+var BUILD_NO = '315';
+var BUILD_ID = '63df53a813';
+var BUILD_TIME = '2026-11-30 14:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2843,8 +2843,11 @@ function summerhouseResend_() {
   var cur = null;
   (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); });
   if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature, so there is nothing safe to re-send');
-  tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: cur }] });
-  return cur;
+  // When the heating plan is running, the wake-up carries the plan's temperature for now (ShPlan.gs); otherwise the heater's own target, unchanged.
+  var want = null; try { want = shPlanTargetNow_(); } catch (e) { want = null; }
+  var v = want === null ? cur : Math.round(want * (Math.abs(cur) > 60 ? 10 : 1));
+  tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: v }] });
+  return v;
 }
 
 /**
@@ -6170,7 +6173,7 @@ function zappiUnpay(date) {
  *     12:00-17:00  16 C (SH_AFTERNOON_C): stored heat, sun and people keep it near 18-19 C
  *     17:00-24:00  10 C frost protection
  *   other days: 10 C all day.
- * The app sets the target once at the start of each block, so a change made by hand in Smart Life holds until the next block starts.
+ * The app checks the heater at every reading (10 minutes) and sets it back to the plan's temperature if it differs.
  * Tomorrow's plan is fixed at 6pm the evening before (from the forecast then) and shown in the app.
  */
 var SH_BLOCKS = [
@@ -6273,9 +6276,19 @@ function shHeaterTarget_() {
   return { c: cur / f, factor: f, mode: mode };
 }
 
+/** The plan's temperature for right now (C), or null when the plan is not running. */
+function shPlanTargetNow_(nowMs) {
+  if (!shControlOn_()) return null;
+  var now = nowMs || new Date().getTime(), ds = localDate_(now);
+  var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
+  var plan = shPlanFor_(ds, now); return plan.blocks[shBlockAt_(plan, h)].c;
+}
+
 /**
- * Every reading (10 minutes): when a new block of today's plan starts, set the heater's target to the block's temperature, check it took,
- * and try up to 3 times. Each block is acted on once, so a change made by hand in Smart Life holds until the next block. Never throws.
+ * Every reading (10 minutes), when the plan is running: check the heater is at the plan's temperature for this part of the day and, if not,
+ * set it. (The wake-up nudge before each reading already sends the plan's temperature; this checks it took.) A change made by hand in
+ * Smart Life is put back at the next reading: change the plan's temperatures in Setup instead. After 3 failed tries in a row it waits
+ * 30 minutes before trying again. Never throws.
  */
 function shControlTick_() {
   if (!shControlOn_() || !summerhouseConfigured_()) return;
@@ -6283,28 +6296,29 @@ function shControlTick_() {
   var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
   var plan = shPlanFor_(ds, now), bi = shBlockAt_(plan, h), b = plan.blocks[bi], key = ds + '|' + bi;
   var st = parseJson_(props.getProperty('SH_CTRL'), {});
-  if (st.key === key && (st.state === 'done' || st.state === 'failed')) return;
   if (st.key !== key) st = { key: key, tries: 0, want: b.c, block: b.name };
+  if (st.state === 'failed' && now - (st.at || 0) < 30 * 60e3) return;
   try {
-    var cur = shHeaterTarget_();
+    var cur = shHeaterTarget_(); st.mode = cur.mode; st.seen = cur.c;
     if (Math.abs(cur.c - b.c) < 0.25) {
-      st.state = 'done'; st.at = now; st.note = st.tries ? 'set to ' + b.c + '°C' : 'already ' + b.c + '°C'; st.mode = cur.mode;
-      sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, st.note]);
+      if (st.state !== 'holding') sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'at plan temperature']);
+      st.state = 'holding'; st.tries = 0; st.at = now; st.note = 'holding ' + b.c + '°C (checked ' + Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm') + ')';
     } else if (st.tries >= 3) {
-      st.state = 'failed'; st.at = now; st.note = 'the heater stayed at ' + cur.c + '°C after 3 tries';
+      st.state = 'failed'; st.at = now; st.note = 'the heater stayed at ' + cur.c + '°C after 3 tries; trying again in 30 minutes';
       sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'FAILED: ' + st.note]);
       log_('WARN', 'Summerhouse plan: could not set ' + b.c + '°C for "' + b.name + '": ' + st.note);
+      st.tries = 0;
     } else {
       tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: Math.round(b.c * cur.factor) }] });
-      st.tries++; st.state = 'sent'; st.at = now; st.from = cur.c; st.mode = cur.mode; st.note = 'asked for ' + b.c + '°C (was ' + cur.c + '°C)';
+      st.tries++; st.state = 'sent'; st.at = now; st.note = 'set to ' + b.c + '°C (it was ' + cur.c + '°C)';
+      sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, cur.c, 'set']);
     }
   } catch (e) {
-    st.tries++; st.at = now; st.note = String(e.message).slice(0, 140);
-    if (st.tries >= 3) { st.state = 'failed'; log_('WARN', 'Summerhouse plan: ' + st.note); sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, '', 'FAILED: ' + st.note]); }
+    st.tries = (st.tries || 0) + 1; st.at = now; st.note = String(e.message).slice(0, 140);
+    if (st.tries >= 3) { st.state = 'failed'; st.tries = 0; log_('WARN', 'Summerhouse plan: ' + st.note); sheet_('ShControl').appendRow([new Date(now), ds, b.name, b.c, '', 'FAILED: ' + st.note]); }
     else st.state = 'retry';
   }
   props.setProperty('SH_CTRL', JSON.stringify(st));
-  // keep only recent fixed plans
   if (Math.random() < 0.05) props.getKeys().forEach(function (k) { if (/^SH_PLAN_\d{4}-\d{2}-\d{2}$/.test(k) && k.slice(8) < localDate_(now - 3 * 86400e3)) props.deleteProperty(k); });
 }
 
@@ -6694,7 +6708,7 @@ var SETTINGS = [
   { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
   { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
   { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },
-  { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: the app sets the summerhouse heater\'s target temperature at the start of each part of the plan shown on the Summerhouse tab. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
+  { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: every 10 minutes the app checks the summerhouse heater is at the plan\'s temperature (Summerhouse tab) and sets it if not. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
   { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },
   { name: 'SH_AFTERNOON_C', label: 'Afternoon temperature, noon to 5pm (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 16. Stored heat, sun and people usually keep it near 18 to 19.' },
   { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating)', group: 'Summerhouse heater (optional)', pattern: '^[0-9, -]{0,400}$', help: 'Dates like 2026-12-24, 2026-12-31, separated by commas. Weekends and bank holidays are already off.' },

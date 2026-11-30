@@ -2191,7 +2191,7 @@
     box.hidden = false;
     box.appendChild(el('h2', { style: 'font-size:16px;margin:0 0 4px' }, 'Heating plan'));
     var st = el('div', { class: 'banner', style: 'margin:6px 0 10px' });
-    st.textContent = P.control ? 'The app is running this plan. At the start of each part it sets the heater to the temperature shown, once, so a change you make in Smart Life lasts until the next part starts.' : 'Plan only: the app is not changing the heater yet. To let it, delete any Smart Life schedules for the heater, then set "Let the app run the heating plan" to on in Setup.';
+    st.textContent = P.control ? 'The app is running this plan. Every 10 minutes it checks the heater is at the temperature shown for now, and sets it if not. A change made in Smart Life is put back at the next check: change the temperatures in Setup instead.' : 'Plan only: the app is not changing the heater yet. To let it, delete any Smart Life schedules for the heater, then set "Let the app run the heating plan" to on in Setup.';
     box.appendChild(st);
     var L = P.last;
     if (P.control && L && L.note) box.appendChild(el('div', { class: 'sub', style: 'margin-bottom:8px' }, 'Last action, ' + hhmm(L.at) + ': ' + (L.block ? L.block + ', ' : '') + L.note + (L.state === 'failed' ? '. It will try again at the next part.' : '') + (L.mode && !/comfort|manual|hot|heat/i.test(L.mode) ? ' Note: the heater is in "' + L.mode + '" mode; for the plan to work it needs its normal heating mode.' : '')));
