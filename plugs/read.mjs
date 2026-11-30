@@ -182,7 +182,7 @@ async function main() {
   let tapoTok = null;
   const fresh = ask.fresh && Date.now() - (ask.asked || 0) < 20 * 60e3;
   // While no plug answers, try only every 6 hours (or when asked from the app), so TP-Link doesn't see a sign-in every hour for nothing.
-  if (!code && !fresh && !(old.plugs || []).some(p => p.ok) && old.made && Date.now() - old.made < 6 * 3600e3) { console.log('Plugs: last try found no readings; next try after 6 hours.'); return; }
+  if (!code && !fresh && !(old.plugs || []).some(p => p.ok) && old.made && Date.now() - old.made < 24 * 3600e3) { console.log("Plugs: last try found no readings; next try after 24 hours."); return; }
   if (!code && !fresh && old.mfa && Date.now() - old.mfa.at < 24 * 3600e3) notes.push('Tapo sign-in: waiting for the emailed verification code.');   // no new email every hour
   else try {
     const t = await tapoLogin(code, old.mfa);
