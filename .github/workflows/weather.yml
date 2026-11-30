@@ -27,6 +27,13 @@ jobs:
           TAPO_EMAIL: ${{ secrets.TAPO_EMAIL }}
           TAPO_PASSWORD: ${{ secrets.TAPO_PASSWORD }}
         run: node plugs/read.mjs
+      - name: Washing machine (read only)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          CANDY_EMAIL: ${{ secrets.CANDY_EMAIL }}
+          CANDY_PASSWORD: ${{ secrets.CANDY_PASSWORD }}
+        run: node plugs/washer.mjs
       - run: node weather/fetch.mjs
         continue-on-error: true
       - name: Save
@@ -36,6 +43,7 @@ jobs:
           [ -f live/weather.json ] && git add live/weather.json
           [ -f live/plugs.json ] && git add live/plugs.json
           [ -f live/plugs-request.json ] && git add live/plugs-request.json
+          [ -f live/washer.json ] && git add live/washer.json
           [ -f live/models.json ] && git add live/models.json
           [ -f live/weather-actual.json ] && git add live/weather-actual.json
           git diff --cached --quiet && exit 0
