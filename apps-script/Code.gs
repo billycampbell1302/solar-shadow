@@ -2378,9 +2378,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '369';
-var BUILD_ID = '680d8c8967';
-var BUILD_TIME = '2026-12-01 11:23 UTC';
+var BUILD_NO = '371';
+var BUILD_ID = '5cf4bc578c';
+var BUILD_TIME = '2026-12-01 11:33 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5282,12 +5282,13 @@ function wxDaySoFar_(raw, day, uptoHour) {
 
 /** Today's real weather so far, from the copy the GitHub job saves every hour (kept 20 minutes here). null when there is none. */
 function wxTodaySoFar_(nowMs) {
-  var day = Utilities.formatDate(new Date(nowMs), 'GMT', 'yyyy-MM-dd'), hr = Number(Utilities.formatDate(new Date(nowMs), 'GMT', 'H')), c = CacheService.getScriptCache(), k = 'wxsofar_' + day + '_' + hr, hit = c.get(k);
+  var day = Utilities.formatDate(new Date(nowMs), 'GMT', 'yyyy-MM-dd'), hr = Number(Utilities.formatDate(new Date(nowMs), 'GMT', 'H')), c = null, k = 'wxsofar_' + day + '_' + hr, hit = null;
+  try { c = CacheService.getScriptCache(); hit = c.get(k); } catch (e0) { c = null; }
   if (hit) return parseJson_(hit, null);
   var f = null; try { f = ghReadJson_('live/weather-actual.json'); } catch (e) { return null; }
   if (!f || !f.raw || nowMs - f.made > 6 * 3600e3) return null;
   var out = wxDaySoFar_(f.raw, day, hr); if (out) out.upto = hr;
-  try { c.put(k, JSON.stringify(out), 1200); } catch (e2) { /* too big: just do without */ }
+  try { if (c) c.put(k, JSON.stringify(out), 1200); } catch (e2) { /* too big: just do without */ }
   return out;
 }
 
@@ -7368,7 +7369,7 @@ function ownerKeyOk_(key) {
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
 var API_CACHE_S_ = { getSolarModel: 660, getSummerhouse: 150, getAppliances: 660, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // 660 s outlasts the 10-minute warm-up in the tick, so these are always ready
-function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
+function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
 function apiCall_(fn, args, ownerKey, noCache) {
