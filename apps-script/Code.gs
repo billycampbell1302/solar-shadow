@@ -2372,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '348';
-var BUILD_ID = 'e89bce529d';
-var BUILD_TIME = '2026-12-01 00:02 UTC';
+var BUILD_NO = '352';
+var BUILD_ID = 'bb4d2ebf67';
+var BUILD_TIME = '2026-12-01 00:30 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3489,8 +3489,11 @@ function dayGetCore_(dateStr) {
 /** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
 function getDay(key, dateStr) {
   requireView_(key);
-  var p = dayGetCore_(dateStr);
-  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) p = Object.assign({}, p, { plugs: ph }); } } catch (e) { /* plugs are optional */ }
+  return dayWithPlugs_(dayGetCore_(dateStr));
+}
+/** A day's picture with the Tapo plugs' hour-by-hour use beside it (for the 'What used power' chart). */
+function dayWithPlugs_(p) {
+  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph }); } } catch (e) { /* plugs are optional */ }
   return p;
 }
 
@@ -3520,7 +3523,7 @@ function getBoot(key, fresh, force) {
   requireView_(key);
   var live = '';
   if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
-  return { dash: getDashboard(key), day: dayGetCore_(null), live: live };
+  return { dash: getDashboard(key), day: dayWithPlugs_(dayGetCore_(null)), live: live };
 }
 
 /** Run at the end of each background reading: keep the fast copies of the dashboard, today and the last few days ready, within a time budget. */
@@ -3537,6 +3540,11 @@ function warmCaches_() {
     if (cacheGetBig_('day_' + d)) continue;
     try { dayGetCore_(d); built++; } catch (e) {}
   }
+  // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
+  [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
+    if (new Date().getTime() - t0 > 100e3) return;
+    try { REQ_OWNER_ = true; apiWarm_(w[0], w[1]); } catch (e) { /* the next request builds it */ } finally { REQ_OWNER_ = false; }
+  });
 }
 
 
@@ -5407,6 +5415,7 @@ function stateShareBuild_(now) {
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
+  try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
   return o;
 }
 
@@ -7060,21 +7069,40 @@ function ownerKeyOk_(key) {
   var d = 0; for (var i = 0; i < k.length; i++) d |= k.charCodeAt(i) ^ g.charCodeAt(i);
   return d === 0;
 }
-function apiCall_(fn, args, ownerKey) {
-  var out;
+// Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
+// still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
+var API_CACHE_S_ = { getSolarModel: 300, getSummerhouse: 150, getAppliances: 300, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };
+function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
+/** Build a cached page now (background warming). Same key as a request would use. */
+function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
+function apiCall_(fn, args, ownerKey, noCache) {
+  var out, t0 = new Date().getTime(), hit = false;
   try {
     if (API_FUNCS_.indexOf(fn) < 0) throw new Error('Unknown call');
     REQ_OWNER_ = ownerKey ? ownerKeyOk_(ownerKey) : false;
-    out = { ok: true, r: (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, Array.isArray(args) ? args : []) };
+    var a = Array.isArray(args) ? args : [], ttl = API_CACHE_S_[fn], r;
+    if (ttl) {
+      requireView_(a[0]);
+      var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);
+      if (c && c.r !== undefined) { r = c.r; hit = true; }
+      else { r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a); try { cachePutBig_(ck, { r: r }, ttl); } catch (ec) { /* too big to keep: fine */ } }
+    } else r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a);
+    out = { ok: true, r: r };
   } catch (err) { out = { ok: false, e: String(err && err.message ? err.message : err).slice(0, 300) }; }
   REQ_OWNER_ = false;
+  apiTime_(fn, new Date().getTime() - t0, hit, out.ok);
   return out;
 }
+/** Keep the last 80 request timings (for the audit; shared in live/state.json as ApiTimes). */
+function apiTime_(fn, ms, hit, ok) {
+  try { var c = CacheService.getScriptCache(), L = parseJson_(c.get('API_TIMES'), []) || []; L.push([new Date().getTime(), fn, ms, hit ? 1 : 0, ok ? 1 : 0]); if (L.length > 80) L = L.slice(-80); c.put('API_TIMES', JSON.stringify(L), 21600); } catch (e) { /* timing is optional */ }
+}
+function apiTimes_() { try { return parseJson_(CacheService.getScriptCache().get('API_TIMES'), []) || []; } catch (e) { return []; } }
 /** POST body is text/plain JSON: {fn, args, o}. o = owner key (optional). View access comes from the key inside args, as on the normal page. */
 function doPost(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
-  return apiJson_(apiCall_(b.fn, b.args, b.o));
+  return apiJson_(apiCall_(b.fn, b.args, b.o, b.nc === 1));
 }
 /** Script-tag route for browsers that block the normal request: GET ?api=1&fn=getX&a=<json args>&o=<owner key>&cb=<callback>. Read-only functions (get...) only. */
 function apiJsonp_(p) {

@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '184414397b', u = new URL(location.href);
+    var id = 'e274eb8528', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -614,7 +614,15 @@
   #viewDash .usex { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; }
   #viewDash .dtip { font-size:13px; line-height:1.45; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--perfect) 12%, transparent); margin-top:10px; }
   #viewDash .dtip.warn { background:color-mix(in srgb, var(--warn) 16%, transparent); }
+  /* Smooth flow: a tab animates the first time it is opened in a session; after that its updates and revisits draw straight in. */
+  [id^="view"]:not([hidden]) { animation:viewin .22s ease both; }
+  @keyframes viewin { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  body.calm :is(.shtop > .card, .shcard, .shin-fade, .segs i.f, .wk .bar, .usech > div > i, #viewLog .day .sv i, #viewCar .split > div, #viewCar .night .ng, #viewSetup details.setgrp),
+  body.calm #viewDash :is(section[aria-label="Solar accuracy"], section[aria-label="Solar forecasts"]) { animation:none !important; }
+  body.calm :is(.solbar > i, .solbar > b, .roof .bars i, .split > i, .appl .bar, .ecard .ebar > div, #viewLog .cf2, #viewCar .cbar .cf, .scale .mk, .scale .tg) { transition:none !important; }
+  @media (min-width:900px) { #viewDash #kpis { grid-template-columns:1fr 1fr !important; align-items:start; } #viewDash #kpis > .card { grid-column:auto !important; margin:0 !important; } #viewDash #kpis > .card.flow { grid-column:2 !important; grid-row:1 / span 2; } }   /* iPad: money and energy on the left, the live flow on the right */
   @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) * { animation:none !important; transition:none !important; } }
+  @media (prefers-reduced-motion: reduce) { [id^="view"]:not([hidden]) { animation:none; } }
   .mdet { margin-top:6px; border-top:1px solid var(--grid); }
   .mdet > summary { cursor:pointer; padding:10px 0 6px; font-weight:600; color:var(--ink2); list-style:none; display:flex; justify-content:space-between; align-items:center; }
   .mdet > summary::-webkit-details-marker { display:none; }
@@ -634,8 +642,11 @@
   #viewDash .ecard .ebar { display:flex; gap:3px; height:8px; border-radius:4px; overflow:hidden; background:var(--grid); }
   #viewDash .ecard .ebar > div { height:100%; transition:width .9s cubic-bezier(.2,.8,.2,1); }
   #viewDash .chsw { margin-top:12px; }
-  #viewDash .chsw .seg { margin:8px 0 10px; }
+  #viewDash .chsw .seg { margin:8px -2px 10px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; }
+  #viewDash .chsw .seg::-webkit-scrollbar { display:none; }
+  #viewDash .chsw .seg button { flex:none; white-space:nowrap; scroll-snap-align:start; }
   #viewDash .chsw .chpane[hidden] { display:none !important; }
+  table.wraptbl td { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; word-break:break-word; vertical-align:top; } table.wraptbl { table-layout:auto; }
   #viewDash .chsw .chpane { box-shadow:none; border:0; padding:0; background:transparent; margin:0 !important; }
   #viewDash .chsw .chpane > h2 { display:none; }
   #viewDash .pcard .pk { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; margin-top:10px; }
@@ -845,7 +856,7 @@
   <section aria-label="Quality and learning">
     <div class="grid2">
       <div class="card"><h2>Data quality</h2><ul class="q" id="quality"></ul></div>
-      <div class="card"><h2>What it has learned</h2><div class="sub" id="learnSub"></div><div class="scroll"><table id="tblTune"></table></div></div>
+      <div class="card"><h2>What it has learned</h2><div class="sub" id="learnSub"></div><div class="scroll"><table id="tblTune" class="wraptbl"></table></div></div>
     </div>
   </section>
 
@@ -1017,6 +1028,8 @@
     tip.style.left = Math.max(4, px) + 'px'; tip.style.top = (hr.top + window.scrollY + 8) + 'px';
   }
   function hideTip() { tip.style.display = 'none'; }
+  var TIPCLEAR = [];   // tapping anywhere that is not a chart puts the charts back and hides the reading
+  document.addEventListener('pointerdown', function (ev) { if (ev.target && ev.target.closest && ev.target.closest('svg')) return; if (tip.style.display !== 'none') { hideTip(); TIPCLEAR.forEach(function (f) { try { f(); } catch (e) {} }); } TIPCLEAR = TIPCLEAR.filter(function (f) { return true; }).slice(-400); }, { passive: true });
 
   // ---------------------------------------------------------------- charts
   function frame(host, o) {
@@ -1091,7 +1104,8 @@
       showTip(host, xs(idx) * (r.width / f.W), o.tipTitle ? o.tipTitle(idx) : o.x[idx], rows);
     }
     hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
-    hit.addEventListener('pointerleave', function () { cross.setAttribute('opacity', 0); hideTip(); });
+    hit.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'touch') return; cross.setAttribute('opacity', 0); hideTip(); });   // on a phone the reading stays until you tap elsewhere
+    TIPCLEAR.push(function () { cross.setAttribute('opacity', 0); });
     f.s.appendChild(hit); host.appendChild(f.s);
   }
 
@@ -1111,7 +1125,8 @@
       var rect = svg('rect', { x: xs(i) - bw / 2, y: top, width: bw, height: h, fill: o.colorFor(i), rx: Math.min(r, h / 2) });
       var hitr = svg('rect', { x: xs(i) - f.iw / n / 2, y: f.m.t, width: f.iw / n, height: f.ih, fill: 'transparent' });
       hitr.addEventListener('pointermove', function () { var r2 = f.s.getBoundingClientRect(); rect.setAttribute('opacity', .75); showTip(host, xs(i) * (r2.width / f.W), o.x[i], o.tip(i)); });
-      hitr.addEventListener('pointerleave', function () { rect.setAttribute('opacity', 1); hideTip(); });
+      hitr.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'touch') return; rect.setAttribute('opacity', 1); hideTip(); });
+      TIPCLEAR.push(function () { rect.setAttribute('opacity', 1); });
       f.s.appendChild(rect); f.s.appendChild(hitr);
     });
     host.appendChild(f.s);
@@ -1941,7 +1956,8 @@
     if (!rows.length) box.appendChild(el('div', { class: 'note' }, 'No finished days yet. The first appears the morning after a full day of readings.'));
     var mxs = 1; rows.forEach(function (r) { var hv = r[cur.f] !== null && r[cur.f] !== undefined; if (hv) mxs = Math.max(mxs, Math.abs(r[cur.f] - r.actual_bill_p)); });
     var list = el('div', { class: 'days' });
-    rows.slice().reverse().forEach(function (r, i) {
+    var LOGN = window.__logAll ? 1e9 : 14;
+    rows.slice().reverse().slice(0, LOGN).forEach(function (r, i) {
       var have = !off && r[cur.f] !== null && r[cur.f] !== undefined, sv = have ? r[cur.f] - r.actual_bill_p : null, ok = r.status === 'ok' || r.status === 'history';
       var d = el('div', { class: 'day' + (ok ? '' : ' partial') });
       var l = el('div', { class: 'dl' }), t = el('div', { class: 'dt' }); t.appendChild(el('b', null, dayLabel(r.date)));
@@ -1955,6 +1971,7 @@
       d.appendChild(v); list.appendChild(d);
     });
     box.appendChild(list);
+    if (rows.length > LOGN) { var more = el('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px' }, 'Show all ' + rows.length + ' days'); more.onclick = function () { window.__logAll = true; renderLog(); }; box.appendChild(more); }
     $('logNote').textContent = 'Actual cost is the energy bought at Dad\'s Octopus rates plus the standing charge (battery wear is not included). Grid kWh come from the Octopus smart meter once it has delivered a day (marked "meter"), otherwise from the inverter. Days marked "Solis history" were loaded from SolisCloud; "partial" days have gaps in our readings and are not counted.';
   }
   function renderQuality() {
@@ -1976,9 +1993,18 @@
 
   function renderLearn() {
     var Q = D.quality || {}; $('learnSub').textContent = 'Solar caution now ' + fmt(Q.hedge, 2) + ' (it plans on that share of the forecast sun). Solar correction ×' + fmt(Q.pvCal, 2) + '. House use is learned by half hour, recent days counting more.';
-    var t = $('tblTune'); clear(t); var h = el('tr'); ['When', 'Setting', 'Was', 'Now', 'Why'].forEach(function (x) { var th = el('th', null, x); h.appendChild(th); }); t.appendChild(h);
-    if (!(D.tuning || []).length) { var e = el('tr'), c = el('td', null, 'Self-tuning runs on Sundays once there are 7 usable days.'); c.setAttribute('colspan', 5); c.className = 'muted'; e.appendChild(c); t.appendChild(e); }
-    (D.tuning || []).forEach(function (r) { var tr = el('tr'); [new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short' }).format(new Date(r.time)), r.what, fmt(r.old, 2), fmt(r.next, 2), r.basis].forEach(function (v, i) { var td = el('td', null, v); if (i === 4) { td.style.whiteSpace = 'normal'; td.style.textAlign = 'left'; } tr.appendChild(td); }); t.appendChild(tr); });
+    var t = $('tblTune'); clear(t);   // a list (one entry per change) reads better on a phone than a five-column table
+    var box = t.parentNode; Array.prototype.forEach.call(box.querySelectorAll('.tunelist'), function (x) { x.remove(); }); t.hidden = true;
+    var L = el('div', { class: 'rows tunelist' });
+    if (!(D.tuning || []).length) L.appendChild(el('div', { class: 'note' }, 'Self-tuning runs on Sundays once there are 7 usable days.'));
+    (D.tuning || []).slice().reverse().forEach(function (r) {
+      var d = el('div', { style: 'display:block' }), top = el('div', { style: 'display:flex;justify-content:space-between;gap:10px' });
+      top.appendChild(el('b', null, new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short' }).format(new Date(r.time)) + ' · ' + String(r.what || '').replace(/^./, function (c) { return c.toUpperCase(); })));
+      top.appendChild(el('span', { style: 'font-variant-numeric:tabular-nums;font-weight:650' }, fmt(r.old, 2) + ' → ' + fmt(r.next, 2)));
+      d.appendChild(top); if (r.basis) d.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, String(r.basis)));
+      L.appendChild(d);
+    });
+    box.appendChild(L);
   }
 
   function renderForecast() {
@@ -2017,19 +2043,21 @@
     else if (window.__API__ && window.__API__.url) {
       // Show what this phone saw last time straight away (read-only pages), then replace it with fresh data.
       var ck = null, shown = false;
-      if (/^get(Dashboard|Day|Tariffs|Cars|Activity|Brain|Summerhouse|SolarAccuracy)$/.test(fn)) {
+      if (/^get(Dashboard|Day|Tariffs|Cars|Activity|Brain|Summerhouse|SolarAccuracy|SolarModel|Appliances|BigLoads|BaseLoad|SystemLosses|PreSolarBase|GasTariffs|Notes)$/.test(fn)) {
         ck = 'c:' + fn + ':' + JSON.stringify(args);
-        var fresh = false; try { var raw = localStorage.getItem(ck); if (raw) { var cv = JSON.parse(raw); if (cv && cv.r !== undefined) { shown = true; fresh = fn === 'getDay' && Date.now() - cv.t < (args[1] ? 600e3 : 30e3); setTimeout(function () { ok(cv.r); }, 0); } } } catch (e) {}
+        var fresh = false, raw0 = null; try { var raw = localStorage.getItem(ck); if (raw) { var cv = JSON.parse(raw); if (cv && cv.r !== undefined) { shown = true; raw0 = JSON.stringify(cv.r); fresh = fn === 'getDay' && Date.now() - cv.t < (args[1] ? 600e3 : 30e3); var okFirst = ok; setTimeout(function () { okFirst(cv.r); }, 0); } } } catch (e) {}
         if (fresh && !window.__force) return; // a finished day we fetched in the last 10 minutes: no need to ask the server again
         var ok0 = ok, bad0 = bad;
-        ok = function (r) { try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r: r })); } catch (e) {} ok0(r); };
+        var memo = (window.__MEMO = window.__MEMO || {})[ck];
+        if (memo && Date.now() - memo.t < 45e3 && !window.__force && shown) return;   // fetched under a minute ago: what is on screen is current
+        ok = function (r) { var js = ''; try { js = JSON.stringify(r); } catch (e) {} var same = shown && js && raw0 === js; window.__MEMO[ck] = { t: Date.now() }; try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r: r })); } catch (e) {} if (!same) ok0(r); };   // nothing changed: no redraw
         bad = function (m) { if (shown) { if (fn === 'getTariffs') { var tm = $('tfMsg'); if (tm) tm.textContent = 'Showing the copy saved on this phone. The latest could not be loaded: ' + m; } return; } bad0(m); };
       }
       // static phone site: same calls over HTTPS (text/plain keeps it a simple request, so no CORS preflight)
       var done = false, tries = 0, to = setTimeout(function () { if (!done) { done = true; bad('Timed out. Check your connection and pull down to refresh.'); } }, 90000);
       (function go() {
         tries++;
-        fetch(window.__API__.url, { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify({ fn: fn, args: args, o: window.__API__.owner || '' }) })
+        fetch(window.__API__.url, { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify(window.__force ? { fn: fn, args: args, o: window.__API__.owner || '', nc: 1 } : { fn: fn, args: args, o: window.__API__.owner || '' }) })
           .then(function (r) { return r.text(); })
           .then(function (t) { if (done) return; var j = null; try { j = JSON.parse(t); } catch (e) {}
             if (!j) { done = true; clearTimeout(to); bad('The server sent something unexpected: ' + String(t).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 120)); return; }
@@ -2170,8 +2198,13 @@
   $('linkDrop').addEventListener('click', function () { gs('removeViewLink', [], function () { linkBox('Link removed. Nobody else can open the app now.'); }, function (e) { linkBox('Could not remove it: ' + e); }); });
   var freshAt = 0, freshAge = null;
   var curTab = 'dash', actTimer = null, VIEWS = { dash: ['viewDash', 'tabDash'], log: ['viewLog', 'tabLog'], act: ['viewAct', 'tabAct'], br: ['viewBr', 'tabBr'], tf: ['viewTf', 'tabTf'], car: ['viewCar', 'tabCar'], sh: ['viewSh', 'tabSh'], setup: ['viewSetup', 'tabSetup'] };
+  var SEEN = {}, SCROLLS = {};
+  function seenKey(t) { return t === 'dash' ? 'dash:' + ($('viewDash').getAttribute('data-sel') || 'today') : t; }
+  function markSeen(k) { document.body.classList.toggle('calm', !!SEEN[k]); if (!SEEN[k]) setTimeout(function () { SEEN[k] = true; if (seenKey(curTab) === k) document.body.classList.add('calm'); }, 2200); }
+  window.__markSeen = function () { markSeen(seenKey(curTab)); };
   function showTab(which) {
-    curTab = which; var mainT = { dash: 1, log: 1, tf: 1, car: 1, sh: 1, act: 1 }; Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-t') === (mainT[which] ? which : ''))); }); $('moreSheet').hidden = true;
+    if (typeof curTab === 'string' && curTab) SCROLLS[curTab] = window.scrollY;
+    curTab = which; markSeen(seenKey(which)); var mainT = { dash: 1, log: 1, tf: 1, car: 1, sh: 1, act: 1 }; Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-t') === (mainT[which] ? which : ''))); }); $('moreSheet').hidden = true;
     Object.keys(VIEWS).forEach(function (k) { $(VIEWS[k][0]).hidden = k !== which; $(VIEWS[k][1]).setAttribute('aria-selected', String(k === which)); });
     if (actTimer) { clearInterval(actTimer); actTimer = null; }
     if (which === 'setup') gs('getSetup', [], renderSetup, function (e) { $('setupStatus').textContent = 'Could not load setup: ' + e; });
@@ -2649,6 +2682,7 @@
     if (to === null || to === undefined || isNaN(to)) { node.textContent = fn(to); return; }
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce || !window.requestAnimationFrame) { node.textContent = fn(to); return; }
+    if (document.body.classList.contains('calm')) { node.textContent = fn(to); return; }
     var t0 = null, d = ms || 700; node.textContent = fn(0);
     function step(t) { if (t0 === null) t0 = t; var k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); node.textContent = fn(to * e); if (k < 1) requestAnimationFrame(step); }
     requestAnimationFrame(step);
@@ -2875,8 +2909,8 @@
   var prefetched = false;
   function prefetchTabs() {
     if (prefetched || !(window.__API__ && window.__API__.url)) return; prefetched = true;
-    var k = (window.__ACCESS__ || {}).key || '', q = ['getTariffs', 'getCars', 'getBrain', 'getSummerhouse', 'getActivity'];
-    (function next() { var fn = q.shift(); if (!fn) return; window.__quiet = true; try { gs(fn, [k], function () { setTimeout(next, 300); }, function () { setTimeout(next, 300); }); } finally { window.__quiet = false; } })();
+    var k = (window.__ACCESS__ || {}).key || '', q = [['getAppliances', [k, 8]], ['getSolarModel', [k, '']], ['getCars', [k]], ['getSummerhouse', [k]], ['getTariffs', [k]], ['getSolarAccuracy', [k]], ['getActivity', [k]], ['getBrain', [k]]];   // the same arguments the tabs use, so the saved copies match
+    (function next() { var it = q.shift(); if (!it) return; window.__quiet = true; try { gs(it[0], it[1], function () { setTimeout(next, 250); }, function () { setTimeout(next, 250); }); } finally { window.__quiet = false; } })();
   }
   function fail(e) { $('main').classList.remove('loading'); clear($('banners')); banner('', '×', 'Could not load the data: ' + (e && e.message ? e.message : e)); }
   function load(force) {
@@ -2886,12 +2920,16 @@
     else if (window.__API__ && window.__API__.url) {
       // Phone site: one request brings the dashboard and today's picture together; the last answer is shown straight away.
       var k = (window.__ACCESS__ || {}).key || '', dk = 'c:getDashboard:' + JSON.stringify([k]), shown = false;
-      try { var raw = localStorage.getItem(dk); if (raw) { var cv = JSON.parse(raw); if (cv && cv.r) { shown = true; window.__noDay = true; try { render(cv.r); } finally { window.__noDay = false; } } } } catch (e) {}
-      gs('getBoot', force === true ? [k, true, true] : [k, true], function (b) {
+      try { var raw = localStorage.getItem(dk); if (raw) { var cv = JSON.parse(raw); if (cv && cv.r && window.__lastDash !== JSON.stringify(cv.r)) { shown = true; window.__lastDash = JSON.stringify(cv.r); window.__noDay = true; try { render(cv.r); } finally { window.__noDay = false; } } else if (cv && cv.r) shown = true; } } catch (e) {}
+      var onBoot = function (b) {
         try { localStorage.setItem(dk, JSON.stringify({ t: Date.now(), r: b.dash })); localStorage.setItem('c:getDay:' + JSON.stringify([k, '']), JSON.stringify({ t: Date.now(), r: b.day })); } catch (e) {}
-        render(b.dash); prefetchTabs();
+        var dj = JSON.stringify(b.dash); if (dj !== window.__lastDash) { window.__lastDash = dj; render(b.dash); } else $('main').classList.remove('loading'); prefetchTabs();   // unchanged: no redraw
+        try { if (b.day && !b.day.error && (!selDate || selDate === b.day.date)) { var yj = JSON.stringify(b.day); if (yj !== window.__lastDay) { window.__lastDay = yj; dayPack = b.day; renderDay(); } } } catch (eyd) { /* today's picture refreshes on its own */ }   // today's charts stay current too
         if (force === true) { var lv = String(b.live || ''); $('fresh').textContent = lv === 'ok' ? 'Just read the inverter' : lv === 'recent' ? 'Reading was a moment ago' : lv === 'busy' ? 'Busy, try again' : 'Could not read: ' + lv.replace(/^error: /, '').slice(0, 60); setTimeout(function () { if (freshAge !== null && freshAge !== undefined) $('fresh').textContent = (window.matchMedia && matchMedia('(max-width:470px)').matches ? '' : 'Updated ') + ago(Math.round(freshAge + (Date.now() - freshAt) / 60000)); }, 5000); }
-      }, function (m) { if (force === true) $('fresh').textContent = 'Could not reach the server'; if (!shown) fail(m); });
+      };
+      // 1) the ready-made dashboard straight away; 2) then the live reading in the background (it can take a few seconds), redrawn only if it changed
+      var live = function () { gs('getBoot', force === true ? [k, true, true] : [k, true], onBoot, function (m) { if (force === true) $('fresh').textContent = 'Could not reach the server'; if (!shown) fail(m); }); };
+      if (force === true) live(); else gs('getBoot', [k], function (b) { onBoot(b); setTimeout(live, 400); }, function () { live(); });
     }
     else if (window.__DASH__) render(window.__DASH__);
     else fail('no data source');
@@ -2899,7 +2937,7 @@
   $('fresh').addEventListener('click', function () { $('fresh').textContent = 'Reading the inverter…'; window.__force = true; try { load(true); try { loadDay(selDate); } catch (e) {} } finally { window.__force = false; } });
   var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); if (!$('viewLog').hidden) renderLog(); } }, 150); });
   // phone bottom bar and "More" sheet
-  Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-t'); if (t === 'more') $('moreSheet').hidden = !$('moreSheet').hidden; else showTab(t); window.scrollTo(0, 0); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('#botbar button'), function (b) { b.addEventListener('click', function () { var t = b.getAttribute('data-t'); if (t === 'more') { $('moreSheet').hidden = !$('moreSheet').hidden; return; } var again = t === curTab; showTab(t); window.scrollTo(0, again ? 0 : (SCROLLS[t] || 0)); }); });   // tapping the tab you are on goes back to its top
   Array.prototype.forEach.call(document.querySelectorAll('#moreSheet button[data-t]'), function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-t')); window.scrollTo(0, 0); }); });
   $('reloadBtn').addEventListener('click', function () { $('reloadBtn').textContent = 'Reloading…'; try { location.replace(location.pathname + (location.search ? location.search.replace(/[?&]v=\d+/, '') + '&' : '?') + 'v=' + Date.now() + (location.hash || '')); } catch (e) { location.reload(); } });
   $('themeBtn').addEventListener('click', function () { var cur = document.documentElement.getAttribute('data-theme') || ''; themePref = cur === 'light' ? 'dark' : 'light'; try { localStorage.setItem('theme', themePref); } catch (e) {} applyTheme(); if (D) { renderToday(); renderDayCharts(); renderPlan(); renderHistory(); } });
@@ -2984,7 +3022,7 @@
   var seg = document.createElement('div'); seg.className = 'seg'; seg.setAttribute('role', 'tablist'); seg.setAttribute('aria-label', 'Overview sections');
   var segNames = { today: 'Today', plan: 'Next 24 hours', solar: 'Solar', accuracy: 'Data checks' };
   function selPane(k) {
-    dash.setAttribute('data-sel', k);
+    dash.setAttribute('data-sel', k); try { window.__markSeen(); } catch (em) { /* not ready yet */ }
     Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-k') === k)); });
     try { sessionStorage.setItem('pane', k); } catch (e) {}
     setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30);
