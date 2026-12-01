@@ -2378,9 +2378,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '368';
-var BUILD_ID = '2488c826de';
-var BUILD_TIME = '2026-12-01 11:16 UTC';
+var BUILD_NO = '369';
+var BUILD_ID = '680d8c8967';
+var BUILD_TIME = '2026-12-01 11:23 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5264,6 +5264,33 @@ function captureWeatherForecast_(now) {
   sheet_('WeatherFc').appendRow([now, s.first, JSON.stringify(s.data)]); props.setProperty('CAP_WX_HOUR', String(hour));
 }
 
+/** Pure: today's real weather so far from a reply that covers it (hours before uptoHour, UTC), same shape as a saved day, the rest null. */
+function wxDaySoFar_(raw, day, uptoHour) {
+  var names = CONFIG.arrays.map(function (a) { return a.name; }), keys = ['gE', 'gW'], o = { gE: [], gW: [], sw: [], cloud: [], temp: [], wind: [], rain: [], hum: [], dir: [] }, any = false;
+  Object.keys(o).forEach(function (k) { for (var q = 0; q < 24; q++) o[k].push(null); });
+  function r1(v) { return v === null || v === undefined ? null : Math.round(v * 10) / 10; }
+  names.forEach(function (n, ai) {
+    var j = raw && raw[n]; if (!j || !j.hourly) return; var h = j.hourly;
+    for (var i = 0; i < h.time.length; i++) {
+      if (String(h.time[i]).slice(0, 10) !== day) continue; var hr = Number(String(h.time[i]).slice(11, 13)); if (hr >= uptoHour) continue;
+      o[keys[ai] || 'gE'][hr] = r1(h.global_tilted_irradiance[i]); any = true;
+      if (ai === 0) { o.sw[hr] = r1(h.shortwave_radiation[i]); o.cloud[hr] = r1(h.cloud_cover[i]); o.temp[hr] = r1(h.temperature_2m[i]); o.wind[hr] = r1(h.wind_speed_10m[i]); o.rain[hr] = r1(h.precipitation[i]); o.hum[hr] = r1(h.relative_humidity_2m ? h.relative_humidity_2m[i] : null); o.dir[hr] = r1(h.wind_direction_10m ? h.wind_direction_10m[i] : null); }
+    }
+  });
+  return any ? o : null;
+}
+
+/** Today's real weather so far, from the copy the GitHub job saves every hour (kept 20 minutes here). null when there is none. */
+function wxTodaySoFar_(nowMs) {
+  var day = Utilities.formatDate(new Date(nowMs), 'GMT', 'yyyy-MM-dd'), hr = Number(Utilities.formatDate(new Date(nowMs), 'GMT', 'H')), c = CacheService.getScriptCache(), k = 'wxsofar_' + day + '_' + hr, hit = c.get(k);
+  if (hit) return parseJson_(hit, null);
+  var f = null; try { f = ghReadJson_('live/weather-actual.json'); } catch (e) { return null; }
+  if (!f || !f.raw || nowMs - f.made > 6 * 3600e3) return null;
+  var out = wxDaySoFar_(f.raw, day, hr); if (out) out.upto = hr;
+  try { c.put(k, JSON.stringify(out), 1200); } catch (e2) { /* too big: just do without */ }
+  return out;
+}
+
 /** Pure: whole past days (UTC dates before todayStr) found in the two replies, as { 'YYYY-MM-DD': {gE,gW,sw,cloud,temp,wind,rain} }, skipping dates already saved. */
 function wxActualDays_(raw, todayStr, have) {
   var out = {}, names = CONFIG.arrays.map(function (a) { return a.name; }), keys = ['gE', 'gW'];
@@ -5862,7 +5889,9 @@ function getSolarModel(key, dateStr) {
   if (wl >= 2) wa.getRange(Math.max(2, wl - 40), 1, Math.min(41, wl - 1), 3).getValues().forEach(function (r) { var k = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]); if (k === wd) act = parseJson_(r[2], null); });
   var snaps = [], fl = sheet_('WeatherFc').getLastRow();
   if (fl >= 2) sheet_('WeatherFc').getRange(Math.max(2, fl - 130), 1, Math.min(131, fl - 1), 3).getValues().forEach(function (r) { var d = parseJson_(r[2], null); if (d) snaps.push({ made: new Date(r[0]).getTime(), first: Number(r[1]), d: d }); });
-  out.day.weather = { date: wd, forecast: solFcHours_(snaps, wd, 6, now), actual: act };
+  var soFar = false;
+  if (!act && wd === Utilities.formatDate(new Date(now), 'GMT', 'yyyy-MM-dd')) { try { act = wxTodaySoFar_(now); soFar = !!act; } catch (eSf) { act = null; } }
+  out.day.weather = { date: wd, forecast: solFcHours_(snaps, wd, 6, now), actual: act, soFar: soFar, upto: soFar ? act.upto : null };
   // which way each roof really faces: the last few days of each string against the saved sunlight forecast for those hours (nothing is changed by this, it is only an estimate)
   try {
     var fitFrom = now - 8 * 86400e3, fitRows = lastRows_('PVDetail', 15, fitFrom).map(function (r) { return { t: new Date(r[0]).getTime(), s1: r[1] === '' ? null : Number(r[1]), s2: r[2] === '' ? null : Number(r[2]), lim: r[14] === '' ? 0 : Number(r[14]) }; }).filter(function (r) { return !r.lim; });
