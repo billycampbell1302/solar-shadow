@@ -1597,7 +1597,13 @@ function alert_(subject, body) {
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
 }
 
-function tick() { var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); washerCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
+/** One-off settings Billy has confirmed (each runs once). 1 Dec 2026: Octopus pays for exporting grid-charged battery energy on Dad's tariff. */
+function settingsOnce_() {
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
+}
+
+function tick() { try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ } var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); washerCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
   try { ensureRescore_(); ensureLossFit_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
@@ -2372,9 +2378,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '359';
-var BUILD_ID = '1ed903e0fa';
-var BUILD_TIME = '2026-12-01 09:23 UTC';
+var BUILD_NO = '362';
+var BUILD_ID = 'e096cfad97';
+var BUILD_TIME = '2026-12-01 10:47 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3858,6 +3864,35 @@ function liveReadIfStale_(force) {
     return 'ok';
   } catch (e) { log_('WARN', 'live read: ' + String(e.message).slice(0, 100)); return 'error: ' + String(e.message).slice(0, 120); }
   finally { lock.releaseLock(); }
+}
+
+/**
+ * Pure: what Solis AI's selling inside the cheap window did on a day, from its day pack (importKwh, exportKwh, impP, expP, cheap, paths.actual in %).
+ * sold = battery energy exported while the import price was at its cheap rate; gain = what it earned minus rebuying it at the cheap rate
+ * (with eta charge/discharge losses). If the battery then fell to its reserve and the house bought at the day rate, the energy sold is assumed
+ * to have been bought back at that price instead: lostP. null when less than 0.1 kWh was sold. Hindsight is fine here: it scores a finished day.
+ */
+function nightTrade_(pk, eta, reservePct) {
+  if (!pk || !pk.exportKwh || !pk.cheap || !pk.expP || !pk.impP) return null;
+  var e = eta > 0 ? eta : 0.9, res = reservePct >= 0 ? reservePct : 11, sold = 0, inc = 0, rebuy = 0, last = -1, nightP = null;
+  for (var k = 0; k < pk.exportKwh.length; k++) {
+    if (!pk.cheap[k]) continue; last = k; if (nightP === null || pk.impP[k] < nightP) nightP = Number(pk.impP[k]);
+    var x = Number(pk.exportKwh[k]) || 0; if (x <= 0) continue;
+    sold += x; inc += x * Number(pk.expP[k] || 0);
+  }
+  if (sold < 0.1 || nightP === null) return null;
+  rebuy = sold / e * nightP;
+  var path = pk.paths && pk.paths.actual ? pk.paths.actual : [], endPct = last >= 0 && path[last + 1] !== null && path[last + 1] !== undefined ? Math.round(Number(path[last + 1])) : null;
+  // did the battery run down to its reserve later that day, so the house bought at the day rate?
+  var cap = Number(pk.capKwh) || 14.4, left = endPct === null ? sold : Math.min(sold, Math.max(0, cap * (100 - endPct) / 100)), lost = 0, emptyAt = null;   // only what the battery really ended short
+  for (var j = last + 1; j < (pk.importKwh || []).length && left > 0; j++) {
+    var p = path[j + 1]; if (emptyAt === null && p !== null && p !== undefined && Number(p) <= res + 2) emptyAt = j;
+    if (emptyAt === null) continue;
+    var ip = Number(pk.impP[j]), q = Math.min(left, Number(pk.importKwh[j]) || 0);
+    if (ip > nightP + 0.01 && q > 0) { lost += q * ip - q / e * nightP; left -= q; }
+  }
+  var r1 = function (v) { return Math.round(v * 10) / 10; };
+  return { soldKwh: r1(sold), avgP: r1(inc / sold), incomeP: r1(inc), gainP: r1(inc - rebuy), endPct: endPct, emptySlot: emptyAt, lostP: r1(lost), netP: r1(inc - rebuy - lost) };
 }
 
 
@@ -5419,6 +5454,7 @@ function stateShareBuild_(now) {
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
+  try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
   try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
 }
@@ -5452,13 +5488,32 @@ function archiveBackfillIfDue_(now) {
   return n;
 }
 
+/**
+ * For the shared copy: today's solar forecasts as day totals (kWh), as they stood at 6am and as they stand now, from the saved feeds
+ * (BlendForecasts: our forecast scaled, Solcast scaled, other models, blend), and the kWh made so far. Lets today's accuracy be checked during the day.
+ */
+function forecastTodayShare_(nowMs) {
+  var start = dayStartMs_(localDate_(nowMs)), end = start + 24 * 3600e3, sh = sheet_('BlendForecasts'), last = sh.getLastRow(); if (last < 2) return null;
+  var rows = sh.getRange(Math.max(2, last - 60), 1, Math.min(61, last - 1), 7).getValues().map(function (r) { return { t: Number(r[0]), made: new Date(r[1]).getTime(), om: parseJson_(r[2], null), sc: parseJson_(r[3], null), ens: parseJson_(r[4], null), blend: parseJson_(r[5], null), w: parseJson_(r[6], null) }; });
+  function totals(b) {
+    if (!b) return null; var o = { made: b.made, w: b.w };
+    ['om', 'sc', 'ens', 'blend'].forEach(function (f) { var a = b[f]; if (!a) { o[f] = null; return; } var sum = 0; for (var k = 0; k < a.length; k++) { var t = b.t + k * SLOT_MS; if (t >= start && t < end && a[k] !== null) sum += a[k] * 0.5; } o[f] = Math.round(sum * 100) / 100; });
+    return o;
+  }
+  var at6 = null, newest = null;
+  rows.forEach(function (r) { if (r.made <= start + 6.25 * 3600e3 && r.t <= start + 8 * 3600e3 && (!at6 || r.made > at6.made)) at6 = r; if (!newest || r.made > newest.made) newest = r; });
+  var rd = lastRows_('Readings', 8, start), made = rd.length ? Number(rd[rd.length - 1][7]) : null;
+  return { date: localDate_(nowMs), at6: totals(at6), now: totals(newest), madeKwh: made };
+}
+
 
 // ======== Blend.gs ========
 /**
  * Blend.gs - a blended solar forecast, run in the background so it can be tested before anything relies on it.
  *
  * Three feeds, each corrected for its own habits:
- *   om   our usual forecast (Open-Meteo sunlight on the roofs, with the learned correction),
+ *   om   our usual forecast (Open-Meteo sunlight on the roofs, with the learned correction), scaled by how it has run against the panels
+ *        over the last two weeks (calOm, from forecasts made 3+ hours ahead: it ran about 40% low in late November 2026),
  *   sc   Solcast, scaled by how much it has over- or under-called against what the panels made,
  *   ens  the usual forecast scaled by what the other weather models say about the sunshine (their median against Open-Meteo's own).
  * They are mixed with weights that follow how close each has been lately (smaller misses earn more weight), starting from a sensible prior.
@@ -5531,19 +5586,19 @@ function blendEns_(nowMs) {
 
 /** Every plan run: save the feeds and the blend, as they stand now, for the next 24 hours: for the whole system and for each roof. A roof's blend uses that roof's own forecast, that roof's own sunlight from the other weather models, and the weights learned on that roof's own readings. Solcast only gives one figure for the whole site, so each roof takes it in proportion. pv = the usual forecast map from solarForecast_. */
 function saveBlend_(start, now, pv) {
-  var st = blendState_(), ens = blendEns_(now), sc = [], om = [], en = [], bl = [], scSnaps = [];
+  var st = blendState_(), ens = blendEns_(now), sc = [], om = [], en = [], bl = [], scSnaps = [], calOm = st.calOm > 0 ? st.calOm : 1;
   try { scSnaps = solcastSnapObjs_(now - 2 * 86400e3); } catch (e) { scSnaps = []; }
   var anySc = false, anyEns = !!ens, roofs = {};
   ['east', 'west'].forEach(function (r) { roofs[r] = { om: [], sc: [], ens: [], blend: [], w: st.roof && st.roof[r] && st.roof[r].w ? st.roof[r].w : st.w, anySc: false, anyEns: false }; });
   for (var k = 0; k < BLEND_SLOTS; k++) {
-    var s = start + k * SLOT_MS, o = pv[s] === undefined ? 0 : pv[s], c = fcValueAt_(scSnaps, s, now), e = null;
+    var s = start + k * SLOT_MS, o = (pv[s] === undefined ? 0 : pv[s]) * calOm, c = fcValueAt_(scSnaps, s, now), e = null;
     if (c !== null && c !== undefined) { c = c * st.calSc; anySc = true; } else c = null;
     var idx = Math.round((Math.floor(s / 3600e3) * 3600e3 + 3600e3 - (ens ? ens.first : 0)) / 3600e3), inside = ens && idx >= 0 && idx < 24;
     if (ens) e = inside ? o * ens.ratio[idx] : o;
     om.push(Math.round(o * 1000) / 1000); sc.push(c === null ? null : Math.round(c * 1000) / 1000); en.push(e === null ? null : Math.round(e * 1000) / 1000);
     var b = blendCombine_({ om: o, sc: c, ens: e }, st.w); bl.push(b === null ? null : Math.round(b * 1000) / 1000);
     ['east', 'west'].forEach(function (r) {
-      var R = roofs[r], orr = pv.__roofF && pv.__roofF[r] && pv.__roofF[r][s] !== undefined ? pv.__roofF[r][s] : 0, cr = null, er = null;
+      var R = roofs[r], orr = (pv.__roofF && pv.__roofF[r] && pv.__roofF[r][s] !== undefined ? pv.__roofF[r][s] : 0) * calOm, cr = null, er = null;
       if (c !== null && o > 0.05) { cr = orr * (c / o); R.anySc = true; }
       if (ens) { var rat = ens.roof && ens.roof[r] ? ens.roof[r] : ens.ratio; er = inside ? orr * rat[idx] : orr; R.anyEns = true; }
       var br = blendCombine_({ om: orr, sc: cr, ens: er }, R.w);
@@ -5556,7 +5611,7 @@ function saveBlend_(start, now, pv) {
     var ee = roofs.east.ens[q], ew = roofs.west.ens[q]; if (ee !== null && ew !== null) en[q] = Math.round((ee + ew) * 1000) / 1000;
   }
   var rj = {}; ['east', 'west'].forEach(function (r) { var R = roofs[r]; rj[r] = { om: R.om, sc: R.anySc ? R.sc : null, ens: R.anyEns ? R.ens : null, blend: R.blend }; });
-  sheet_('BlendForecasts').appendRow([start, now, JSON.stringify(om), anySc ? JSON.stringify(sc) : '', anyEns ? JSON.stringify(en) : '', JSON.stringify(bl), JSON.stringify(st.w), JSON.stringify(rj)]);
+  sheet_('BlendForecasts').appendRow([start, now, JSON.stringify(om), anySc ? JSON.stringify(sc) : '', anyEns ? JSON.stringify(en) : '', JSON.stringify(bl), JSON.stringify({ om: st.w.om, sc: st.w.sc, ens: st.w.ens, calOm: calOm }), JSON.stringify(rj)]);
 }
 
 /** Pure: pick the saved feeds that were current for a slot: the newest snapshot made at least leadMs before the slot, with the slot inside its 24 hours. snaps = [{made, t, om, sc, ens, blend}] */
@@ -5584,13 +5639,35 @@ function blendScore_(snaps, days, leadMs) {
   return out;
 }
 
+/**
+ * Pure: how our own forecast has run against what the panels made, as a scale for it. Only past days and forecasts made at least 3 hours ahead
+ * (no hindsight). Each snapshot's om was saved already multiplied by the scale in force then (snap.calOm), so that is undone first.
+ * Trust grows with the days scored (full after 5); the scale stays within 0.5-2. Returns { calOm, ratio, nDays }.
+ */
+function blendOmScale_(snaps, days, leadMs) {
+  var act = 0, om = 0, used = {};
+  days.forEach(function (d) {
+    for (var k = 0; k < d.actual.length; k++) {
+      var a = d.actual[k], t = d.start + k * SLOT_MS; if (a === null || a === undefined) continue;
+      var best = null; snaps.forEach(function (x) { if (x.made <= t - leadMs && x.t <= t && t < x.t + BLEND_SLOTS * SLOT_MS && (!best || x.made > best.made)) best = x; });
+      if (!best || !best.om) continue;
+      var o = best.om[Math.round((t - best.t) / SLOT_MS)]; if (o === null || o === undefined) continue; o = o / (best.calOm || 1);
+      if (a < 0.05 && o < 0.05) continue;
+      act += a; om += o; used[d.start] = 1;
+    }
+  });
+  var n = Object.keys(used).length; if (!(om > 0.5) || n < 2) return { calOm: 1, ratio: null, nDays: n };
+  var ratio = blendClamp_(act / om, 0.5, 2), lam = blendClamp_(n / 5, 0, 1);
+  return { calOm: Math.round((1 + lam * (ratio - 1)) * 1000) / 1000, ratio: Math.round(act / om * 1000) / 1000, nDays: n };
+}
+
 /** Each morning: score the last two weeks of saved feeds against what the panels really made, set tomorrow's weights, and keep a line of history. */
 function blendLearn_() {
   var now = new Date().getTime(), prior = blendPrior_(), st = { w: prior.w, calSc: prior.calSc, made: now };
   var bl = sheet_('BlendForecasts').getLastRow(), snaps = [];
   if (bl >= 2) sheet_('BlendForecasts').getRange(Math.max(2, bl - 14 * 48), 1, Math.min(14 * 48 + 1, bl - 1), 8).getValues().forEach(function (r) {
     var o = parseJson_(r[2], null), s = parseJson_(r[3], null), e = parseJson_(r[4], null), b = parseJson_(r[5], null);
-    if (o && b) snaps.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o, sc: s, ens: e, blend: b });
+    var wj = parseJson_(r[6], null); if (o && b) snaps.push({ t: Number(r[0]), made: new Date(r[1]).getTime(), om: o, sc: s, ens: e, blend: b, calOm: wj && wj.calOm ? Number(wj.calOm) : 1 });
   });
   var days = [], dp = sheet_('DayPacks'), dl = dp.getLastRow();
   if (dl >= 2) dp.getRange(Math.max(2, dl - 16), 1, Math.min(17, dl - 1), 3).getValues().forEach(function (r) {
@@ -5599,6 +5676,7 @@ function blendLearn_() {
   });
   var sc = blendScore_(snaps, days, 3 * 3600e3);
   if (sc.nDays >= 1) st.w = blendWeightsFrom_(sc, prior.w, sc.nDays);
+  var oms = blendOmScale_(snaps, days, 3 * 3600e3); st.calOm = oms.calOm; st.omRatio = oms.ratio;
   st.score = { all: sc };
   // each roof scored against its own string readings, with its own weights
   try { st.roof = blendLearnRoofs_(bl, prior, now); for (var rk in st.roof) st.score[rk] = st.roof[rk].score; } catch (er) { /* roofs are optional */ }
@@ -5658,13 +5736,13 @@ function planPv_(pv, nowMs) {
   Object.keys(pv).forEach(function (k) { if (k.indexOf('__') === 0) out[k] = pv[k]; else out[k] = pv[k]; });
   var start = slotStart_(new Date(nowMs));
   for (var k = 0; k < CONFIG.horizonSlots + 4; k++) {
-    var s = start + k * SLOT_MS, o = pv[s]; if (o === undefined) continue;
+    var s = start + k * SLOT_MS, o = pv[s]; if (o === undefined) continue; o = o * (st.calOm > 0 ? st.calOm : 1);
     var c = fcValueAt_(sc, s, nowMs); c = c === null || c === undefined ? null : c * st.calSc;
     var e = null; if (ens) { var idx = Math.round((Math.floor(s / 3600e3) * 3600e3 + 3600e3 - ens.first) / 3600e3); if (idx >= 0 && idx < 24) e = o * ens.ratio[idx]; }
     var b = blendCombine_({ om: o, sc: c, ens: e }, st.w);
     if (b !== null && b !== undefined && !isNaN(b)) { out[s] = Math.max(0, b); if (c !== null || e !== null) n++; }
   }
-  out.__src = n ? 'blend' : 'ours'; out.__w = st.w;
+  out.__src = n ? 'blend' : 'ours'; out.__w = st.w; out.__calOm = st.calOm || 1;
   return out;
 }
 
@@ -6811,11 +6889,11 @@ function shPlanBuild_(dateStr, workday, low, mean, opts) {
   var est = null;
   if (workday) {
     var t = mean === null || mean === undefined ? (low === null || low === undefined ? null : low + 2) : mean;
-    var n = shInterp_(SH_EST.t, SH_EST.night, t), d = shInterp_(SH_EST.t, SH_EST.day, t), b0 = shInterp_(SH_EST.t, SH_EST.before, t);
+    var es = o.estScale || { night: 1, day: 1, n: 0 }, n = shInterp_(SH_EST.t, SH_EST.night, t) * es.night, d = shInterp_(SH_EST.t, SH_EST.day, t) * es.day, b0 = shInterp_(SH_EST.t, SH_EST.before, t);
     if (soak === SH_SOAK_MILD_C) n = Math.max(0, n - 0.8);
     est = { meanC: t === null ? null : Math.round(t * 10) / 10, nightKwh: Math.round(n * 10) / 10, dayKwh: Math.round(d * 10) / 10,
       costP: Math.round(n * nightP + d * dayP), battPct: Math.round(d / usable * 100),
-      beforeDayKwh: Math.round(b0 * 10) / 10, beforeCostP: Math.round(b0 * dayP), beforeBattPct: Math.round(b0 / usable * 100), usableKwh: Math.round(usable * 10) / 10 };
+      learnedDays: es.n, beforeDayKwh: Math.round(b0 * 10) / 10, beforeCostP: Math.round(b0 * dayP), beforeBattPct: Math.round(b0 / usable * 100), usableKwh: Math.round(usable * 10) / 10 };
   }
   return { date: dateStr, workday: workday, low: low === null || low === undefined ? null : Math.round(low * 10) / 10, blocks: blocks, est: est };
 }
@@ -6832,11 +6910,55 @@ function shForecastFor_(dateStr) {
   return { low: lo, mean: n >= 6 ? sum / n : null };
 }
 
+/**
+ * Pure: how the heater plug's measured kWh compare with the model's estimate, on working days the plan ran (from SH_LEARN_FROM).
+ * days = [{date, workday, meanC, night, day}] (night = 00:30-05:30 kWh, day = the rest). Returns {night, day, n}: scales for SH_EST,
+ * trusted more with each day (full after 5), within 0.4-1.6.
+ */
+var SH_LEARN_FROM = '2026-12-01';
+function shEstScaleFrom_(days) {
+  var en = 0, an = 0, ed = 0, ad = 0, n = 0;
+  (days || []).forEach(function (d) {
+    if (!d.workday || d.date < SH_LEARN_FROM || d.meanC === null || d.meanC === undefined || !(d.night >= 0) || !(d.day >= 0)) return;
+    en += shInterp_(SH_EST.t, SH_EST.night, d.meanC); an += d.night; ed += shInterp_(SH_EST.t, SH_EST.day, d.meanC); ad += d.day; n++;
+  });
+  if (!n) return { night: 1, day: 1, n: 0 };
+  var lam = Math.min(1, n / 5), f = function (a, e) { return e > 0.2 ? 1 + lam * (blendClamp_(a / e, 0.4, 1.6) - 1) : 1; };
+  return { night: Math.round(f(an, en) * 100) / 100, day: Math.round(f(ad, ed) * 100) / 100, n: n };
+}
+
+/** Pure: a day's heater kWh split at the cheap window from its 24 hourly Wh (00:30-05:30 = half of hour 0, hours 1-4, half of hour 5). */
+function shSplitHours_(wh) {
+  var h = (wh || []).map(function (v) { return Number(v) || 0; }), night = (h[0] || 0) / 2 + (h[1] || 0) + (h[2] || 0) + (h[3] || 0) + (h[4] || 0) + (h[5] || 0) / 2, all = h.reduce(function (a, b) { return a + b; }, 0);
+  return { night: night / 1000, day: (all - night) / 1000 };
+}
+
+/** The learned scales, worked out at most every 6 hours from the PlugHours and Summerhouse sheets. Never throws. */
+function shEstScale_() {
+  var p = PropertiesService.getScriptProperties(), c = parseJson_(p.getProperty('SH_EST_SCALE'), null), now = new Date().getTime();
+  if (c && now - c.at < 6 * 3600e3) return c;
+  var out = { night: 1, day: 1, n: 0, at: now };
+  try {
+    var today = localDate_(now), from = localDate_(now - 21 * 86400e3), H = plugHoursRange_(from, localDate_(now - 86400e3)), temps = {};
+    tailRows_('Summerhouse', 5, 4000).forEach(function (r) { var t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), ds = localDate_(t), hr = Number(Utilities.formatDate(new Date(t), CONFIG.tz, 'H')); if (hr < 17 && r[4] !== '' && r[4] !== null) { var q = temps[ds] = temps[ds] || [0, 0]; q[0] += Number(r[4]); q[1]++; } });
+    var days = [];
+    Object.keys(H).forEach(function (ds) {
+      if (ds >= today) return; var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
+      var sp = shSplitHours_(H[ds][name]), wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), CONFIG.tz, 'u')), t = temps[ds];
+      days.push({ date: ds, workday: shWorkday_(ds, wd, prop_('SH_DAYS_OFF', '')), meanC: t && t[1] >= 10 ? t[0] / t[1] : null, night: sp.night, day: sp.day });
+    });
+    var f = shEstScaleFrom_(days); out.night = f.night; out.day = f.day; out.n = f.n;
+  } catch (e) { /* keep the model's own figures */ }
+  p.setProperty('SH_EST_SCALE', JSON.stringify(out));
+  return out;
+}
+
 function shPlanOpts_() {
   var p = {}; try { p = plannerOverrides_(); } catch (e) { p = {}; }
   var cap = p.capKwh || CONFIG.planner.capKwh, res = CONFIG.planner.reserveFrac || 0.11;
   var tf = CONFIG.tariffs[CONFIG.tariffs.length - 1];
-  return { morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16), nightP: tf.night, dayP: tf.day, usableKwh: cap * (1 - res) };
+  var es = { night: 1, day: 1, n: 0 }; try { es = shEstScale_(); } catch (e) { /* model figures */ }
+  return { morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16), nightP: tf.night, dayP: tf.day, usableKwh: cap * (1 - res), estScale: es };
 }
 
 /** The plan for a date: kept once fixed (from 6pm the evening before), so the page shows what will really be done. */
@@ -7392,6 +7514,7 @@ function dashboardBuild_() {
   lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
   function plusSt_(v, st) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? null : n + st; }
   var logRows = Object.keys(logDays).sort().map(function (k) {
     var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
@@ -7404,7 +7527,7 @@ function dashboardBuild_() {
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
       fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
       ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
-      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null };
+      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null };
   });
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
   out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
