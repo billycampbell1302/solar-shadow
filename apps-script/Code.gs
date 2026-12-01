@@ -1140,18 +1140,74 @@ function solarForecast_() {
 function loadModel_() {
   var now = new Date().getTime(), HALF = 14 * 86400e3, K_ALL = 3, K_DOW = 6;
   var dowSum = {}, dowW = {}, allSum = {}, allW = {};
+  // When the app runs the summerhouse heater, the heater is planned on its own: take its measured power out of the past house load here,
+  // and add back what the heating plan expects for each half hour below.
+  var heaterOut = false, hAt = null; try { heaterOut = shControlOn_(); if (heaterOut) hAt = heaterKwAtFn_(now - 28 * 86400e3); } catch (eh) { heaterOut = false; }
   lastRows_('Readings', 6, now - 28 * 86400e3).forEach(function (r) {
     var kw = Number(r[4]);
     if (r[4] === '' || isNaN(kw)) return;
+    if (heaterOut) kw = Math.max(0, kw - hAt(new Date(r[0]).getTime()));
     var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.round(hourOf_(t) * 2) % 48;
     var key = dowOf_(t) + ':' + slot;
     dowSum[key] = (dowSum[key] || 0) + kw * w; dowW[key] = (dowW[key] || 0) + w;
     allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;
   });
+  var plannedAt = heaterOut ? heaterPlanFn_(now) : null;
   return function (d) {
-    var slot = Math.round(hourOf_(d) * 2) % 48, key = dowOf_(d) + ':' + slot, prior = fallbackLoad_(d);
+    var slot = Math.round(hourOf_(d) * 2) % 48, key = dowOf_(d) + ':' + slot, prior = fallbackLoad_(d) - (heaterOut ? heaterKw_(d) : 0);
     var allMean = ((allSum[slot] || 0) + K_ALL * prior) / ((allW[slot] || 0) + K_ALL);
-    return ((dowSum[key] || 0) + K_DOW * allMean) / ((dowW[key] || 0) + K_DOW);
+    var base = ((dowSum[key] || 0) + K_DOW * allMean) / ((dowW[key] || 0) + K_DOW);
+    return heaterOut ? base + plannedAt(d.getTime()) : base;
+  };
+}
+
+/** The summerhouse heater's power at a moment in the past (kW): the Tapo plug's 5-minute reading where there is one, else the heater's own
+ *  heating flag times its measured kW. */
+function heaterKwAtFn_(fromMs) {
+  var pm = {}, flags = [], kw = (CONFIG.heater && CONFIG.heater.kw) || 1.85;
+  try { pm = heaterPowerMap_(fromMs); } catch (e) { pm = {}; }
+  try { flags = summerhouseRows_(new Date().getTime()).filter(function (r) { return r.t >= fromMs && r.heat !== null; }); } catch (e2) { flags = []; }
+  return function (t) {
+    var k = Math.floor(t / 300000) * 300000; if (pm[k] !== undefined) return pm[k]; if (pm[k - 300000] !== undefined) return pm[k - 300000];
+    var lo = 0, hi = flags.length - 1; if (hi < 0) return 0;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (flags[mid].t < t) lo = mid + 1; else hi = mid; }
+    var best = flags[lo], prev = flags[lo - 1]; if (prev && Math.abs(prev.t - t) < Math.abs(best.t - t)) best = prev;
+    return best && Math.abs(best.t - t) <= 8 * 60e3 && best.heat ? kw : 0;
+  };
+}
+
+/**
+ * Pure: how a heating day's energy spreads over the half hours. hist = { date: [24 kWh] } of measured heater days on working days.
+ * Returns { night: [48 shares], day: [48 shares] }, each adding to 1 over its own blocks (night soak 00:30-05:30; day 07:00-17:00).
+ * With fewer than 2 measured days it uses a front-loaded shape: the heater runs flat out first, then tops up.
+ */
+function heaterProfile_(hist) {
+  var nightS = [], dayS = [], i, ds = Object.keys(hist || {}).filter(function (k) { return Array.isArray(hist[k]) && hist[k].length === 24; });
+  for (i = 0; i < 48; i++) { nightS.push(0); dayS.push(0); }
+  var inNight = function (s) { return s >= 1 && s < 11; }, inDay = function (s) { return s >= 14 && s < 34; };
+  if (ds.length >= 2) {
+    ds.forEach(function (k) { for (var s = 0; s < 48; s++) { var e = (Number(hist[k][Math.floor(s / 2)]) || 0) / 2; if (inNight(s)) nightS[s] += e; else if (inDay(s)) dayS[s] += e; } });
+  } else {
+    for (i = 1; i < 11; i++) nightS[i] = 11 - i;
+    for (i = 14; i < 24; i++) dayS[i] = (24 - i) * 0.8;
+    for (i = 24; i < 34; i++) dayS[i] = 0.2;
+  }
+  var tn = nightS.reduce(function (a, b) { return a + b; }, 0), td = dayS.reduce(function (a, b) { return a + b; }, 0);
+  return { night: nightS.map(function (v) { return tn > 0 ? v / tn : 0; }), day: dayS.map(function (v) { return td > 0 ? v / td : 0; }), days: ds.length };
+}
+
+/** Planned heater kW for the half hour starting at ms, from that day's summerhouse heating plan and the learned shape. */
+function heaterPlanFn_(nowMs) {
+  var plans = {}, prof = null;
+  try { var from = localDate_(nowMs - 21 * 86400e3), H = plugHoursRange_(from, localDate_(nowMs - 86400e3)), hist = {};
+    Object.keys(H).forEach(function (ds) { var n = Object.keys(H[ds]).filter(function (k) { return PLUG_HEATER.test(k); })[0], wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), CONFIG.tz, 'u'));
+      if (n && shWorkday_(ds, wd, prop_('SH_DAYS_OFF', ''))) hist[ds] = H[ds][n]; });
+    prof = heaterProfile_(hist); } catch (e) { prof = heaterProfile_({}); }
+  return function (ms) {
+    var ds = localDate_(ms); if (!plans[ds]) { try { plans[ds] = shPlanFor_(ds, nowMs); } catch (e2) { plans[ds] = {}; } }
+    var est = plans[ds] && plans[ds].est; if (!est) return 0;
+    var s = Math.round((ms - dayStartMs_(ds)) / SLOT_MS); if (s < 0 || s > 47) return 0;
+    return ((est.nightKwh || 0) * prof.night[s] + (est.dayKwh || 0) * prof.day[s]) / 0.5;
   };
 }
 
@@ -2316,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '344';
-var BUILD_ID = '6133e24d5b';
-var BUILD_TIME = '2026-11-30 23:26 UTC';
+var BUILD_NO = '348';
+var BUILD_ID = 'e89bce529d';
+var BUILD_TIME = '2026-12-01 00:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3433,7 +3489,9 @@ function dayGetCore_(dateStr) {
 /** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
 function getDay(key, dateStr) {
   requireView_(key);
-  return dayGetCore_(dateStr);
+  var p = dayGetCore_(dateStr);
+  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) p = Object.assign({}, p, { plugs: ph }); } } catch (e) { /* plugs are optional */ }
+  return p;
 }
 
 /** Owner only: throw away the saved picture of one day and rebuild it from the readings we hold now. Reads our own sheets only. */
@@ -5344,7 +5402,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -6279,7 +6337,8 @@ function tapoCaptureSafe_() {
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime();
     if (!ghConfigured_() || now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 20 * 60e3) return;
     p.setProperty('TAPO_CHECK_AT', String(now));
-    var copy = ghReadJson_(TAPO_COPY), rows = tapoRows_(copy, Number(p.getProperty('TAPO_LAST_MADE') || 0));
+    var lastMade = Number(p.getProperty('TAPO_LAST_MADE') || 0), copy = ghReadJson_(TAPO_COPY), rows = tapoRows_(copy, lastMade);
+    if (copy && copy.made > lastMade) { try { plugIngest_(copy); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
     if (copy && copy.made) p.setProperty('TAPO_LAST_MADE', String(copy.made));
     if (!rows.length) return;
     var sh = sheet_('Plugs'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'plug', 'power_w', 'today_kwh', 'month_kwh']);
@@ -6470,6 +6529,179 @@ function washerCaptureSafe_() {
 
 /** For the app: the latest washer status (from the last saved reading). */
 function washerLatest_() { var l = parseJson_(PropertiesService.getScriptProperties().getProperty('CANDY_LAST'), null); return l && l.w ? { t: l.t, w: l.w } : null; }
+
+
+// ======== Plugs.gs ========
+/**
+ * Plugs.gs - what Dad's Tapo plugs tell us, put to work. READ-ONLY: nothing here can switch a plug.
+ *
+ * The GitHub job (plugs/read.mjs) saves each plug's energy hour by hour and its power every 5 minutes in live/plugs.json. tapoCaptureSafe_
+ * hands each new copy to plugIngest_, which keeps them in two tabs: PlugHours (date, plug, 24 hourly Wh) and PlugPower (date, plug,
+ * 288 five-minute W). From those:
+ *   - appliance costs: each plug's kWh priced at the import rate in force when it ran, and its share of the house's use;
+ *   - dishwasher runs: when it ran, what it cost, and what it would have cost at the best time; and the best time to run it next;
+ *   - the planner's house-load model: the summerhouse heater's measured power is taken out of the past house load (Forecast.gs);
+ *   - the day charts: what used the power, hour by hour.
+ */
+var PLUG_HEATER = /summer.*heat|heat.*summer/i, PLUG_DISH = /dish/i;
+var PLUG_ORDER = ['Summerhouse Heater', 'Dish Washer', 'Kettle', 'Airfryer'];
+
+/** Pure: a day's 24 hourly Wh from the plug, or null when the plug wasn't reporting that day (every hour exactly 0 or missing). */
+function plugDayOk_(wh) { return Array.isArray(wh) && wh.length === 24 && wh.some(function (v) { return v !== null && v !== undefined && Number(v) > 0; }); }
+
+/** Store a new GitHub copy's history in PlugHours and PlugPower (one row per date and plug, replaced when newer). */
+function plugIngest_(copy) {
+  if (!copy) return 0;
+  var n = 0;
+  function upsert(name, head, key, row) {
+    var sh = sheet_(name); if (sh.getLastRow() === 0) sh.appendRow(head);
+    var last = sh.getLastRow(), keys = last >= 2 ? sh.getRange(Math.max(2, last - 400), 1, Math.min(401, last - 1), 2).getValues() : [], base = Math.max(2, last - 400), at = -1;
+    keys.forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]); if (d === key[0] && String(k[1]) === key[1]) at = base + i; });
+    if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+    n++;
+  }
+  Object.keys(copy.hours || {}).forEach(function (plug) {
+    var H = copy.hours[plug] || {};
+    Object.keys(H).forEach(function (ds) { if (/^\d{4}-\d{2}-\d{2}$/.test(ds) && plugDayOk_(H[ds])) upsert('PlugHours', ['date', 'plug', 'wh_json', 'kwh'], [ds, plug], ["'" + ds, plug, JSON.stringify(H[ds]), Math.round(H[ds].reduce(function (a, b) { return a + (Number(b) || 0); }, 0)) / 1000]); });
+  });
+  Object.keys(copy.power || {}).forEach(function (plug) {
+    var P = copy.power[plug] || {}, byDay = {};
+    Object.keys(P).forEach(function (t) { var ms = Number(t), ds = localDate_(ms); (byDay[ds] = byDay[ds] || {})[t] = P[t]; });
+    Object.keys(byDay).forEach(function (ds) {
+      var start = dayStartMs_(ds), old = plugPowerRow_(ds, plug) || [], w = []; for (var i = 0; i < 288; i++) w.push(old[i] === undefined ? null : old[i]);
+      Object.keys(byDay[ds]).forEach(function (t) { var i = Math.round((Number(t) - start) / 300000); if (i >= 0 && i < 288) w[i] = Number(byDay[ds][t]); });
+      upsert('PlugPower', ['date', 'plug', 'w_json'], [ds, plug], ["'" + ds, plug, JSON.stringify(w)]);
+    });
+  });
+  return n;
+}
+
+function plugPowerRow_(ds, plug) {
+  var sh = sheet_('PlugPower'), last = sh.getLastRow(); if (last < 2) return null;
+  var v = sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues(), out = null;
+  v.forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]); if (d === ds && String(r[1]) === plug) out = parseJson_(r[2], null); });
+  return out;
+}
+
+/** { date: { plug: [24 kWh] } } for dates from..to (inclusive), from PlugHours. */
+function plugHoursRange_(from, to) {
+  var sh = sheet_('PlugHours'), last = sh.getLastRow(), out = {}; if (last < 2) return out;
+  sh.getRange(Math.max(2, last - 600), 1, Math.min(601, last - 1), 3).getValues().forEach(function (r) {
+    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]); if (d < from || d > to) return;
+    var wh = parseJson_(r[2], null); if (!plugDayOk_(wh)) return;
+    (out[d] = out[d] || {})[String(r[1])] = wh.map(function (v) { return v === null || v === undefined ? null : Math.round(Number(v)) / 1000; });
+  });
+  return out;
+}
+
+/** { plug: [288 W] } for one date, from PlugPower. */
+function plugPowerDay_(ds) {
+  var sh = sheet_('PlugPower'), last = sh.getLastRow(), out = {}; if (last < 2) return out;
+  sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]); if (d === ds) out[String(r[1])] = parseJson_(r[2], null); });
+  return out;
+}
+
+/** Pure: one plug-day priced at the import rate in force each half hour (each hour's kWh split evenly between its two half hours). rateAt(ms) -> p/kWh. */
+function plugValue_(hours, startMs, rateAt, nightP) {
+  var v = 0, cheap = 0, kwh = 0;
+  (hours || []).forEach(function (e, h) { if (!(e > 0)) return; kwh += e; for (var q = 0; q < 2; q++) { var r = rateAt(startMs + (h * 2 + q) * 1800e3); v += e / 2 * r; if (r <= nightP + 0.01) cheap += e / 2; } });
+  return { kwh: Math.round(kwh * 100) / 100, valueP: Math.round(v * 10) / 10, cheapKwh: Math.round(cheap * 100) / 100 };
+}
+
+/** Pure: dishwasher runs from 5-minute power (W) where there is some, else from hourly kWh. Returns [{ startMs, endMs, kwh }]. */
+function plugRuns_(power288, hours24, startMs, minW, minKwh) {
+  var runs = [], cur = null, i;
+  if (power288 && power288.some(function (w) { return w !== null && w > (minW || 50); })) {
+    for (i = 0; i < 288; i++) {
+      var w = power288[i], on = w !== null && w > (minW || 50);
+      if (on) { if (!cur || i - cur.lastI > 6) { if (cur) runs.push(cur); cur = { startMs: startMs + i * 300000, endMs: startMs + (i + 1) * 300000, wh: 0, lastI: i }; } cur.endMs = startMs + (i + 1) * 300000; cur.wh += w / 12; cur.lastI = i; }
+    }
+    if (cur) runs.push(cur);
+    runs = runs.filter(function (r) { return r.wh >= 50; }).map(function (r) { return { startMs: r.startMs, endMs: r.endMs, kwh: Math.round(r.wh) / 1000, from: '5min' }; });
+    // the 5-minute record may only cover part of the day: add hourly runs outside it
+    var covered = power288.map(function (w) { return w !== null; });
+    var hr = plugRuns_(null, hours24, startMs, minW, minKwh).filter(function (r) { var i0 = Math.floor((r.startMs - startMs) / 300000); return !covered[i0]; });
+    return runs.concat(hr).sort(function (a, b) { return a.startMs - b.startMs; });
+  }
+  for (i = 0; i < 24; i++) {
+    var e = hours24 && hours24[i], on2 = e !== null && e !== undefined && e > (minKwh || 0.05);
+    if (on2) { if (!cur) cur = { startMs: startMs + i * 3600e3, endMs: startMs + (i + 1) * 3600e3, kwh: 0 }; cur.endMs = startMs + (i + 1) * 3600e3; cur.kwh += e; }
+    else if (cur) { runs.push(cur); cur = null; }
+  }
+  if (cur) runs.push(cur);
+  return runs.map(function (r) { return { startMs: r.startMs, endMs: r.endMs, kwh: Math.round(r.kwh * 100) / 100, from: 'hour' }; });
+}
+
+/**
+ * Pure: the cheapest time to run a load of kwh over durH hours, from the latest plan's slots [{t, g (grid kW, + = buying), soc, imp, exp}].
+ * An extra kWh costs: the export price when the plan is selling (spare solar or battery); the import price when the plan is buying; and while
+ * the battery is covering the house, the price of the next grid buying the plan expects before the next cheap window (the battery runs out
+ * sooner), else the night price it was charged at.
+ */
+function plugBestTime_(slots, kwh, durH, nightP, fromMs) {
+  var n = Math.max(1, Math.round(durH * 2)), best = null, costs = [];
+  for (var i = 0; i < slots.length; i++) {
+    var s = slots[i], c;
+    if (s.g < -0.05) c = s.exp;
+    else if (s.g > 0.05 || s.imp <= nightP + 0.01) c = s.imp;
+    else { c = nightP; for (var j = i + 1; j < slots.length && slots[j].imp > nightP + 0.01; j++) if (slots[j].g > 0.05) { c = slots[j].imp; break; } c += 0.2; }   // a touch dearer than the same price direct: battery round-trip losses, and a plainer answer on a tie
+    costs.push(c);
+  }
+  for (var k = 0; k + n <= slots.length; k++) {
+    if (slots[k].t < (fromMs || 0)) continue;
+    var tot = 0; for (var q = 0; q < n; q++) tot += costs[k + q]; var avg = tot / n;
+    if (!best || avg < best.pAvg - 0.01) best = { startMs: slots[k].t, endMs: slots[k + n - 1].t + 1800e3, pAvg: avg, pPerKwh: Math.round(avg * 10) / 10, why: slots[k].g < -0.05 ? 'solar' : slots[k].imp <= nightP + 0.01 ? 'night' : 'battery' };
+  }
+  if (best) best.costP = Math.round(best.pPerKwh * kwh * 10) / 10;
+  return best;
+}
+
+function planSlotsLatest_() {
+  var sh = sheet_('PlanLatest'), last = sh.getLastRow(); if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 9).getValues().filter(function (r) { return r[0] !== ''; }).map(function (r) { return { t: new Date(r[0]).getTime(), g: Number(r[3]) || 0, soc: Number(r[4]) || 0, imp: Number(r[7]), exp: Number(r[8]) }; });
+}
+
+/** Rates and house use for a day, for pricing the plugs. */
+function plugHouseHours_(ds) {
+  try { var p = dayGetCore_(ds); if (!p || p.error || !p.loadKw) return null; var h = []; for (var i = 0; i < 24; i++) { var a = p.loadKw[i * 2], b = p.loadKw[i * 2 + 1]; h.push(a === null || a === undefined || b === null || b === undefined ? null : Math.round((a + b) / 2 * 1000) / 1000); } return h; } catch (e) { return null; }
+}
+
+/** For the Overview: each plug's use and value for the last few days, the house's use beside it, and the dishwasher's runs and advice. */
+function getAppliances(key, days) {
+  requireView_(key);
+  var now = new Date().getTime(), today = localDate_(now), nd = Math.max(1, Math.min(14, Number(days) || 8)), from = localDate_(now - (nd - 1) * 86400e3);
+  var H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { return importRate_(new Date(ms)); };
+  var out = { now: now, today: today, nightP: night, dayP: tariffAt_(today).day, days: [], dish: { runs: [] } };
+  Object.keys(H).sort().reverse().forEach(function (ds) {
+    var start = dayStartMs_(ds), house = plugHouseHours_(ds), hk = house ? house.reduce(function (a, b) { return a + (b || 0); }, 0) : null, plugs = [];
+    Object.keys(H[ds]).forEach(function (name) { var v = plugValue_(H[ds][name], start, rateAt, night); v.name = name; v.hours = H[ds][name]; plugs.push(v); });
+    plugs.sort(function (a, b) { var ia = PLUG_ORDER.indexOf(a.name), ib = PLUG_ORDER.indexOf(b.name); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib); });
+    out.days.push({ date: ds, houseKwh: hk === null ? null : Math.round(hk * 10) / 10, plugs: plugs });
+    var dn = Object.keys(H[ds]).filter(function (n) { return PLUG_DISH.test(n); })[0];
+    if (dn) {
+      var pw = (plugPowerDay_(ds) || {})[dn];
+      plugRuns_(pw, H[ds][dn], start, 50, 0.05).forEach(function (r) {
+        var v = 0, frac = 0; for (var t = r.startMs; t < r.endMs; t += 1800e3) { v += rateAt(t); frac++; }
+        var avg = frac ? v / frac : night; r.costP = Math.round(r.kwh * avg * 10) / 10; r.atNightP = Math.round(r.kwh * night * 10) / 10; r.date = ds; out.dish.runs.push(r);
+      });
+    }
+  });
+  var runs = out.dish.runs, avgKwh = runs.length ? runs.reduce(function (a, r) { return a + r.kwh; }, 0) / runs.length : 0.7;
+  out.dish.avgKwh = Math.round(avgKwh * 100) / 100;
+  out.dish.avgH = runs.length ? Math.max(1, Math.round(runs.reduce(function (a, r) { return a + (r.endMs - r.startMs); }, 0) / runs.length / 1800e3) / 2) : 2;
+  try { out.dish.best = plugBestTime_(planSlotsLatest_(), avgKwh, out.dish.avgH, night, now); } catch (e) { out.dish.best = null; }
+  return out;
+}
+
+/** The summerhouse heater's measured power by 5-minute step (kW), for taking it out of the past house load. { ms: kW }. */
+function heaterPowerMap_(fromMs) {
+  var out = {}, sh = sheet_('PlugPower'), last = sh.getLastRow(); if (last < 2) return out;
+  sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) {
+    if (!PLUG_HEATER.test(String(r[1]))) return; var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), st = dayStartMs_(d); if (st + 86400e3 < fromMs) return;
+    (parseJson_(r[2], []) || []).forEach(function (w, i) { if (w !== null && w !== undefined) out[st + i * 300000] = Number(w) / 1000; });
+  });
+  return out;
+}
 
 
 // ======== ShPlan.gs ========
@@ -6820,7 +7052,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

@@ -582,6 +582,20 @@
   #viewDash .pill.sun { color:color-mix(in srgb, var(--warn) 70%, var(--ink)); background:color-mix(in srgb, var(--warn) 18%, transparent); } #viewDash .pill.sun .dot { background:var(--warn); animation:shpulse 1.8s ease-in-out infinite; }
   #viewDash .pill.bad { color:var(--crit); background:color-mix(in srgb, var(--crit) 12%, transparent); } #viewDash .pill.bad .dot { background:var(--crit); }
   #viewDash section[aria-label="Solar accuracy"], #viewDash section[aria-label="Solar forecasts"] { animation:shfade .45s ease both; animation-delay:.12s; }
+  /* Appliances (Tapo plugs) */
+  #viewDash .appl { display:grid; grid-template-columns:1fr auto; column-gap:12px; row-gap:6px; align-items:center; padding:10px 0; border-top:1px solid var(--grid); }
+  #viewDash .appl > :nth-child(2) { grid-column:1 / -1; order:3; height:10px; }
+  #viewDash .appl .bar { height:10px; border-radius:5px; width:0; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .appl .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; }
+  #viewDash .appl .v .n { display:block; font-size:12px; font-weight:400; color:var(--muted); }
+  #viewDash .appl > :first-child { white-space:nowrap; display:flex; align-items:center; } #viewDash .appl .sw { display:inline-block; flex:none; width:9px; height:9px; border-radius:3px; margin-right:7px; }
+  #viewDash .usech { display:flex; align-items:flex-end; gap:2px; height:170px; margin-top:10px; position:relative; }
+  #viewDash .usech > div { flex:1; display:flex; flex-direction:column-reverse; height:100%; justify-content:flex-start; }
+  #viewDash .usech > div > i { display:block; width:100%; transform-origin:bottom; animation:shseg .45s ease both; }
+  #viewDash .usech > div > i:first-child { border-radius:0 0 2px 2px; } #viewDash .usech > div > i:last-child { border-radius:2px 2px 0 0; }
+  #viewDash .usex { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; }
+  #viewDash .dtip { font-size:13px; line-height:1.45; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--perfect) 12%, transparent); margin-top:10px; }
+  #viewDash .dtip.warn { background:color-mix(in srgb, var(--warn) 16%, transparent); }
   @media (prefers-reduced-motion: reduce) { :is(#viewSh, #viewCar, #viewLog, #viewDash, #viewSetup) * { animation:none !important; transition:none !important; } }
   .mdet { margin-top:6px; border-top:1px solid var(--grid); }
   .mdet > summary { cursor:pointer; padding:10px 0 6px; font-weight:600; color:var(--ink2); list-style:none; display:flex; justify-content:space-between; align-items:center; }
@@ -681,6 +695,7 @@
   </section>
 
   <div class="kpis" id="kpis"></div>
+  <section aria-label="Appliances" id="applSec" hidden><div class="shtop" id="applTop"></div></section>
 
   <section aria-label="Today">
     <h2 id="todayH">Today so far</h2>
@@ -706,6 +721,7 @@
         <div class="card"><h2 style="font-size:14px">What each half hour cost</h2><div class="legend"><span><i class="box" style="background:var(--solis)"></i>Net cost (bought minus sold)</span><span><i class="box" style="background:var(--perfect)"></i>Earned</span></div><div class="chart" id="chDayCost"></div></div>
         <div class="card"><h2 style="font-size:14px">Grid: bought and sold</h2><div class="legend"><span><i class="box" style="background:var(--solis)"></i>Bought from grid</span><span><i class="box" style="background:var(--perfect)"></i>Sold to grid</span></div><div class="chart" id="chDayGrid"></div></div>
         <div class="card"><h2 style="font-size:14px">Battery: charged and discharged</h2><div class="legend"><span><i class="box" style="background:var(--ours)"></i>Charging</span><span><i class="box" style="background:var(--ours-soft)"></i>Discharging</span></div><div class="chart" id="chDayBatt"></div></div>
+        <div class="card"><h2 style="font-size:14px">What used the power, hour by hour</h2><div class="legend" id="useLeg"></div><div id="chDayUse" class="usech"></div><div class="note" id="useNote"></div></div>
       </div>
       <details><summary>Hour by hour</summary><div class="scroll" id="tblDay"></div></details>
     </div>
@@ -1365,7 +1381,7 @@
     $('dayPrev').disabled = P.date <= P.minDate; $('dayNext').disabled = P.date >= P.maxDate; $('dayToday').disabled = P.date >= P.maxDate;
     renderToday(); renderDayCharts(); try { if (D) renderKpis(); } catch (ek) { /* the top card fills in when the day arrives */ }
   }
-  var CHSW = null, CHNAMES = ['Battery level', 'Solar and house', 'Price', 'Cost', 'Grid', 'Battery in and out'];
+  var CHSW = null, CHNAMES = ['Battery level', 'Solar and house', 'Price', 'Cost', 'Grid', 'Battery in and out', 'What used power'];
   function chartSwitch() {
     if (CHSW) return;
     var first = $('chToday').closest('.card'), cards = [first].concat(Array.prototype.slice.call(document.querySelectorAll('#dayCharts .grid2 > .card')));
@@ -1382,6 +1398,84 @@
     CHSW = { cards: cards, btns: btns, act: Math.min(act, cards.length - 1) }; chApply();
   }
   function chApply() { CHSW.cards.forEach(function (c, i) { c.hidden = i !== CHSW.act; CHSW.btns[i].setAttribute('aria-selected', String(i === CHSW.act)); }); }
+  // ---- appliances (Tapo plugs), read only ----
+  var APC = { 'Summerhouse Heater': 'var(--ours)', 'Dish Washer': 'var(--solis)', 'Kettle': 'var(--perfect)', 'Airfryer': 'var(--predbat)' }, APD = null, APT = 0;
+  function apCol(n) { return APC[n] || 'var(--warn)'; }
+  function apName(n) { return n === 'Dish Washer' ? 'Dishwasher' : n === 'Summerhouse Heater' ? 'Summerhouse heater' : n; }
+  function loadAppl(force) { if (!force && Date.now() - APT < 4 * 60e3 && APD) return; APT = Date.now(); window.__quiet = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); }, function () { /* the card stays hidden */ }); } finally { window.__quiet = false; } }
+  function renderAppl(A) {
+    var sec = $('applSec'), box = $('applTop'); if (!sec || !box) return; clear(box);
+    if (!A || !A.days || !A.days.length) { sec.hidden = true; return; }
+    sec.hidden = false;
+    var sel = 'today'; try { sel = localStorage.getItem('apsel') || 'today'; } catch (e) {}
+    var y = new Date(Date.parse(A.today + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10);
+    var days = A.days.filter(function (x) { return sel === 'today' ? x.date === A.today : sel === 'yest' ? x.date === y : x.date > new Date(Date.parse(A.today + 'T12:00:00Z') - 7 * 86400e3).toISOString().slice(0, 10); });
+    // 1. what the appliances used
+    var c = el('div', { class: 'card' }), hd = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap' });
+    hd.appendChild(el('div', { class: 'k' }, 'Appliances')); var sg = el('div', { class: 'seg', role: 'tablist', style: 'margin:0' });
+    [['today', 'Today'], ['yest', 'Yesterday'], ['week', '7 days']].forEach(function (o) { var b = el('button', { role: 'tab', 'aria-selected': String(sel === o[0]) }, o[1]); b.onclick = function () { try { localStorage.setItem('apsel', o[0]); } catch (e) {} renderAppl(APD); }; sg.appendChild(b); });
+    hd.appendChild(sg); c.appendChild(hd);
+    var tot = {}, house = 0, houseN = 0; days.forEach(function (dd) { if (dd.houseKwh !== null) { house += dd.houseKwh; houseN++; } dd.plugs.forEach(function (p) { var t = tot[p.name] = tot[p.name] || { kwh: 0, valueP: 0, cheapKwh: 0 }; t.kwh += p.kwh; t.valueP += p.valueP; t.cheapKwh += p.cheapKwh; }); });
+    var names = Object.keys(tot).sort(function (a, b) { return tot[b].kwh - tot[a].kwh; }), all = names.reduce(function (a, n) { return a + tot[n].kwh; }, 0), allP = names.reduce(function (a, n) { return a + tot[n].valueP; }, 0);
+    var big = el('div', { class: 'big' }), bn = el('span'); big.appendChild(bn); big.appendChild(el('small', null, 'kWh')); c.appendChild(big); shCount(bn, all, function (v) { return fmt(v, 1); }, 700);
+    c.appendChild(el('div', { class: 'sub' }, !days.length ? 'No plug readings for this yet.' : 'Worth ' + gbp(allP) + ' at the rate when each ran' + (houseN === days.length && house > 0.5 ? '; ' + Math.round(all / house * 100) + '% of the ' + fmt(house, 1) + ' kWh the house used.' : '.')));
+    var mx = Math.max.apply(null, names.map(function (n) { return tot[n].kwh; }).concat([0.1]));
+    names.forEach(function (n, i) {
+      var t = tot[n], row = el('div', { class: 'appl' }), nm = el('div'), sw = el('span', { class: 'sw' }); sw.style.background = apCol(n); nm.appendChild(sw); nm.appendChild(document.createTextNode(apName(n)));
+      var bw = el('div'), bar = el('div', { class: 'bar' }); bar.style.background = apCol(n); bw.appendChild(bar);
+      var v = el('div', { class: 'v' }, fmt(t.kwh, t.kwh < 1 ? 2 : 1) + ' kWh'); v.appendChild(el('span', { class: 'n' }, gbp(t.valueP) + (t.kwh > 0.05 ? ' · ' + Math.round(t.cheapKwh / t.kwh * 100) + '% cheap rate' : '')));
+      row.appendChild(nm); row.appendChild(bw); row.appendChild(v); c.appendChild(row);
+      setTimeout(function () { bar.style.width = Math.max(2, t.kwh / mx * 100) + '%'; }, 60 + i * 70);
+    });
+    c.appendChild(el('div', { class: 'note' }, 'Measured by the Tapo plugs, read every hour. Priced at the import rate in force when each ran (' + fmt(A.nightP, 1) + 'p overnight, ' + fmt(A.dayP, 1) + 'p in the day). Daytime use is often covered by the battery, which was filled at night, so this is a guide to the value rather than the money actually paid.'));
+    box.appendChild(c);
+    // 2. the dishwasher
+    var D2 = A.dish || {}, runs = (D2.runs || []).slice().sort(function (a, b) { return b.startMs - a.startMs; }), w = el('div', { class: 'card' });
+    w.appendChild(el('div', { class: 'k' }, 'Dishwasher'));
+    var last = runs[0], when = function (r) { return dayLabel(r.date) + ', ' + hhmm(r.startMs) + '–' + hhmm(r.endMs); };
+    if (last) {
+      var cheap = last.costP <= last.atNightP + 1;
+      var big2 = el('div', { class: 'big' }), bn2 = el('span'); big2.appendChild(bn2); w.appendChild(big2); shCount(bn2, last.costP, function (v2) { return Math.round(v2) + 'p'; }, 700);
+      w.appendChild(el('div', { class: 'sub' }, 'Last run: ' + when(last) + ', ' + fmt(last.kwh, 2) + ' kWh' + (cheap ? ', on the cheap rate.' : '. At the cheap rate it would have been ' + Math.round(last.atNightP) + 'p.')));
+      var wk = runs.filter(function (r) { return r.date > new Date(Date.parse(A.today + 'T12:00:00Z') - 7 * 86400e3).toISOString().slice(0, 10); }), wc = wk.reduce(function (a, r) { return a + r.costP; }, 0), wn = wk.reduce(function (a, r) { return a + r.atNightP; }, 0);
+      shRows(w, [['Last 7 days', wk.length + ' run' + (wk.length === 1 ? '' : 's') + ' · ' + gbp(wc), wk.filter(function (r) { return r.costP <= r.atNightP + 1; }).length + ' on the cheap rate'], wc - wn > 2 ? ['Could have saved', gbp(wc - wn), 'by running them all on the cheap rate'] : null, ['A typical run', fmt(D2.avgKwh, 2) + ' kWh', 'about ' + fmt(D2.avgH, 1) + ' hours']]);
+    } else w.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'No runs recorded yet. Each run is picked up from its Tapo plug.'));
+    var B = D2.best;
+    if (B) {
+      var tip = el('div', { class: 'dtip' + (B.why === 'battery' ? ' warn' : '') }), sday = localDateOf(B.startMs) === A.today ? 'tonight' : localDateOf(B.startMs) === new Date(Date.parse(A.today + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10) ? (Number(hhmm(B.startMs).slice(0, 2)) < 6 ? 'tonight' : 'tomorrow') : dayLabel(localDateOf(B.startMs));
+      tip.appendChild(el('b', null, 'Best time to run it next: ' + hhmm(B.startMs) + ' ' + sday));
+      tip.appendChild(el('div', null, (B.why === 'night' ? 'The cheap rate' : B.why === 'solar' ? 'Spare solar the plan expects to sell' : 'Battery power') + ', about ' + Math.round(B.costP) + 'p a run (' + fmt(B.pPerKwh, 1) + 'p a kWh).'));
+      var dl = Math.ceil((B.startMs - Date.now()) / 3600e3);
+      if (dl >= 1 && dl <= 24) tip.appendChild(el('div', { class: 'note', style: 'margin-top:4px' }, 'Using delay start: if you press start now (' + hhmm(Date.now()) + '), set the delay to ' + dl + ' hour' + (dl === 1 ? '' : 's') + ' so it starts at about ' + hhmm(Date.now() + dl * 3600e3) + '. If the dishwasher\'s delay counts to the end of the wash, add ' + fmt(D2.avgH, 1) + ' hours.'));
+      w.appendChild(tip);
+    }
+    w.appendChild(el('div', { class: 'note' }, 'From the latest plan: the cheap rate, spare solar, or battery power that would otherwise run out before the next cheap rate. Read only: nothing here switches the plug.'));
+    box.appendChild(w);
+  }
+  function drawUse(P) {
+    var host = $('chDayUse'), leg = $('useLeg'), note = $('useNote'); if (!host) return; clear(host); clear(leg); note.textContent = '';
+    var PL = P && P.plugs, lk = (P && P.loadKw) || [];
+    if (!PL) { host.appendChild(el('div', { class: 'empty', style: 'width:100%;align-self:center;text-align:center' }, 'The Tapo plug readings start on 30 Nov 2026.')); return; }
+    var names = Object.keys(PL).sort(function (a, b) { var o = ['Summerhouse Heater', 'Dish Washer', 'Kettle', 'Airfryer']; return (o.indexOf(a) + 9) % 9 - (o.indexOf(b) + 9) % 9; });
+    var hrs = [], mx = 0.2;
+    for (var h = 0; h < 24; h++) {
+      var a = lk[h * 2], b = lk[h * 2 + 1], house = a === null || a === undefined || b === null || b === undefined ? null : (a + b) / 2;
+      var parts = names.map(function (n) { return Math.max(0, Number(PL[n][h]) || 0); }), ps = parts.reduce(function (x, y2) { return x + y2; }, 0);
+      var rest = house === null ? null : Math.max(0, house - ps); hrs.push({ house: house, parts: parts, rest: rest }); mx = Math.max(mx, house === null ? ps : Math.max(house, ps));
+    }
+    hrs.forEach(function (o, h) {
+      var col = el('div'), segs = o.parts.map(function (v, i) { return [v, apCol(names[i]), apName(names[i])]; }).concat(o.rest === null ? [] : [[o.rest, 'color-mix(in srgb, var(--plain) 45%, transparent)', 'Rest of the house']]);
+      segs.forEach(function (sg, si) { if (!(sg[0] > 0.004)) return; var i2 = el('i'); i2.style.height = (sg[0] / mx * 100) + '%'; i2.style.background = sg[1]; i2.style.animationDelay = (h * 0.012) + 's'; col.appendChild(i2); });
+      col.title = String(h).padStart(2, '0') + ':00 ' + (o.house === null ? '' : 'house ' + fmt(o.house, 2) + ' kWh: ') + segs.filter(function (sg) { return sg[0] > 0.004; }).map(function (sg) { return sg[2] + ' ' + fmt(sg[0], 2); }).join(', ');
+      host.appendChild(col);
+    });
+    var ax = el('div', { class: 'usex' }); ['00:00', '06:00', '12:00', '18:00', '24:00'].forEach(function (t) { ax.appendChild(el('span', null, t)); }); host.parentNode.insertBefore(ax, note);
+    var old = host.parentNode.querySelectorAll('.usex'); if (old.length > 1) old[0].remove();
+    solLegend(leg, names.map(function (n) { return [apName(n), apCol(n)]; }).concat([['Rest of the house', 'color-mix(in srgb, var(--plain) 45%, transparent)']]));
+    var tk = names.map(function (n) { return [n, PL[n].reduce(function (x, y2) { return x + (Number(y2) || 0); }, 0)]; }).filter(function (q) { return q[1] > 0.02; }).sort(function (q1, q2) { return q2[1] - q1[1]; });
+    var hk = hrs.reduce(function (x, o) { return x + (o.house || 0); }, 0);
+    note.textContent = tk.length ? tk.map(function (q) { return apName(q[0]) + ' ' + fmt(q[1], q[1] < 1 ? 2 : 1) + ' kWh' + (hk > 0.5 ? ' (' + Math.round(q[1] / hk * 100) + '%)' : ''); }).join(', ') + (hk > 0.5 ? ' of the ' + fmt(hk, 1) + ' kWh the house used.' : '.') + ' Each bar is an hour; tap for the detail.' : 'The plugs used next to nothing this day.';
+  }
   function renderDayCharts() {
     try { chartSwitch(); } catch (ecs) { /* charts still draw without the switcher */ }
     var P = dayPack, ids = ['chDayPow', 'chDayPrice', 'chDayGrid', 'chDayBatt'], notes = $('dayNotes'); clear(notes); notes.className = 'daynote';
@@ -1421,6 +1515,7 @@
       var cs = P.costP;
       if (cs && cs.plain !== undefined) { var sv = cs.plain - cs.solis; lc.appendChild(el('div', { class: 'sub', style: 'margin-top:4px' }, (P.fullDay ? 'That day' : 'So far') + ', plain overnight charging would have cost ' + pf(cs.plain) + ' against ' + pf(cs.solis) + ' as Solis ran it: ' + (sv >= 0 ? pf(sv) + ' saved.' : pf(-sv) + ' more.'))); }
     }
+    try { drawUse(P); } catch (eu) { /* the plug chart is optional */ }
     var sc = LV ? LV.slotP : []; var cb = pad(sc);
     barChart($('chDayCost'), { x: x, values: cb, min: 5, colorFor: function (i) { return cb[i] >= 0 ? 'var(--solis)' : 'var(--perfect)'; }, yFmt: function (v) { return fmt(v, 0) + 'p'; }, xTickIdx: tk, h: 180, label: 'Cost of each half hour in pence',
       tip: function (i) { return [{ name: 'Net cost', color: 'var(--solis)', value: cb[i] === null ? '–' : fmt(cb[i], 1) + 'p' }]; } });
@@ -2755,6 +2850,7 @@
   function fail(e) { $('main').classList.remove('loading'); clear($('banners')); banner('', '×', 'Could not load the data: ' + (e && e.message ? e.message : e)); }
   function load(force) {
     $('main').classList.add('loading');
+    try { loadAppl(force === true); } catch (eap) { /* appliances are optional */ }
     if (window.google && google.script && google.script.run) gs('getDashboard', [(window.__ACCESS__ || {}).key || ''], function (d) { render(d); prefetchTabs(); }, fail);
     else if (window.__API__ && window.__API__.url) {
       // Phone site: one request brings the dashboard and today's picture together; the last answer is shown straight away.
@@ -2848,7 +2944,7 @@
   }
   // dashboard panes
   var dash = $('viewDash'), panes = [
-    ['today', 'section[aria-label="Headline"], #kpis, section[aria-label="Today"]'],
+    ['today', 'section[aria-label="Headline"], #kpis, section[aria-label="Appliances"], section[aria-label="Today"]'],
     ['plan', 'section[aria-label="Plan"]'],
     ['solar', 'section[aria-label="Solar generation"], section[aria-label="Solar forecasts"], section[aria-label="Solar accuracy"]'],
     ['accuracy', 'section[aria-label="Base load"], section[aria-label="System losses"], section[aria-label="Quality and learning"], section.how']
