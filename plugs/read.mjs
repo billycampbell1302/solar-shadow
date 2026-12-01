@@ -137,9 +137,24 @@ const toWall = ms => Math.floor((ms + ukOffsetMin(ms) * 60000) / 1000);
 const fromWall = sec => { const g = sec * 1000; return g - ukOffsetMin(g - ukOffsetMin(g) * 60000) * 60000; };
 export function ukDate(ms) { return new Date(ms + ukOffsetMin(ms) * 60000).toISOString().slice(0, 10); }
 
-// Each plug's energy hour by hour (Wh) for yesterday and today, and its power every 5 minutes for the last 3 hours. Reads only.
-async function history(host, id, token, nowMs) {
+// Each plug's energy hour by hour (Wh) for yesterday and today (and, once, any of the 14 days before not saved yet), and its power every 5 minutes for the last 3 hours. Reads only.
+// Days already saved for each plug (from the last copy), so earlier days are fetched once and then kept.
+let HAVE = {};
+const BACKFILL_DAYS = 14;
+
+async function history(host, id, token, nowMs, name) {
   const out = { hours: {}, power: {} }, today = ukDate(nowMs), y = new Date(Date.parse(today + 'T00:00:00Z') - 86400e3).toISOString().slice(0, 10);
+  // Earlier days not saved yet (up to 14 back): one hour-by-hour read per day, once. Days before a plug existed come back as zeros and are kept as such.
+  const have = HAVE[name] || {};
+  for (let k = BACKFILL_DAYS; k >= 2; k--) {
+    const ds = new Date(Date.parse(today + 'T00:00:00Z') - k * 86400e3).toISOString().slice(0, 10);
+    if (have[ds] && have[ds].some(v => v !== null)) continue;
+    try {
+      const s1 = Date.parse(ds + 'T00:00:00Z') / 1000, e1 = await nbuReq(host, 'POST', `/v1/things/${enc(id)}/usage`, token, { method: 'get_energy_data', params: { start_timestamp: s1, end_timestamp: s1 + 86400, interval: 60 } });
+      const ed1 = e1.energy_data || {}, st1 = Number(ed1.start_timestamp || s1);
+      (ed1.data || []).forEach((wh, i) => { const wall = st1 + i * 3600, d1 = new Date(wall * 1000).toISOString().slice(0, 10); if (d1 !== ds) return; (out.hours[ds] = out.hours[ds] || Array(24).fill(null))[new Date(wall * 1000).getUTCHours()] = Number(wh); });
+    } catch (err) { console.log(`energy history ${ds}: ${err.message}`); break; }
+  }
   try {
     const s0 = Date.parse(y + 'T00:00:00Z') / 1000, e = await nbuReq(host, 'POST', `/v1/things/${enc(id)}/usage`, token, { method: 'get_energy_data', params: { start_timestamp: s0, end_timestamp: s0 + 2 * 86400, interval: 60 } });
     const ed = e.energy_data || {}, data = ed.data || [], st = Number(ed.start_timestamp || s0);
@@ -159,7 +174,7 @@ async function readAll(token, list, nbu) {
   for (const d of list) {
     const base = { name: plugName(d), model: d.deviceModel || '' }, host = hosts[d.deviceId] || nbu;
     if (host !== nbu) console.log(`${base.name}: device server ${host.replace(/^https:\/\//, '')}`);
-    try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); const hz = await history(host, d.deviceId, token, Date.now()); const lastW = Object.keys(hz.power).sort().map(k => hz.power[k]).pop(); plugs.push({ ...base, ...r, w: r.w !== null ? r.w : (lastW === undefined ? null : lastW), ok: true, via: 'usage', hz }); continue; }
+    try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); const hz = await history(host, d.deviceId, token, Date.now(), base.name); const lastW = Object.keys(hz.power).sort().map(k => hz.power[k]).pop(); plugs.push({ ...base, ...r, w: r.w !== null ? r.w : (lastW === undefined ? null : lastW), ok: true, via: 'usage', hz }); continue; }
     catch (e) {
       if (e.auth) { authFail = true; fails.push(base.name + ': ' + e.message); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: e.message }); continue; }
       if (!infos) infos = await survey(nbu, list, token);
@@ -197,6 +212,7 @@ async function tapoLogin(code, mfa) {
 
 async function main() {
   let old = {}; try { old = JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch (e) { /* first run */ }
+  HAVE = old.hours || {};
   const save = (status, via, plugs) => {
     const now = Date.now(), hist = (old.hist || []).filter(h => now - h[0] < 72 * 3600e3);
     (plugs || []).filter(p => p.ok).forEach(p => hist.push([now, p.name, p.w, p.todayKwh]));
