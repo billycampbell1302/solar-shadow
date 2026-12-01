@@ -623,6 +623,26 @@
   #viewDash .ecard .ev > div:nth-child(2) { text-align:right; justify-items:end; grid-template-columns:1fr auto; }
   #viewDash .ecard .ebar { display:flex; gap:3px; height:8px; border-radius:4px; overflow:hidden; background:var(--grid); }
   #viewDash .ecard .ebar > div { height:100%; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  #viewDash .pstrips { display:grid; gap:16px; margin-top:6px; }
+  #viewDash .pst .psh { font-size:13px; margin-bottom:6px; color:var(--ink2); }
+  #viewDash .pst .psg { display:grid; grid-template-columns:repeat(48, 1fr); gap:1px; height:26px; border-radius:7px; overflow:hidden; }
+  #viewDash .pst .psg i { display:block; height:100%; animation:pstin .45s ease both; } #viewDash .pst .psg i.na { background:var(--grid); }
+  @keyframes pstin { from { opacity:0; transform:scaleY(.4); } to { opacity:1; transform:none; } }
+  body.calm #viewDash .pst .psg i { animation:none; }
+  #viewDash .pst .psx { position:relative; height:16px; font-size:11px; color:var(--muted); margin-top:3px; } #viewDash .pst .psx span { position:absolute; transform:translateX(-50%); } #viewDash .pst .psx span:first-child { transform:none; }
+  #viewDash .pst .psf { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+  #viewDash .pst .psf > div { background:var(--grid); border-radius:12px; padding:8px 10px; display:grid; gap:1px; min-width:0; }
+  #viewDash .pst .psf span { font-size:12px; color:var(--ink2); } #viewDash .pst .psf b { font-size:18px; font-variant-numeric:tabular-nums; } #viewDash .pst .psf .sub { font-size:11px; color:var(--muted); }
+  #viewDash .money .mtop { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:4px; }
+  #viewDash .money .mbig { font-size:36px; font-weight:700; letter-spacing:-.02em; line-height:1.1; font-variant-numeric:tabular-nums; }
+  #viewDash .money .mbig.cr { color:#199e70; } #viewDash .money .mbig small { font-size:15px; font-weight:650; margin-left:6px; letter-spacing:0; }
+  #viewDash .money .epair:first-of-type { margin-top:12px; }
+  #viewDash .money .ev .mx { grid-column:1 / -1; font-size:11.5px; color:var(--muted); margin-top:1px; }
+  #viewDash .money .mcar { font-size:13px; color:var(--ink2); margin:-2px 0 8px; font-variant-numeric:tabular-nums; }
+  #viewDash .money .mrates { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:12px 0 4px; border-top:1px solid var(--grid); }
+  #viewDash .money .mrates > div { background:var(--grid); border-radius:12px; padding:8px 10px; display:grid; gap:1px; min-width:0; }
+  #viewDash .money .mrates span { font-size:12px; color:var(--ink2); } #viewDash .money .mrates b { font-size:18px; font-variant-numeric:tabular-nums; }
+  #viewDash .money .mrates .sub { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #viewDash .chsw { margin-top:12px; }
   #viewDash .chsw .seg { margin:8px -2px 10px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; }
   #viewDash .chsw .seg::-webkit-scrollbar { display:none; }
@@ -743,8 +763,8 @@
     <div class="sub" id="planSub">What we expect for solar, house use and the electricity price.</div>
     <div class="kpis" id="planKpis" style="margin-top:10px"></div>
     <div class="grid2" style="margin-top:10px">
-      <div class="card"><h2 style="font-size:14px">Solar and house use expected</h2><div class="legend"><span><i style="background:var(--ours)"></i>Solar</span><span><i style="background:var(--solis)"></i>House</span></div><div class="chart" id="chPlanPv"></div></div>
-      <div class="card"><h2 style="font-size:14px">Electricity price</h2><div class="chart" id="chPrice"></div></div>
+      <div class="card"><h2 style="font-size:14px">Solar and house use expected</h2><div class="legend"><span><i style="background:#fab219"></i>Solar</span><span><i style="background:#3987e5"></i>House</span></div><div class="chart" id="chPlanPv"></div></div>
+      <div class="card"><h2 style="font-size:14px">Prices, half hour by half hour</h2><div class="chart" id="chPrice"></div></div>
     </div>
     <div class="card" style="margin-top:14px"><details><summary>View as a table</summary><div class="scroll" id="tblPlan"></div></details></div>
   </section>
@@ -1151,7 +1171,8 @@
       pylon: '<path d="M12 3L7.5 21M12 3l4.5 18M5.5 7.5h13M8.2 12.5h7.6M7 17h10M9 7.5l6 5M15 7.5l-6 5"/>',
       plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4"/>',
       pound: '<circle cx="12" cy="12" r="9"/><path d="M14.8 8.2a3 3 0 0 0-5.3 1.5v2.3H8M9.5 12v3.3c0 .8-.4 1.4-1.3 1.8h7M8 12h5"/>',
-      tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>'
+      tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+      car: '<path d="M5 16.5V12l2-5h10l2 5v4.5M3.5 16.5h17M7.5 19.5v-3M16.5 19.5v-3"/><circle cx="8" cy="13.5" r="1"/><circle cx="16" cy="13.5" r="1"/>'
     };
     function icon(name, col, size) { var s = svg('svg', { viewBox: '0 0 24 24', width: size || 22, height: size || 22, fill: 'none', stroke: col, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.innerHTML = ICON[name]; return s; }
     function sect(t, sub) { var h = el('div', { class: 'sect' }, t); if (sub) h.appendChild(el('span', null, ' ' + sub)); k.appendChild(h); }
@@ -1168,28 +1189,46 @@
       if (!M) return;
       var MK = D.meter && D.meter.k && Math.abs(D.meter.k - 1) > 0.004 ? D.meter.k : 1;
       if (MK !== 1) { var f0 = function (v) { return v === null || v === undefined ? v : v * MK; }; M.total = M.total - M.imp + M.imp * MK; M.imp = M.imp * MK; M.cheapP = f0(M.cheapP); M.otherP = f0(M.otherP); M.cheapK = f0(M.cheapK); M.otherK = f0(M.otherK); }
-      var c = el('div', { class: 'card', style: 'grid-column:1 / -1;padding:14px 16px' });
-      c.appendChild(el('div', { style: 'font-size:15px;font-weight:650' }, 'Money today'));
-      c.appendChild(el('div', { style: 'font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums' }, gbp(M.total)));
-      c.appendChild(el('div', { class: 'sub' }, 'Total cost so far today: bought ' + gbp(M.imp) + ', minus ' + gbp(M.exp) + ' sold, plus the ' + gbp(M.stand) + ' standing charge.' + (M.proj ? ' On track for about ' + gbp(M.proj.totalP) + ' by midnight.' : '')));
-      function row(label, value, note) { var r = el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--grid);align-items:baseline' }); var l = el('div', null, label); r.appendChild(l); var v = el('div', { style: 'text-align:right;font-variant-numeric:tabular-nums' }, value); if (note) v.appendChild(el('div', { class: 'sub', style: 'font-size:12px' }, note)); r.appendChild(v); c.appendChild(r); }
+      var c = el('div', { class: 'card ecard money', style: 'grid-column:1 / -1' });
+      var hd = el('div', { class: 'k' }, 'Money today'); hd.appendChild(el('span', { class: 'sub', style: 'font-weight:400' }, ' since midnight')); c.appendChild(hd);
+      // the day's total after export: a credit when Octopus owes Dad more than he has spent
+      var top = el('div', { class: 'mtop' }), big = el('div', { class: 'mbig' + (M.total < 0 ? ' cr' : '') }, gbp(Math.abs(M.total)));
+      if (M.total < 0) big.appendChild(el('small', null, 'credit'));
+      top.appendChild(big);
+      if (M.proj) top.appendChild(el('span', { class: 'pill' }, 'about ' + (M.proj.totalP < 0 ? gbp(-M.proj.totalP) + ' credit' : gbp(M.proj.totalP)) + ' by midnight'));
+      c.appendChild(top);
+      c.appendChild(el('div', { class: 'sub' }, M.total < 0 ? 'Export has more than paid for today so far.' : 'What today has cost so far, after export.'));
+      function mpair(ic, title, note, a, b, colA, colB) {
+        var r = el('div', { class: 'epair' }), h = el('div', { class: 'eh' }), ib = el('span', { class: 'eic' }); ib.appendChild(icon(ic, 'var(--ink2)', 16)); h.appendChild(ib); h.appendChild(el('b', null, title)); if (note) h.appendChild(el('span', { class: 'sub' }, note)); r.appendChild(h);
+        var vals = el('div', { class: 'ev' });
+        [a, b].forEach(function (x, i) { var v = el('div'), dot = el('i'); dot.style.background = i ? colB : colA; if (i) { v.appendChild(el('span', null, x[0])); v.appendChild(dot); } else { v.appendChild(dot); v.appendChild(el('span', null, x[0])); } v.appendChild(el('b', null, x[1])); if (x[3]) v.appendChild(el('span', { class: 'mx' }, x[3])); vals.appendChild(v); });
+        r.appendChild(vals);
+        var A0 = Math.max(0, Number(a[2]) || 0), B0 = Math.max(0, Number(b[2]) || 0), T0 = A0 + B0 || 1, bar = el('div', { class: 'ebar' }), s1 = el('div'), s2 = el('div');
+        s1.style.background = colA; s2.style.background = colB; s1.style.width = '0%'; s2.style.width = '0%'; bar.appendChild(s1); bar.appendChild(s2); r.appendChild(bar);
+        setTimeout(function () { s1.style.width = (A0 / T0 * 100) + '%'; s2.style.width = (B0 / T0 * 100) + '%'; }, 80);
+        c.appendChild(r);
+      }
+      mpair('pound', 'Paid and earned', null,
+        ['Paid', gbp(M.imp + M.stand), M.imp + M.stand, 'incl. ' + gbp(M.stand) + ' standing'],
+        ['Earned', gbp(M.exp), M.exp, M.expK > 0.05 ? fmt(M.expK, 1) + ' kWh at ' + fmt(M.exp / M.expK, 1) + 'p' : 'nothing sold yet'], '#d95926', '#199e70');
       var CT = D.carToday, who = CT && CT.car === 'dad' ? 'Dad\'s car' : 'Billy\'s car';
       if (CT && CT.p > 0) {
-        var cg = el('div', { style: 'margin-top:10px' }), c0 = c; c = cg;
-        row(who + ' charging', fmt(CT.kwh, 1) + ' kWh · ' + gbp(CT.p), (CT.parts || []).map(function (x) { return (x.k === 'solar' ? 'spare solar ' : 'night rate ') + fmt(x.kwh, 1) + ' kWh'; }).join(', ') + (CT.car === 'dad' ? '' : ' · owed by Billy'));
-        row('House without the car', gbp(M.total - CT.p), 'today\'s cost if the car had not charged');
-        c = c0; c.appendChild(cg);
+        var pn = 0, ps = 0; (CT.parts || []).forEach(function (x) { if (x.k === 'solar') ps += x.kwh; else pn += x.kwh; });
+        var hw = M.total - CT.p;
+        mpair('car', who + ' charging', gbp(CT.p) + (CT.car === 'dad' ? '' : ' · owed by Billy'),
+          ['Night rate', fmt(pn, 1) + ' kWh', pn], ['Spare solar', fmt(ps, 1) + ' kWh', ps], '#3987e5', '#fab219');
+        c.lastChild.querySelector('.ev').insertAdjacentElement('afterend', el('div', { class: 'mcar' }, fmt(CT.kwh, 1) + ' kWh in all · the house alone: ' + (hw < 0 ? gbp(-hw) + ' credit' : gbp(hw))));
       }
+      var rt = el('div', { class: 'mrates' });
+      [['Buying now', fmt(D.rateNowP, 1) + 'p', D.tariff || ''], ['Selling now', D.expNowP !== null && D.expNowP !== undefined && D.expNowP > 0 ? fmt(D.expNowP, 1) + 'p' : '–', D.expNowP > 0 ? 'a kWh sold now' : 'no export price yet']].forEach(function (x) { var d = el('div'); d.appendChild(el('span', null, x[0])); d.appendChild(el('b', null, x[1])); d.appendChild(el('span', { class: 'sub' }, x[2])); rt.appendChild(d); });
+      c.appendChild(rt);
+      function row(label, value, note) { var r = el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--grid);align-items:baseline' }); r.appendChild(el('div', null, label)); var v = el('div', { style: 'text-align:right;font-variant-numeric:tabular-nums' }, value); if (note) v.appendChild(el('div', { class: 'sub', style: 'font-size:12px' }, note)); r.appendChild(v); dt.appendChild(r); }
       var dt = el('details', { class: 'mdet' }); dt.appendChild(el('summary', null, 'Breakdown')); c.appendChild(dt);
-      var g = el('div', { style: 'margin-top:4px' }); dt.appendChild(g); var cardEl = c; c = dt;
       if (M.cheapK !== null) { row('Bought at the cheap rate', fmt(M.cheapK, 1) + ' kWh · ' + gbp(M.cheapP)); row('Bought at the day rate', fmt(M.otherK, 1) + ' kWh · ' + gbp(M.otherP)); }
       else row('Bought from the grid', gbp(M.imp));
-      row('Sold to the grid', (M.expK !== null && M.expK !== undefined ? fmt(M.expK, 1) + ' kWh · ' : '') + gbp(M.exp), M.expK > 0.05 ? 'average ' + fmt(M.exp / M.expK, 1) + 'p a kWh' : '');
       row('Standing charge', gbp(M.stand));
       if (MK !== 1) row('Meter correction', (MK < 1 ? '-' : '+') + fmt(Math.abs(1 - MK) * 100, 1) + '%', 'the inverter counts grid import ' + fmt(Math.abs(1 / MK - 1) * 100, 0) + '% ' + (MK < 1 ? 'high' : 'low') + ' against the Octopus meter (last ' + D.meter.days + ' days), so bought figures are scaled to the meter');
-      row('Buying now', fmt(D.rateNowP, 1) + 'p a kWh', D.tariff);
-      row('Selling now', D.expNowP !== null && D.expNowP !== undefined && D.expNowP > 0 ? fmt(D.expNowP, 1) + 'p a kWh' : '–', D.expNowP > 0 ? 'what a kWh sold now would earn' : 'no export price yet');
-      k.appendChild(cardEl);
+      k.appendChild(c);
     })();
     // 2. right now: where the energy is going
     (function () {
@@ -1838,19 +1877,38 @@
     var Q = P.slice(0, 48), x = Q.map(function (r) { return hhmm(r.t); }), tickIdx = [0, 8, 16, 24, 32, 40];
     var pv = 0, ld = 0, lo = Infinity, hi = -Infinity, loI = 0, hiI = 0;
     Q.forEach(function (r, i) { pv += (r.pvKw || 0) / 2; ld += (r.loadKw || 0) / 2; if (r.impP < lo) { lo = r.impP; loI = i; } if (r.impP > hi) { hi = r.impP; hiI = i; } });
-    k.className = ''; var pc = el('div', { class: 'card pcard' }); k.appendChild(pc);
-    pc.appendChild(el('div', { class: 'k' }, 'Expected over the next 24 hours'));
+    k.className = ''; var pc = el('div', { class: 'card ecard pcard' }); k.appendChild(pc);
+    var hd = el('div', { class: 'k' }, 'Expected'); hd.appendChild(el('span', { class: 'sub', style: 'font-weight:400' }, ' next 24 hours, from ' + x[0])); pc.appendChild(hd);
     var cheap = Q.filter(function (r) { return r.impP <= lo + 0.05; }), cs = cheap.length ? hhmm(cheap[0].t) : x[loI], ce = cheap.length ? hhmm(cheap[cheap.length - 1].t + 1800e3) : '';
-    var pk = el('div', { class: 'pk' }); pc.appendChild(pk);
-    function tile(t, v, sub) { var c = el('div'); c.appendChild(el('div', { class: 'l' }, t)); var n = el('div', { class: 'n' }); c.appendChild(n); shCount(n, v[0], v[1], 650); if (sub) c.appendChild(el('div', { class: 'd' }, sub)); pk.appendChild(c); }
-    tile('Solar', [pv, function (v) { return fmt(v, 1) + ' kWh'; }], 'from the panels');
-    tile('House use', [ld, function (v) { return fmt(v, 1) + ' kWh'; }], 'including the car');
-    tile('Cheapest', [lo, function (v) { return fmt(v, 1) + 'p'; }], cs + (ce ? '–' + ce : ''));
-    tile('Dearest', [hi, function (v) { return fmt(v, 1) + 'p'; }], 'from ' + x[hiI]);
-    var net = ld - pv; pc.appendChild(el('div', { class: 'note' }, net > 0 ? 'The house should need about ' + fmt(net, 1) + ' kWh more than the panels make; the battery fills up in the cheap window to cover it.' : 'Solar should cover the house, with about ' + fmt(-net, 1) + ' kWh to spare.'));
-    $('planSub').textContent = 'Forecast from ' + x[0] + ': what we expect for solar, house use and the electricity price. What Solis AI does with the battery is shown on Today once it has happened.';
-    lineChart($('chPlanPv'), { x: x, series: [{ name: 'Solar', color: 'var(--ours)', values: Q.map(function (r) { return r.pvKw || 0; }) }, { name: 'House', color: 'var(--solis)', values: Q.map(function (r) { return r.loadKw || 0; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 1) + ' kW'; }, xTickIdx: tickIdx, label: 'Solar and house use expected' });
-    lineChart($('chPrice'), { x: x, series: [{ name: 'Import price', color: C.plain, values: Q.map(function (r) { return r.impP; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 0) + 'p'; }, xTickIdx: tickIdx, label: 'Import price' });
+    // solar against house use, like Energy today
+    (function () {
+      var r = el('div', { class: 'epair' }), h = el('div', { class: 'eh' }), ib = el('span', { class: 'eic' }); var si = svg('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'var(--ink2)', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'aria-hidden': 'true' }); si.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'; ib.appendChild(si); h.appendChild(ib); h.appendChild(el('b', null, 'Solar and house')); h.appendChild(el('span', { class: 'sub' }, 'house includes the car')); r.appendChild(h);
+      var vals = el('div', { class: 'ev' });
+      [['Solar', pv, '#fab219'], ['House', ld, '#3987e5']].forEach(function (q, i) { var v = el('div'), dot = el('i'); dot.style.background = q[2]; if (i) { v.appendChild(el('span', null, q[0])); v.appendChild(dot); } else { v.appendChild(dot); v.appendChild(el('span', null, q[0])); } var b = el('b'); v.appendChild(b); shCount(b, q[1], function (n) { return fmt(n, 1) + ' kWh'; }, 650); vals.appendChild(v); });
+      r.appendChild(vals);
+      var T0 = (pv + ld) || 1, bar = el('div', { class: 'ebar' }), s1 = el('div'), s2 = el('div'); s1.style.background = '#fab219'; s2.style.background = '#3987e5'; s1.style.width = '0%'; s2.style.width = '0%'; bar.appendChild(s1); bar.appendChild(s2); r.appendChild(bar);
+      setTimeout(function () { s1.style.width = (pv / T0 * 100) + '%'; s2.style.width = (ld / T0 * 100) + '%'; }, 80);
+      pc.appendChild(r);
+    })();
+    var net = ld - pv; pc.appendChild(el('div', { class: 'note', style: 'margin-top:8px' }, net > 0 ? 'The house should need about ' + fmt(net, 1) + ' kWh more than the panels make; the battery fills in the cheap window to cover it.' : 'Solar should cover the house, with about ' + fmt(-net, 1) + ' kWh to spare.'));
+    $('planSub').textContent = 'What we expect for solar, house use and prices. What Solis AI does with the battery shows on Today once it has happened.';
+    lineChart($('chPlanPv'), { x: x, series: [{ name: 'Solar', color: '#fab219', values: Q.map(function (r) { return r.pvKw || 0; }) }, { name: 'House', color: '#3987e5', values: Q.map(function (r) { return r.loadKw || 0; }) }], yMin: 0, yFmt: function (v) { return fmt(v, 1) + ' kW'; }, xTickIdx: tickIdx, label: 'Solar and house use expected' });
+    // prices as two 24-hour strips: each half hour coloured by its price, cheap to dear
+    var ph = $('chPrice'); clear(ph); ph.classList.add('pstrips'); ph.classList.remove('chart');
+    function strip(title, vals, good, facts) {
+      var w = el('div', { class: 'pst' }), hh = el('div', { class: 'psh' }); hh.appendChild(el('b', null, title)); w.appendChild(hh);
+      var ok = vals.filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+      if (!ok.length) { w.appendChild(el('div', { class: 'note' }, 'No prices yet.')); ph.appendChild(w); return; }
+      var mn = Math.min.apply(null, ok), mx = Math.max.apply(null, ok), g = el('div', { class: 'psg', role: 'img', 'aria-label': title + ', ' + fmt(mn, 1) + 'p to ' + fmt(mx, 1) + 'p' });
+      vals.forEach(function (v, i) { var c = el('i'); if (v === null || v === undefined || isNaN(v)) { c.className = 'na'; } else { var f = mx - mn < 0.01 ? 0 : (v - mn) / (mx - mn); c.style.background = good === 'low' ? 'color-mix(in srgb, #d95926 ' + Math.round(f * 100) + '%, #199e70)' : 'color-mix(in srgb, #199e70 ' + Math.round(25 + f * 75) + '%, var(--grid))'; c.title = x[i] + ': ' + fmt(v, 1) + 'p'; } c.style.animationDelay = (i * 8) + 'ms'; g.appendChild(c); });
+      w.appendChild(g);
+      var ax = el('div', { class: 'psx' }); tickIdx.forEach(function (i) { var t = el('span', null, x[i]); t.style.left = (i / vals.length * 100) + '%'; ax.appendChild(t); }); w.appendChild(ax);
+      var fr = el('div', { class: 'psf' }); facts.forEach(function (f2) { var d = el('div'); d.appendChild(el('span', null, f2[0])); d.appendChild(el('b', null, f2[1])); d.appendChild(el('span', { class: 'sub' }, f2[2])); fr.appendChild(d); }); w.appendChild(fr);
+      ph.appendChild(w);
+    }
+    strip('Buying', Q.map(function (r) { return r.impP; }), 'low', [['Cheapest', fmt(lo, 1) + 'p', cs + (ce ? '–' + ce : '')], ['Dearest', fmt(hi, 1) + 'p', 'from ' + x[hiI]]]);
+    var ex = Q.map(function (r) { return r.expP; }), exOk = ex.filter(function (v) { return v !== null && v !== undefined && !isNaN(v) && v > 0; });
+    if (exOk.length) { var eb = Math.max.apply(null, exOk), el0 = Math.min.apply(null, exOk), ebI = ex.indexOf(eb); strip('Selling', ex.map(function (v) { return v > 0 ? v : null; }), 'high', [['Best', fmt(eb, 1) + 'p', 'at ' + x[ebI]], ['Lowest', fmt(el0, 1) + 'p', 'Agile Outgoing']]); }
     table($('tblPlan'), ['Time', 'Solar kW', 'House kW', 'Price p'], Q.map(function (r, i) { return [x[i], fmt(r.pvKw || 0, 1), fmt(r.loadKw || 0, 1), fmt(r.impP, 1)]; }));
   }
   function renderHistory() {
