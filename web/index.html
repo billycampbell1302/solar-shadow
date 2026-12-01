@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '358eab381a', u = new URL(location.href);
+    var id = 'ec727a9d54', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2638,6 +2638,15 @@
       top.appendChild(d);
     });
     // 2. what is owed
+    var ZS = C2.zappiStatus;
+    if (ZS && (ZS.now || ZS.night)) {
+      var zm = el('div', { class: 'card' }); zm.appendChild(el('div', { class: 'k' }, 'Charger mode'));
+      if (ZS.night) { var eco = ZS.night.modes[0] !== 'Fast'; zm.appendChild(el('div', { class: 'big', style: 'font-size:28px' }, ZS.night.modes.join(' then ')));
+        zm.appendChild(el('div', { class: 'sub' }, 'Overnight ' + ZS.nightDate.slice(8) + '/' + ZS.nightDate.slice(5, 7) + ', 00:30–05:30' + (ZS.night.samples ? ': charged at ' + fmt(ZS.night.avgW / 1000, 1) + ' kW on average, ' + fmt(ZS.night.maxW / 1000, 1) + ' kW at most.' : ': not charging.')));
+        if (eco && ZS.night.samples) zm.appendChild(el('div', { class: 'note' }, 'In Eco the zappi only adds spare power to its 1.4 kW minimum, so the car charges slowly while the house battery fills. Fast (or a boost timer for 00:30–05:30) charges at up to 7.4 kW.')); }
+      if (ZS.now) zm.appendChild(el('div', { class: 'note' }, 'Now: ' + ZS.now.mode + ', ' + ZS.now.state + (ZS.now.chargeW > 50 ? ' at ' + fmt(ZS.now.chargeW / 1000, 1) + ' kW' : '') + ' (' + hhmm(ZS.now.t) + ').'));
+      var zmHold = zm;
+    }
     var Z = C2.zappi, billyCar = !Z || Z.car === 'billy', zc = el('div', { class: 'card' });
     zc.appendChild(el('div', { class: 'k' }, Z ? (billyCar ? 'Billy owes' : 'Not yet settled (Dad\'s car)') : 'Charging'));
     if (Z) {
@@ -2659,7 +2668,7 @@
         if (C2.owner && unpaid.length > 1) { var ab = el('button', { class: 'btn primary', type: 'button', style: 'margin-top:12px;width:100%' }, 'Mark all as paid · ' + pounds(Z.owedP)); ab.addEventListener('click', function () { payCall('zappiMarkPaid', 'all', ab); }); zc.appendChild(ab); }
       }
     } else zc.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, C2.zappiError ? 'Could not work this out: ' + C2.zappiError : 'No charging read yet. Add the myenergi hub serial and API key in Setup.'));
-    top.appendChild(zc);
+    top.appendChild(zc); if (typeof zmHold !== 'undefined' && zmHold) top.appendChild(zmHold);
     // 3. charging history
     if (Z && (Z.ledger || []).length) {
       var hc = el('div', { class: 'card shcard' }), totK = Z.owedKwh + Z.paidKwh, totP = Z.owedP + Z.paidP;

@@ -1615,7 +1615,7 @@ function tick() {
   PROF_ = {};
   try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
-  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_);
+  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_);
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -2394,9 +2394,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '375';
-var BUILD_ID = 'dab172482b';
-var BUILD_TIME = '2026-12-01 13:28 UTC';
+var BUILD_NO = '376';
+var BUILD_ID = '33ab3d9dab';
+var BUILD_TIME = '2026-12-01 14:54 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5496,7 +5496,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], ZappiStatus: [7, 150], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -6127,6 +6127,7 @@ function getCars(key) {
     out.exportCap = model.cap;
   } catch (e) { out.monthsError = e.message; }
   try { out.zappi = zappiWeek_(new Date(now)); } catch (ez) { out.zappiError = String(ez.message).slice(0, 80); }
+  try { out.zappiStatus = zappiStatusView_(now); } catch (ezs) { out.zappiStatus = null; }
   return out;
 }
 
@@ -6416,6 +6417,49 @@ function zappiUnpay(date) {
   if (last >= 2) { var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (zappiDateKey_(v[i][0], sh) === d) sh.deleteRows(i + 2, 1); }
   try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
   return getCars('');
+}
+
+/*
+ * The zappi's charge mode and what it is doing (read-only, myenergi status), recorded every reading from 23:30 to 06:30 and every half hour
+ * otherwise, so the app can show which mode it charged in overnight (Eco only adds spare power to its 1.4 kW minimum; Fast takes up to 7.4 kW).
+ */
+var ZAPPI_MODES = { 1: 'Fast', 2: 'Eco', 3: 'Eco+', 4: 'Stopped' }, ZAPPI_STATES = { 1: 'paused', 3: 'charging', 4: 'boosting', 5: 'complete' };
+
+/** Pure: the zappi's status from a myenergi reply. */
+function zappiStatusParse_(j) {
+  var z = j && j.zappi && j.zappi[0]; if (!z) return null;
+  return { mode: ZAPPI_MODES[Number(z.zmo)] || ('mode ' + z.zmo), zmo: Number(z.zmo), state: ZAPPI_STATES[Number(z.sta)] || ('state ' + z.sta), plug: String(z.pst || ''),
+    chargeW: Number(z.div) || 0, gridW: z.grd === undefined ? null : Number(z.grd), boostKwh: z.tbk === undefined ? null : Number(z.tbk) };
+}
+
+function zappiStatusSafe_() {
+  try {
+    if (!String(prop_('ZAPPI_KEY', '') || '').trim()) return;
+    var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
+    var night = h >= 23.5 || h < 6.5, gap = night ? 8 * 60e3 : 28 * 60e3;
+    if (now - Number(p.getProperty('ZAPPI_STATUS_AT') || 0) < gap) return;
+    p.setProperty('ZAPPI_STATUS_AT', String(now));
+    var st = zappiStatusParse_(zappiGet_('/cgi-jstatus-Z')); if (!st) return;
+    var sh = sheet_('ZappiStatus'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'mode', 'state', 'plug', 'charge_w', 'grid_w', 'boost_kwh']);
+    sh.appendRow([new Date(now), st.mode, st.state, st.plug, st.chargeW, st.gridW === null ? '' : st.gridW, st.boostKwh === null ? '' : st.boostKwh]);
+    p.setProperty('ZAPPI_STATUS', JSON.stringify(Object.assign({ t: now }, st)));
+  } catch (e) { /* the hourly kWh still come through */ }
+}
+
+/** Pure: last night's charging (00:30-05:30) from status rows [{t, mode, state, chargeW}]: the modes seen while plugged in, and its charge rate. */
+function zappiNight_(rows, nightStartMs) {
+  var a = nightStartMs + 1800e3, b = nightStartMs + 5.5 * 3600e3, seen = {}, n = 0, w = 0, mx = 0;
+  rows.forEach(function (r) { if (r.t < a || r.t > b) return; seen[r.mode] = (seen[r.mode] || 0) + 1; if (r.chargeW > 50) { n++; w += r.chargeW; if (r.chargeW > mx) mx = r.chargeW; } });
+  var modes = Object.keys(seen).sort(function (x, y) { return seen[y] - seen[x]; });
+  return modes.length ? { modes: modes, avgW: n ? Math.round(w / n) : 0, maxW: Math.round(mx), samples: n } : null;
+}
+
+/** For the Cars page: the zappi now, and last night. */
+function zappiStatusView_(now) {
+  var p = PropertiesService.getScriptProperties(), cur = parseJson_(p.getProperty('ZAPPI_STATUS'), null), rows = [];
+  try { rows = tailRows_('ZappiStatus', 7, 200).map(function (r) { return { t: r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), mode: String(r[1]), state: String(r[2]), chargeW: Number(r[4]) || 0 }; }); } catch (e) { rows = []; }
+  var ds = localDate_(now), start = dayStartMs_(ds); if (now < start + 5.5 * 3600e3) start = dayStartMs_(localDate_(now - 24 * 3600e3));
+  return { now: cur, night: zappiNight_(rows, start), nightDate: localDate_(start + 3600e3) };
 }
 
 
