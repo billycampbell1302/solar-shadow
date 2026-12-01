@@ -623,6 +623,8 @@
   #viewDash .ecard .ev > div:nth-child(2) { text-align:right; justify-items:end; grid-template-columns:1fr auto; }
   #viewDash .ecard .ebar { display:flex; gap:3px; height:8px; border-radius:4px; overflow:hidden; background:var(--grid); }
   #viewDash .ecard .ebar > div { height:100%; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  .plrows { display:grid; gap:2px; margin-top:8px; } .plrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--grid); }
+  .plrow > div:first-child { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; } .plrow .pill { margin:0; } .plbtn { display:flex; gap:6px; flex:none; } .plbtn .btn { padding:6px 12px; min-width:0; }
   #viewDash .pstrips { display:grid; gap:16px; margin-top:6px; }
   #viewDash .pst .psh { font-size:13px; margin-bottom:6px; color:var(--ink2); }
   #viewDash .pst .psg { display:grid; grid-template-columns:repeat(48, 1fr); gap:1px; height:26px; border-radius:7px; overflow:hidden; }
@@ -911,6 +913,7 @@
       <div class="sub">The heating plan, what it costs and how much of the house battery it uses. The heater's target temperature is the only thing the app can change, and only while "Let the app run the heating plan" is on in Setup.</div>
       <div id="shMsg" class="banner" style="margin-top:10px" hidden></div>
       <div id="shTop" class="shtop"></div>
+      <div id="shPlugs" class="card shcard" hidden></div>
       <div id="shPlan" class="card shcard" hidden></div>
       <div id="shWeek" class="card shcard" hidden></div>
       <div id="shNow" hidden></div>
@@ -2743,7 +2746,37 @@
   }
   function shRows(box, list) { var r = el('div', { class: 'rows', style: 'margin-top:12px' }); list.forEach(function (x) { if (!x) return; var d = el('div'), l = el('div', null, x[0]), v = el('div', { class: 'v' }, x[1]); if (x[2]) v.appendChild(el('span', { class: 'n' }, x[2])); d.appendChild(l); d.appendChild(v); r.appendChild(d); }); box.appendChild(r); }
   var SH_DAYSEL = 'today';
+  // Desk and TV plugs: on/off, power, the automatic rules and the On/Off buttons (owner only; switching goes through GitHub, 1-2 minutes)
+  function shPlugs(S) {
+    var box = $('shPlugs'), C2 = S && S.plugCtl; if (!box) return; clear(box); box.hidden = !C2; if (!C2) return;
+    var hd = el('div', { class: 'k' }, 'Desk and TV power'); box.appendChild(hd);
+    var rows = el('div', { class: 'plrows' });
+    C2.plugs.forEach(function (q) {
+      var r = el('div', { class: 'plrow' }), l = el('div'); l.appendChild(el('b', null, q.name));
+      l.appendChild(el('span', { class: 'pill ' + (q.on === true ? 'on' : q.on === false ? '' : '') }, q.on === true ? 'On' : q.on === false ? 'Off' : 'Unknown'));
+      l.appendChild(el('span', { class: 'sub' }, q.w === null ? '' : ' ' + fmt(q.w, 0) + ' W'));
+      r.appendChild(l);
+      if (C2.owner) {
+        var bs = el('div', { class: 'plbtn' });
+        [[true, 'On'], [false, 'Off']].forEach(function (x) {
+          var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.disabled = q.on === x[0];
+          b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitch', [(window.__ACCESS__ || {}).key || '', q.name, x[0]], function () { b.textContent = 'Asked'; note.textContent = 'Asked GitHub to switch ' + q.name + ' ' + (x[0] ? 'on' : 'off') + '. It takes 1–2 minutes; pull down to refresh after that.'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); };
+          bs.appendChild(b);
+        });
+        r.appendChild(bs);
+      }
+      rows.appendChild(r);
+    });
+    box.appendChild(rows);
+    var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
+    var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
+    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: from ' + hmTxt(C2.offFrom) + ' and all weekend, they go off once all of them together draw under ' + C2.idleW + ' W for 20 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + '; earlier, press the plug\'s button.' + (C2.idle && C2.idle.steps ? ' Last 20 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
+    box.appendChild(note);
+    if (C2.log && C2.log.length) { var lg = el('div', { class: 'note' }, 'Lately: ' + C2.log.slice(-4).reverse().map(function (x) { return hhmm(x[0]) + ' ' + x[2] + ' (' + x[3] + ')'; }).join(' · ')); box.appendChild(lg); }
+    if (C2.results && C2.results.length) { var bad = C2.results.filter(function (x) { return x[3] === false; }).slice(-1)[0]; if (bad && Date.now() - bad[0] < 6 * 3600e3) box.appendChild(el('div', { class: 'note', style: 'color:var(--neg)' }, 'Last switch of ' + bad[1] + ' did not go through: ' + bad[4])); }
+  }
   function shRender2(S) {
+    try { shPlugs(S); } catch (ep) { /* the rest of the page still draws */ }
     var top = $('shTop'); clear(top);
     var L = S.latest, P = S.plan && !S.plan.error ? S.plan : null, A = Array.isArray(S.actual) ? S.actual : [], a0 = A.length && A[0].today ? A[0] : null;
     var curB = P && P.today ? P.today.blocks[P.nowBlock] : null;

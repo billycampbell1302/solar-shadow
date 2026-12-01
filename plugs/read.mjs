@@ -4,7 +4,9 @@
 //
 // READ-ONLY by construction: sign-in, the device list, the IoT-server look-up, GETs (thing list, a plug's usage, its reported state and
 // model), POSTs to a plug's usage carrying only get_energy_usage / get_current_power / get_energy_data / get_power_data (a time window only), and only the read requests get_energy_usage / get_current_power / get_device_usage / get_device_info or a model service named
-// get/query/read...energy|power with no inputs. Nothing that switches a plug (shadow writes, set_*, on/off services) passes the lock. Certificates ARE checked: public roots plus TP-Link's own CA chain
+// get/query/read...energy|power with no inputs. Nothing that switches a plug (set_*, on/off services) passes the lock, with ONE exception added 1 Dec 2026
+// at Billy's request: on/off for the plugs the app names in its request (its Settings list), never a plug whose name looks like a heater, dishwasher,
+// fridge or freezer, by the Tapo app's own call (PATCH /v1/things/{id}/shadows with {version, state:{desired:{on}}}), one plug at a time. Certificates ARE checked: public roots plus TP-Link's own CA chain
 // (tplink-ca-chain.pem from the GPL-3 project github.com/vicmiletsky/Tapo; tplink-cloud-server-ca.pem from the MIT project
 // github.com/yude/tplink-tapo-power-grafana-cloud, whose per-device server and headers are followed here). Protocol from github.com/piekstra/tplink-cloud-api (GPL-3).
 // Unofficial: if TP-Link changes it, the status says why and the app keeps going without plug readings.
@@ -71,7 +73,13 @@ const READ_METHODS = ['get_energy_usage', 'get_current_power', 'get_device_usage
 // The history reads may carry only a time window and an interval (numbers). Nothing else passes.
 export function readParamsOk(p) { return p === undefined || p === null || (typeof p === 'object' && !Array.isArray(p) && Object.keys(p).every(k => ['start_timestamp', 'end_timestamp', 'interval'].includes(k) && Number.isFinite(p[k]))); }
 export function serviceOk(id) { const l = String(id || '').toLowerCase(); return /^(get|query|read)/.test(l) && /(energy|power|usage|electric)/.test(l) && !/(set|switch|toggle|reboot|reset|upgrade|update|delete|bind|on_off|onoff)/.test(l); }
+// Plug switching: only through switchPlug(), which grants exactly one PATCH for one named, allowed plug, carrying only on/off.
+export const NEVER_SWITCH = /heat|dish|fridge|freez|boiler|pump|alarm|medical/i;
+let GRANT = null;
+export function switchAllowed(name, allow) { return typeof name === 'string' && Array.isArray(allow) && allow.includes(name) && !NEVER_SWITCH.test(name); }
+export function shadowBodyOk(b) { return !!b && Object.keys(b).length === 2 && Number.isFinite(b.version) && b.state && Object.keys(b.state).length === 1 && b.state.desired && Object.keys(b.state.desired).length === 1 && typeof b.state.desired.on === 'boolean'; }
 export function nbuOk(method, path, body) {
+  if (method === 'PATCH') { const m = path.match(/^\/v1\/things\/([A-Za-z0-9_%-]+)\/shadows$/); return !!m && !!GRANT && decodeURIComponent(m[1]) === GRANT.id && shadowBodyOk(body) && body.state.desired.on === GRANT.on; }
   if (method === 'GET') return /^\/v1\/things(\?page=0|\/[A-Za-z0-9_%-]+\/usage|\/shadows\?thingNames=[A-Za-z0-9_%-]+|\/models\/[A-Za-z0-9_%.:-]+)$/.test(path);
   if (method === 'POST' && /^\/v1\/things\/[A-Za-z0-9_%-]+\/usage$/.test(path)) return !!body && READ_METHODS.includes(body.method) && Object.keys(body).every(k => k === 'method' || k === 'params') && readParamsOk(body.params);
   if (method !== 'POST' || !/^\/v1\/things\/[A-Za-z0-9_%-]+\/services-sync$/.test(path) || !body) return false;
@@ -84,7 +92,7 @@ export function nbuOk(method, path, body) {
 }
 
 async function nbuReq(nbu, method, path, token, bodyObj) {
-  if (!nbuOk(method, path, bodyObj)) throw new Error('lock: ' + method + ' ' + path.replace(/[A-Za-z0-9]{20,}/g, '<id>') + ' is not a read');
+  if (!nbuOk(method, path, bodyObj)) throw new Error('lock: ' + method + ' ' + path.replace(/[A-Za-z0-9]{20,}/g, '<id>') + ' is not allowed');
   const r = await request(method, nbu.replace(/\/$/, '') + path, bodyObj ? JSON.stringify(bodyObj) : null, { Authorization: 'ut|' + token, 'app-cid': `app:${TAPO_APP}:${TERM}`, 'x-app-name': TAPO_APP, 'x-app-version': THING_VER, 'x-term-id': TERM, 'x-ospf': 'Android 15', 'x-net-type': 'wifi', 'x-strict': '0', 'x-locale': 'en_US', 'x-app-brand': 'TPLINK', Accept: 'application/json', 'User-Agent': `${TAPO_APP}/${THING_VER}(Pixel/;Android 15)` });
   if (r.code === 401 || r.code === 403) { const e = new Error('IoT server refused the token (HTTP ' + r.code + ')'); e.auth = true; throw e; }
   if (r.code !== 200) { const e = new Error('IoT server HTTP ' + r.code + (r.code === 408 || r.code === 504 ? ' (plug did not answer in time)' : ' ' + r.text.replace(/\[[^|\]]*\|?[^\]]*\]/g, '').slice(0, 120))); e.code = r.code; throw e; }
@@ -168,12 +176,32 @@ async function history(host, id, token, nowMs, name) {
   return out;
 }
 
+// The plug's reported on/off from its thing shadow (a read). null when it does not say.
+async function shadowOf(host, id, token) {
+  const sh = await nbuReq(host, 'GET', `/v1/things/shadows?thingNames=${enc(id)}`, token), x = (sh.shadows || [])[0] || {};
+  return { version: Number(x.version), on: typeof x.state?.reported?.on === 'boolean' ? x.state.reported.on : null };
+}
+// Switch one allowed plug on or off, as the Tapo app does, then read back what it reports.
+async function switchPlug(host, d, name, on, token, allow) {
+  if (!switchAllowed(name, allow)) throw new Error('not on the list of plugs the app may switch');
+  const s0 = await shadowOf(host, d.deviceId, token); if (!Number.isFinite(s0.version)) throw new Error('no shadow version to update');
+  if (s0.on === on) return { ok: true, on, note: 'already ' + (on ? 'on' : 'off') };
+  GRANT = { id: d.deviceId, on };
+  try { await nbuReq(host, 'PATCH', `/v1/things/${enc(d.deviceId)}/shadows`, token, { version: s0.version, state: { desired: { on } } }); } finally { GRANT = null; }
+  let s1 = null; for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 1500)); s1 = await shadowOf(host, d.deviceId, token); if (s1.on === on) break; }
+  return { ok: s1 && s1.on === on, on: s1 ? s1.on : null, note: s1 && s1.on === on ? 'done' : 'sent, plug has not confirmed yet' };
+}
+let CONTROL = { list: [], allow: [] }, CONTROL_LOG = [];
+
 async function readAll(token, list, nbu) {
   const plugs = []; let authFail = false, fails = [], infos = null, hosts = {};
   try { const t = await nbuReq(nbu, 'GET', '/v1/things?page=0', token); (t.data || t.things || t.list || []).forEach(th => { if (hostOk(th.appServerUrlV2)) hosts[th.thingName] = th.appServerUrlV2.replace(/\/$/, ''); }); } catch (e) { console.log('things list: ' + e.message); }
   for (const d of list) {
     const base = { name: plugName(d), model: d.deviceModel || '' }, host = hosts[d.deviceId] || nbu;
     if (host !== nbu) console.log(`${base.name}: device server ${host.replace(/^https:\/\//, '')}`);
+    const ctl = CONTROL.list.find(c => c.name === base.name);
+    if (ctl && !CONTROL.done?.[base.name]) { (CONTROL.done = CONTROL.done || {})[base.name] = 1; try { const sw = await switchPlug(host, d, base.name, ctl.on, token, CONTROL.allow); CONTROL_LOG.push([Date.now(), base.name, ctl.on, sw.ok, sw.note, ctl.why || '']); console.log(`${base.name}: switch ${ctl.on ? 'on' : 'off'}: ${sw.note}`); } catch (e) { CONTROL_LOG.push([Date.now(), base.name, ctl.on, false, String(e.message).slice(0, 120), ctl.why || '']); console.log(`${base.name}: switch failed: ${e.message}`); if (e.auth) { authFail = true; } } }
+    try { const sh = await shadowOf(host, d.deviceId, token); base.on = sh.on; } catch (e) { base.on = null; }
     try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); const hz = await history(host, d.deviceId, token, Date.now(), base.name); const lastW = Object.keys(hz.power).sort().map(k => hz.power[k]).pop(); plugs.push({ ...base, ...r, w: r.w !== null ? r.w : (lastW === undefined ? null : lastW), ok: true, via: 'usage', hz }); continue; }
     catch (e) {
       if (e.auth) { authFail = true; fails.push(base.name + ': ' + e.message); plugs.push({ ...base, w: null, todayKwh: null, monthKwh: null, ok: false, error: e.message }); continue; }
@@ -224,7 +252,8 @@ async function main() {
       delete p.hz;
     });
     fs.mkdirSync('live', { recursive: true });
-    fs.writeFileSync(OUT, JSON.stringify({ made: now, status, via: via || null, plugs: plugs || old.plugs || [], hist, hours, power, needCode: /(emailed a|emailed) verification code/.test(status) || undefined, mfa: /(emailed a|emailed) verification code/.test(status) ? old.mfa : undefined }));
+    const control = (old.control || []).concat(CONTROL_LOG).slice(-60);
+    fs.writeFileSync(OUT, JSON.stringify({ made: now, status, via: via || null, plugs: plugs || old.plugs || [], hist, hours, power, control, needCode: /(emailed a|emailed) verification code/.test(status) || undefined, mfa: /(emailed a|emailed) verification code/.test(status) ? old.mfa : undefined }));
     console.log(status);
   };
   if (!EMAIL || !PASSWORD) return save('Not set up: add TAPO_EMAIL and TAPO_PASSWORD as Actions secrets in the GitHub repo.');
@@ -235,8 +264,12 @@ async function main() {
   // 0. Tapo-app sign-in: the IoT server may relay plug readings only for this kind of session.
   let tapoTok = null;
   const fresh = ask.fresh && Date.now() - (ask.asked || 0) < 20 * 60e3;
+  if (Array.isArray(ask.control) && ask.control.length && Date.now() - (ask.asked || 0) < 20 * 60e3) {
+    CONTROL = { list: ask.control.filter(c => c && typeof c.name === 'string' && typeof c.on === 'boolean').slice(0, 6), allow: Array.isArray(ask.allow) ? ask.allow.filter(n => typeof n === 'string') : [] };
+  }
+  if (ask.control) { delete ask.control; fs.writeFileSync('live/plugs-request.json', JSON.stringify(ask)); }   // carried out once, never repeated
   // While no plug answers, try only every 6 hours (or when asked from the app), so TP-Link doesn't see a sign-in every hour for nothing.
-  if (!code && !fresh && !(old.plugs || []).some(p => p.ok) && old.made && Date.now() - old.made < 24 * 3600e3) { console.log("Plugs: last try found no readings; next try after 24 hours."); return; }
+  if (!code && !fresh && !CONTROL.list.length && !(old.plugs || []).some(p => p.ok) && old.made && Date.now() - old.made < 24 * 3600e3) { console.log("Plugs: last try found no readings; next try after 24 hours."); return; }
   if (!code && !fresh && old.mfa && Date.now() - old.mfa.at < 24 * 3600e3) notes.push('Tapo sign-in: waiting for the emailed verification code.');   // no new email every hour
   else try {
     const t = await tapoLogin(code, old.mfa);

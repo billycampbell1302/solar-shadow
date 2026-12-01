@@ -1603,7 +1603,7 @@ function settingsOnce_() {
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 
-function tick() { try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ } var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); washerCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
+function tick() { try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ } var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); plugCtlTick_(); washerCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
 function tickBody_() {
   try { ensureRescore_(); ensureLossFit_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
@@ -2378,9 +2378,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '372';
-var BUILD_ID = '6741850b15';
-var BUILD_TIME = '2026-12-01 11:43 UTC';
+var BUILD_NO = '373';
+var BUILD_ID = '9448a65c27';
+var BUILD_TIME = '2026-12-01 13:03 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3215,7 +3215,8 @@ function getSummerhouse(key) {
   var series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { var ph = plugHeat(r.t), ht = ph === null ? r.heat : ph; return [r.t, r.temp, r.out, ht ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
   var cache = weatherCache_(), fc = [];
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
-  return { configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
+  var plugCtl = null; try { plugCtl = plugCtlView_(); } catch (epc) { plugCtl = null; }
+  return { plugCtl: plugCtl, configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
     actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
@@ -6459,11 +6460,13 @@ function tapoCaptureSafe_() {
   try {
     tapoForgetOld_();
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime();
-    if (!ghConfigured_() || now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 15 * 60e3) return;   // with 10-minute readings: every 20 minutes
+    var waiting = now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 25 * 60e3;   // the app asked GitHub for a read (or a switch): look every reading
+    if (!ghConfigured_() || (!waiting && now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 15 * 60e3)) return;
     p.setProperty('TAPO_CHECK_AT', String(now));
     var lastMade = Number(p.getProperty('TAPO_LAST_MADE') || 0), copy = ghReadJson_(TAPO_COPY), rows = tapoRows_(copy, lastMade);
     if (copy && copy.made > lastMade) { try { plugIngest_(copy); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
     if (copy && copy.made) p.setProperty('TAPO_LAST_MADE', String(copy.made));
+    if (copy && copy.made) { var stx = { made: copy.made, plugs: {}, control: (copy.control || []).slice(-12) }; (copy.plugs || []).forEach(function (q) { if (q.ok) stx.plugs[q.name] = { on: q.on === undefined ? null : q.on, w: q.w }; }); p.setProperty('TAPO_STATE', JSON.stringify(stx)); }
     if (!rows.length) { p.setProperty('TAPO_CAPTURE_LAST', JSON.stringify({ t: now, made: copy && copy.made, rows: 0 })); return; }
     var sh = sheet_('Plugs'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'plug', 'power_w', 'today_kwh', 'month_kwh']);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 5).setValues(rows);
@@ -6862,6 +6865,97 @@ function heaterPowerMap_(fromMs) {
     (parseJson_(r[2], []) || []).forEach(function (w, i) { if (w !== null && w !== undefined) out[st + i * 300000] = Number(w) / 1000; });
   });
   return out;
+}
+
+/*
+ * Summerhouse desk and TV plugs: switched by the app (1 Dec 2026, at Billy's request), only the plugs named in PLUG_CONTROL, never a heater,
+ * dishwasher, fridge or freezer. Switching goes through the GitHub job (Google cannot reach TP-Link), so it takes 1-2 minutes.
+ * Presence comes from the plugs' own power: outside working hours (and all weekend), once all the named plugs together have drawn under
+ * PLUG_IDLE_W for 20 minutes, they are switched off. On working mornings they are switched on at PLUG_ON_AT; earlier, the plug's button.
+ */
+var PLUG_NEVER = /heat|dish|fridge|freez|boiler|pump|alarm|medical/i;
+
+function plugCtlCfg_() {
+  var names = String(prop_('PLUG_CONTROL', '') || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x && !PLUG_NEVER.test(x); }).slice(0, 4);
+  function hm(v, d) { var m = String(v || '').match(/^(\d{2}):(\d{2})$/); return m ? Number(m[1]) + Number(m[2]) / 60 : d; }
+  return { names: names, auto: String(prop_('PLUG_AUTO', 'false')) === 'true', onAt: hm(prop_('PLUG_ON_AT'), 8), offFrom: hm(prop_('PLUG_OFF_FROM'), 17), idleW: Number(prop_('PLUG_IDLE_W')) > 0 ? Number(prop_('PLUG_IDLE_W')) : 25 };
+}
+
+/** Pure: is nobody there? pw = { plug: { ms: W } } five-minute power; true when every 5-minute step in the 20 minutes up to endMs, added up over the plugs, is under idleW (at least 3 steps known). */
+function plugIdle_(pw, names, endMs, idleW) {
+  var steps = 0, max = 0;
+  for (var t = Math.floor(endMs / 300000) * 300000; t > endMs - 20 * 60e3; t -= 300000) {
+    var sum = 0, any = false; names.forEach(function (n) { var v = pw[n] && pw[n][t]; if (v !== undefined && v !== null) { sum += Number(v); any = true; } });
+    if (!any) continue; steps++; if (sum > max) max = sum;
+  }
+  return { idle: steps >= 3 && max < idleW, steps: steps, maxW: Math.round(max) };
+}
+
+/** Five-minute power per plug name since a time, from the PlugPower sheet: { plug: { ms: W } }. */
+function plugPowerSince_(fromMs) {
+  var out = {}, R = plugPowerRange_(localDate_(fromMs), localDate_(new Date().getTime()));
+  Object.keys(R).forEach(function (ds) { var st = dayStartMs_(ds); Object.keys(R[ds]).forEach(function (n) { (R[ds][n] || []).forEach(function (w, i) { if (w !== null && w !== undefined && st + i * 300000 >= fromMs) (out[n] = out[n] || {})[st + i * 300000] = Number(w); }); }); });
+  return out;
+}
+
+/** Ask the GitHub job to read the plugs now, and optionally switch some. control = [{name, on, why}]. */
+function plugAsk_(control, why) {
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), cfg = plugCtlCfg_(), body = { asked: now, fresh: true };
+  if (control && control.length) { body.control = control.filter(function (c) { return cfg.names.indexOf(c.name) >= 0 && !PLUG_NEVER.test(c.name); }); body.allow = cfg.names; if (!body.control.length) throw new Error('That plug is not on the list the app may switch'); }
+  ghWriteJson_(TAPO_ASK, body, why || 'Plugs request', true);
+  p.setProperty('PLUG_ASK_AT', String(now));
+  if (body.control) p.setProperty('PLUG_LAST_CTL', JSON.stringify({ at: now, list: body.control }));
+}
+
+/** Every reading: the automatic rules. Never throws. */
+function plugCtlTick_() {
+  try {
+    var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto || !ghConfigured_()) return;
+    var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), ds = localDate_(now);
+    var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
+    var wd = shWorkday_(ds, Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'u')), prop_('SH_DAYS_OFF', ''));
+    var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), last = parseJson_(p.getProperty('PLUG_LAST_CTL'), { at: 0 }), askAt = Number(p.getProperty('PLUG_ASK_AT') || 0);
+    var stateOf = function (n) { return st.plugs[n] ? st.plugs[n].on : null; };
+    // working mornings: on at PLUG_ON_AT (once a day)
+    if (wd && h >= cfg.onAt && h < cfg.onAt + 0.75 && p.getProperty('PLUG_ON_DONE') !== ds) {
+      var off = cfg.names.filter(function (n) { return stateOf(n) !== true; });
+      p.setProperty('PLUG_ON_DONE', ds);
+      if (off.length) { plugAsk_(off.map(function (n) { return { name: n, on: true, why: 'working day, ' + Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm') }; }), 'Plugs on (working day)'); plugLog_(now, off, true, 'working morning'); }
+      return;
+    }
+    var working = wd && h >= cfg.onAt && h < cfg.offFrom; if (working) return;
+    var onNow = cfg.names.filter(function (n) { return stateOf(n) !== false; }); if (!onNow.length) return;
+    if (now - last.at < 15 * 60e3) return;                                       // a switch is on its way
+    if (now - st.made > 12 * 60e3) { if (now - askAt > 10 * 60e3) plugAsk_(null, 'Plugs: anyone there?'); return; }
+    var idl = plugIdle_(plugPowerSince_(st.made - 30 * 60e3), cfg.names, st.made, cfg.idleW);
+    if (idl.idle) { plugAsk_(onNow.map(function (n) { return { name: n, on: false, why: 'nobody there: under ' + cfg.idleW + ' W for 20 minutes' }; }), 'Plugs off (nobody there)'); plugLog_(now, onNow, false, 'nobody there (' + idl.maxW + ' W at most for 20 min)'); }
+    else if (now - askAt > 10 * 60e3) plugAsk_(null, 'Plugs: anyone there?');   // in use: keep watching
+  } catch (e) { try { log_('WARN', 'Plug switching: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }
+}
+
+function plugLog_(t, names, on, why) {
+  var sh = sheet_('PlugControl'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'plugs', 'on', 'why', 'by']);
+  sh.appendRow([new Date(t), names.join(', '), on ? 'on' : 'off', why, 'app']);
+}
+
+/** The phone site's On / Off buttons (owner only). */
+function plugSwitch(key, name, on) {
+  requireView_(key); requireOwner_();
+  var cfg = plugCtlCfg_(), want = on === true || on === 'true', names = name === '*' ? cfg.names : [String(name)];
+  names.forEach(function (n) { if (cfg.names.indexOf(n) < 0) throw new Error(n + ' is not on the list the app may switch (Settings)'); });
+  plugAsk_(names.map(function (n) { return { name: n, on: want, why: 'button in the app' }; }), 'Plugs ' + (want ? 'on' : 'off') + ' (button)');
+  plugLog_(new Date().getTime(), names, want, 'button in the app');
+  return { asked: true, names: names, on: want };
+}
+
+/** For the Summerhouse page: the switched plugs now, the rules, and what was done lately. */
+function plugCtlView_() {
+  var cfg = plugCtlCfg_(); if (!cfg.names.length) return null;
+  var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {}, control: [] }), now = new Date().getTime();
+  var idl = null; try { idl = plugIdle_(plugPowerSince_(st.made - 30 * 60e3), cfg.names, st.made, cfg.idleW); } catch (e) { idl = null; }
+  var log = []; try { log = tailRows_('PlugControl', 5, 12).map(function (r) { return [r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), r[1], r[2], r[3]]; }); } catch (e2) { log = []; }
+  return { names: cfg.names, auto: cfg.auto, onAt: cfg.onAt, offFrom: cfg.offFrom, idleW: cfg.idleW, readAt: st.made, plugs: cfg.names.map(function (n) { var q = st.plugs[n] || {}; return { name: n, on: q.on === undefined ? null : q.on, w: q.w === undefined ? null : q.w }; }),
+    idle: idl, log: log, results: (st.control || []).slice(-6), owner: isOwner_(), pending: now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 4 * 60e3 };
 }
 
 
@@ -7402,7 +7496,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -7711,6 +7805,11 @@ var SETTINGS = [
   { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
   { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
   { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
+  { name: 'PLUG_CONTROL', label: 'Plugs the app may switch', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^[^,]{1,40}(,[^,]{1,40}){0,3}$', help: 'Tapo plug names exactly as in the Tapo app, separated by commas, e.g. Summerhouse desk,Summerhouse TV. Only these can be switched; anything named like a heater, dishwasher, fridge or freezer never can.' },
+  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'Outside working hours, the plugs above go off once they have been at standby power for 20 minutes, and come on again on working mornings.' },
+  { name: 'PLUG_ON_AT', label: 'On at (working days)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 08:00. Before this, press the plug\'s button or use the app.' },
+  { name: 'PLUG_OFF_FROM', label: 'Watch for nobody there from', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 17:00. From this time (and all weekend) the plugs go off once nobody is using them.' },
+  { name: 'PLUG_IDLE_W', label: 'Standby below (W)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^\\d{1,3}$', help: 'Default 25. All the plugs above together drawing less than this for 20 minutes means nobody is there.' },
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|BLEND|OURS)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only.' },
