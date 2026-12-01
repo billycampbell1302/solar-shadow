@@ -2394,9 +2394,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '378';
-var BUILD_ID = '5d35eefd5c';
-var BUILD_TIME = '2026-12-01 14:59 UTC';
+var BUILD_NO = '380';
+var BUILD_ID = '6ec555b0b6';
+var BUILD_TIME = '2026-12-01 16:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7041,7 +7041,7 @@ function presenceKey_() {
 /** Settings button (owner): the link to give URL Switch. */
 function plugPresenceLink() {
   requireOwner_();
-  return 'Paste this into URL Switch as the "on" link of a switch called Summerhouse presence (keep it private):\n' + ScriptApp.getService().getUrl() + '?presence=door&k=' + presenceKey_();
+  return 'Paste this into URL Switch as the ON URL of a switch called Summerhouse arrived (keep it private):\n' + ScriptApp.getService().getUrl() + '?presence=door&k=' + presenceKey_();
 }
 
 /** Switch all the named plugs on or off: through Alexa when its link is set (seconds), else the GitHub job. Returns how. */

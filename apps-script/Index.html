@@ -2160,7 +2160,7 @@
       { t: 'Everyday', n: ['testSolis', 'solisFields', 'tick', 'installTriggers'] },
       { t: 'Solar panels', n: ['swapStrings'], need: null },
       { t: 'Past days', n: ['solisHistoryLoad', 'restoreHistory', 'weatherActual', 'octopusDaysLoad'], need: null },
-      { t: 'Tapo plugs', n: ['tapoTest'] },
+      { t: 'Tapo plugs', n: ['tapoTest', 'plugPresenceLink'] },
       { t: 'Washing machine', n: ['washerTest'], need: null },
       { t: 'Zappi (charging history)', n: ['zappiNow'], need: 'ZAPPI_KEY' },
       { t: 'Cars (Tessie)', n: ['tessieNow'], need: 'TESSIE_TOKEN' },
@@ -2239,6 +2239,11 @@
         var qd = el('div', { style: 'background:#fff;padding:12px;display:inline-block;margin-top:8px;border-radius:8px' }); box.appendChild(qd);
         function drawQr() { try { new QRCode(qd, { text: qrText, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { qd.remove(); box.appendChild(el('pre', { class: 'out' }, 'Could not draw the QR code here. Make a QR code from this exact text with any QR generator and scan it in the Smart Life app:\n' + qrText)); } }
         if (window.QRCode) drawQr(); else { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = drawQr; sc.onerror = function () { qd.remove(); box.appendChild(el('pre', { class: 'out' }, 'The QR code library would not load. Make a QR code from this exact text with any QR generator and scan it in the Smart Life app:\n' + qrText)); }; document.head.appendChild(sc); }
+      } else if (a.name === 'plugPresenceLink' && typeof r.result === 'string') {
+        var pl = r.result.split('\n'), pu = pl[pl.length - 1]; box.appendChild(el('div', { class: 'sub' }, pl.slice(0, -1).join(' ')));
+        var pin = el('input', { type: 'text', readonly: 'readonly', 'aria-label': 'Presence link' }); pin.value = pu; pin.style.cssText = 'width:100%;margin-top:8px'; box.appendChild(pin);
+        var pcb = el('button', { class: 'btn', type: 'button', style: 'margin-top:8px' }, 'Copy link'); box.appendChild(pcb);
+        pcb.addEventListener('click', function () { function ok() { pcb.textContent = 'Copied'; } function sel() { pin.focus(); pin.select(); pin.setSelectionRange(0, pu.length); try { document.execCommand('copy'); ok(); } catch (e) { pcb.textContent = 'Select the link above and copy it'; } } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pu).then(ok, sel); else sel(); });
       } else box.appendChild(el('pre', { class: 'out' }, typeof r.result === 'string' ? r.result : JSON.stringify(r.result)));
       out.appendChild(box); gs('getSetup', [], renderSetup, function () {});
     }, function (e) { fin(); var box = el('div', { class: 'card', style: 'margin-top:10px' }); box.appendChild(el('pre', { class: 'out' }, e)); out.appendChild(box); });
@@ -2758,34 +2763,24 @@
   // Desk and TV plugs: on/off, power, the automatic rules and the On/Off buttons (owner only; switching goes through GitHub, 1-2 minutes)
   function shPlugs(S) {
     var box = $('shPlugs'), C2 = S && S.plugCtl; if (!box) return; clear(box); box.hidden = !C2; if (!C2) return;
-    var hd = el('div', { class: 'k' }, 'Desk and TV power'); box.appendChild(hd);
-    var rows = el('div', { class: 'plrows' });
-    C2.plugs.forEach(function (q) {
-      var r = el('div', { class: 'plrow' }), l = el('div'); l.appendChild(el('b', null, q.name));
-      l.appendChild(el('span', { class: 'pill ' + (q.on === true ? 'on' : q.on === false ? '' : '') }, q.on === true ? 'On' : q.on === false ? 'Off' : 'Unknown'));
-      l.appendChild(el('span', { class: 'sub' }, q.w === null ? '' : ' ' + fmt(q.w, 0) + ' W'));
-      r.appendChild(l);
-      if (C2.owner) {
-        var bs = el('div', { class: 'plbtn' });
-        [[true, 'On'], [false, 'Off']].forEach(function (x) {
-          var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.disabled = q.on === x[0];
-          b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitch', [(window.__ACCESS__ || {}).key || '', q.name, x[0]], function () { b.textContent = 'Asked'; note.textContent = 'Asked GitHub to switch ' + q.name + ' ' + (x[0] ? 'on' : 'off') + '. It takes 1–2 minutes; pull down to refresh after that.'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); };
-          bs.appendChild(b);
-        });
-        r.appendChild(bs);
-      }
-      rows.appendChild(r);
-    });
-    box.appendChild(rows);
+    box.appendChild(el('div', { class: 'k' }, 'Summerhouse plugs'));
+    var rows = el('div', { class: 'plrows' }), ps = C2.plugs || [];
+    var nOn = ps.filter(function (q) { return q.on === true; }).length, nOff = ps.filter(function (q) { return q.on === false; }).length;
+    var st = nOn === ps.length && ps.length ? 'On' : nOff === ps.length && ps.length ? 'Off' : nOn ? nOn + ' of ' + ps.length + ' on' : 'Unknown';
+    var wSum = ps.reduce(function (t, q) { return q.w === null || q.w === undefined ? t : (t || 0) + q.w; }, null);
+    var r = el('div', { class: 'plrow' }), l = el('div');
+    l.appendChild(el('span', { class: 'pill ' + (st === 'On' ? 'on' : '') }, st));
+    l.appendChild(el('span', { class: 'sub' }, (wSum === null ? '' : ' ' + fmt(wSum, 0) + ' W') + (C2.owner ? (C2.fast && C2.fast.on && C2.fast.off ? ' · through Alexa, seconds' : ' · through GitHub, 1–2 minutes') : '')));
+    r.appendChild(l);
     if (C2.owner) {
-      var both = el('div', { class: 'plrow' }), bl = el('div'); bl.appendChild(el('b', null, 'Both')); bl.appendChild(el('span', { class: 'sub' }, C2.fast && C2.fast.on ? ' through Alexa, seconds' : ' through GitHub, 1–2 minutes')); both.appendChild(bl);
       var bb = el('div', { class: 'plbtn' });
-      [[true, 'On'], [false, 'Off']].forEach(function (x) { var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitchAll', [(window.__ACCESS__ || {}).key || '', x[0]], function (r) { b.textContent = r && r.how === 'alexa' ? 'Done' : 'Asked'; note.textContent = r && r.how === 'alexa' ? 'Alexa is switching them ' + (x[0] ? 'on' : 'off') + ' now.' : 'Asked GitHub to switch them ' + (x[0] ? 'on' : 'off') + ' (1–2 minutes).'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); }; bb.appendChild(b); });
-      both.appendChild(bb); rows.appendChild(both);
+      [[true, 'On'], [false, 'Off']].forEach(function (x) { var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitchAll', [(window.__ACCESS__ || {}).key || '', x[0]], function (res) { b.disabled = false; b.textContent = x[1]; note.textContent = res && res.how === 'alexa' ? 'Alexa is switching them ' + (x[0] ? 'on' : 'off') + ' now.' : 'Asked GitHub to switch them ' + (x[0] ? 'on' : 'off') + ' (1–2 minutes).'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); }; bb.appendChild(b); });
+      r.appendChild(bb);
     }
+    rows.appendChild(r); box.appendChild(rows);
     var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
     var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
-    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: from ' + hmTxt(C2.offFrom) + ' and all weekend, they go off once all of them together draw under ' + C2.idleW + ' W for 20 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + '; earlier, press the plug\'s button.' + (C2.idle && C2.idle.steps ? ' Last 20 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
+    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: from ' + hmTxt(C2.offFrom) + ' and all weekend, they go off once all of them together draw under ' + C2.idleW + ' W for 20 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + '; earlier, press On or open the door.' + (C2.idle && C2.idle.steps ? ' Last 20 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
     box.appendChild(note);
     if (C2.presence && C2.presence.at && Date.now() - C2.presence.at < 24 * 3600e3) box.appendChild(el('div', { class: 'note' }, 'Someone came in at ' + hhmm(C2.presence.at) + ' (' + (C2.presence.src || 'door') + ', through Alexa).'));
     if (C2.log && C2.log.length) { var lg = el('div', { class: 'note' }, 'Lately: ' + C2.log.slice(-4).reverse().map(function (x) { return hhmm(x[0]) + ' ' + x[2] + ' (' + x[3] + ')'; }).join(' · ')); box.appendChild(lg); }
