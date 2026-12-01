@@ -2394,9 +2394,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '376';
-var BUILD_ID = '33ab3d9dab';
-var BUILD_TIME = '2026-12-01 14:54 UTC';
+var BUILD_NO = '378';
+var BUILD_ID = '5d35eefd5c';
+var BUILD_TIME = '2026-12-01 14:59 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3558,7 +3558,11 @@ function getBoot(key, fresh, force) {
 /** Run at the end of each background reading: keep the fast copies of the dashboard, today and the last few days ready, within a time budget. */
 function warmCaches_() {
   if (typeof CacheService === 'undefined') return;   // nowhere to keep the copies
-  var t0 = new Date().getTime();
+  var t0 = new Date().getTime(), C = CacheService.getScriptCache();
+  // Keep pages ready only while someone is using the app (opened in the last 2 hours): warming every 10 minutes all day cost about
+  // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
+  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 2 * 3600e3; };
+  if (!seen('seen_any')) return;
   try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
   if (new Date().getTime() - t0 > 60e3) return;
   try { dayGetCore_(null); } catch (e) {}
@@ -3571,7 +3575,8 @@ function warmCaches_() {
   }
   // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
   [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
-    if (new Date().getTime() - t0 > 100e3) return;
+    if (new Date().getTime() - t0 > 100e3 || !seen('seen_' + w[0])) return;            // only pages opened lately
+    try { if (cacheGetBig_(apiCacheKey_(w[0], w[1]))) return; } catch (ek) { /* build it */ }   // still ready: leave it
     try { REQ_OWNER_ = true; apiWarm_(w[0], w[1]); } catch (e) { /* the next request builds it */ } finally { REQ_OWNER_ = false; }
   });
 }
@@ -7621,7 +7626,7 @@ function ownerKeyOk_(key) {
 }
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
-var API_CACHE_S_ = { getSolarModel: 660, getSummerhouse: 150, getAppliances: 660, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // 660 s outlasts the 10-minute warm-up in the tick, so these are always ready
+var API_CACHE_S_ = { getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
 function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
@@ -7631,6 +7636,7 @@ function apiCall_(fn, args, ownerKey, noCache) {
     if (API_FUNCS_.indexOf(fn) < 0) throw new Error('Unknown call');
     REQ_OWNER_ = ownerKey ? ownerKeyOk_(ownerKey) : false;
     var a = Array.isArray(args) ? args : [], ttl = API_CACHE_S_[fn], r;
+    try { CacheService.getScriptCache().put('seen_' + fn, String(t0), 21600); CacheService.getScriptCache().put('seen_any', String(t0), 21600); } catch (es) { /* only used to decide what to keep ready */ }
     if (ttl) {
       requireView_(a[0]);
       var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);
