@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '99fa65838c', u = new URL(location.href);
+    var id = 'f3f4c9dfe1', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2271,10 +2271,12 @@
         function drawQr() { try { new QRCode(qd, { text: qrText, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { qd.remove(); box.appendChild(el('pre', { class: 'out' }, 'Could not draw the QR code here. Make a QR code from this exact text with any QR generator and scan it in the Smart Life app:\n' + qrText)); } }
         if (window.QRCode) drawQr(); else { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = drawQr; sc.onerror = function () { qd.remove(); box.appendChild(el('pre', { class: 'out' }, 'The QR code library would not load. Make a QR code from this exact text with any QR generator and scan it in the Smart Life app:\n' + qrText)); }; document.head.appendChild(sc); }
       } else if (a.name === 'plugPresenceLink' && typeof r.result === 'string') {
-        var pl = r.result.split('\n'), pu = pl[pl.length - 1]; box.appendChild(el('div', { class: 'sub' }, pl.slice(0, -1).join(' ')));
-        var pin = el('input', { type: 'text', readonly: 'readonly', 'aria-label': 'Presence link' }); pin.value = pu; pin.style.cssText = 'width:100%;margin-top:8px'; box.appendChild(pin);
-        var pcb = el('button', { class: 'btn', type: 'button', style: 'margin-top:8px' }, 'Copy link'); box.appendChild(pcb);
-        pcb.addEventListener('click', function () { function ok() { pcb.textContent = 'Copied'; } function sel() { pin.focus(); pin.select(); pin.setSelectionRange(0, pu.length); try { document.execCommand('copy'); ok(); } catch (e) { pcb.textContent = 'Select the link above and copy it'; } } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pu).then(ok, sel); else sel(); });
+        r.result.split('\n').forEach(function (line) {
+          if (!/^https:\/\//.test(line)) { box.appendChild(el('div', { class: 'sub', style: 'margin-top:8px' }, line)); return; }
+          var pin = el('input', { type: 'text', readonly: 'readonly', 'aria-label': 'Link' }); pin.value = line; pin.style.cssText = 'width:100%;margin-top:4px'; box.appendChild(pin);
+          var pcb = el('button', { class: 'btn', type: 'button', style: 'margin-top:6px' }, 'Copy link'); box.appendChild(pcb);
+          pcb.addEventListener('click', function () { function ok() { pcb.textContent = 'Copied'; } function sel() { pin.focus(); pin.select(); pin.setSelectionRange(0, line.length); try { document.execCommand('copy'); ok(); } catch (e) { pcb.textContent = 'Select the link above and copy it'; } } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(line).then(ok, sel); else sel(); });
+        });
       } else box.appendChild(el('pre', { class: 'out' }, typeof r.result === 'string' ? r.result : JSON.stringify(r.result)));
       out.appendChild(box); gs('getSetup', [], renderSetup, function () {});
     }, function (e) { fin(); var box = el('div', { class: 'card', style: 'margin-top:10px' }); box.appendChild(el('pre', { class: 'out' }, e)); out.appendChild(box); });

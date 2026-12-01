@@ -2394,9 +2394,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '380';
-var BUILD_ID = '6ec555b0b6';
-var BUILD_TIME = '2026-12-01 16:02 UTC';
+var BUILD_NO = '381';
+var BUILD_ID = '7ea68f8c52';
+var BUILD_TIME = '2026-12-01 16:20 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7041,7 +7041,8 @@ function presenceKey_() {
 /** Settings button (owner): the link to give URL Switch. */
 function plugPresenceLink() {
   requireOwner_();
-  return 'Paste this into URL Switch as the ON URL of a switch called Summerhouse arrived (keep it private):\n' + ScriptApp.getService().getUrl() + '?presence=door&k=' + presenceKey_();
+  var u = ScriptApp.getService().getUrl(), k = presenceKey_();
+  return 'In URL Switch, make a switch called Summerhouse arrived and paste these in. Keep them private.\nON URL:\n' + u + '?presence=door&k=' + k + '\nOFF URL:\n' + u + '?presence=reset&k=' + k;
 }
 
 /** Switch all the named plugs on or off: through Alexa when its link is set (seconds), else the GitHub job. Returns how. */
@@ -7066,6 +7067,7 @@ function presenceHook_(q) {
   var out = 'ok';
   try {
     if (String(q.k || '') !== presenceKey_()) return ContentService.createTextOutput('no');
+    if (/^(reset|off)$/i.test(String(q.presence || ''))) return ContentService.createTextOutput('ok');   // URL Switch's "off" link: nothing to do
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), src = String(q.presence || 'door').replace(/[^a-z0-9 _-]/gi, '').slice(0, 20) || 'door';
     p.setProperty('PRESENCE_AT', String(now)); p.setProperty('PRESENCE_SRC', src);
     var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto) return ContentService.createTextOutput('noted');
