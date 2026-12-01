@@ -2372,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '355';
-var BUILD_ID = '646d94cc1d';
-var BUILD_TIME = '2026-12-01 01:02 UTC';
+var BUILD_NO = '356';
+var BUILD_ID = 'aec7cfb6c8';
+var BUILD_TIME = '2026-12-01 08:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2854,7 +2854,10 @@ function tuyaCall_(path, params, sess, body) {
   if (/\/commands$/.test(path)) {
     var cm = path.match(/^\/v1\.1\/m\/thing\/([A-Za-z0-9]+)\/commands$/), cs = body && body.commands;
     var v0 = cs && cs[0] && typeof cs[0].value === 'number' ? (Math.abs(cs[0].value) > 60 ? cs[0].value / 10 : cs[0].value) : NaN;
-    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || cs[0].code !== 'temp_set' || !(v0 >= 5 && v0 <= 25) || params) throw new Error('READ-ONLY lock: the only change allowed is the summerhouse heater\'s target temperature, between 5 and 25°C');
+    var md = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_HEATER_MODES'), null);
+    var modeOk = !!(md && cs && cs.length === 1 && cs[0].code === md.code && /^(mode|work_mode|preset|preset_mode)$/.test(md.code) &&
+      (cs[0].value === md.comfort || cs[0].value === md.frost) && /comfort|anti|frost|manual|hot/i.test(String(cs[0].value)));
+    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
   } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
   if (/\/devices\/detail$/.test(path) && (!params || params.devIds !== prop_('TUYA_DEVICE_ID'))) throw new Error('READ-ONLY lock: only the configured heater may be read');
   var sm = path.match(/^\/v1\.1\/m\/life\/([A-Za-z0-9]+)\/specifications$/);
@@ -2915,7 +2918,7 @@ function summerhouseResend_() {
   (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); });
   if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature, so there is nothing safe to re-send');
   // When the heating plan is running, the wake-up carries the plan's temperature for now (ShPlan.gs); otherwise the heater's own target, unchanged.
-  var want = null; try { want = shPlanTargetNow_(); } catch (e) { want = null; }
+  var want = null; try { want = shPlanTargetNow_(); } catch (e) { want = null; }   // null in an Anti-frost block: re-send its own value, unchanged
   var v = want === null ? cur : Math.round(want * (Math.abs(cur) > 60 ? 10 : 1));
   tuyaCall_('/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands', null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: v }] });
   return v;
@@ -5416,7 +5419,7 @@ function stateShareBuild_(now) {
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
-  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0) }; } catch (e4) { o.Status = null; }
+  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
 }
 
@@ -6723,7 +6726,9 @@ function heaterPowerMap_(fromMs) {
  * ShPlan.gs - the summerhouse heating plan, and (only when SH_CONTROL is "on") the app setting the heater's target temperature to follow it.
  *
  * This is the ONE place the app changes anything. It can only set the target temperature (temp_set) of the ONE configured heater,
- * between 5 and 25 C, through the lock in Summerhouse.gs. Nothing else in the house, the inverter, the car or the charger is ever switched.
+ * between 5 and 25 C, and switch that heater between Comfort and Anti-frost, through the lock in Summerhouse.gs.
+ * When the heater lists an Anti-frost mode, the "off" parts of the plan use it (it heats only if the room falls to about 7 C) instead of
+ * holding the heater's lowest setting (12 C) on battery power. Nothing else in the house, the inverter, the car or the charger is ever switched.
  *
  * The plan (from the heat model fitted to the summerhouse readings, 30 Nov 2026):
  *   working days (Mon-Fri, not bank holidays or days listed in SH_DAYS_OFF):
@@ -6746,7 +6751,7 @@ var SH_BLOCKS = [
 ];
 // England and Wales bank holidays (gov.uk). Extra days off go in the SH_DAYS_OFF setting.
 var SH_BANK_HOLIDAYS = ['2026-12-25', '2026-12-28', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28'];
-var SH_OFF_C = 10, SH_SOAK_COLD_C = 24, SH_SOAK_MILD_C = 22, SH_MILD_LOW_C = 8, SH_MIN_C = 5, SH_MAX_C = 25;
+var SH_FROST_C = 7, SH_OFF_C = 10, SH_SOAK_COLD_C = 24, SH_SOAK_MILD_C = 22, SH_MILD_LOW_C = 8, SH_MIN_C = 5, SH_MAX_C = 25;
 // What the heat model expects per working day, by the day's mean outside temperature (C): heater kWh overnight and in the day with this plan,
 // and in the day when heating in the morning only (how it was run before). Averages of the two model fits (with and without heat from people).
 var SH_EST = { t: [2, 6, 10], night: [9.3, 9.15, 8.15], day: [3.2, 1.1, 0.3], before: [8.9, 6.85, 4.8] };
@@ -6814,12 +6819,12 @@ function shPlanOpts_() {
 /** The plan for a date: kept once fixed (from 6pm the evening before), so the page shows what will really be done. */
 function shPlanFor_(dateStr, nowMs) {
   var props = PropertiesService.getScriptProperties(), key = 'SH_PLAN_' + dateStr, saved = parseJson_(props.getProperty(key), null);
-  if (saved && saved.blocks) { saved.fixed = true; return shPlanClamp_(saved, shHeaterRange_()); }
+  if (saved && saved.blocks) { saved.fixed = true; return shPlanClamp_(saved, shHeaterRange_(), shHeaterModes_()); }
   var start = dayStartMs_(dateStr), wd = Number(Utilities.formatDate(new Date(start + 12 * 3600e3), CONFIG.tz, 'u'));
   var f = shForecastFor_(dateStr), plan = shPlanBuild_(dateStr, shWorkday_(dateStr, wd, prop_('SH_DAYS_OFF', '')), f.low, f.mean, shPlanOpts_());
   plan.made = nowMs;
   if (nowMs >= start - 6 * 3600e3) { props.setProperty(key, JSON.stringify(plan)); plan.fixed = true; } else plan.fixed = false;
-  return shPlanClamp_(plan, shHeaterRange_());
+  return shPlanClamp_(plan, shHeaterRange_(), shHeaterModes_());
 }
 
 /**
@@ -6835,6 +6840,24 @@ function shHeaterRangeFrom_(spec) {
   return { min: mn, max: mx, step: st };
 }
 
+/**
+ * Pure: the heater's Comfort and Anti-frost modes from its Smart Life specification: {code, comfort, frost}, or null if it lists no such pair.
+ * Tuya gives an Enum function such as mode with values {"range":["comfort","eco","anti_frost"]}.
+ */
+function shHeaterModesFrom_(spec) {
+  var out = null;
+  ((spec && spec.functions) || []).forEach(function (f) {
+    if (out || !f || !/^(mode|work_mode|preset|preset_mode)$/.test(f.code)) return;
+    var v = typeof f.values === 'string' ? parseJson_(f.values, null) : f.values, r = (v && v.range) || [];
+    var fr = r.filter(function (x) { return /anti.?frost|frost/i.test(String(x)); })[0], co = r.filter(function (x) { return /comfort|manual|hot/i.test(String(x)) && !/eco|frost/i.test(String(x)); })[0];
+    if (fr !== undefined && co !== undefined) out = { code: f.code, comfort: co, frost: fr };
+  });
+  return out;
+}
+
+/** The heater's Comfort/Anti-frost pair as last read, or null. */
+function shHeaterModes_() { return parseJson_(PropertiesService.getScriptProperties().getProperty('SH_HEATER_MODES'), null); }
+
 /** The heater's range as last read (kept for a week), else the lowest it has accepted after refusing a lower one, else null. */
 function shHeaterRange_() {
   var p = PropertiesService.getScriptProperties(), r = parseJson_(p.getProperty('SH_HEATER_RANGE'), null);
@@ -6846,9 +6869,10 @@ function shHeaterRange_() {
 /** Reads the heater's specification (read-only) at most once a week and keeps its target range. Never throws. */
 function shHeaterRangeRefresh_(nowMs) {
   var p = PropertiesService.getScriptProperties(), r = parseJson_(p.getProperty('SH_HEATER_RANGE'), null);
-  if (r && nowMs - (r.at || 0) < 7 * 86400e3) return r;
+  if (r && nowMs - (r.at || 0) < 7 * 86400e3 && p.getProperty('SH_HEATER_MODES') !== null) return r;
   try {
-    var x = shHeaterRangeFrom_(tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null));
+    var spec = tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null), x = shHeaterRangeFrom_(spec), md = shHeaterModesFrom_(spec);
+    p.setProperty('SH_HEATER_MODES', JSON.stringify(md));   // "null" when the heater lists no Anti-frost mode: the plan then holds the lowest setting
     if (x) { x.at = nowMs; p.setProperty('SH_HEATER_RANGE', JSON.stringify(x)); p.deleteProperty('SH_HEATER_MIN_TRY'); return x; }
   } catch (e) { /* keep what we had */ }
   return shHeaterRange_();
@@ -6861,14 +6885,23 @@ function shClampC_(c, range) {
   return Math.round(Math.max(SH_MIN_C, Math.min(SH_MAX_C, v)) * 10) / 10;
 }
 
-/** Pure: the plan with each block's temperature inside the heater's range; a raised block keeps what the plan wanted in `asked`. */
-function shPlanClamp_(plan, range) {
-  if (!plan || !plan.blocks || !range) return plan;
+/**
+ * Pure: the plan with each block's temperature inside the heater's range; a raised block keeps what the plan wanted in `asked`.
+ * With the heater's Anti-frost mode known (modes), the "off" blocks use it instead: frost = true, c = 7 (where Anti-frost starts heating).
+ */
+function shPlanClamp_(plan, range, modes) {
+  if (!plan || !plan.blocks) return plan;
   plan.blocks.forEach(function (b) {
+    if (modes && b.kind === 'off') {
+      if (!b.frost) { b.asked = b.asked !== undefined ? b.asked : b.c; b.c = SH_FROST_C; b.frost = true; b.why = 'Anti-frost: the heater only comes on if the room falls to about ' + SH_FROST_C + '°C'; }
+      return;
+    }
+    if (!range) return;
     var want = b.asked !== undefined ? b.asked : b.c, c = shClampC_(want, range);
     if (c !== want) { b.asked = want; b.c = c; if (!/lowest setting/.test(b.why || '')) b.why = (b.why ? b.why + '. ' : '') + 'The heater\'s lowest setting is ' + c + '°C'; }
   });
-  plan.heaterMin = range.min;
+  if (range) plan.heaterMin = range.min;
+  if (modes) plan.frostMode = true;
   return plan;
 }
 
@@ -6880,7 +6913,8 @@ function shControlOn_() { return String(prop_('SH_CONTROL', 'off')).toLowerCase(
 /** The heater's target as it reports it, in C, and the factor its numbers use (1, or 10 when it reports 205 for 20.5 C). */
 function shHeaterTarget_() {
   var cur = null, mode = null;
-  (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); if (/^(mode|work_mode|preset)$/.test(x.code)) mode = String(x.value); });
+  var md = shHeaterModes_();
+  (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); if (md ? x.code === md.code : /^(mode|work_mode|preset)$/.test(x.code)) mode = x.value; });
   if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature');
   var f = Math.abs(cur) > 60 ? 10 : 1;
   return { c: cur / f, factor: f, mode: mode };
@@ -6891,7 +6925,7 @@ function shPlanTargetNow_(nowMs) {
   if (!shControlOn_()) return null;
   var now = nowMs || new Date().getTime(), ds = localDate_(now);
   var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
-  var plan = shPlanFor_(ds, now); return plan.blocks[shBlockAt_(plan, h)].c;
+  var plan = shPlanFor_(ds, now), b = plan.blocks[shBlockAt_(plan, h)]; return b.frost ? null : b.c;
 }
 
 /**
@@ -6910,7 +6944,30 @@ function shControlTick_() {
   if (st.key !== key) st = { key: key, tries: 0, want: b.c, block: b.name };
   if (st.state === 'failed' && now - (st.at || 0) < 30 * 60e3) return;
   try {
-    var cur = shHeaterTarget_(); st.mode = cur.mode; st.seen = cur.c;
+    var cur = shHeaterTarget_(), md = shHeaterModes_(); st.mode = cur.mode; st.seen = cur.c;
+    var cmd = '/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands';
+    if (b.frost && md) {
+      // Anti-frost block: only the mode matters (the heater's own frost threshold does the rest)
+      if (cur.mode === md.frost) {
+        if (st.state !== 'holding') shLog_([new Date(now), ds, b.name, 'Anti-frost', cur.c, 'in Anti-frost']);
+        st.state = 'holding'; st.tries = 0; st.at = now; st.note = 'in Anti-frost (checked ' + Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm') + ')';
+      } else if (st.tries >= 3) {
+        st.state = 'failed'; st.at = now; st.tries = 0; st.note = 'the heater stayed in ' + cur.mode + ' after 3 tries; trying again in 30 minutes';
+        shLog_([new Date(now), ds, b.name, 'Anti-frost', cur.c, 'FAILED: ' + st.note]); log_('WARN', 'Summerhouse plan: ' + st.note);
+      } else {
+        tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: md.code, value: md.frost }] });
+        st.tries++; st.state = 'sent'; st.at = now; st.note = 'switched to Anti-frost (it was ' + cur.mode + ')';
+        shLog_([new Date(now), ds, b.name, 'Anti-frost', cur.c, 'switched to Anti-frost']);
+      }
+      props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+    }
+    if (md && cur.mode !== null && cur.mode !== md.comfort) {
+      // leaving Anti-frost (or anything else): back to Comfort first; the temperature is checked on the next reading
+      tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: md.code, value: md.comfort }] });
+      st.tries = (st.tries || 0) + 1; st.state = 'sent'; st.at = now; st.note = 'switched to Comfort (it was ' + cur.mode + ')';
+      shLog_([new Date(now), ds, b.name, b.c, cur.c, 'switched to Comfort']);
+      props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+    }
     if (Math.abs(cur.c - b.c) < 0.25) {
       if (st.state !== 'holding') shLog_([new Date(now), ds, b.name, b.c, cur.c, 'at plan temperature']);
       st.state = 'holding'; st.tries = 0; st.at = now; st.note = 'holding ' + b.c + '°C (checked ' + Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm') + ')';

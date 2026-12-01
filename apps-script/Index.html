@@ -2681,12 +2681,12 @@
     h.appendChild(pills);
     if (L) {
       var lo = 8, hi = 26, pos = function (c) { return Math.max(0, Math.min(100, (c - lo) / (hi - lo) * 100)) + '%'; };
-      var sc = el('div', { class: 'scale', role: 'img', 'aria-label': 'Room ' + fmt(L.temp, 1) + '°C' + (curB ? ', target ' + curB.c + '°C' : '') }), mk = el('div', { class: 'mk' }); mk.style.left = pos(lo);
-      if (curB) { var tg = el('div', { class: 'tg' }); tg.style.left = pos(curB.c); tg.appendChild(el('span', null, 'target ' + curB.c + '°')); sc.appendChild(tg); }
+      var sc = el('div', { class: 'scale', role: 'img', 'aria-label': 'Room ' + fmt(L.temp, 1) + '°C' + (curB ? (curB.frost ? ', Anti-frost' : ', target ' + curB.c + '°C') : '') }), mk = el('div', { class: 'mk' }); mk.style.left = pos(lo);
+      if (curB) { var tg = el('div', { class: 'tg' }); tg.style.left = pos(curB.c); tg.appendChild(el('span', null, curB.frost ? 'frost ' + curB.c + '°' : 'target ' + curB.c + '°')); sc.appendChild(tg); }
       sc.appendChild(mk); h.appendChild(sc);
       var sl = el('div', { class: 'scl' }); sl.appendChild(el('span', null, lo + '°')); sl.appendChild(el('span', null, hi + '°')); h.appendChild(sl);
       setTimeout(function () { mk.style.left = pos(L.temp); }, 60);
-      shRows(h, [curB ? ['Now: ' + curB.name.replace(/ \(.*\)$/, ''), curB.c + '°C', 'until ' + shHm(curB.to)] : null,
+      shRows(h, [curB ? ['Now: ' + curB.name.replace(/ \(.*\)$/, ''), (curB.frost ? 'Anti-frost' : curB.c + '°C'), 'until ' + shHm(curB.to)] : null,
         ['Outside', L.out === null || L.out === undefined ? '–' : fmt(L.out, 1) + '°C'], ['Last reading', ago(L.ageMin)]]);
     } else h.appendChild(el('div', { class: 'sub' }, 'No readings yet. One is saved every 10 minutes.'));
     top.appendChild(h);
@@ -2716,14 +2716,14 @@
       var pl = P[SH_DAYSEL], isT = SH_DAYSEL === 'today';
       box.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, shDayName(pl.date) + (isT ? '' : pl.fixed ? ' · planned from the 6pm forecast' : ' · provisional until 6pm today') + (pl.low !== null && pl.workday ? ' · night low ' + fmt(pl.low, 1) + '°C' : '')));
       var tl = el('div', { class: 'tl', role: 'img', 'aria-label': 'Plan for ' + shDayName(pl.date) });
-      pl.blocks.forEach(function (b) { var d = el('div', null, (b.to - b.from) >= 2 ? b.c + '°' : ''); d.style.width = ((b.to - b.from) / 24 * 100) + '%'; d.style.background = shTempColor(b.c); d.title = shHm(b.from) + '–' + shHm(b.to) + ': ' + b.c + '°C, ' + b.name; tl.appendChild(d); });
+      pl.blocks.forEach(function (b) { var d = el('div', null, (b.to - b.from) >= 2 ? (b.frost ? 'Frost' : b.c + '°') : ''); d.style.width = ((b.to - b.from) / 24 * 100) + '%'; d.style.background = shTempColor(b.c); d.title = shHm(b.from) + '–' + shHm(b.to) + ': ' + (b.frost ? 'Anti-frost' : b.c + '°C') + ', ' + b.name; tl.appendChild(d); });
       if (isT) { var hn = Number(hhmm(S.now).slice(0, 2)) + Number(hhmm(S.now).slice(3)) / 60, nw = el('div', { class: 'now' }); nw.style.left = (hn / 24 * 100) + '%'; tl.appendChild(nw); }
       box.appendChild(tl);
       var tx = el('div', { class: 'tlx' }); ['00:00', '06:00', '12:00', '18:00', '24:00'].forEach(function (t) { tx.appendChild(el('span', null, t)); }); box.appendChild(tx);
       if (!pl.workday) box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' }, 'Not a working day: 10°C frost protection all day. No heating cost.'));
       else {
         var ls = el('div', { class: 'blist' });
-        pl.blocks.forEach(function (b, i) { var r = el('div', { class: isT && i === P.nowBlock ? 'cur' : '' }); r.appendChild(el('div', { class: 't' }, shHm(b.from) + '–' + shHm(b.to))); r.appendChild(el('div', { class: 'c' }, b.c + '°C')); var d = el('div'); d.appendChild(el('div', null, b.name + (isT && i === P.nowBlock ? ' · now' : ''))); if (b.why) d.appendChild(el('div', { class: 'w' }, b.why)); r.appendChild(d); ls.appendChild(r); });
+        pl.blocks.forEach(function (b, i) { var r = el('div', { class: isT && i === P.nowBlock ? 'cur' : '' }); r.appendChild(el('div', { class: 't' }, shHm(b.from) + '–' + shHm(b.to))); r.appendChild(el('div', { class: 'c' }, b.frost ? 'Anti-frost' : b.c + '°C')); var d = el('div'); d.appendChild(el('div', null, b.name + (isT && i === P.nowBlock ? ' · now' : ''))); if (b.why) d.appendChild(el('div', { class: 'w' }, b.why)); r.appendChild(d); ls.appendChild(r); });
         box.appendChild(ls);
         var E2 = pl.est;
         if (E2) shRows(box, [['Expected cost', gbp(E2.costP), 'heating in the morning only: about ' + gbp(E2.beforeCostP)],
