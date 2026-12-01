@@ -2372,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '354';
-var BUILD_ID = '7951b90c1d';
-var BUILD_TIME = '2026-12-01 00:40 UTC';
+var BUILD_NO = '355';
+var BUILD_ID = '646d94cc1d';
+var BUILD_TIME = '2026-12-01 01:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7134,7 +7134,7 @@ function ownerKeyOk_(key) {
 }
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
-var API_CACHE_S_ = { getSolarModel: 300, getSummerhouse: 150, getAppliances: 300, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };
+var API_CACHE_S_ = { getSolarModel: 660, getSummerhouse: 150, getAppliances: 660, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // 660 s outlasts the 10-minute warm-up in the tick, so these are always ready
 function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
