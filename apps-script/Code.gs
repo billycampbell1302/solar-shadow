@@ -2372,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '352';
-var BUILD_ID = 'bb4d2ebf67';
-var BUILD_TIME = '2026-12-01 00:30 UTC';
+var BUILD_NO = '354';
+var BUILD_ID = '7951b90c1d';
+var BUILD_TIME = '2026-12-01 00:40 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5416,6 +5416,7 @@ function stateShareBuild_(now) {
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
+  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0) }; } catch (e4) { o.Status = null; }
   return o;
 }
 
@@ -6344,15 +6345,19 @@ function tapoCaptureSafe_() {
   try {
     tapoForgetOld_();
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime();
-    if (!ghConfigured_() || now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 20 * 60e3) return;
+    if (!ghConfigured_() || now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 15 * 60e3) return;   // with 10-minute readings: every 20 minutes
     p.setProperty('TAPO_CHECK_AT', String(now));
     var lastMade = Number(p.getProperty('TAPO_LAST_MADE') || 0), copy = ghReadJson_(TAPO_COPY), rows = tapoRows_(copy, lastMade);
     if (copy && copy.made > lastMade) { try { plugIngest_(copy); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
     if (copy && copy.made) p.setProperty('TAPO_LAST_MADE', String(copy.made));
-    if (!rows.length) return;
+    if (!rows.length) { p.setProperty('TAPO_CAPTURE_LAST', JSON.stringify({ t: now, made: copy && copy.made, rows: 0 })); return; }
     var sh = sheet_('Plugs'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'plug', 'power_w', 'today_kwh', 'month_kwh']);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 5).setValues(rows);
-  } catch (e) { /* no copy yet, or GitHub busy: next time */ }
+    PropertiesService.getScriptProperties().setProperty('TAPO_CAPTURE_LAST', JSON.stringify({ t: now, made: copy && copy.made, rows: rows.length }));
+  } catch (e) {
+    try { var P2 = PropertiesService.getScriptProperties(); P2.setProperty('TAPO_CAPTURE_LAST', JSON.stringify({ t: new Date().getTime(), err: String(e && e.message || e).slice(0, 200) }));
+      if (new Date().getTime() - Number(P2.getProperty('TAPO_WARN_AT') || 0) > 3600e3) { P2.setProperty('TAPO_WARN_AT', String(new Date().getTime())); log_('WARN', 'Tapo copy: ' + String(e && e.message || e).slice(0, 140)); } } catch (e2) { /* nothing more to do */ }
+  }
 }
 
 
@@ -6565,7 +6570,7 @@ function plugIngest_(copy) {
   function upsert(name, head, key, row) {
     var sh = sheet_(name); if (sh.getLastRow() === 0) sh.appendRow(head);
     var last = sh.getLastRow(), keys = last >= 2 ? sh.getRange(Math.max(2, last - 400), 1, Math.min(401, last - 1), 2).getValues() : [], base = Math.max(2, last - 400), at = -1;
-    keys.forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]); if (d === key[0] && String(k[1]) === key[1]) at = base + i; });
+    keys.forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]).replace(/^'/, ''); if (d === key[0] && String(k[1]) === key[1]) at = base + i; });
     if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
     n++;
   }
@@ -6588,7 +6593,7 @@ function plugIngest_(copy) {
 function plugPowerRow_(ds, plug) {
   var sh = sheet_('PlugPower'), last = sh.getLastRow(); if (last < 2) return null;
   var v = sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues(), out = null;
-  v.forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]); if (d === ds && String(r[1]) === plug) out = parseJson_(r[2], null); });
+  v.forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''); if (d === ds && String(r[1]) === plug) out = parseJson_(r[2], null); });
   return out;
 }
 
@@ -6596,7 +6601,7 @@ function plugPowerRow_(ds, plug) {
 function plugHoursRange_(from, to) {
   var sh = sheet_('PlugHours'), last = sh.getLastRow(), out = {}; if (last < 2) return out;
   sh.getRange(Math.max(2, last - 600), 1, Math.min(601, last - 1), 3).getValues().forEach(function (r) {
-    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]); if (d < from || d > to) return;
+    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''); if (d < from || d > to) return;
     var wh = parseJson_(r[2], null); if (!plugDayOk_(wh)) return;
     (out[d] = out[d] || {})[String(r[1])] = wh.map(function (v) { return v === null || v === undefined ? null : Math.round(Number(v)) / 1000; });
   });
@@ -6606,7 +6611,7 @@ function plugHoursRange_(from, to) {
 /** { plug: [288 W] } for one date, from PlugPower. */
 function plugPowerDay_(ds) {
   var sh = sheet_('PlugPower'), last = sh.getLastRow(), out = {}; if (last < 2) return out;
-  sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]); if (d === ds) out[String(r[1])] = parseJson_(r[2], null); });
+  sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''); if (d === ds) out[String(r[1])] = parseJson_(r[2], null); });
   return out;
 }
 
@@ -6809,11 +6814,61 @@ function shPlanOpts_() {
 /** The plan for a date: kept once fixed (from 6pm the evening before), so the page shows what will really be done. */
 function shPlanFor_(dateStr, nowMs) {
   var props = PropertiesService.getScriptProperties(), key = 'SH_PLAN_' + dateStr, saved = parseJson_(props.getProperty(key), null);
-  if (saved && saved.blocks) { saved.fixed = true; return saved; }
+  if (saved && saved.blocks) { saved.fixed = true; return shPlanClamp_(saved, shHeaterRange_()); }
   var start = dayStartMs_(dateStr), wd = Number(Utilities.formatDate(new Date(start + 12 * 3600e3), CONFIG.tz, 'u'));
   var f = shForecastFor_(dateStr), plan = shPlanBuild_(dateStr, shWorkday_(dateStr, wd, prop_('SH_DAYS_OFF', '')), f.low, f.mean, shPlanOpts_());
   plan.made = nowMs;
   if (nowMs >= start - 6 * 3600e3) { props.setProperty(key, JSON.stringify(plan)); plan.fixed = true; } else plan.fixed = false;
+  return shPlanClamp_(plan, shHeaterRange_());
+}
+
+/**
+ * Pure: the heater's own target range from its Smart Life specification: {min, max, step} in C, or null if it does not say.
+ * Tuya gives temp_set values as {min, max, scale, step}; scale 1 means tenths of a degree.
+ */
+function shHeaterRangeFrom_(spec) {
+  var f = ((spec && spec.functions) || []).filter(function (x) { return x && x.code === 'temp_set'; })[0];
+  var v = f ? (typeof f.values === 'string' ? parseJson_(f.values, null) : f.values) : null;
+  if (!v || !(Number(v.max) > Number(v.min))) return null;
+  var d = Math.pow(10, Number(v.scale) || 0), mn = Number(v.min) / d, mx = Number(v.max) / d, st = (Number(v.step) || 1) / d;
+  if (mx > 60) { mn /= 10; mx /= 10; st /= 10; }
+  return { min: mn, max: mx, step: st };
+}
+
+/** The heater's range as last read (kept for a week), else the lowest it has accepted after refusing a lower one, else null. */
+function shHeaterRange_() {
+  var p = PropertiesService.getScriptProperties(), r = parseJson_(p.getProperty('SH_HEATER_RANGE'), null);
+  if (r && r.min >= 0) return r;
+  var m = Number(p.getProperty('SH_HEATER_MIN_TRY') || 0);
+  return m > 0 ? { min: m, max: SH_MAX_C, step: 1, learned: true } : null;
+}
+
+/** Reads the heater's specification (read-only) at most once a week and keeps its target range. Never throws. */
+function shHeaterRangeRefresh_(nowMs) {
+  var p = PropertiesService.getScriptProperties(), r = parseJson_(p.getProperty('SH_HEATER_RANGE'), null);
+  if (r && nowMs - (r.at || 0) < 7 * 86400e3) return r;
+  try {
+    var x = shHeaterRangeFrom_(tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null));
+    if (x) { x.at = nowMs; p.setProperty('SH_HEATER_RANGE', JSON.stringify(x)); p.deleteProperty('SH_HEATER_MIN_TRY'); return x; }
+  } catch (e) { /* keep what we had */ }
+  return shHeaterRange_();
+}
+
+/** Pure: a plan temperature moved inside the heater's own range (and always inside 5-25 C). */
+function shClampC_(c, range) {
+  var v = Math.max(SH_MIN_C, Math.min(SH_MAX_C, c));
+  if (range) { v = Math.max(range.min, Math.min(range.max, v)); if (range.step > 0) v = Math.ceil(v / range.step - 1e-9) * range.step; }
+  return Math.round(Math.max(SH_MIN_C, Math.min(SH_MAX_C, v)) * 10) / 10;
+}
+
+/** Pure: the plan with each block's temperature inside the heater's range; a raised block keeps what the plan wanted in `asked`. */
+function shPlanClamp_(plan, range) {
+  if (!plan || !plan.blocks || !range) return plan;
+  plan.blocks.forEach(function (b) {
+    var want = b.asked !== undefined ? b.asked : b.c, c = shClampC_(want, range);
+    if (c !== want) { b.asked = want; b.c = c; if (!/lowest setting/.test(b.why || '')) b.why = (b.why ? b.why + '. ' : '') + 'The heater\'s lowest setting is ' + c + '°C'; }
+  });
+  plan.heaterMin = range.min;
   return plan;
 }
 
@@ -6849,6 +6904,7 @@ function shControlTick_() {
   if (!shControlOn_() || !summerhouseConfigured_()) return;
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), ds = localDate_(now);
   var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
+  shHeaterRangeRefresh_(now);
   var plan = shPlanFor_(ds, now), bi = shBlockAt_(plan, h), b = plan.blocks[bi], key = ds + '|' + bi;
   var st = parseJson_(props.getProperty('SH_CTRL'), {});
   if (st.key !== key) st = { key: key, tries: 0, want: b.c, block: b.name };
@@ -6869,6 +6925,13 @@ function shControlTick_() {
       shLog_([new Date(now), ds, b.name, b.c, cur.c, 'set']);
     }
   } catch (e) {
+    // Smart Life code 2008: the heater does not accept that value. Without a stated range, try one degree higher next time (never above 16 C).
+    if (/2008/.test(String(e.message)) && !parseJson_(props.getProperty('SH_HEATER_RANGE'), null) && b.c < 16) {
+      props.setProperty('SH_HEATER_MIN_TRY', String(Math.min(16, Math.floor(b.c) + 1)));
+      shLog_([new Date(now), ds, b.name, b.c, '', 'the heater refused ' + b.c + '°C; trying ' + Math.min(16, Math.floor(b.c) + 1) + '°C']);
+      st = { key: 'retry', tries: 0, at: now, state: 'retry', note: 'the heater refused ' + b.c + '°C, so trying a degree higher' };
+      props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+    }
     st.tries = (st.tries || 0) + 1; st.at = now; st.note = String(e.message).slice(0, 140);
     if (st.tries >= 3) { st.state = 'failed'; st.tries = 0; log_('WARN', 'Summerhouse plan: ' + st.note); shLog_([new Date(now), ds, b.name, b.c, '', 'FAILED: ' + st.note]); }
     else st.state = 'retry';
