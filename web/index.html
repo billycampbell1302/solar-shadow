@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '54f319c9cd', u = new URL(location.href);
+    var id = '358eab381a', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2799,10 +2799,17 @@
       rows.appendChild(r);
     });
     box.appendChild(rows);
+    if (C2.owner) {
+      var both = el('div', { class: 'plrow' }), bl = el('div'); bl.appendChild(el('b', null, 'Both')); bl.appendChild(el('span', { class: 'sub' }, C2.fast && C2.fast.on ? ' through Alexa, seconds' : ' through GitHub, 1–2 minutes')); both.appendChild(bl);
+      var bb = el('div', { class: 'plbtn' });
+      [[true, 'On'], [false, 'Off']].forEach(function (x) { var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitchAll', [(window.__ACCESS__ || {}).key || '', x[0]], function (r) { b.textContent = r && r.how === 'alexa' ? 'Done' : 'Asked'; note.textContent = r && r.how === 'alexa' ? 'Alexa is switching them ' + (x[0] ? 'on' : 'off') + ' now.' : 'Asked GitHub to switch them ' + (x[0] ? 'on' : 'off') + ' (1–2 minutes).'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); }; bb.appendChild(b); });
+      both.appendChild(bb); rows.appendChild(both);
+    }
     var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
     var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
     box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: from ' + hmTxt(C2.offFrom) + ' and all weekend, they go off once all of them together draw under ' + C2.idleW + ' W for 20 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + '; earlier, press the plug\'s button.' + (C2.idle && C2.idle.steps ? ' Last 20 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
     box.appendChild(note);
+    if (C2.presence && C2.presence.at && Date.now() - C2.presence.at < 24 * 3600e3) box.appendChild(el('div', { class: 'note' }, 'Someone came in at ' + hhmm(C2.presence.at) + ' (' + (C2.presence.src || 'door') + ', through Alexa).'));
     if (C2.log && C2.log.length) { var lg = el('div', { class: 'note' }, 'Lately: ' + C2.log.slice(-4).reverse().map(function (x) { return hhmm(x[0]) + ' ' + x[2] + ' (' + x[3] + ')'; }).join(' · ')); box.appendChild(lg); }
     if (C2.results && C2.results.length) { var bad = C2.results.filter(function (x) { return x[3] === false; }).slice(-1)[0]; if (bad && Date.now() - bad[0] < 6 * 3600e3) box.appendChild(el('div', { class: 'note', style: 'color:var(--neg)' }, 'Last switch of ' + bad[1] + ' did not go through: ' + bad[4])); }
   }

@@ -1603,9 +1603,25 @@ function settingsOnce_() {
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 
-function tick() { try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ } var r = jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); summerhouseSampleSafe_(); tapoCaptureSafe_(); plugCtlTick_(); washerCaptureSafe_(); try { warmCaches_(); } catch (e) {} return r; }
+/** Time one step of a reading (ms), so the slow ones can be found. Kept for the last 12 readings in TICK_PROFILE and shared in the state copy. */
+var PROF_ = null;
+function prof_(name, fn) { var t0 = new Date().getTime(); try { return fn(); } finally { if (PROF_) PROF_[name] = (PROF_[name] || 0) + new Date().getTime() - t0; } }
+function profSave_() {
+  try { var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('TICK_PROFILE'), []); all.push([new Date().getTime(), PROF_]); p.setProperty('TICK_PROFILE', JSON.stringify(all.slice(-12))); } catch (e) { /* timing is optional */ }
+  PROF_ = null;
+}
+
+function tick() {
+  PROF_ = {};
+  try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
+  var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
+  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_);
+  try { prof_('warm', warmCaches_); } catch (e) {}
+  profSave_();
+  return r;
+}
 function tickBody_() {
-  try { ensureRescore_(); ensureLossFit_(); } catch (e00) { /* a rescore problem must never stop a reading */ }
+  try { prof_('housekeeping', function () { ensureRescore_(); ensureLossFit_(); }); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
@@ -1613,7 +1629,7 @@ function tickBody_() {
   try {
     var now = new Date();
     var reading = null;
-    try { reading = readSolis_(); logReading_(now, reading); props.setProperty('FAILS', '0'); try { captureReading_(now, reading); } catch (ec) { log_('WARN', 'capture: ' + String(ec.message).slice(0, 120)); } }
+    try { reading = prof_('solis', readSolis_); prof_('save', function () { logReading_(now, reading); }); props.setProperty('FAILS', '0'); try { captureReading_(now, reading); } catch (ec) { log_('WARN', 'capture: ' + String(ec.message).slice(0, 120)); } }
     catch (e) { fail_('Solis read failed: ' + e.message); }
     // Record the reading as soon as it is saved, so "latest reading" is true even if planning below is slow or fails.
     if (reading) props.setProperty('LAST_READING', JSON.stringify({ time: now.toISOString(), m: reading.m }));
@@ -1622,17 +1638,17 @@ function tickBody_() {
     if (reading && reading.m.socPct !== null && slot !== lastSlot) {
       try {
         try { maybeRefreshPrices_(now); } catch (e2) { fail_('Price refresh failed: ' + e2.message); }
-        runPlan_(now, reading.m, reading.raw);
-        try { captureWeatherModels_(now); } catch (em) { log_('WARN', 'weather models: ' + String(em.message).slice(0, 120)); }
-        try { captureWeatherForecast_(now); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
+        prof_('plan', function () { runPlan_(now, reading.m, reading.raw); });
+        try { prof_('wxModels', function () { captureWeatherModels_(now); }); } catch (em) { log_('WARN', 'weather models: ' + String(em.message).slice(0, 120)); }
+        try { prof_('wxCopy', function () { captureWeatherForecast_(now); }); } catch (ew) { log_('WARN', 'weather copy: ' + String(ew.message).slice(0, 120)); }
         try { zappiCaptureIfDue_(now); } catch (ez) { log_('WARN', 'Zappi: ' + String(ez.message).slice(0, 120)); }
         try { tessieCaptureCars_(now); } catch (et) { log_('WARN', 'Tessie: ' + String(et.message).slice(0, 120)); }
-        try { stateShareIfDue_(now); } catch (es) { log_('WARN', 'state share: ' + String(es.message).slice(0, 120)); }
+        try { prof_('share', function () { stateShareIfDue_(now); }); } catch (es) { log_('WARN', 'state share: ' + String(es.message).slice(0, 120)); }
         try { captureWeatherActualIfDue_(now); } catch (ea) { log_('WARN', 'past weather: ' + String(ea.message).slice(0, 160)); }
         props.setProperty('LAST_PLAN_SLOT', String(slot));
       } catch (e3) { log_('ERROR', 'Planning failed (the reading itself was saved): ' + e3.message); }
     }
-    try { archiveBackfillIfDue_(new Date()); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
+    try { prof_('archive', function () { archiveBackfillIfDue_(new Date()); }); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
   } finally { lock.releaseLock(); }
 }
 
@@ -2378,9 +2394,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '373';
-var BUILD_ID = '9448a65c27';
-var BUILD_TIME = '2026-12-01 13:03 UTC';
+var BUILD_NO = '375';
+var BUILD_ID = 'dab172482b';
+var BUILD_TIME = '2026-12-01 13:28 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5487,7 +5503,7 @@ function stateShareBuild_(now) {
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
-  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
+  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
 }
 
@@ -6915,20 +6931,21 @@ function plugCtlTick_() {
     var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
     var wd = shWorkday_(ds, Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'u')), prop_('SH_DAYS_OFF', ''));
     var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), last = parseJson_(p.getProperty('PLUG_LAST_CTL'), { at: 0 }), askAt = Number(p.getProperty('PLUG_ASK_AT') || 0);
-    var stateOf = function (n) { return st.plugs[n] ? st.plugs[n].on : null; };
+    var fast = parseJson_(p.getProperty('PLUG_FAST'), null), stateOf = function (n) { return fast && fast.at > st.made ? fast.on : st.plugs[n] ? st.plugs[n].on : null; };
     // working mornings: on at PLUG_ON_AT (once a day)
     if (wd && h >= cfg.onAt && h < cfg.onAt + 0.75 && p.getProperty('PLUG_ON_DONE') !== ds) {
       var off = cfg.names.filter(function (n) { return stateOf(n) !== true; });
       p.setProperty('PLUG_ON_DONE', ds);
-      if (off.length) { plugAsk_(off.map(function (n) { return { name: n, on: true, why: 'working day, ' + Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm') }; }), 'Plugs on (working day)'); plugLog_(now, off, true, 'working morning'); }
+      if (off.length) plugSwitchAll_(true, 'working morning');
       return;
     }
     var working = wd && h >= cfg.onAt && h < cfg.offFrom; if (working) return;
     var onNow = cfg.names.filter(function (n) { return stateOf(n) !== false; }); if (!onNow.length) return;
     if (now - last.at < 15 * 60e3) return;                                       // a switch is on its way
+    if (now - Number(p.getProperty('PRESENCE_AT') || 0) < 20 * 60e3) return;     // the door opened in the last 20 minutes: someone is there
     if (now - st.made > 12 * 60e3) { if (now - askAt > 10 * 60e3) plugAsk_(null, 'Plugs: anyone there?'); return; }
     var idl = plugIdle_(plugPowerSince_(st.made - 30 * 60e3), cfg.names, st.made, cfg.idleW);
-    if (idl.idle) { plugAsk_(onNow.map(function (n) { return { name: n, on: false, why: 'nobody there: under ' + cfg.idleW + ' W for 20 minutes' }; }), 'Plugs off (nobody there)'); plugLog_(now, onNow, false, 'nobody there (' + idl.maxW + ' W at most for 20 min)'); }
+    if (idl.idle) plugSwitchAll_(false, 'nobody there (' + idl.maxW + ' W at most for 20 min)');
     else if (now - askAt > 10 * 60e3) plugAsk_(null, 'Plugs: anyone there?');   // in use: keep watching
   } catch (e) { try { log_('WARN', 'Plug switching: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }
 }
@@ -6955,7 +6972,60 @@ function plugCtlView_() {
   var idl = null; try { idl = plugIdle_(plugPowerSince_(st.made - 30 * 60e3), cfg.names, st.made, cfg.idleW); } catch (e) { idl = null; }
   var log = []; try { log = tailRows_('PlugControl', 5, 12).map(function (r) { return [r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), r[1], r[2], r[3]]; }); } catch (e2) { log = []; }
   return { names: cfg.names, auto: cfg.auto, onAt: cfg.onAt, offFrom: cfg.offFrom, idleW: cfg.idleW, readAt: st.made, plugs: cfg.names.map(function (n) { var q = st.plugs[n] || {}; return { name: n, on: q.on === undefined ? null : q.on, w: q.w === undefined ? null : q.w }; }),
-    idle: idl, log: log, results: (st.control || []).slice(-6), owner: isOwner_(), pending: now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 4 * 60e3 };
+    idle: idl, log: log, results: (st.control || []).slice(-6), owner: isOwner_(), pending: now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 4 * 60e3,
+    fast: { on: /^https:/.test(prop_('ALEXA_ON_URL', '')), off: /^https:/.test(prop_('ALEXA_OFF_URL', '')), last: parseJson_(p.getProperty('PLUG_FAST'), null) },
+    presence: { at: Number(p.getProperty('PRESENCE_AT') || 0) || null, src: p.getProperty('PRESENCE_SRC') || null } };
+}
+
+/*
+ * Instant switching and presence through Alexa (Virtual Smart Home skills), 1 Dec 2026:
+ *   app -> Alexa: opening ALEXA_ON_URL / ALEXA_OFF_URL (URL Routine Trigger) starts the Alexa routine that turns the desk and TV plugs on / off.
+ *   Alexa -> app: a routine on the summerhouse Ring door sensor turns on a URL Switch whose link is this app's ?presence=door&k=<key>.
+ * The app keeps the rules; Alexa only carries the messages. Without the links, switching falls back to the GitHub job (1-2 minutes).
+ */
+function presenceKey_() {
+  var p = PropertiesService.getScriptProperties(), k = p.getProperty('PRESENCE_KEY');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8); p.setProperty('PRESENCE_KEY', k); }
+  return k;
+}
+
+/** Settings button (owner): the link to give URL Switch. */
+function plugPresenceLink() {
+  requireOwner_();
+  return 'Paste this into URL Switch as the "on" link of a switch called Summerhouse presence (keep it private):\n' + ScriptApp.getService().getUrl() + '?presence=door&k=' + presenceKey_();
+}
+
+/** Switch all the named plugs on or off: through Alexa when its link is set (seconds), else the GitHub job. Returns how. */
+function plugSwitchAll_(on, why) {
+  var cfg = plugCtlCfg_(), url = prop_(on ? 'ALEXA_ON_URL' : 'ALEXA_OFF_URL', ''), p = PropertiesService.getScriptProperties(), now = new Date().getTime(), how = 'github';
+  if (!cfg.names.length) throw new Error('No plugs are named in Settings');
+  if (/^https:\/\//.test(url)) {
+    try { var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true }); if (r.getResponseCode() < 300) how = 'alexa'; } catch (e) { how = 'github'; }
+  }
+  if (how === 'alexa') p.setProperty('PLUG_FAST', JSON.stringify({ at: now, on: on }));
+  else plugAsk_(cfg.names.map(function (n) { return { name: n, on: on, why: why }; }), 'Plugs ' + (on ? 'on' : 'off'));
+  p.setProperty('PLUG_LAST_CTL', JSON.stringify({ at: now, list: cfg.names.map(function (n) { return { name: n, on: on }; }), how: how }));
+  plugLog_(now, cfg.names, on, why + (how === 'alexa' ? ' (Alexa)' : ' (GitHub)'));
+  return how;
+}
+
+/** The phone site's "Both on / Both off" buttons (owner only). */
+function plugSwitchAll(key, on) { requireView_(key); requireOwner_(); var w = on === true || on === 'true'; return { how: plugSwitchAll_(w, 'button in the app'), on: w }; }
+
+/** Alexa says someone came into the summerhouse (door opened). Records it, and switches the plugs on if they are off. Answers plain text. */
+function presenceHook_(q) {
+  var out = 'ok';
+  try {
+    if (String(q.k || '') !== presenceKey_()) return ContentService.createTextOutput('no');
+    var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), src = String(q.presence || 'door').replace(/[^a-z0-9 _-]/gi, '').slice(0, 20) || 'door';
+    p.setProperty('PRESENCE_AT', String(now)); p.setProperty('PRESENCE_SRC', src);
+    var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto) return ContentService.createTextOutput('noted');
+    var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), fast = parseJson_(p.getProperty('PLUG_FAST'), null);
+    var believedOn = fast && fast.at > st.made ? fast.on === true : cfg.names.every(function (n) { return st.plugs[n] && st.plugs[n].on === true; });
+    var lastOn = fast && fast.on ? fast.at : 0;
+    if (!believedOn && now - lastOn > 2 * 60e3) { plugSwitchAll_(true, 'someone came in (' + src + ')'); out = 'switched on'; }
+  } catch (e) { out = 'error'; try { log_('WARN', 'Presence: ' + String(e.message).slice(0, 120)); } catch (e2) { /* nothing more */ } }
+  return ContentService.createTextOutput(out);
 }
 
 
@@ -7485,6 +7555,7 @@ function requireView_(key) { if (!canView_(key)) throw new Error('Not allowed');
 function requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }
 
 function doGet(e) {
+  if (e && e.parameter && e.parameter.presence) return presenceHook_(e.parameter);   // Alexa (URL Switch): someone came into the summerhouse
   if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
@@ -7496,7 +7567,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -7810,6 +7881,8 @@ var SETTINGS = [
   { name: 'PLUG_ON_AT', label: 'On at (working days)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 08:00. Before this, press the plug\'s button or use the app.' },
   { name: 'PLUG_OFF_FROM', label: 'Watch for nobody there from', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 17:00. From this time (and all weekend) the plugs go off once nobody is using them.' },
   { name: 'PLUG_IDLE_W', label: 'Standby below (W)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^\\d{1,3}$', help: 'Default 25. All the plugs above together drawing less than this for 20 minutes means nobody is there.' },
+  { name: 'ALEXA_ON_URL', label: 'Alexa link: desk and TV on', group: 'Summerhouse desk and TV plugs (optional)', secret: true, pattern: '^https://\\S+$', help: 'From URL Routine Trigger (Virtual Smart Home): the link that starts the Alexa routine turning the desk and TV plugs on. Switching then takes seconds instead of 1-2 minutes.' },
+  { name: 'ALEXA_OFF_URL', label: 'Alexa link: desk and TV off', group: 'Summerhouse desk and TV plugs (optional)', secret: true, pattern: '^https://\\S+$', help: 'The same, for the routine turning them off.' },
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|BLEND|OURS)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only.' },
@@ -7819,6 +7892,7 @@ var SETTINGS = [
 ];
 
 var SETUP_ACTIONS = {
+  plugPresenceLink: { label: 'Show the Alexa presence link', help: 'The link to paste into URL Switch, so the summerhouse door (via an Alexa routine) tells the app someone came in. Keep it private.' },
   testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
   tick:        { label: 'Take a reading now', help: 'One read of the inverter, then a plan. Reads only.' },
   solisFields: { label: 'Show inverter field names', help: 'Lists the energy and power fields the inverter reports (names and values), so any total that shows a dash can be matched. Reads only.' },
@@ -7926,6 +8000,7 @@ function runSetupAction(name) {
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
     else if (name === 'summerhouseCapabilities') res = summerhouseCapabilities();
+    else if (name === 'plugPresenceLink') res = plugPresenceLink();
     else if (name === 'tuyaLoginStart') res = tuyaLoginStart();
     else if (name === 'tuyaLoginFinish') res = tuyaLoginFinish();
     else if (name === 'tuyaListDevices') res = tuyaListDevices();
