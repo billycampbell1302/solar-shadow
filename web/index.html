@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a1a5c1b568', u = new URL(location.href);
+    var id = '0bff812f68', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1448,7 +1448,19 @@
   var APC = { 'Summerhouse Heater': 'var(--ours)', 'Dish Washer': 'var(--solis)', 'Kettle': 'var(--perfect)', 'Airfryer': 'var(--predbat)' }, APD = null, APT = 0;
   function apCol(n) { return APC[n] || 'var(--warn)'; }
   function apName(n) { return n === 'Dish Washer' ? 'Dishwasher' : n === 'Summerhouse Heater' ? 'Summerhouse heater' : n; }
-  function loadAppl(force) { if (!force && Date.now() - APT < 4 * 60e3 && APD) return; APT = Date.now(); window.__quiet = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); }, function () { /* the card stays hidden */ }); } finally { window.__quiet = false; } }
+  function loadAppl(force) { if (!force && Date.now() - APT < 4 * 60e3 && APD) return; APT = Date.now(); window.__quiet = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); applFresh(); }, function () { /* the card stays hidden */ }); } finally { window.__quiet = false; } }
+  // Plug readings come from Tapo through GitHub, up to a couple of hours apart. When someone looks and they are over 20 minutes old,
+  // take in GitHub's newest copy or ask it for a fresh read (about 2 minutes), then redraw the card.
+  var APF = 0;
+  function applFresh(again) {
+    if (!again && Date.now() - APF < 5 * 60e3) return; APF = Date.now();
+    if (APD && APD.readAt && Date.now() - APD.readAt < 20 * 60e3) return;
+    window.__quiet = true;
+    try { gs('tapoFresh', [(window.__ACCESS__ || {}).key || ''], function (r) {
+      if (r && r.took) { window.__force = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); }, function () {}); } finally { window.__force = false; } }
+      else if (r && r.asked && !again) setTimeout(function () { applFresh(true); }, 150e3);
+    }, function () { /* readings stay as they are */ }); } finally { window.__quiet = false; }
+  }
   function renderAppl(A) {
     var sec = $('applSec'), box = $('applTop'); if (!sec || !box) return; clear(box);
     if (!A || !A.days || !A.days.length) { sec.hidden = true; return; }
@@ -1473,7 +1485,7 @@
       row.appendChild(nm); row.appendChild(bw); row.appendChild(v); c.appendChild(row);
       setTimeout(function () { bar.style.width = Math.max(2, t.kwh / mx * 100) + '%'; }, 60 + i * 70);
     });
-    c.appendChild(el('div', { class: 'note' }, 'Measured by the Tapo plugs, read every hour. Priced at the import rate in force when each ran (' + fmt(A.nightP, 1) + 'p overnight, ' + fmt(A.dayP, 1) + 'p in the day). Daytime use is often covered by the battery, which was filled at night, so this is a guide to the value rather than the money actually paid.'));
+    c.appendChild(el('div', { class: 'note' }, 'Measured by the Tapo plugs' + (A.readAt ? ', last read at ' + hhmm(A.readAt) + (Date.now() - A.readAt > 20 * 60e3 ? ' (fetching newer readings)' : '') : '') + '. Priced at the import rate in force when each ran (' + fmt(A.nightP, 1) + 'p overnight, ' + fmt(A.dayP, 1) + 'p in the day). Daytime use is often covered by the battery, which was filled at night, so this is a guide to the value rather than the money actually paid.'));
     box.appendChild(c);
     // 2. the dishwasher
     var D2 = A.dish || {}, runs = (D2.runs || []).slice().sort(function (a, b) { return b.startMs - a.startMs; }), w = el('div', { class: 'card' });

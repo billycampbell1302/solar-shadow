@@ -2372,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '356';
-var BUILD_ID = 'aec7cfb6c8';
-var BUILD_TIME = '2026-12-01 08:49 UTC';
+var BUILD_NO = '358';
+var BUILD_ID = '99412672a4';
+var BUILD_TIME = '2026-12-01 09:05 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2855,7 +2855,7 @@ function tuyaCall_(path, params, sess, body) {
     var cm = path.match(/^\/v1\.1\/m\/thing\/([A-Za-z0-9]+)\/commands$/), cs = body && body.commands;
     var v0 = cs && cs[0] && typeof cs[0].value === 'number' ? (Math.abs(cs[0].value) > 60 ? cs[0].value / 10 : cs[0].value) : NaN;
     var md = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_HEATER_MODES'), null);
-    var modeOk = !!(md && cs && cs.length === 1 && cs[0].code === md.code && /^(mode|work_mode|preset|preset_mode)$/.test(md.code) &&
+    var modeOk = !!(md && cs && cs.length === 1 && cs[0].code === md.code && !/^(switch|switch_1|child_lock)$/.test(md.code) && md.code !== 'temp_set' &&
       (cs[0].value === md.comfort || cs[0].value === md.frost) && /comfort|anti|frost|manual|hot/i.test(String(cs[0].value)));
     if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
   } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
@@ -5419,7 +5419,7 @@ function stateShareBuild_(now) {
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
-  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
+  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
 }
 
@@ -6363,6 +6363,29 @@ function tapoCaptureSafe_() {
   }
 }
 
+/**
+ * For the app, when someone opens it: plug readings as fresh as GitHub can make them. Reads only; switches nothing.
+ * If GitHub's copy is newer than ours, take it in now. If ours is still over 20 minutes old, ask GitHub for a fresh read
+ * (at most once every 20 minutes, and only when someone is looking, so the GitHub job's minutes are not used up).
+ * Returns { readAt, took, asked }.
+ */
+function tapoFresh(key) {
+  requireView_(key);
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), out = { readAt: Number(p.getProperty('TAPO_LAST_MADE') || 0), took: false, asked: false };
+  if (!ghConfigured_() || now - out.readAt < 20 * 60e3) return out;
+  var copy = null; try { copy = ghReadJson_(TAPO_COPY); } catch (e) { copy = null; }
+  if (copy && copy.made > out.readAt) {
+    p.deleteProperty('TAPO_CHECK_AT'); tapoCaptureSafe_();
+    out.readAt = Number(p.getProperty('TAPO_LAST_MADE') || 0); out.took = out.readAt >= copy.made;
+    if (out.took) { try { apiWarm_('getAppliances', [key, 8]); } catch (e1) { /* the next request rebuilds it */ } }
+  }
+  if (now - out.readAt > 20 * 60e3 && now - Number(p.getProperty('TAPO_FRESH_ASK') || 0) > 20 * 60e3) {
+    p.setProperty('TAPO_FRESH_ASK', String(now));
+    try { ghWriteJson_(TAPO_ASK, { asked: now, fresh: true }, 'Plugs request', true); out.asked = true; } catch (e2) { /* tried; the hourly read still comes */ }
+  }
+  return out;
+}
+
 
 // ======== Washer.gs ========
 /**
@@ -6688,7 +6711,7 @@ function getAppliances(key, days) {
   requireView_(key);
   var now = new Date().getTime(), today = localDate_(now), nd = Math.max(1, Math.min(14, Number(days) || 8)), from = localDate_(now - (nd - 1) * 86400e3);
   var H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { return importRate_(new Date(ms)); };
-  var out = { now: now, today: today, nightP: night, dayP: tariffAt_(today).day, days: [], dish: { runs: [] } };
+  var out = { now: now, today: today, nightP: night, dayP: tariffAt_(today).day, readAt: Number(PropertiesService.getScriptProperties().getProperty('TAPO_LAST_MADE') || 0) || null, days: [], dish: { runs: [] } };
   Object.keys(H).sort().reverse().forEach(function (ds) {
     var start = dayStartMs_(ds), house = plugHouseHours_(ds), hk = house ? house.reduce(function (a, b) { return a + (b || 0); }, 0) : null, plugs = [];
     Object.keys(H[ds]).forEach(function (name) { var v = plugValue_(H[ds][name], start, rateAt, night); v.name = name; v.hours = H[ds][name]; plugs.push(v); });
@@ -6847,7 +6870,7 @@ function shHeaterRangeFrom_(spec) {
 function shHeaterModesFrom_(spec) {
   var out = null;
   ((spec && spec.functions) || []).forEach(function (f) {
-    if (out || !f || !/^(mode|work_mode|preset|preset_mode)$/.test(f.code)) return;
+    if (out || !f || /^(switch|switch_1|child_lock|temp_unit_convert)$/.test(f.code)) return;
     var v = typeof f.values === 'string' ? parseJson_(f.values, null) : f.values, r = (v && v.range) || [];
     var fr = r.filter(function (x) { return /anti.?frost|frost/i.test(String(x)); })[0], co = r.filter(function (x) { return /comfort|manual|hot/i.test(String(x)) && !/eco|frost/i.test(String(x)); })[0];
     if (fr !== undefined && co !== undefined) out = { code: f.code, comfort: co, frost: fr };
@@ -6869,9 +6892,11 @@ function shHeaterRange_() {
 /** Reads the heater's specification (read-only) at most once a week and keeps its target range. Never throws. */
 function shHeaterRangeRefresh_(nowMs) {
   var p = PropertiesService.getScriptProperties(), r = parseJson_(p.getProperty('SH_HEATER_RANGE'), null);
-  if (r && nowMs - (r.at || 0) < 7 * 86400e3 && p.getProperty('SH_HEATER_MODES') !== null) return r;
+  if (r && nowMs - (r.at || 0) < 7 * 86400e3 && p.getProperty('SH_HEATER_SPEC') !== null) return r;
   try {
     var spec = tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null), x = shHeaterRangeFrom_(spec), md = shHeaterModesFrom_(spec);
+    // what the heater says it can be told (names and allowed values only), shared so its mode names can be checked
+    p.setProperty('SH_HEATER_SPEC', JSON.stringify(((spec && spec.functions) || []).map(function (f) { return [f.code, f.type, String(f.values || '').slice(0, 160)]; }).slice(0, 20)));
     p.setProperty('SH_HEATER_MODES', JSON.stringify(md));   // "null" when the heater lists no Anti-frost mode: the plan then holds the lowest setting
     if (x) { x.at = nowMs; p.setProperty('SH_HEATER_RANGE', JSON.stringify(x)); p.deleteProperty('SH_HEATER_MIN_TRY'); return x; }
   } catch (e) { /* keep what we had */ }
@@ -7181,7 +7206,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
