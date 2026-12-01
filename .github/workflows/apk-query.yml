@@ -29,7 +29,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: smali
-          key: smali-tapo-${{ hashFiles('base.apk') }}
+          key: smali-tapo-v1
       - name: Smali if not cached
         run: |
           [ -d smali ] && echo cached || { curl -sSL -o baksmali.jar https://github.com/baksmali/smali/releases/download/3.0.9/baksmali-3.0.9-fat-release.jar 2>/dev/null || curl -sSL -o baksmali.jar https://bitbucket.org/JesusFreke/smali/downloads/baksmali-2.5.2.jar; mkdir -p dex smali; cd dex && unzip -q ../base.apk 'classes*.dex' && cd ..; for d in dex/*.dex; do java -jar baksmali.jar d "$d" -o smali/$(basename $d .dex) || true; done; du -sh smali; }
