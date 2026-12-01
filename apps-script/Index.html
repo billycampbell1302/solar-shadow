@@ -1423,7 +1423,7 @@
   var APF = 0;
   function applFresh(again) {
     if (!again && Date.now() - APF < 5 * 60e3) return; APF = Date.now();
-    if (APD && APD.readAt && Date.now() - APD.readAt < 20 * 60e3) return;
+    if (APD && APD.readAt && Date.now() - APD.readAt < 3 * 60e3) return;
     window.__quiet = true;
     try { gs('tapoFresh', [(window.__ACCESS__ || {}).key || ''], function (r) {
       if (r && r.took) { window.__force = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); }, function () {}); } finally { window.__force = false; } }

@@ -2372,9 +2372,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '358';
-var BUILD_ID = '99412672a4';
-var BUILD_TIME = '2026-12-01 09:05 UTC';
+var BUILD_NO = '359';
+var BUILD_ID = '1ed903e0fa';
+var BUILD_TIME = '2026-12-01 09:23 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6365,14 +6365,14 @@ function tapoCaptureSafe_() {
 
 /**
  * For the app, when someone opens it: plug readings as fresh as GitHub can make them. Reads only; switches nothing.
- * If GitHub's copy is newer than ours, take it in now. If ours is still over 20 minutes old, ask GitHub for a fresh read
+ * If GitHub's copy is newer than ours (checked when ours is over 3 minutes old), take it in now. If ours is still over 20 minutes old, ask GitHub for a fresh read
  * (at most once every 20 minutes, and only when someone is looking, so the GitHub job's minutes are not used up).
  * Returns { readAt, took, asked }.
  */
 function tapoFresh(key) {
   requireView_(key);
   var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), out = { readAt: Number(p.getProperty('TAPO_LAST_MADE') || 0), took: false, asked: false };
-  if (!ghConfigured_() || now - out.readAt < 20 * 60e3) return out;
+  if (!ghConfigured_() || now - out.readAt < 3 * 60e3) return out;   // a newer copy is taken in whenever there is one; a fresh read is asked for only past 20 minutes
   var copy = null; try { copy = ghReadJson_(TAPO_COPY); } catch (e) { copy = null; }
   if (copy && copy.made > out.readAt) {
     p.deleteProperty('TAPO_CHECK_AT'); tapoCaptureSafe_();

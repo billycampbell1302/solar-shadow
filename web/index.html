@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '0bff812f68', u = new URL(location.href);
+    var id = 'd648a819a5', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1454,7 +1454,7 @@
   var APF = 0;
   function applFresh(again) {
     if (!again && Date.now() - APF < 5 * 60e3) return; APF = Date.now();
-    if (APD && APD.readAt && Date.now() - APD.readAt < 20 * 60e3) return;
+    if (APD && APD.readAt && Date.now() - APD.readAt < 3 * 60e3) return;
     window.__quiet = true;
     try { gs('tapoFresh', [(window.__ACCESS__ || {}).key || ''], function (r) {
       if (r && r.took) { window.__force = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); }, function () {}); } finally { window.__force = false; } }
