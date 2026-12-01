@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'f3f4c9dfe1', u = new URL(location.href);
+    var id = 'aac76e4045', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -977,7 +977,7 @@
       <div class="card" style="margin-top:10px"><div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="linkMake">Create a new link</button><button class="btn" type="button" id="linkDrop">Remove the link</button></div>
       <div id="linkOut" class="sub" style="margin-top:8px"></div></div></section>
     <section><h2>App</h2><div class="sub">Light or dark (Automatic follows the phone), and fetching the newest version.</div><div class="card" style="margin-top:10px"><button class="btn" type="button" id="themeBtn">Appearance</button> <button class="btn" type="button" id="reloadBtn">Get the latest version of the app</button></div></section>
-    <section><h2>Tools</h2><div class="sub">Nothing here can change the inverter or Solis AI. The only thing the app can ever change is the summerhouse heater's target temperature, and only while the heating plan is switched on.</div>
+    <section><h2>Tools</h2><div class="sub">Nothing here can change the inverter or Solis AI. The app can only change two things: the summerhouse heater's target temperature (while the heating plan is on) and on/off for the plugs named under Summerhouse desk and TV plugs.</div>
       <div class="card" style="margin-top:10px;padding-top:4px;padding-bottom:4px"><div id="actions"></div></div><div id="actOut"></div></section>
     <details class="setgrp"><summary>Fixed settings (in the code)</summary><div class="body"><div class="sub" style="margin:0 0 6px">Shown so you can check them. Ask for a change if any is wrong.</div><ul class="q" id="cfgList"></ul></div></details>
   </div>
