@@ -2378,9 +2378,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '371';
-var BUILD_ID = '5cf4bc578c';
-var BUILD_TIME = '2026-12-01 11:33 UTC';
+var BUILD_NO = '372';
+var BUILD_ID = '6741850b15';
+var BUILD_TIME = '2026-12-01 11:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3209,13 +3209,16 @@ function getSummerhouse(key) {
   if (!summerhouseConfigured_()) return { configured: false };
   var now = new Date().getTime(), rows = summerhouseRows_(now);
   var last = rows.length ? rows[rows.length - 1] : null, fit = thermalFit_(rows);
-  var since = now - 48 * 3600e3, series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { return [r.t, r.temp, r.out, r.heat ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
+  var since = now - 48 * 3600e3, pm = {}; try { pm = heaterPowerMap_(since - 3600e3); } catch (epm) { pm = {}; }
+  // heating bars from the heater plug's own 5-minute power where it was read (over 0.2 kW = heating), else the estimate from the room temperature
+  function plugHeat(t) { var s0 = Math.floor(t / 300000) * 300000, a = pm[s0], b = pm[s0 - 300000]; if (a === undefined && b === undefined) return null; return Math.max(a || 0, b || 0) > 0.2; }
+  var series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { var ph = plugHeat(r.t), ht = ph === null ? r.heat : ph; return [r.t, r.temp, r.out, ht ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
   var cache = weatherCache_(), fc = [];
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
   return { configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
-    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
 }
 
 
@@ -6743,6 +6746,16 @@ function plugHoursRange_(from, to) {
 }
 
 /** { plug: [288 W] } for one date, from PlugPower. */
+/** Five-minute watts per plug for a range of dates: { 'YYYY-MM-DD': { plug: [288] } }. One read of the sheet. */
+function plugPowerRange_(from, to) {
+  var sh = sheet_('PlugPower'), last = sh.getLastRow(), out = {}; if (last < 2) return out;
+  sh.getRange(Math.max(2, last - 300), 1, Math.min(301, last - 1), 3).getValues().forEach(function (r) {
+    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''); if (d < from || d > to) return;
+    var w = parseJson_(r[2], null); if (w) (out[d] = out[d] || {})[String(r[1])] = w;
+  });
+  return out;
+}
+
 function plugPowerDay_(ds) {
   var sh = sheet_('PlugPower'), last = sh.getLastRow(), out = {}; if (last < 2) return out;
   sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''); if (d === ds) out[String(r[1])] = parseJson_(r[2], null); });
@@ -6957,10 +6970,40 @@ function shEstScaleFrom_(days) {
   return { night: Math.round(f(an, en) * 100) / 100, day: Math.round(f(ad, ed) * 100) / 100, n: n };
 }
 
-/** Pure: a day's heater kWh split at the cheap window from its 24 hourly Wh (00:30-05:30 = half of hour 0, hours 1-4, half of hour 5). */
-function shSplitHours_(wh) {
-  var h = (wh || []).map(function (v) { return Number(v) || 0; }), night = (h[0] || 0) / 2 + (h[1] || 0) + (h[2] || 0) + (h[3] || 0) + (h[4] || 0) + (h[5] || 0) / 2, all = h.reduce(function (a, b) { return a + b; }, 0);
-  return { night: night / 1000, day: (all - night) / 1000 };
+/**
+ * Pure: one day of the heater from its plug. hk = 24 hourly kWh (the plug's own meter), pw = 288 five-minute watts (null where not read).
+ * Hours with all twelve 5-minute readings are split at 00:30 / 05:30 by when the power was drawn, and count as heating where it drew over onW;
+ * other hours fall back to half of hour 0 and half of hour 5 being in the cheap window, and heating time from the energy (1.85 kW heater).
+ * Returns { kwh, nightKwh, dayKwh, heatH, exact }.
+ */
+function shHeaterDay_(hk, pw, onW) {
+  var on = onW || 200, night = 0, day = 0, heatH = 0, exact = true;
+  for (var h = 0; h < 24; h++) {
+    var e = Number(hk && hk[h]) || 0, ws = pw ? pw.slice(h * 12, h * 12 + 12) : null;
+    var full = !!ws && ws.length === 12 && ws.every(function (v) { return v !== null && v !== undefined && !isNaN(Number(v)); });
+    if (full) {
+      var tot = ws.reduce(function (a, b) { return a + Number(b); }, 0);
+      for (var j = 0; j < 12; j++) { var m = h * 60 + j * 5, part = e * (tot > 0 ? Number(ws[j]) / tot : 1 / 12); if (m >= 30 && m < 330) night += part; else day += part; if (Number(ws[j]) > on) heatH += 5 / 60; }
+    } else {
+      if (e > 0.01) exact = false;
+      var nf = h === 0 || h === 5 ? 0.5 : h >= 1 && h <= 4 ? 1 : 0; night += e * nf; day += e * (1 - nf); heatH += e / 1.85;
+    }
+  }
+  return { kwh: night + day, nightKwh: night, dayKwh: day, heatH: heatH, exact: exact };
+}
+
+/** Pure: a day's heater kWh split at the cheap window from its 24 hourly kWh (no 5-minute readings). */
+function shSplitHours_(hk) { var d = shHeaterDay_(hk, null); return { night: d.nightKwh, day: d.dayKwh }; }
+
+/** The heater's measured days from its plug (hourly kWh and 5-minute power), from a date to another: { 'YYYY-MM-DD': {kwh, nightKwh, dayKwh, unsplitKwh, heatH, exact} }. */
+function shPlugExactDays_(from, to) {
+  var H = plugHoursRange_(from, to), Pw = plugPowerRange_(from, to), out = {};
+  Object.keys(H).forEach(function (ds) {
+    var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
+    var d = shHeaterDay_(H[ds][name], Pw[ds] ? Pw[ds][name] || null : null);
+    out[ds] = { kwh: d.kwh, nightKwh: d.nightKwh, dayKwh: d.dayKwh, unsplitKwh: 0, heatH: d.heatH, exact: d.exact, n: 24 };
+  });
+  return out;
 }
 
 /** The learned scales, worked out at most every 6 hours from the PlugHours and Summerhouse sheets. Never throws. */
@@ -6969,12 +7012,12 @@ function shEstScale_() {
   if (c && now - c.at < 6 * 3600e3) return c;
   var out = { night: 1, day: 1, n: 0, at: now };
   try {
-    var today = localDate_(now), from = localDate_(now - 21 * 86400e3), H = plugHoursRange_(from, localDate_(now - 86400e3)), temps = {};
+    var today = localDate_(now), from = localDate_(now - 21 * 86400e3), H = plugHoursRange_(from, localDate_(now - 86400e3)), temps = {}, EX = {}; try { EX = shPlugExactDays_(from, localDate_(now - 86400e3)); } catch (ex) { EX = {}; }
     tailRows_('Summerhouse', 5, 4000).forEach(function (r) { var t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), ds = localDate_(t), hr = Number(Utilities.formatDate(new Date(t), CONFIG.tz, 'H')); if (hr < 17 && r[4] !== '' && r[4] !== null) { var q = temps[ds] = temps[ds] || [0, 0]; q[0] += Number(r[4]); q[1]++; } });
     var days = [];
     Object.keys(H).forEach(function (ds) {
       if (ds >= today) return; var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
-      var sp = shSplitHours_(H[ds][name]), wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), CONFIG.tz, 'u')), t = temps[ds];
+      var sp = shSplitHours_(H[ds][name]); if (EX[ds]) sp = { night: EX[ds].nightKwh, day: EX[ds].dayKwh }; var wd = Number(Utilities.formatDate(new Date(dayStartMs_(ds) + 12 * 3600e3), CONFIG.tz, 'u')), t = temps[ds];
       days.push({ date: ds, workday: shWorkday_(ds, wd, prop_('SH_DAYS_OFF', '')), meanC: t && t[1] >= 10 ? t[0] / t[1] : null, night: sp.night, day: sp.day });
     });
     var f = shEstScaleFrom_(days); out.night = f.night; out.day = f.day; out.n = f.n;
@@ -7246,6 +7289,7 @@ function shActualDays_(rows, nowMs, days, opts) {
       var nShare = estKwh > 0 ? d.nightKwh / estKwh : 0;
       d.nightKwh = pg.nightKwh + pg.unsplitKwh * nShare; d.dayKwh = pg.dayKwh + pg.unsplitKwh * (1 - nShare);
       var sc = d.nightKwh + d.dayKwh > 0 ? pg.kwh / (d.nightKwh + d.dayKwh) : 1; d.nightKwh *= sc; d.dayKwh *= sc;
+      if (pg.heatH !== undefined && pg.heatH !== null) d.heatH = pg.heatH;
       measured = true;
     }
     return { date: ds, measured: measured, estKwh: Math.round(estKwh * 10) / 10, today: ds === localDate_(nowMs), workday: shWorkday_(ds, wd, o.daysOff || ''), nightKwh: Math.round(d.nightKwh * 10) / 10, dayKwh: Math.round(d.dayKwh * 10) / 10,
