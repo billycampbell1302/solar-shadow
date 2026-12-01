@@ -2378,9 +2378,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '362';
-var BUILD_ID = 'e096cfad97';
-var BUILD_TIME = '2026-12-01 10:47 UTC';
+var BUILD_NO = '364';
+var BUILD_ID = '575e4429b6';
+var BUILD_TIME = '2026-12-01 11:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7527,7 +7527,7 @@ function dashboardBuild_() {
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
       fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
       ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
-      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null };
+      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_p: o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
   out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
