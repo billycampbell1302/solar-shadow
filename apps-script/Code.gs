@@ -2518,9 +2518,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '401';
-var BUILD_ID = '1c802b0458';
-var BUILD_TIME = '2026-12-02 12:16 UTC';
+var BUILD_NO = '402';
+var BUILD_ID = '26f1b73ef9';
+var BUILD_TIME = '2026-12-02 12:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7301,13 +7301,13 @@ function plugCtlCfg_() {
 /** Pure: is nobody there? pw = { plug: { ms: W } } five-minute power; true when every 5-minute step in the PLUG_IDLE_MIN (30) minutes up to endMs, added up over
  *  the plugs, is under idleW (at least 5 steps known). A plug that reports nothing (-1) adds nothing. */
 var PLUG_IDLE_MIN = 30;
-function plugIdle_(pw, names, endMs, idleW) {
-  var steps = 0, max = 0;
-  for (var t = Math.floor(endMs / 300000) * 300000; t > endMs - PLUG_IDLE_MIN * 60e3; t -= 300000) {
+function plugIdle_(pw, names, endMs, idleW, minutes) {
+  var steps = 0, max = 0, M = minutes || PLUG_IDLE_MIN;
+  for (var t = Math.floor(endMs / 300000) * 300000; t > endMs - M * 60e3; t -= 300000) {
     var sum = 0, any = false; names.forEach(function (n) { var v = pw[n] && pw[n][t]; if (v !== undefined && v !== null) { sum += Number(v); any = true; } });
     if (!any) continue; steps++; if (sum > max) max = sum;
   }
-  return { idle: steps >= 5 && max < idleW, steps: steps, maxW: Math.round(max) };
+  return { idle: steps >= Math.max(3, M / 5 - 1) && max < idleW, steps: steps, maxW: Math.round(max) };
 }
 
 /** Five-minute power per plug name since a time, from the PlugPower sheet: { plug: { ms: W } }. */
@@ -7503,11 +7503,13 @@ function shInterp_(xs, ys, x) {
 function shPlanBuild_(dateStr, workday, low, mean, opts) {
   var o = opts || {}, morning = o.morningC || 19, afternoon = o.afternoonC || 16, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8;
   var soak = low !== null && low !== undefined && low >= SH_MILD_LOW_C ? SH_SOAK_MILD_C : SH_SOAK_COLD_C;
-  var blocks = (workday ? SH_BLOCKS : [{ from: 0, to: 24, kind: 'off', name: 'Day off: frost protection only' }]).map(function (b) {
+  var W = o.warm || null, base = workday ? SH_BLOCKS : (W && W.from <= 14 ? [SH_BLOCKS[0], SH_BLOCKS[1], { from: 5.5, to: 24, kind: 'off', name: 'Day off: frost protection' }] : [{ from: 0, to: 24, kind: 'off', name: 'Day off: frost protection only' }]);
+  var blocks = base.map(function (b) {
     var c = b.kind === 'soak' ? soak : b.kind === 'morning' ? morning : b.kind === 'afternoon' ? afternoon : SH_OFF_C, why = '';
     if (b.kind === 'soak') why = low === null || low === undefined ? 'No forecast yet, so the colder-night setting' : 'Forecast low ' + Math.round(low * 10) / 10 + '°C' + (soak === SH_SOAK_MILD_C ? ': a mild night, so a little lower' : ': the heater runs the whole cheap window');
     return { from: b.from, to: b.to, kind: b.kind, name: b.name, c: c, why: why };
   });
+  if (W) blocks = shOverlayWarm_(blocks, W);
   var est = null;
   if (workday) {
     var t = mean === null || mean === undefined ? (low === null || low === undefined ? null : low + 2) : mean;
@@ -7517,8 +7519,23 @@ function shPlanBuild_(dateStr, workday, low, mean, opts) {
       costP: Math.round(n * nightP + d * dayP), battPct: Math.round(d / usable * 100),
       learnedDays: es.n, beforeDayKwh: Math.round(b0 * 10) / 10, beforeCostP: Math.round(b0 * dayP), beforeBattPct: Math.round(b0 / usable * 100), usableKwh: Math.round(usable * 10) / 10 };
   }
-  return { date: dateStr, workday: workday, low: low === null || low === undefined ? null : Math.round(low * 10) / 10, blocks: blocks, est: est };
+  return { date: dateStr, workday: workday, warm: W ? { from: W.from, to: W.to, c: W.c, note: W.note || '' } : null, low: low === null || low === undefined ? null : Math.round(low * 10) / 10, blocks: blocks, est: est };
 }
+
+/** Pure: a booked warm spell laid over a day's blocks. It starts SH_WARM_LEAD_H earlier so the room is warm by the start, and never lowers a block. */
+var SH_WARM_LEAD_H = 1.5;
+function shOverlayWarm_(blocks, W) {
+  var a = Math.max(0, W.from - SH_WARM_LEAD_H), z = Math.min(24, W.to), out = [];
+  blocks.forEach(function (b) {
+    [[b.from, Math.min(b.to, a)], [Math.max(b.from, a), Math.min(b.to, z)], [Math.max(b.from, z), b.to]].forEach(function (r, i) {
+      if (r[1] - r[0] < 1e-9) return;
+      if (i === 1 && W.c > b.c) out.push({ from: r[0], to: r[1], kind: 'warm', name: 'Booked: warm' + (W.note ? ' for ' + W.note : '') + ' (' + shHm_(W.from) + '–' + shHm_(W.to) + ')', c: W.c, why: r[0] < W.from ? 'Warming up so it is ' + W.c + '°C by ' + shHm_(W.from) : '' });
+      else out.push(Object.assign({}, b, { from: r[0], to: r[1] }));
+    });
+  });
+  return out;
+}
+function shHm_(h) { var m = Math.round(h * 60); return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
 
 /** The forecast night low (00:30-05:30) and the mean 00:00-17:00 for a local date, from the weather copy we hold. */
 function shForecastFor_(dateStr) {
@@ -7618,7 +7635,8 @@ function shPlanFor_(dateStr, nowMs) {
   var props = PropertiesService.getScriptProperties(), key = 'SH_PLAN_' + dateStr, saved = parseJson_(props.getProperty(key), null);
   if (saved && saved.blocks) { saved.fixed = true; return shPlanClamp_(saved, shHeaterRange_(), shHeaterModes_()); }
   var start = dayStartMs_(dateStr), wd = Number(Utilities.formatDate(new Date(start + 12 * 3600e3), CONFIG.tz, 'u'));
-  var f = shForecastFor_(dateStr), plan = shPlanBuild_(dateStr, shWorkday_(dateStr, wd, prop_('SH_DAYS_OFF', '')), f.low, f.mean, shPlanOpts_());
+  var o = shPlanOpts_(); o.warm = shWarmFor_(dateStr);
+  var f = shForecastFor_(dateStr), plan = shPlanBuild_(dateStr, shWorkday_(dateStr, wd, prop_('SH_DAYS_OFF', '')), f.low, f.mean, o);
   plan.made = nowMs;
   if (nowMs >= start - 6 * 3600e3) { props.setProperty(key, JSON.stringify(plan)); plan.fixed = true; } else plan.fixed = false;
   return shPlanClamp_(plan, shHeaterRange_(), shHeaterModes_());
@@ -7724,7 +7742,9 @@ function shPlanTargetNow_(nowMs) {
   if (!shControlOn_()) return null;
   var now = nowMs || new Date().getTime(), ds = localDate_(now);
   var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
-  var plan = shPlanFor_(ds, now), b = plan.blocks[shBlockAt_(plan, h)]; return b.frost ? null : b.c;
+  var plan = shPlanFor_(ds, now), b = plan.blocks[shBlockAt_(plan, h)]; if (b.frost) return null;
+  var e = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_EMPTY'), null);   // decided by the control tick
+  return e && e.empty && e.key === ds + '|' + b.kind && now - e.at < 20 * 60e3 ? Math.min(b.c, shNum_('SH_EMPTY_C', 15)) : b.c;
 }
 
 /**
@@ -7739,6 +7759,9 @@ function shControlTick_() {
   var h = Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'm')) / 60;
   shHeaterRangeRefresh_(now);
   var plan = shPlanFor_(ds, now), bi = shBlockAt_(plan, h), b = plan.blocks[bi], key = ds + '|' + bi;
+  var em = shEmptyNow_(plan, b, now), emC = shNum_('SH_EMPTY_C', 15);
+  props.setProperty('SH_EMPTY', JSON.stringify({ empty: em.empty, why: em.why, key: ds + '|' + b.kind, at: now }));
+  if (em.empty && b.c > emC) { b = Object.assign({}, b, { c: emC, name: b.name + ' (nobody in)' }); key += '|empty'; }
   var st = parseJson_(props.getProperty('SH_CTRL'), {});
   if (st.key !== key) st = { key: key, tries: 0, want: b.c, block: b.name };
   if (st.state === 'failed' && now - (st.at || 0) < 30 * 60e3) return;
@@ -7801,7 +7824,9 @@ function shPlanView_(nowMs) {
   var today = localDate_(nowMs), tomorrow = localDate_(dayStartMs_(today) + 36 * 3600e3);
   var h = Number(Utilities.formatDate(new Date(nowMs), CONFIG.tz, 'H')) + Number(Utilities.formatDate(new Date(nowMs), CONFIG.tz, 'm')) / 60;
   var p0 = shPlanFor_(today, nowMs), p1 = shPlanFor_(tomorrow, nowMs);
+  var em = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_EMPTY'), null);
   return { control: shControlOn_(), today: p0, tomorrow: p1, nowBlock: shBlockAt_(p0, h), last: parseJson_(PropertiesService.getScriptProperties().getProperty('SH_CTRL'), null),
+    empty: em && em.empty && nowMs - em.at < 25 * 60e3 ? { why: em.why, c: shNum_('SH_EMPTY_C', 15) } : null, warmDays: shWarmDays_().filter(function (x) { return x.date >= today; }), emptyC: shNum_('SH_EMPTY_C', 15),
     fixAt: '18:00', morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16) };
 }
 
@@ -7879,6 +7904,61 @@ function shActualDays_(rows, nowMs, days, opts) {
 
 /** One line in the ShControl tab (its header is written first if the tab is new). */
 function shLog_(row) { var sh = sheet_('ShControl'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'date', 'block', 'wanted_c', 'heater_was_c', 'result']); sh.appendRow(row); }
+
+
+/** Booked warm spells (the owner adds them on the Summerhouse page): [{date, from, to, c, note}], hours as numbers. A booking makes that day warm even on a day off. */
+function shWarmDays_() { var a = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_WARM_DAYS'), []); return Array.isArray(a) ? a : []; }
+function shWarmFor_(dateStr) { var w = shWarmDays_().filter(function (x) { return x.date === dateStr; })[0]; return w || null; }
+/** Pure: check and tidy one booking. Throws a plain message when something is wrong. */
+function shWarmClean_(date, from, to, c, note, todayStr) {
+  date = String(date || '').trim(); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Pick a date');
+  if (date < todayStr) throw new Error('That date has passed');
+  from = Number(from); to = Number(to); c = Number(c);
+  if (!(from >= 0 && from < 24 && to > from && to <= 24)) throw new Error('The end time must be after the start time');
+  if (!(c >= 12 && c <= 25)) throw new Error('Pick a temperature between 12 and 25°C');
+  return { date: date, from: Math.round(from * 2) / 2, to: Math.round(to * 2) / 2, c: Math.round(c * 2) / 2, note: String(note || '').replace(/[^\w ,.'&-]/g, '').slice(0, 40) };
+}
+function shWarmAdd(key, date, from, to, c, note) {
+  requireView_(key); requireOwner_();
+  var now = new Date().getTime(), w = shWarmClean_(date, from, to, c, note, localDate_(now)), list = shWarmDays_().filter(function (x) { return x.date !== w.date && x.date >= localDate_(now); });
+  list.push(w); list.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  var p = PropertiesService.getScriptProperties(); p.setProperty('SH_WARM_DAYS', JSON.stringify(list.slice(0, 30))); p.deleteProperty('SH_PLAN_' + w.date);   // the day's plan is made again with the booking
+  try { cacheDropBig_('api_getSummerhouse'); } catch (e) { /* none */ }
+  return { warmDays: list };
+}
+function shWarmRemove(key, date) {
+  requireView_(key); requireOwner_();
+  var list = shWarmDays_().filter(function (x) { return x.date !== String(date); }), p = PropertiesService.getScriptProperties();
+  p.setProperty('SH_WARM_DAYS', JSON.stringify(list)); p.deleteProperty('SH_PLAN_' + String(date));
+  return { warmDays: list };
+}
+
+/**
+ * Nobody in on a working day: when the desk plugs have been at standby for SH_EMPTY_MIN minutes and the door has not opened in that time
+ * (from 09:30, so there is time to arrive), the heater holds SH_EMPTY_C instead of the plan's morning or afternoon temperature, until the
+ * plugs are in use or the door opens. Never on a booked warm spell (the desk plugs say nothing about a dinner), never at night.
+ * Returns { empty, why } and asks GitHub for fresh plug readings when they are old. Pure part: shEmptyDecide_.
+ */
+var SH_EMPTY_MIN = 90, SH_EMPTY_FROM_H = 9.5;
+function shEmptyDecide_(b, workday, h, idle, freshMs, presenceAgoMs) {
+  if (!workday || !b || (b.kind !== 'morning' && b.kind !== 'afternoon') || h < SH_EMPTY_FROM_H) return { empty: false, why: '' };
+  if (presenceAgoMs !== null && presenceAgoMs < SH_EMPTY_MIN * 60e3) return { empty: false, why: 'the door opened ' + Math.round(presenceAgoMs / 60e3) + ' min ago' };
+  if (freshMs === null || freshMs > 25 * 60e3) return { empty: false, why: 'plug readings are old' };
+  if (!idle || !idle.idle) return { empty: false, why: idle ? 'desk in use (' + idle.maxW + ' W)' : '' };
+  return { empty: true, why: 'nobody in: desk plugs at standby (' + idle.maxW + ' W at most) and the door shut for ' + SH_EMPTY_MIN + ' minutes' };
+}
+function shEmptyNow_(plan, b, nowMs) {
+  try {
+    var cfg = plugCtlCfg_(); if (!cfg.names.length) return { empty: false, why: '' };
+    var h = hourOf_(new Date(nowMs)); if (!plan.workday || !b || (b.kind !== 'morning' && b.kind !== 'afternoon') || h < SH_EMPTY_FROM_H) return { empty: false, why: '' };
+    var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0 }), pres = Number(p.getProperty('PRESENCE_AT') || 0);
+    var idle = st.made ? plugIdle_(plugPowerSince_(st.made - (SH_EMPTY_MIN + 10) * 60e3), cfg.names, st.made, cfg.idleW, SH_EMPTY_MIN) : null;
+    var r = shEmptyDecide_(b, plan.workday, h, idle, st.made ? nowMs - st.made : null, pres ? nowMs - pres : null);
+    // old readings while the desk looked idle: ask for fresh ones (at most every 20 minutes)
+    if (!r.empty && /old/.test(r.why) && nowMs - Number(p.getProperty('PLUG_ASK_AT') || 0) > 20 * 60e3) { try { plugAsk_(null, 'Summerhouse: anyone in?'); } catch (ea) { /* next time */ } }
+    return r;
+  } catch (e) { return { empty: false, why: '' }; }
+}
 
 
 // ======== Loads.gs ========
@@ -7982,7 +8062,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shWarmAdd', 'shWarmRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -8288,6 +8368,7 @@ var SETTINGS = [
   { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: every 10 minutes the app checks the summerhouse heater is at the plan\'s temperature (Summerhouse tab) and sets it if not. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
   { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },
   { name: 'SH_AFTERNOON_C', label: 'Afternoon temperature, noon to 5pm (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 16. Stored heat, sun and people usually keep it near 18 to 19.' },
+  { name: 'SH_EMPTY_C', label: 'Nobody in: hold at (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.5)?$', help: 'Default 15. On a working day, once the desk plugs have been at standby and the door shut for 90 minutes (from 09:30), the heater holds this instead of the morning or afternoon temperature, until someone is back.' },
   { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating, plugs not kept on)', group: 'Summerhouse heater (optional)', pattern: '^[0-9a-z ,.-]{0,400}$', help: 'Dates like 2026-12-24, or ranges like 2026-12-21..2027-01-01, separated by commas. Weekends and bank holidays are already off. On these days the heater is not planned and the desk plugs switch off once idle, even in the daytime.' },
   { name: 'TUYA_TEMP_CODE', label: 'Temperature value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Leave empty unless "Test Smart Life heater" says it could not find the room temperature. Use the name it lists.' },
   { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
