@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '206ac4ec83', u = new URL(location.href);
+    var id = '90d645b5cd', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1597,6 +1597,7 @@
     var tk = $('chDayPow').clientWidth < 460 ? [0, 12, 24, 36] : [0, 8, 16, 24, 32, 40];
     var T = P.totals || {}, parts = [dayLabel(P.date) + ': solar made ' + fmt(T.pvKwh, 1) + ' kWh, house used ' + fmt(T.loadKwh, 1) + ' kWh, bought ' + fmt(T.importKwh, 1) + ' kWh (' + fmt(T.importCheapKwh, 1) + ' at the cheap rate), sold ' + fmt(T.exportKwh, 1) + ' kWh' + (T.exportKwh > 0.05 && T.exportP !== undefined && T.exportP !== null ? ' for ' + gbp(T.exportP) + ' (average ' + fmt(T.exportP / T.exportKwh, 1) + 'p a kWh)' : '') + '.'];
     if (T.socStartPct !== null && T.socStartPct !== undefined) parts.push('Battery went from ' + fmt(T.socStartPct, 0) + '% to ' + fmt(T.socEndPct, 0) + '%.');
+    if (T.carKwh > 0.05) parts.push('The car took ' + fmt(T.carKwh, 1) + ' kWh' + (T.carFromBatteryKwh > 0.05 ? ' (' + fmt(T.carFromBatteryKwh, 1) + ' of it from the battery)' : '') + ', which the figures above leave out: Octopus\'s meter will show about ' + fmt(T.meterImportKwh, 1) + ' kWh bought, house and car together.');
     $('daySummary').textContent = parts.join(' ');
     var warn = [];
     if (P.coverage < 0.95) warn.push((P.fullDay ? 'Readings cover ' : 'So far, readings cover ') + Math.round(P.coverage * 100) + '% of this day' + (P.date < P.maxDate ? ' (the app was not running for all of it)' : '') + '. Gaps are left blank, not guessed.');

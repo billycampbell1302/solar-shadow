@@ -641,6 +641,9 @@ function carOutsideCt_(slots, carAt) {
   return moved;
 }
 
+/** True only while a finished day is scored for keeps (scoreDay_): then the Helm gap breakdown is worked out too. */
+var SCORE_GAPS_ = false;
+
 /**
  * Real half-hour slots for [startMs, endMs) from logged readings.
  * readings: [{ t, soc, pvToday, importToday, exportToday, loadToday, chargeToday, dischargeToday }]
@@ -796,6 +799,16 @@ function scoreWindow_(act, forecastAt, over, rest) {
   [[adj(knowing.costP, knowing.socEnd), knowing.rows, knowing.costP, knowing.socEnd], [adj(ours.costP, ours.socEnd), ours.rows, ours.costP, ours.socEnd], [adj(plain.costP, plain.socEnd), plain.rows, plain.costP, plain.socEnd]].forEach(function (c) { if (c[0] < best.cost) best = { cost: c[0], rows: c[1], raw: c[2], socEnd: c[3] }; });
   var perfectRows = best.rows, perfectCost = Math.min(best.cost, solis);
 
+  // Where Helm loses money against hindsight (finished days only, it costs three more replays): the same Helm, given the real solar, the real house use, or both,
+  // over the rest of the day it can see. What each fix saves is what that forecast cost it; what is left with both known is the planning itself.
+  var gaps = null;
+  if (SCORE_GAPS_ && !(rest && rest.length)) {
+    var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
+    var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal });
+    var gS = cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), gL = cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows), gB = cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows);
+    gaps = { helm: cashModel(ours.rows), solarKnown: gS, useKnown: gL, bothKnown: gB };
+  }
+
   // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
   var gridPlain = { solis: cash, ours: cashModel(ours.rows), plain: cashModel(plain.rows) };
   gridPlain.perfect = Math.min(cash, cashModel(best.rows));
@@ -837,7 +850,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     storedKwh: { solis: socN, ours: ours.socEnd, plain: plain.socEnd, perfect: best.socEnd },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
-    oursWindows: ours.windows,
+    oursWindows: ours.windows, gaps: gaps,
     pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh, exportIncomeP: expIncomeP,
     socStartPct: act.socPct[0], socEndPct: act.socPct[n], coverage: act.coverage, loadDerived: act.loadDerived
   };
@@ -1652,23 +1665,33 @@ function settingsOnce_() {
 }
 
 /** One-off (2 Dec 2026): replay every finished day we hold saved forecasts for (back to late October), with the car taken out of export
- *  (the zappi is outside the inverter's grid sensor) and Helm limited to what the inverter can carry out. Two days per reading.
- *  Progress in HELMFIX3: {left:[dates], total} or 'done'. */
+ *  (the zappi is outside the inverter's grid sensor), Helm limited to what the inverter can carry out, and where it lost money (HelmGaps).
+ *  One day per reading, overnight only. Progress in HELMFIX4: {left:[dates], total} or 'done'. */
+/** One-off: the saved day pictures from 28 November on were built before the car was taken out of export; drop them so they rebuild when next opened. */
+function dayPicsCarOnce_() {
+  var p = PropertiesService.getScriptProperties(); if (p.getProperty('DAYPIC_CAR1') === '1') return;
+  p.setProperty('DAYPIC_CAR1', '1');
+  var t = dayStartMs_('2026-11-28'), today = dayStartMs_(localDate_(new Date().getTime()));
+  for (; t <= today; t = nextDayStartMs_(t)) dayCacheDrop_(localDate_(t + 12 * 3600e3));
+}
+
 function carFixOnce_() {
-  var p = PropertiesService.getScriptProperties(), st = p.getProperty('HELMFIX3');
+  var p = PropertiesService.getScriptProperties(), st = p.getProperty('HELMFIX4');
   if (st === 'done') return;
+  // Each day takes a minute or two of Google's time, and the app must stay inside Google's daily limit: so one day per reading, overnight only (22:00-06:30).
+  var hr = hourOf_(new Date()); if (hr >= 6.5 && hr < 22) return;
   if (!st) {
     try { if (String(prop_('ZAPPI_KEY', '') || '').trim()) zappiCapture_(new Date(), 35); } catch (ez) { log_('WARN', 'Replay: zappi history ' + String(ez.message).slice(0, 80)); }
     var fsh = sheet_('Forecasts'), first = fsh.getLastRow() >= 2 ? new Date(fsh.getRange(2, 1).getValue()).getTime() : 0;
     var today = dayStartMs_(localDate_(new Date().getTime())), from = Math.max(first || today, today - 45 * 86400e3), days = [];
     for (var t = dayStartMs_(localDate_(from + 12 * 3600e3)); t < today; t = nextDayStartMs_(t)) days.push(localDate_(t + 12 * 3600e3));
-    p.setProperty('HELMFIX3', JSON.stringify({ left: days, total: days.length })); return;
+    p.setProperty('HELMFIX4', JSON.stringify({ left: days, total: days.length })); return;
   }
   var S = parseJson_(st, { left: [], total: 0 }), left = S.left || [], lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
   UNLOCK_OURS_ = true;   // how every run is priced has changed, so our own result is re-run too (same saved forecasts, nothing learned later)
-  try { for (var k = 0; k < 2 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
+  try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
   finally { UNLOCK_OURS_ = false; lock.releaseLock(); }
-  p.setProperty('HELMFIX3', left.length ? JSON.stringify({ left: left, total: S.total }) : 'done');
+  p.setProperty('HELMFIX4', left.length ? JSON.stringify({ left: left, total: S.total }) : 'done');
   if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (car taken out of export, inverter windows only).'); }
 }
 
@@ -1684,7 +1707,7 @@ function tick() {
   PROF_ = {};
   try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
-  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
+  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -1961,8 +1984,10 @@ function dailyRow_(date, res) {
 /** Score a whole finished day and write it to Daily. Safe to run again: it replaces that day's row. */
 var UNLOCK_OURS_ = false;   // true only while the one-off move to money-only costs rewrites finished days (the replay is deterministic and uses only the forecasts saved at the time)
 function scoreDay_(dateStr) {
-  var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), res = scoreRange_(start, end);
+  var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), res;
+  SCORE_GAPS_ = true; try { res = scoreRange_(start, end); } finally { SCORE_GAPS_ = false; }
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
+  try { if (res.gaps) helmGapSave_(dateStr, res); } catch (eg) { /* the breakdown is optional */ }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
   try { var hc = sh.getRange(1, DAILY_HEAD.length, 1, 1); if (String(hc.getValue()) !== DAILY_HEAD[DAILY_HEAD.length - 1]) hc.setValue(DAILY_HEAD[DAILY_HEAD.length - 1]); } catch (eh) { /* the heading is cosmetic */ }
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
@@ -2491,9 +2516,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '395';
-var BUILD_ID = 'c561dd8171';
-var BUILD_TIME = '2026-12-02 10:49 UTC';
+var BUILD_NO = '397';
+var BUILD_ID = '52b02e12d9';
+var BUILD_TIME = '2026-12-02 11:30 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3524,13 +3549,13 @@ function helmGates_(sc, acc, eta, car, G) {
 
 /** Car status for the page and the car check. */
 function helmCar_(props, now) {
-  var seen = String(prop_('ZAPPI_SEEN', '')) === 'true', key = !!String(prop_('ZAPPI_KEY', '') || '').trim(), cp = parseJson_(props.getProperty('CAR_PLAN'), null), fix = props.getProperty('HELMFIX3'), fixS = fix && fix !== 'done' ? parseJson_(fix, null) : null;
+  var seen = String(prop_('ZAPPI_SEEN', '')) === 'true', key = !!String(prop_('ZAPPI_KEY', '') || '').trim(), cp = parseJson_(props.getProperty('CAR_PLAN'), null), fix = props.getProperty('HELMFIX4'), fixS = fix && fix !== 'done' ? parseJson_(fix, null) : null;
   if (!key) return { ok: false, na: true, text: 'The zappi is not set up, so the car cannot be seen.', items: [] };
   var items = [];
   items.push({ state: seen ? 'ok' : 'warn', head: 'Inverter\'s view of the car', text: seen ? 'Settings say the inverter now sees the zappi, so nothing is corrected.' : 'The zappi is outside the inverter\'s grid sensor, so the inverter counts whatever goes into the car as export. Helm takes the car\'s charging (from myenergi, hour by hour) out of export, and plans as if selling into the car earns only the import price. Turn "Inverter sees the zappi" on in Settings once the installer moves the sensor.' });
   if (cp && !cp.none) items.push({ state: 'ok', head: 'Tonight', text: 'Expecting ' + cp.kwh + ' kWh into the car (' + cp.basis + '; a usual charging night is ' + cp.usualKwh + ' kWh). Helm will not sell while the car charges, and fills the battery around it. Planned ' + brainAgo_(cp.t, now) + '.' });
   else items.push({ state: 'wait', head: 'Tonight', text: 'Not enough zappi history to learn the usual night yet.' });
-  items.push({ state: fix === 'done' ? 'ok' : 'wait', head: 'Past days replayed', text: fix === 'done' ? 'Every day back to late October has been replayed with the car taken out of export.' : fixS ? 'Replaying past days with the car taken out of export: ' + (fixS.total - fixS.left.length) + ' of ' + fixS.total + ' done (two per reading).' : 'Starting the replay of past days.' });
+  items.push({ state: fix === 'done' ? 'ok' : 'wait', head: 'Past days replayed', text: fix === 'done' ? 'Every day back to late October has been replayed with the car taken out of export.' : fixS ? 'Replaying past days with the car taken out of export: ' + (fixS.total - fixS.left.length) + ' of ' + fixS.total + ' done (overnight, one per reading).' : 'The replay of past days starts tonight at 22:00.' });
   return { ok: !seen && !!(cp && !cp.none), na: false, text: seen ? 'The inverter sees the zappi, so no correction is needed.' : (cp && !cp.none ? 'Takes the car out of export and never plans to sell into it. Tonight: ' + cp.kwh + ' kWh expected (' + cp.basis + ').' : 'Correction on; still learning the car\'s usual night.'), items: items };
 }
 
@@ -3567,12 +3592,50 @@ function getHelm(key) {
   try { var es = shEstScale_(); cal.push({ state: es.n >= 2 ? 'ok' : 'wait', head: 'Summerhouse heater estimate', text: es.n ? 'Night x' + (Math.round(es.night * 100) / 100) + ', day x' + (Math.round(es.day * 100) / 100) + ' from ' + es.n + ' measured days.' : 'Learning from 1 December.' }); } catch (e5) { /* optional */ }
   var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
   cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
+  try {
+    var gs0 = sheet_('HelmGaps'), gl = gs0.getLastRow(), grows = [];
+    if (gl > 1) gs0.getRange(2, 1, gl - 1, HELMGAP_HEAD.length).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10); if (ds >= localDate_(now - 45 * 86400e3)) grows.push({ date: ds, helm: Number(r[1]), solarKnown: Number(r[2]), useKnown: Number(r[3]), bothKnown: Number(r[4]), perfect: Number(r[5]) }); });
+    var gsp = helmGapSplit_(grows);
+    if (gsp.n) {
+      var pc = function (v) { return gsp.gap > 1 ? ' (' + Math.round(v / gsp.gap * 100) + '%)' : ''; };
+      sections.push({ title: 'Where Helm loses money against hindsight', intro: 'Over ' + gsp.n + ' days Helm cost ' + gbp(gsp.helm) + ' and hindsight ' + gbp(gsp.perfect) + ', a gap of ' + gbp(gsp.gap) + '. Each line is what Helm would have saved if it had known that one thing in advance, everything else the same. The biggest line is what to improve first.',
+        items: [
+          { state: gsp.solar > gsp.gap * 0.3 ? 'warn' : 'ok', head: 'Solar forecast: ' + gbp(gsp.solar) + pc(gsp.solar), text: 'Helm given the real sun instead of the forecast.' },
+          { state: gsp.use > gsp.gap * 0.3 ? 'warn' : 'ok', head: 'House use forecast: ' + gbp(gsp.use) + pc(gsp.use), text: 'Helm given the real house use (heater, cooking, evenings) instead of its forecast.' },
+          { state: gsp.planning > gsp.gap * 0.3 ? 'warn' : 'ok', head: 'Planning itself: ' + gbp(gsp.planning) + pc(gsp.planning), text: 'Left over even when Helm knows both: the inverter\'s window limit, how it values battery wear and what is left at midnight, and the caution it plans with.' },
+          { state: 'na', head: 'Both together: ' + gbp(gsp.other), text: 'The part that only shows when both forecasts are wrong at once (or overlap between the lines above).' }
+        ] });
+    }
+  } catch (eg2) { /* optional */ }
   sections.push({ title: 'What it has calibrated', items: cal });
   sections.push({ title: 'The car', items: car.items });
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p) }; });
   return { generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
+}
+
+
+/** Where Helm lost money that day, saved by scoreDay_: one row per day in HelmGaps (pence, grid money only). */
+var HELMGAP_HEAD = ['date', 'helm_p', 'solar_known_p', 'use_known_p', 'both_known_p', 'perfect_p', 'solis_p'];
+function helmGapSave_(dateStr, res) {
+  var sh = sheet_('HelmGaps'); if (sh.getLastRow() === 0) sh.appendRow(HELMGAP_HEAD);
+  var g = res.gaps, row = [dateStr, round_(g.helm, 1), round_(g.solarKnown, 1), round_(g.useKnown, 1), round_(g.bothKnown, 1), round_(res.costP.perfect, 1), round_(res.costP.solis, 1)];
+  var last = sh.getLastRow(), at = -1;
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10) === dateStr) at = i + 2; });
+  sh.getRange(1, 1, 1, 1).setNumberFormat('@');
+  if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else { sh.appendRow(row); sh.getRange(sh.getLastRow(), 1).setNumberFormat('@').setValue(dateStr); }
+}
+
+/** Pure: the gap to hindsight split by cause, over days [{helm, solarKnown, useKnown, bothKnown, perfect}]. Each part is what fixing that one thing saves. */
+function helmGapSplit_(rows) {
+  var t = { n: 0, helm: 0, perfect: 0, solar: 0, use: 0, planning: 0 };
+  rows.forEach(function (r) {
+    if (![r.helm, r.solarKnown, r.useKnown, r.bothKnown, r.perfect].every(function (v) { return isFinite(v); })) return;
+    t.n++; t.helm += r.helm; t.perfect += r.perfect; t.solar += r.helm - r.solarKnown; t.use += r.helm - r.useKnown; t.planning += r.bothKnown - r.perfect;
+  });
+  t.gap = t.helm - t.perfect; t.other = t.gap - t.solar - t.use - t.planning;
+  return t;
 }
 
 
@@ -3666,6 +3729,9 @@ function dayPackBuild_(dateStr, now) {
       out.totals.importCheapKwh = round_(Number(dr.import_cheap_kwh), 2); out.totals.exportKwh = round_(Number(dr.export_kwh), 2); if (dr.export_income_p !== '' && dr.export_income_p !== undefined) out.totals.exportP = round_(Number(dr.export_income_p), 1); out.fromDaily = true;
     }
   }
+  // The car: the zappi is outside the inverter's grid sensor, so the inverter's import leaves it out. Octopus's meter sees house and car together.
+  var carK = 0, toCarK = 0; s.forEach(function (x) { if (x.ok) { carK += (x.car || 0) * 0.5; toCarK += x.toCarKwh || 0; } });
+  if (carK > 0.05) { out.totals.carKwh = round_(carK, 2); out.totals.carFromBatteryKwh = round_(Math.min(carK, toCarK), 2); out.totals.meterImportKwh = round_((out.totals.importKwh || 0) + Math.max(0, carK - toCarK), 2); }
   out.live = dayLive_(out, s, start, full, now);
   return out;
 }
