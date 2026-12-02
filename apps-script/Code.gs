@@ -186,10 +186,11 @@ function dowOf_(d) { return Number(Utilities.formatDate(d, CONFIG.tz, 'u')) % 7;
  * applied on the AC side: charging draws energy/etaCharge from the AC bus,
  * discharging delivers energy*etaDischarge to it.
  *
- * Slot object: { t, load, pv, imp, exp }
+ * Slot object: { t, load, pv, imp, exp, car? }
  *   t    ISO time string or ms (only passed through)
  *   load house load, kW        pv   solar generation, kW
  *   imp  import price, p/kWh   exp  export price, p/kWh
+ *   car  optional: the car charging (kW), outside the inverter's view (see slotCostP_)
  */
 
 var PLANNER_DEFAULTS = {
@@ -230,8 +231,16 @@ function gridFor_(slot, b, p) {
   return g;
 }
 
+/**
+ * Money for one slot, house only. slot.car (kW, optional) is the car charging in that slot, wired where the inverter cannot see it: the meter sees the
+ * house and the car together, so anything the house sends out goes into the car first and only the rest is exported. The car pays for its own charge at
+ * the import price, so the house is credited at that price for what it gives the car, and is paid the export price only for what reaches the grid.
+ */
 function slotCostP_(slot, g, p) {
-  return (g > 0 ? g * slot.imp : g * slot.exp) * p.dt;
+  var c = slot.car > 0 ? slot.car : 0;
+  if (!c) return (g > 0 ? g * slot.imp : g * slot.exp) * p.dt;
+  var m = g + c;
+  return ((m > 0 ? m * slot.imp : m * slot.exp) - c * slot.imp) * p.dt;
 }
 
 /** Battery AC power for moving the battery by dE kWh (terminals) in one slot. */
@@ -328,7 +337,7 @@ function planRobust(slots, soc0, over) {
     if (kwh < p.reserveKwh) kwh = p.reserveKwh;
     var exp = 0, ok = true;
     for (s = 0; s < scen.length; s++) {
-      var alt = slots.map(function (x, i) { return { t: x.t, load: x.load, pv: i >= idx ? x.pv * scen[s].m : x.pv, imp: x.imp, exp: x.exp }; });
+      var alt = slots.map(function (x, i) { return { t: x.t, load: x.load, pv: i >= idx ? x.pv * scen[s].m : x.pv, imp: x.imp, exp: x.exp, car: x.car || 0 }; });
       var r = plan(alt, soc0, over, { idx: idx, kwh: kwh, exact: true });
       if (!r.feasible) { ok = false; break; }
       exp += scen[s].w * r.value;
@@ -458,7 +467,7 @@ function hindsightCeiling(actual, soc0, over) {
 function adaptiveCorrect(horizon, recent, o) {
   o = o || {};
   var tauLoad = o.tauLoadH || 2.5, tauPv = o.tauPvH || 3, dt = 0.5, i;
-  var out = horizon.map(function (s) { return { t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp }; });
+  var out = horizon.map(function (s) { return { t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp, car: s.car || 0 }; });
   if (!recent || !recent.length) return out;
   var dl = 0, a = 0, f = 0;
   for (i = 0; i < recent.length; i++) { dl += recent[i].load - recent[i].loadFc; a += recent[i].pv; f += recent[i].pvFc; }
@@ -494,7 +503,7 @@ if (typeof module !== 'undefined') {
  */
 function planSell(slots, soc0, over, capKwh) {
   var base = plan(slots, soc0, merge_(over, { exportEnabled: false, brownExportOk: false }));
-  var p = plannerParams_(over), cap = capKwh > 0 ? capKwh : 1e9, work = slots.map(function (s) { return { t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp }; });
+  var p = plannerParams_(over), cap = capKwh > 0 ? capKwh : 1e9, work = slots.map(function (s) { return { t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp, car: s.car || 0 }; });
   var o2 = merge_(over, { exportEnabled: true, brownExportOk: true }), r = null, tries = 0, solarKwh = 0;
   for (; tries < 10; tries++) {
     r = plan(work, soc0, o2);
@@ -603,7 +612,8 @@ function socAt_(rows, ms) {
 /**
  * The zappi is wired outside the inverter's grid sensor, so whatever the house sends towards the car is logged by the inverter as export, though the car
  * takes it before the meter and Octopus never sees it. carAt(hourStartMs) gives the kWh the car drew in that hour (myenergi). In each hour, up to that much of
- * the logged export is moved out of export and into the house's own use (the car used it). Changes slots in place; returns the kWh moved.
+ * the logged export is taken out of export (toCarKwh: the house gave it to the car, which pays for it at the import price), and each slot gets the car's
+ * charging as slot.car (kW) so the planner and the runs it is compared with see the car too. Changes slots in place; returns the kWh taken out.
  */
 function carOutsideCt_(slots, carAt) {
   if (typeof carAt !== 'function' || !slots.length) return 0;
@@ -611,9 +621,10 @@ function carOutsideCt_(slots, carAt) {
   slots.forEach(function (s, i) { var h = Math.floor(s.t / 3600e3) * 3600e3; if (!groups[h]) { groups[h] = []; order.push(h); } groups[h].push(i); });
   order.forEach(function (h) {
     var z = Number(carAt(h)) || 0; if (z <= 0) return;
+    groups[h].forEach(function (i) { slots[i].car = z / groups[h].length / 0.5; });   // the car's charging in kW, for the planner and the runs it is compared with
     var idx = groups[h], ex = 0; idx.forEach(function (i) { ex += Math.max(0, slots[i].exportKwh || 0); }); if (ex <= 1e-9) return;
     var f = Math.min(ex, z);
-    idx.forEach(function (i) { var s = slots[i], part = f * Math.max(0, s.exportKwh || 0) / ex; s.exportKwh -= part; s.toCarKwh = part; s.load += part / 0.5; });
+    idx.forEach(function (i) { var s = slots[i], part = f * Math.max(0, s.exportKwh || 0) / ex; s.exportKwh -= part; s.toCarKwh = part; });
     moved += f;
   });
   return moved;
@@ -673,7 +684,7 @@ function makeForecastAt_(snaps, slots, ctx) {
       var hedge = ctx.hedge !== undefined ? ctx.hedge : (snap.hedge !== undefined ? snap.hedge : 1);
       for (i = 0; off + i < snap.pv.length && i < (ctx.horizon || 96); i++) {
         var t = s + i * SCORE_SLOT_MS;
-        out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made) });
+        out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made), car: slots[k + i] && slots[k + i].car ? slots[k + i].car : 0 });   // the car's charging is taken as known (the zappi and its timer say when)
       }
       if (ctx.adapt === false || k < 1) return withStandby_(out);
       // Learn from the last few half hours that have already happened: how far the real solar and load were from what was forecast for them.
@@ -744,7 +755,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
   var cash = 0, nosolar = 0, wear = 0, impKwh = 0, cheapKwh = 0, expKwh = 0, expIncomeP = 0, pvKwh = 0, loadKwh = 0, minImp = 1e9, k;
   slots.forEach(function (s) { if (s.imp < minImp) minImp = s.imp; });
   slots.forEach(function (s) {
-    cash += s.importKwh * s.imp - s.exportKwh * s.exp;
+    cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp;   // energy the house gave the car is paid for by the car, at the import price
     nosolar += s.load * 0.5 * s.imp;           // the house's own use bought from the grid at that half hour's rate, no solar, no battery
     wear += s.dischargeKwh * p.wearPencePerKwh;
     impKwh += s.importKwh; expKwh += s.exportKwh; expIncomeP += s.exportKwh * s.exp; pvKwh += s.pv * 0.5; loadKwh += s.load * 0.5;
@@ -1624,20 +1635,22 @@ function settingsOnce_() {
 }
 
 /** One-off (2 Dec 2026): car charging was being counted as export (the zappi is outside the inverter's grid sensor). Pull 14 days of zappi hours,
- *  then re-score those finished days, two per reading, so Results and the day pages show the export Octopus really paid for. */
+ *  then re-score those finished days, two per reading, so Results and the day pages show the export Octopus really paid for, and every run (Solis, ours,
+ *  the benchmarks) is priced with the car in view. */
 function carFixOnce_() {
-  var p = PropertiesService.getScriptProperties(), st = p.getProperty('CARFIX');
+  var p = PropertiesService.getScriptProperties(), st = p.getProperty('CARFIX2');
   if (st === 'done' || !String(prop_('ZAPPI_KEY', '') || '').trim()) return;
   if (!st) {
     zappiCapture_(new Date(), 14);
     var today = dayStartMs_(localDate_(new Date().getTime())), days = [];
     for (var i = 14; i >= 1; i--) { var ds = localDate_(today - i * 86400e3 + 12 * 3600e3); if (dailyRowFor_(ds)) days.push(ds); }
-    p.setProperty('CARFIX', JSON.stringify(days)); return;
+    p.setProperty('CARFIX2', JSON.stringify(days)); return;
   }
   var left = parseJson_(st, []), lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  UNLOCK_OURS_ = true;   // the car changes how every run is priced, so our own result is re-run too (same saved forecasts, nothing learned later)
   try { for (var k = 0; k < 2 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Car fix ' + d + ': ' + String(e.message).slice(0, 100)); } } }
-  finally { lock.releaseLock(); }
-  p.setProperty('CARFIX', left.length ? JSON.stringify(left) : 'done');
+  finally { UNLOCK_OURS_ = false; lock.releaseLock(); }
+  p.setProperty('CARFIX2', left.length ? JSON.stringify(left) : 'done');
   if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Car charging taken out of export for the last 14 days.'); }
 }
 
@@ -1719,15 +1732,16 @@ function runPlan_(now, m, raw) {
   try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
   var pvOurs = pv; try { pv = planPv_(pvOurs, now.getTime()); } catch (epb) { pv = pvOurs; }   // the planner runs on the blended forecast (Blend.gs)
   var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm);
-  var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [];
+  var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [], carP = carPlan_(now.getTime());
   for (var k = 0; k < CONFIG.horizonSlots; k++) {
     var s = start + k * SLOT_MS, d = new Date(s);
     var rawPv = pv[s] === undefined ? 0 : pv[s], ld = loadAt(d);
     pvRaw.push(Math.round(rawPv * 1000) / 1000); loadFc.push(Math.round(ld * 1000) / 1000);
-    slots.push({ t: s, load: ld + (p.standbyKw || 0), pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d) });
+    slots.push({ t: s, load: ld + (p.standbyKw || 0), pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d), car: carP ? carP.at(s) : 0 });
   }
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
   sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw), JSON.stringify(loadFc)]);
+  try { var cpk = 0; slots.forEach(function (x) { cpk += (x.car || 0) * 0.5; }); PropertiesService.getScriptProperties().setProperty('CAR_PLAN', JSON.stringify(carP ? { t: now.getTime(), kwh: Math.round(cpk * 10) / 10, chance: Math.round(carP.chance * 100) / 100, usualKwh: Math.round(carP.nightKwh * 10) / 10, nights: carP.nights, basis: carP.basis } : { t: now.getTime(), none: true })); } catch (ecp) { /* display only */ }
   try { saveRoofForecasts_(start, now, pv); } catch (esr) { /* roof forecasts are optional */ }
   try { saveBlend_(start, now, pvOurs); } catch (esb) { /* the blend is optional */ }
   var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
@@ -2443,9 +2457,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '383';
-var BUILD_ID = '328f5f0b44';
-var BUILD_TIME = '2026-12-02 09:42 UTC';
+var BUILD_NO = '387';
+var BUILD_ID = '54ad5c742f';
+var BUILD_TIME = '2026-12-02 10:09 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3411,6 +3425,119 @@ function getBrain(key) {
 }
 
 
+// ======== Helm.gs ========
+/**
+ * Helm.gs - "Helm", our planner, and how close it is to taking over from Solis AI. Owner only, read-only.
+ * One page: the checks it must pass before it may steer the battery, how it is scoring against Solis AI, how good its forecasts are,
+ * what it has calibrated, the car, and where its information comes from.
+ */
+
+var HELM_GATE_ = { minDays: 21, minSavePct: 5, minWinShare: 0.6, solarErrPct: 30, loadErrPct: 15 };
+var HELM_MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Pure: "2026-11-30" -> "30 Nov". */
+function helmDay_(ds) { var p = String(ds).split('-'); return Number(p[2]) + ' ' + HELM_MON_[Number(p[1]) - 1]; }
+
+/** Pure: Helm against Solis AI from Daily rows [{date, status, solis_cost_p, ours_cost_p, perfect_cost_p, plain_cost_p}] (pence, grid money only). */
+function helmScore_(rows) {
+  var ok = rows.filter(function (r) { return r.status === 'ok' && isFinite(Number(r.solis_cost_p)) && isFinite(Number(r.ours_cost_p)) && r.ours_cost_p !== '' && r.solis_cost_p !== ''; });
+  var s = 0, o = 0, pf = 0, pl = 0, wins = 0, losses = 0;
+  ok.forEach(function (r) {
+    var a = Number(r.solis_cost_p), b = Number(r.ours_cost_p); s += a; o += b; pf += Number(r.perfect_cost_p) || 0; pl += Number(r.plain_cost_p) || 0;
+    if (b < a - 1) wins++; else if (b > a + 1) losses++;
+  });
+  return { n: ok.length, solisP: s, oursP: o, perfectP: pf, plainP: pl, wins: wins, losses: losses, ties: ok.length - wins - losses,
+    saveP: s - o, savePct: Math.abs(s) > 1 ? (s - o) / Math.abs(s) * 100 : null, rows: ok };
+}
+
+/** Pure: forecast accuracy from day packs [{date, fullDay, pvKw, pvFcKw, loadKw, loadFcKw}] (kW per half hour). Errors are whole-day, as a share of what happened. */
+function helmAccuracy_(packs) {
+  var days = [];
+  packs.forEach(function (p) {
+    if (!p || !p.fullDay) return;
+    var a = 0, f = 0, la = 0, lf = 0, n = 0, ln = 0;
+    for (var i = 0; i < 48; i++) {
+      var m = p.pvKw && p.pvKw[i], g = p.pvFcKw && p.pvFcKw[i];
+      if (m !== null && m !== undefined && g !== null && g !== undefined) { a += m * 0.5; f += g * 0.5; n++; }
+      var lm = p.loadKw && p.loadKw[i], lg = p.loadFcKw && p.loadFcKw[i];
+      if (lm !== null && lm !== undefined && lg !== null && lg !== undefined) { la += lm * 0.5; lf += lg * 0.5; ln++; }
+    }
+    if (n < 36 && ln < 36) return;
+    days.push({ date: p.date, pvA: n >= 36 ? a : null, pvF: n >= 36 ? f : null, pvErr: n >= 36 && a >= 1 ? Math.abs(f - a) / a * 100 : null,
+      ldA: ln >= 36 ? la : null, ldF: ln >= 36 ? lf : null, ldErr: ln >= 36 && la >= 1 ? Math.abs(lf - la) / la * 100 : null });
+  });
+  var pe = days.map(function (d) { return d.pvErr; }).filter(function (x) { return x !== null; }), le = days.map(function (d) { return d.ldErr; }).filter(function (x) { return x !== null; });
+  return { days: days, pvMedErr: pe.length ? median_(pe) : null, pvN: pe.length, ldMedErr: le.length ? median_(le) : null, ldN: le.length };
+}
+
+/** Pure: the checks Helm must pass before it may steer the battery. eta: the learned losses {eta, capKwh, days} or null. Each {state: ok|wait|warn|crit, head, text}. */
+function helmGates_(sc, acc, eta, car, G) {
+  G = G || HELM_GATE_;
+  var g = [], f1 = function (x) { return Math.round(x * 10) / 10; }, gbp = function (p) { return (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); };
+  var winShare = sc.n ? sc.wins / sc.n : 0;
+  g.push({ key: 'beats', state: sc.n < G.minDays ? 'wait' : (sc.savePct !== null && sc.savePct >= G.minSavePct && winShare >= G.minWinShare ? 'ok' : 'warn'), head: 'Beats Solis AI',
+    text: sc.n ? 'Over ' + sc.n + ' scored days Helm would have cost ' + gbp(sc.oursP) + ' against Solis AI\'s ' + gbp(sc.solisP) + ' (' + (sc.saveP >= 0 ? gbp(sc.saveP) + ' less' : gbp(-sc.saveP) + ' more') + (sc.savePct !== null ? ', ' + f1(Math.abs(sc.savePct)) + '% ' + (sc.saveP >= 0 ? 'cheaper' : 'dearer') : '') + '), cheaper on ' + sc.wins + ' days and dearer on ' + sc.losses + '. Needs ' + G.minDays + ' days, at least ' + G.minSavePct + '% cheaper overall and cheaper on ' + Math.round(G.minWinShare * 100) + '% of days.' : 'No scored days yet.' });
+  g.push({ key: 'solar', state: acc.pvN < 7 ? 'wait' : acc.pvMedErr <= G.solarErrPct ? 'ok' : 'warn', head: 'Solar forecast accurate enough',
+    text: acc.pvN ? 'Typical day is ' + Math.round(acc.pvMedErr) + '% out (middle of ' + acc.pvN + ' days, days under 1 kWh left out). Needs ' + G.solarErrPct + '% or better over at least 7 days.' : 'Not enough finished days with a forecast yet.' });
+  g.push({ key: 'load', state: acc.ldN < 7 ? 'wait' : acc.ldMedErr <= G.loadErrPct ? 'ok' : 'warn', head: 'House use forecast accurate enough',
+    text: acc.ldN ? 'Typical day is ' + Math.round(acc.ldMedErr) + '% out (middle of ' + acc.ldN + ' days). Needs ' + G.loadErrPct + '% or better over at least 7 days.' : 'Not enough finished days yet.' });
+  g.push({ key: 'battery', state: !eta ? 'wait' : eta.days >= 7 ? 'ok' : 'wait', head: 'Battery model calibrated',
+    text: eta ? 'Learned from ' + eta.days + ' finished days: ' + Math.round(eta.eta * 100) + '% each way, ' + (Math.round(eta.capKwh * 10) / 10) + ' kWh usable. Needs 7 days.' : 'Needs 5 clean finished days to learn the losses, then 7 to pass.' });
+  g.push({ key: 'car', state: car.ok ? 'ok' : car.na ? 'warn' : 'wait', head: 'Knows about the car', text: car.text });
+  g.push({ key: 'control', state: 'crit', head: 'Can set the inverter', text: 'Not built. Helm only plans; nothing is sent to the inverter. Next: write charge and export times through SolisCloud and read them back to confirm.' });
+  g.push({ key: 'fallback', state: 'crit', head: 'Hands back to Solis AI if anything goes wrong', text: 'Not built. Needed before control: if a command fails, readings stop, or the battery does something unexpected, Solis AI takes over again on its own.' });
+  return g;
+}
+
+/** Car status for the page and the car check. */
+function helmCar_(props, now) {
+  var seen = String(prop_('ZAPPI_SEEN', '')) === 'true', key = !!String(prop_('ZAPPI_KEY', '') || '').trim(), cp = parseJson_(props.getProperty('CAR_PLAN'), null), fix = props.getProperty('CARFIX2');
+  if (!key) return { ok: false, na: true, text: 'The zappi is not set up, so the car cannot be seen.', items: [] };
+  var items = [];
+  items.push({ state: seen ? 'ok' : 'warn', head: 'Inverter\'s view of the car', text: seen ? 'Settings say the inverter now sees the zappi, so nothing is corrected.' : 'The zappi is outside the inverter\'s grid sensor, so the inverter counts whatever goes into the car as export. Helm takes the car\'s charging (from myenergi, hour by hour) out of export, and plans as if selling into the car earns only the import price. Turn "Inverter sees the zappi" on in Settings once the installer moves the sensor.' });
+  if (cp && !cp.none) items.push({ state: 'ok', head: 'Tonight', text: 'Expecting ' + cp.kwh + ' kWh into the car (' + cp.basis + '; a usual charging night is ' + cp.usualKwh + ' kWh). Helm will not sell while the car charges, and fills the battery around it. Planned ' + brainAgo_(cp.t, now) + '.' });
+  else items.push({ state: 'wait', head: 'Tonight', text: 'Not enough zappi history to learn the usual night yet.' });
+  items.push({ state: fix === 'done' ? 'ok' : 'wait', head: 'Past days corrected', text: fix === 'done' ? 'The last 14 days have been re-scored with the car taken out of export.' : 'Re-scoring the last 14 days with the car taken out of export (two days per reading).' });
+  return { ok: !seen && !!(cp && !cp.none), na: false, text: seen ? 'The inverter sees the zappi, so no correction is needed.' : (cp && !cp.none ? 'Takes the car out of export and never plans to sell into it. Tonight: ' + cp.kwh + ' kWh expected (' + cp.basis + ').' : 'Correction on; still learning the car\'s usual night.'), items: items };
+}
+
+function getHelm(key) {
+  requireView_(key); requireOwner_();
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), gbp = function (p) { return p === null || p === undefined || isNaN(p) ? '' : (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); };
+  // Daily rows (last 28)
+  var rows = [], sh = sheet_('Daily'), last = sh.getLastRow();
+  if (last > 1) sh.getRange(Math.max(2, last - 59), 1, Math.min(60, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) { var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); rows.push(o); });
+  var seen = {}; rows = rows.reverse().filter(function (r) { if (seen[r.date]) return false; seen[r.date] = 1; return true; }).reverse().filter(function (r) { return r.date >= localDate_(now - 28 * 86400e3); });
+  // day packs (last 28)
+  var packs = [], dp = sheet_('DayPacks'), dl = dp.getLastRow(), ps = {};
+  if (dl >= 2) dp.getRange(Math.max(2, dl - 40), 1, Math.min(41, dl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), p = parseJson_(r[2], null); if (p && ds >= localDate_(now - 28 * 86400e3)) { p.date = ds; ps[ds] = p; } });
+  Object.keys(ps).sort().forEach(function (k) { packs.push(ps[k]); });
+  var lf0 = null; try { lf0 = lossFit_(); } catch (el) { lf0 = null; }
+  var sc = helmScore_(rows), acc = helmAccuracy_(packs), eta = lf0, car = helmCar_(props, now);
+  var gates = helmGates_(sc, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
+  var sections = [];
+  // scoreboard
+  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge), from the same readings. "Best possible" is what perfect knowledge of the day would have cost. Since 2 December every run is priced with the car in view: power sent into the car earns the import price, not the export price.',
+    table: { cols: ['Day', 'Solis AI', 'Helm', 'Difference', 'Best possible'], rows: sc.rows.slice(-14).reverse().map(function (r) { var d = Number(r.solis_cost_p) - Number(r.ours_cost_p); return [helmDay_(r.date), gbp(Number(r.solis_cost_p)), gbp(Number(r.ours_cost_p)), (d >= 0 ? '' : '+') + gbp(Math.abs(d)) + (d >= 0 ? ' saved' : ' more'), gbp(Number(r.perfect_cost_p))]; }) } });
+  // forecasts
+  sections.push({ title: 'Forecasts against what happened', intro: 'Forecast → actual, whole-day totals, for the forecast the planner was using each half hour (made a few hours ahead). Solar: ' + (acc.pvN ? 'typically ' + Math.round(acc.pvMedErr) + '% out' : 'not enough days') + '. House use: ' + (acc.ldN ? 'typically ' + Math.round(acc.ldMedErr) + '% out' : 'not enough days') + '.',
+    table: { cols: ['Day', 'Solar kWh', 'Out', 'Use kWh', 'Out'], rows: acc.days.slice(-14).reverse().map(function (d) { var k = function (f, a) { return f === null ? '' : (Math.round(f * 10) / 10) + '→' + (Math.round(a * 10) / 10); }, e = function (v) { return v === null ? '' : Math.round(v) + '%'; }; return [helmDay_(d.date), k(d.pvF, d.pvA), e(d.pvErr), k(d.ldF, d.ldA), e(d.ldErr)]; }) } });
+  // calibrations
+  var cal = [];
+  try { var RC = learnedRoofCal_(); ['east', 'west'].forEach(function (n) { var r = RC[n]; cal.push({ state: r.days >= 3 ? 'ok' : 'wait', head: n.charAt(0).toUpperCase() + n.slice(1) + ' roof correction', text: r.days ? 'x' + (Math.round(r.cal * 100) / 100) + ' from ' + r.days + ' days of its own string readings.' : 'Waiting for readings.' }); }); } catch (e1) { /* optional */ }
+  try { var bl = sheet_('BlendForecasts'), bn = bl.getLastRow(), w = bn >= 2 ? parseJson_(bl.getRange(bn, 7).getValue(), null) : null; if (w) cal.push({ state: 'ok', head: 'Forecast blend', text: 'Open-Meteo weight ' + Math.round((w.om || 0) * 100) + '%' + (w.sc ? ', Solcast ' + Math.round(w.sc * 100) + '%' : '') + (w.ens ? ', ensemble ' + Math.round(w.ens * 100) + '%' : '') + '; Open-Meteo scaled x' + (Math.round((w.calOm || 1) * 100) / 100) + ' from how it has done.' }); } catch (e2) { /* optional */ }
+  try { cal.push({ state: 'ok', head: 'Solar caution', text: 'Plans on ' + Math.round(learnedHedge_() * 100) + '% of the forecast sun (checked weekly against real days).' }); } catch (e3) { /* optional */ }
+  try { var lf = lossFit_(); cal.push({ state: lf ? 'ok' : 'wait', head: 'Battery and inverter losses', text: lf ? 'Each way ' + Math.round(lf.eta * 100) + '%, usable ' + (Math.round(lf.capKwh * 10) / 10) + ' kWh, standby ' + Math.round(lf.standbyKw * 1000) + ' W, from ' + lf.days + ' days.' : 'Needs 5 clean days.' }); } catch (e4) { /* optional */ }
+  try { var es = shEstScale_(); cal.push({ state: es.n >= 2 ? 'ok' : 'wait', head: 'Summerhouse heater estimate', text: es.n ? 'Night x' + (Math.round(es.night * 100) / 100) + ', day x' + (Math.round(es.day * 100) / 100) + ' from ' + es.n + ' measured days.' : 'Learning from 1 December.' }); } catch (e5) { /* optional */ }
+  var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
+  cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
+  sections.push({ title: 'What it has calibrated', items: cal });
+  sections.push({ title: 'The car', items: car.items });
+  try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
+  return { generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections,
+    headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
+}
+
+
 // ======== Day.gs ========
 /**
  * Day.gs - the day picker on the dashboard. For any day since the system was commissioned it gives, half hour by half hour:
@@ -3511,8 +3638,8 @@ function dayPackBuild_(dateStr, now) {
 function dayLive_(out, s, start, full, now) {
   var st = standingAt_(out.date);
   var imp = 0, exp = 0, band = { cheap: 0, other: 0, cheapP: 0, otherP: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
-  var expKwhSum = 0, cost = s.map(function (x) { if (!x.ok) return null; var c = x.importKwh * x.imp, e = x.exportKwh * x.exp; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) { band.cheap += x.importKwh; band.cheapP += c; } else { band.other += x.importKwh; band.otherP += c; } return c - e; });
-  var live = { standingP: round_(st, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), cheapP: round_(band.cheapP, 1), otherP: round_(band.otherP, 1), proj: null };
+  var expKwhSum = 0, carP = 0, cost = s.map(function (x) { if (!x.ok) return null; var cr = (x.toCarKwh || 0) * x.imp, c = x.importKwh * x.imp - cr, e = x.exportKwh * x.exp; carP += cr; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) { band.cheap += x.importKwh; band.cheapP += c; } else { band.other += x.importKwh; band.otherP += c; } return c - e; });
+  var live = { standingP: round_(st, 1), toCarP: round_(carP, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), cheapP: round_(band.cheapP, 1), otherP: round_(band.otherP, 1), proj: null };
   if (!out.fullDay) {
     var packs = [], k;
     for (k = 1; k <= 7; k++) { var c = dayCacheGet_(localDate_(start - k * 86400e3 + 12 * 3600e3)); if (c && c.pack && c.pack.fullDay && c.pack.importKwh && c.pack.exportKwh && c.pack.coverage >= 0.8) packs.push(c.pack); }
@@ -6517,6 +6644,44 @@ function zappiStatusView_(now) {
 }
 
 
+/**
+ * Pure: the car's expected charging for the planner. rows: zappi hours [{date, hr (UTC), boostKwh, divertKwh}] for recent days; status: the latest zappi
+ * status {t, plug, chargeW} or null; nowMs. Learns the usual night (00:00-07:00 local) from nights the car charged (2 kWh or more) in the last 14 days,
+ * and how often it charges. Tonight counts as certain when the car is plugged in or charging, as unlikely when the zappi says it is unplugged during the
+ * night, and otherwise at the usual rate. Returns { at(slotMs) -> kW, nightKwh, chance, nights, basis } or null when there is nothing to learn from.
+ */
+function carPlanFrom_(rows, status, nowMs, hourOf) {
+  var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); };
+  var days = {}, from = nowMs - 14 * 86400e3;
+  rows.forEach(function (r) {
+    var p = r.date.split('-'), ms = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), r.hr); if (ms < from || ms >= nowMs) return;
+    var h = hr(ms); if (h >= 7) return;
+    var key = Math.floor((ms - h * 3600e3) / 86400e3); days[key] = days[key] || { kwh: 0, byH: [0, 0, 0, 0, 0, 0, 0] };
+    var k = (r.boostKwh || 0) + (r.divertKwh || 0); days[key].kwh += k; days[key].byH[h] += k;
+  });
+  var keys = Object.keys(days); if (keys.length < 3) return null;
+  var charged = keys.filter(function (k) { return days[k].kwh >= 2; }), prof = [0, 0, 0, 0, 0, 0, 0];
+  charged.forEach(function (k) { for (var h = 0; h < 7; h++) prof[h] += days[k].byH[h] / charged.length; });
+  var chance = charged.length / keys.length, basis = 'usual (' + charged.length + ' of the last ' + keys.length + ' nights)';
+  var fresh = status && nowMs - status.t < 60 * 60e3, plug = fresh ? String(status.plug || '') : '';
+  if (/^(B1|B2|C1|C2)$/.test(plug)) { chance = 1; basis = 'plugged in now'; }
+  else if (plug === 'A' && hr(nowMs) < 7) { chance = 0; basis = 'unplugged tonight'; }
+  var night = prof.reduce(function (a, b) { return a + b; }, 0);
+  return {
+    chance: chance, nightKwh: night, nights: charged.length, basis: basis,
+    at: function (ms) { if (ms - nowMs > 24 * 3600e3) return 0; var h = hr(ms); return h < 7 ? chance * prof[h] : 0; }   // kWh in that hour = average kW across it
+  };
+}
+
+/** The car's expected charging for the live plan (null when the zappi is not set up or the inverter can see it). */
+function carPlan_(nowMs) {
+  try {
+    if (!String(prop_('ZAPPI_KEY', '') || '').trim() || String(prop_('ZAPPI_SEEN', '')) === 'true') return null;
+    return carPlanFrom_(zappiRowsAll_(), parseJson_(PropertiesService.getScriptProperties().getProperty('ZAPPI_STATUS'), null), nowMs, function (ms) { return hourOf_(new Date(ms)); });
+  } catch (e) { return null; }
+}
+
+
 // ======== Tapo.gs ========
 /**
  * Tapo.gs - Dad's Tapo plugs (power now, energy today), read from GitHub's copy.
@@ -7667,7 +7832,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -7677,7 +7842,7 @@ function ownerKeyOk_(key) {
 }
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
-var API_CACHE_S_ = { getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
+var API_CACHE_S_ = { getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getHelm: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
 function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }

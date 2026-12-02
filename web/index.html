@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'aac76e4045', u = new URL(location.href);
+    var id = '8702b6d822', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -168,6 +168,10 @@
   .chip { font-size:11.5px; border-radius:20px; padding:1px 8px; border:1px solid var(--border); margin-left:6px; color:var(--ink2); }
   .chip.on { border-color:var(--good); color:var(--success-text); }
   .msg { font-size:12.5px; grid-column:1 / -1; color:var(--ink2); } .msg.err { color:var(--crit); }
+  .helmbar { display:flex; gap:4px; margin:10px 0 6px; }
+  .helmbar i { flex:1; height:8px; border-radius:4px; background:var(--border); }
+  .helmbar i.ok { background:var(--good); } .helmbar i.wt { background:color-mix(in srgb, var(--warn) 70%, transparent); } .helmbar i.no { background:color-mix(in srgb, var(--crit) 55%, transparent); }
+  .helmhead .k { font-size:18px; font-weight:700; }
   .actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
   .actions .a { border:1px solid var(--border); border-radius:10px; padding:10px 12px; background:var(--surface); }
   .actions .a small { display:block; color:var(--muted); font-size:12px; margin:2px 0 8px; }
@@ -893,9 +897,9 @@
   </div>
 
   <div id="viewBr" hidden>
-    <section aria-label="Our software" hidden>
-      <h2>Our software</h2>
-      <div class="sub">What our planner is doing right now and why, what it has learned from real data, what information is reaching it, and what has changed. It only reads; it controls nothing.</div>
+    <section aria-label="Helm">
+      <h2>Helm</h2>
+      <div class="sub">Our own planner, and how close it is to taking over the battery from Solis AI: the checks it must pass, how it is scoring, how good its forecasts are and what it has calibrated. Only you can see this page. It controls nothing yet.</div>
       <div id="brMsg" class="banner" style="margin-top:10px" hidden></div>
       <div id="brOut"></div>
     </section>
@@ -2738,20 +2742,29 @@
     out.appendChild(md);
   }
   function localDateOf(ms) { var d = new Date(ms + (TZ === 'Europe/London' ? 0 : 0)); try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch (e) { return d.toISOString().slice(0, 10); } }
-  function loadBr() { gs('getBrain', [(window.__ACCESS__ || {}).key || ''], renderBr, function (e) { var m = $('brMsg'); m.hidden = false; m.textContent = 'Could not load this page: ' + e; }); }
+  function loadBr() { gs('getHelm', [(window.__ACCESS__ || {}).key || ''], renderBr, function (e) { var m = $('brMsg'); m.hidden = false; m.textContent = 'Could not load this page: ' + e; }); }
+  function brItems(list) {
+    var ul = el('ul', { class: 'q' });
+    list.forEach(function (i) {
+      var li = el('li'), cls = i.state === 'ok' ? 'good' : i.state === 'crit' ? 'crit' : i.state === 'warn' || i.state === 'wait' ? 'warn' : 'na', sym = i.state === 'ok' ? '✓' : i.state === 'crit' ? '×' : i.state === 'wait' ? '…' : i.state === 'warn' ? '!' : 'i', box = el('div');
+      li.appendChild(el('span', { class: 'ic ' + cls, 'aria-hidden': 'true' }, sym)); box.appendChild(el('b', null, i.head)); box.appendChild(el('div', { class: 'sub' }, i.text)); li.appendChild(box); ul.appendChild(li);
+    });
+    return ul;
+  }
   function renderBr(B) {
     $('brMsg').hidden = true; var out = $('brOut'); clear(out);
+    if (B.gates) {
+      var hc = el('div', { class: 'card helmhead', style: 'margin-top:14px' });
+      hc.appendChild(el('div', { class: 'k' }, B.headline));
+      var bar = el('div', { class: 'helmbar', role: 'img', 'aria-label': B.passed + ' of ' + B.total + ' checks passed' });
+      B.gates.forEach(function (g) { bar.appendChild(el('i', { class: g.state === 'ok' ? 'ok' : g.state === 'crit' ? 'no' : 'wt', title: g.head })); });
+      hc.appendChild(bar); hc.appendChild(el('div', { class: 'sub' }, B.sub)); hc.appendChild(brItems(B.gates));
+      out.appendChild(hc);
+    }
     B.sections.forEach(function (S) {
       var card = el('div', { class: 'card', style: 'margin-top:14px' }); card.appendChild(el('h2', { style: 'font-size:14px' }, S.title));
       if (S.intro) card.appendChild(el('div', { class: 'sub' }, S.intro));
-      if (S.items && S.items.length) {
-        var ul = el('ul', { class: 'q' });
-        S.items.forEach(function (i) {
-          var li = el('li'), cls = i.state === 'ok' ? 'good' : i.state === 'crit' ? 'crit' : i.state === 'warn' || i.state === 'wait' ? 'warn' : 'na', sym = i.state === 'ok' ? '✓' : i.state === 'crit' ? '×' : i.state === 'warn' || i.state === 'wait' ? '!' : 'i', box = el('div');
-          li.appendChild(el('span', { class: 'ic ' + cls, 'aria-hidden': 'true' }, sym)); box.appendChild(el('b', null, i.head)); box.appendChild(el('div', { class: 'sub' }, i.text)); li.appendChild(box); ul.appendChild(li);
-        });
-        card.appendChild(ul);
-      }
+      if (S.items && S.items.length) card.appendChild(brItems(S.items));
       if (S.table && S.table.rows.length) {
         var wrap = el('div', { class: 'scroll', style: 'margin-top:8px' }), t = el('table'), hr = el('tr'); S.table.cols.forEach(function (c) { hr.appendChild(el('th', null, c)); }); t.appendChild(hr);
         S.table.rows.forEach(function (r) { var tr = el('tr'); r.forEach(function (v) { tr.appendChild(el('td', null, String(v))); }); t.appendChild(tr); }); wrap.appendChild(t); card.appendChild(wrap);
@@ -3034,7 +3047,7 @@
   var prefetched = false;
   function prefetchTabs() {
     if (prefetched || !(window.__API__ && window.__API__.url)) return; prefetched = true;
-    var k = (window.__ACCESS__ || {}).key || '', q = [['getAppliances', [k, 8]], ['getSolarModel', [k, '']], ['getCars', [k]], ['getSummerhouse', [k]], ['getTariffs', [k]], ['getSolarAccuracy', [k]], ['getActivity', [k]], ['getBrain', [k]]];   // the same arguments the tabs use, so the saved copies match
+    var k = (window.__ACCESS__ || {}).key || '', q = [['getAppliances', [k, 8]], ['getSolarModel', [k, '']], ['getCars', [k]], ['getSummerhouse', [k]], ['getTariffs', [k]], ['getSolarAccuracy', [k]], ['getActivity', [k]]].concat((window.__ACCESS__ || { owner: true }).owner ? [['getHelm', [k]]] : []);   // the same arguments the tabs use, so the saved copies match
     (function next() { var it = q.shift(); if (!it) return; window.__quiet = true; try { gs(it[0], it[1], function () { setTimeout(next, 250); }, function () { setTimeout(next, 250); }); } finally { window.__quiet = false; } })();
   }
   function fail(e) { $('main').classList.remove('loading'); clear($('banners')); banner('', '×', 'Could not load the data: ' + (e && e.message ? e.message : e)); }
@@ -3123,7 +3136,7 @@
   var mode = ''; try { mode = localStorage.getItem('viewMode') || ''; } catch (e) {}
   if (mode !== 'simple' && mode !== 'full') mode = 'full';
   // names: what each page is for, in plain words
-  var names = { tabDash: 'Overview', tabLog: 'Daily results', tabTf: 'Tariffs', tabCar: 'Cars', tabSh: 'Summerhouse', tabAct: 'System health', tabBr: 'How it works', tabSetup: 'Settings' };
+  var names = { tabDash: 'Overview', tabLog: 'Daily results', tabTf: 'Tariffs', tabCar: 'Cars', tabSh: 'Summerhouse', tabAct: 'System health', tabBr: 'Helm', tabSetup: 'Settings' };
   Object.keys(names).forEach(function (id) { if ($(id)) $(id).textContent = names[id]; });
   var nav = document.querySelector('nav.tabs');
   ['tabDash', 'tabLog', 'tabTf', 'tabCar', 'tabSh', 'tabAct', 'tabBr', 'tabSetup'].forEach(function (id) { if ($(id)) nav.appendChild($(id)); });
@@ -3132,7 +3145,7 @@
   var bl = document.querySelector('#botbar button[data-t="log"]'); if (bl) bl.lastChild.textContent = 'Daily';
   var sheet = $('moreSheet');
   if (sheet) {
-    var lab = { act: 'System health', br: 'How it works', sh: 'Summerhouse', setup: 'Settings' };
+    var lab = { act: 'System health', br: 'Helm', sh: 'Summerhouse', setup: 'Settings' };
     Array.prototype.forEach.call(sheet.querySelectorAll('button[data-t]'), function (b) { var t = b.getAttribute('data-t'); if (lab[t]) b.textContent = lab[t]; if (t === 'act' || t === 'br' || t === 'setup') b.classList.add('adv'); });
     var sh = sheet.querySelector('button[data-t="sh"]'); if (sh) sheet.insertBefore(sh, sheet.firstChild);
   }
@@ -3373,6 +3386,24 @@
   var timer = null, mo = new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(function () { paint(); }, 60); });
   mo.observe(document.body, { childList: true, subtree: true });
   paint();
+})();
+</script>
+<script>
+/* Helm: owner-only page, reached from System health (System health | Helm) */
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, acc = window.__ACCESS__ || { owner: true }, tb = $('tabBr');
+  if (!acc.owner) { if (tb) tb.hidden = true; var mb = document.querySelector('#moreSheet button[data-t="br"]'); if (mb) mb.remove(); return; }
+  if (tb) tb.hidden = false;
+  function seg(active) {
+    var s = document.createElement('div'); s.className = 'seg moneyseg'; s.setAttribute('role', 'tablist'); s.setAttribute('aria-label', 'System pages');
+    [['tabAct', 'System health'], ['tabBr', 'Helm']].forEach(function (p) {
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = p[1]; b.setAttribute('aria-selected', String(p[0] === active));
+      b.addEventListener('click', function () { var t = $(p[0]); if (t) t.click(); window.scrollTo(0, 0); }); s.appendChild(b);
+    }); return s;
+  }
+  var va = $('viewAct'), vb = $('viewBr'); if (va) va.insertBefore(seg('tabAct'), va.firstChild); if (vb) vb.insertBefore(seg('tabBr'), vb.firstChild);
+  var bar = $('botbar');
+  if (tb && bar) new MutationObserver(function () { if (tb.getAttribute('aria-selected') === 'true') Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-t') === 'act')); }); }).observe(tb, { attributes: true, attributeFilter: ['aria-selected'] });
 })();
 </script>
 </body>
