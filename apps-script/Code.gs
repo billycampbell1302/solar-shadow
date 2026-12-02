@@ -1099,9 +1099,9 @@ function omFromGithub_(now) {
  * request file makes the weather job run straight away. At most once every 40 minutes.
  */
 function omAskGithub_(now, f) {
-  if (f && f.made && now - f.made < 100 * 60e3) return;
+  if (f && f.made && now - f.made < 65 * 60e3) return;
   var props = PropertiesService.getScriptProperties();
-  if (now - Number(props.getProperty('OM_GH_ASK') || 0) < 40 * 60e3) return;
+  if (now - Number(props.getProperty('OM_GH_ASK') || 0) < 30 * 60e3) return;
   props.setProperty('OM_GH_ASK', String(now));
   try { ghWriteJson_('live/weather-request.json', { asked: now }, 'Weather request', true); }
   catch (e) { log_('WARN', 'Could not ask GitHub for a weather copy: ' + e.message); }
@@ -1110,7 +1110,12 @@ function omAskGithub_(now, f) {
 function omForecast_() {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
   var cache = parseJson_(props.getProperty('OM_CACHE'), null);
-  if (cache && now - cache.time < OM_FRESH_MS) return cache;
+  if (cache && now - cache.time < 60 * 60e3) return cache;   // fresh enough: GitHub's copy is hourly
+  // Google's shared addresses are refused by Open-Meteo most of the time ("daily limit"), so GitHub's hourly copy comes first; Open-Meteo is asked
+  // directly only when that copy is missing or older than 90 minutes.
+  var gh = omFromGithub_(now);
+  if (gh && now - gh.time < 90 * 60e3 && (!cache || gh.time > cache.time)) { props.setProperty('OM_SRC', 'github|' + now); try { props.setProperty('OM_CACHE', JSON.stringify(gh)); } catch (e) { /* too big */ } return gh; }
+  if (cache && now - cache.time < OM_FRESH_MS + 30 * 60e3 && gh && gh.time <= cache.time) return cache;   // GitHub has nothing newer yet: keep ours a little longer
   var failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
   if (failAt && now - failAt < 30 * 60e3) {            // Open-Meteo refused us a moment ago: do not hammer it every reading
     var gh0 = omFromGithub_(now); if (gh0 && (!cache || gh0.time > cache.time)) { props.setProperty('OM_SRC', 'github|' + now); try { props.setProperty('OM_CACHE', JSON.stringify(gh0)); } catch (e) { /* too big */ } return gh0; }
@@ -1679,7 +1684,7 @@ function tick() {
   PROF_ = {};
   try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
-  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ }
+  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -2012,6 +2017,22 @@ function dailyChecksBody_() {
   try { blendLearn_(); } catch (e5) { log_('WARN', 'blend: ' + String(e5.message).slice(0, 120)); }
   try { archiveDays_(); } catch (e4) { log_('WARN', 'archive: ' + String(e4.message).slice(0, 120)); }
   try { captureWeatherActual_(); } catch (e3) { log_('WARN', 'weather actual: ' + String(e3.message).slice(0, 120)); }
+  PropertiesService.getScriptProperties().setProperty('DAILY_OK', localDate_(new Date().getTime()));
+}
+
+/** The morning job can fail when Google is busy ("Too many simultaneous invocations"), and then nothing (archive copy, Octopus days, rates, blend
+ *  learning) happens until the next morning. Called from each reading: if it has not finished today by 07:00, try again in a couple of minutes,
+ *  at most once an hour. */
+function dailyRetryIfDue_() {
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), today = localDate_(now), h = hourOf_(new Date(now));
+  if (h < 7 || h >= 22 || p.getProperty('DAILY_OK') === today || now - Number(p.getProperty('DAILY_RETRY_AT') || 0) < 60 * 60e3) return;
+  p.setProperty('DAILY_RETRY_AT', String(now));
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'dailyChecksRetry') ScriptApp.deleteTrigger(tr); });
+  ScriptApp.newTrigger('dailyChecksRetry').timeBased().after(2 * 60e3).create();
+}
+function dailyChecksRetry() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'dailyChecksRetry') ScriptApp.deleteTrigger(tr); });
+  return dailyChecks();
 }
 
 function weeklyLearn() { return jobRun_('weeklyLearn', weeklyLearnBody_); }
@@ -2470,9 +2491,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '394';
-var BUILD_ID = '11e48c6f3f';
-var BUILD_TIME = '2026-12-02 10:38 UTC';
+var BUILD_NO = '395';
+var BUILD_ID = 'c561dd8171';
+var BUILD_TIME = '2026-12-02 10:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
