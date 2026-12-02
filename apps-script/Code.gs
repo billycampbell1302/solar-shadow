@@ -2535,9 +2535,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '410';
-var BUILD_ID = '8a25c71c80';
-var BUILD_TIME = '2026-12-02 14:22 UTC';
+var BUILD_NO = '411';
+var BUILD_ID = 'efa5251a4f';
+var BUILD_TIME = '2026-12-02 14:38 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3623,6 +3623,7 @@ function getHelm(key) {
     var gs0 = sheet_('HelmGaps'), gl = gs0.getLastRow(), grows = [];
     if (gl > 1) gs0.getRange(2, 1, gl - 1, HELMGAP_HEAD.length).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10); if (ds >= localDate_(now - 45 * 86400e3)) grows.push({ date: ds, helm: Number(r[1]), solarKnown: Number(r[2]), useKnown: Number(r[3]), bothKnown: Number(r[4]), perfect: Number(r[5]) }); });
     var gsp = helmGapSplit_(grows);
+    if (!gsp.n) sections.push({ title: 'Where Helm loses money against hindsight', intro: 'Fills in from tonight. Each finished day is replayed three more times, giving Helm the real sun, the real house use, or both, to show which forecast costs it most. Last night\'s day was scored before this was added; the overnight replay (from 22:00) does the past days, one per reading.', items: [] });
     if (gsp.n) {
       var pc = function (v) { return gsp.gap > 1 ? ' (' + Math.round(v / gsp.gap * 100) + '%)' : ''; };
       sections.push({ title: 'Where Helm loses money against hindsight', intro: 'Over ' + gsp.n + ' days Helm cost ' + gbp(gsp.helm) + ' and hindsight ' + gbp(gsp.perfect) + ', a gap of ' + gbp(gsp.gap) + '. Each line is what Helm would have saved if it had known that one thing in advance, everything else the same. The biggest line is what to improve first.',
