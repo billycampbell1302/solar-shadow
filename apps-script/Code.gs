@@ -2518,9 +2518,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '398';
-var BUILD_ID = 'a407e02671';
-var BUILD_TIME = '2026-12-02 11:48 UTC';
+var BUILD_NO = '400';
+var BUILD_ID = '98fc3165b7';
+var BUILD_TIME = '2026-12-02 12:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3609,6 +3609,16 @@ function getHelm(key) {
         ] });
     }
   } catch (eg2) { /* optional */ }
+  try {
+    var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
+    if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
+    var minImp = prows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9);
+    prows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });   // as in the replay: a hold is only set while the house is on the cheap rate
+    var capK = (plannerOverrides_().capKwh || CONFIG.planner.capKwh), wins = helmWindows_(prows, capK, INVERTER_WINDOWS.charge);
+    var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); };
+    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'Helm\'s latest plan for the next 24 hours, written as the inverter\'s time slots. Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
+      items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
+  } catch (ew) { /* optional */ }
   sections.push({ title: 'What it has calibrated', items: cal });
   sections.push({ title: 'The car', items: car.items });
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
@@ -3638,6 +3648,27 @@ function helmGapSplit_(rows) {
   });
   t.gap = t.helm - t.perfect; t.other = t.gap - t.solar - t.use - t.planning;
   return t;
+}
+
+
+/**
+ * Pure: Helm's live plan turned into the inverter's language (dry run, nothing is sent). rows: [{t, a (GRID_CHARGE|EXPORT|HOLD|...), b (kW, + charging), soc (kWh)}]
+ * for the coming half hours. Consecutive charge or hold half hours become one charge window (a hold is a charge window at almost no current: the battery does
+ * not discharge inside it), export half hours one discharge window. Current at the battery's nominal 51.2 V. Up to `max` of each kind, earliest first.
+ */
+function helmWindows_(rows, capKwh, max) {
+  var out = [], cur = null, V = 51.2;
+  rows.forEach(function (r) {
+    var kind = r.a === 'GRID_CHARGE' ? 'charge' : r.a === 'EXPORT' ? 'export' : r.a === 'HOLD' ? 'hold' : null;
+    if (kind && cur && cur.kind === kind && cur.to === r.t) { cur.to = r.t + 1800e3; cur.kw = Math.max(cur.kw, Math.abs(r.b)); cur.socTo = r.soc; return; }
+    if (cur) out.push(cur);
+    cur = kind ? { kind: kind, from: r.t, to: r.t + 1800e3, kw: Math.abs(r.b), socTo: r.soc } : null;
+  });
+  if (cur) out.push(cur);
+  var n = { charge: 0, export: 0 };
+  return out.filter(function (w) { var k = w.kind === 'export' ? 'export' : 'charge'; n[k]++; return n[k] <= (max || 6); }).map(function (w) {
+    return { kind: w.kind, from: w.from, to: w.to, kw: Math.round(w.kw * 10) / 10, amps: w.kind === 'hold' ? 1 : Math.round(w.kw * 1000 / V), socToPct: capKwh ? Math.round(w.socTo / capKwh * 100) : null };
+  });
 }
 
 
