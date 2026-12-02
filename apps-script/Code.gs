@@ -117,6 +117,9 @@ function exportLiveMs_() {
   return Utilities.parseDate(d + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
 }
 
+/** The battery's nominal voltage: amps on the battery side x this = power (16 kWh LFP pack). */
+var BATTERY_V = 51.2;
+
 function plannerOverrides_() {
   var o = {}, k;
   for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
@@ -125,6 +128,14 @@ function plannerOverrides_() {
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
   if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // no flat standby is modelled: only money paid for grid power is ever shown
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
+  // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
+  try {
+    var cs = parseJson_(PropertiesService.getScriptProperties().getProperty('CAP_SETTINGS'), null), ca = cs ? Number(cs.batteryCMaxiSet) : NaN, da = cs ? Number(cs.batteryDMaxiSet) : NaN;
+    if (ca > 20 && ca < 400) { o.maxChargeKw = Math.min(o.maxChargeKw, ca * BATTERY_V / 1000); o.batteryChargeA = ca; }
+    if (da > 20 && da < 400) { o.maxDischargeKw = Math.min(o.maxDischargeKw, da * BATTERY_V / 1000); o.batteryDischargeA = da; }
+  } catch (ecs) { /* the configured rates stand */ }
+  // the grid import limit the installer set for the 80 A supply (Settings): battery charging plus the car plus the house must stay under it
+  var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
   return o;
 }
 
@@ -206,6 +217,7 @@ var PLANNER_DEFAULTS = {
   maxChargeKw: 5,          // CONFIRM against the inverter and battery settings
   maxDischargeKw: 5,
   exportLimitKw: 6,        // G99 limit
+  importMaxKw: 0,          // grid import limit (kW), 0 = none: battery charging plus the car plus the house stay under it
   exportEnabled: false,    // false until Octopus approves Agile Outgoing
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
@@ -276,6 +288,7 @@ function plan(slots, soc0, over, constraint) {
         var dE = (j - i) * p.step;
         var b = powerFor_(dE, p);
         var g = gridFor_(s, b, p);
+        if (p.importMaxKw && b > 0 && g + (s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit
         var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + V[(k + 1) * W + j];
         if (c < best) { best = c; bj = j; }
       }
@@ -375,6 +388,7 @@ function applySlot(soc, bWanted, slot, p) {
   var maxOut = Math.min(p.maxDischargeKw, Math.max(0, soc - p.reserveKwh) * p.etaDischarge / p.dt);
   if (b > maxIn) b = maxIn;
   if (b < -maxOut) b = -maxOut;
+  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv) - (slot.car > 0 ? slot.car : 0)));   // the supply limit
   var g = gridFor_(slot, b, p);
   var dE = b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge;
   return { soc: soc + dE, b: b, g: g, costP: slotCostP_(slot, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) };
@@ -2520,9 +2534,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '407';
-var BUILD_ID = '303796d3e7';
-var BUILD_TIME = '2026-12-02 13:56 UTC';
+var BUILD_NO = '409';
+var BUILD_ID = '539d67bdbf';
+var BUILD_TIME = '2026-12-02 14:16 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3593,6 +3607,8 @@ function getHelm(key) {
   try { var bl = sheet_('BlendForecasts'), bn = bl.getLastRow(), w = bn >= 2 ? parseJson_(bl.getRange(bn, 7).getValue(), null) : null; if (w) cal.push({ state: 'ok', head: 'Forecast blend', text: 'Open-Meteo weight ' + Math.round((w.om || 0) * 100) + '%' + (w.sc ? ', Solcast ' + Math.round(w.sc * 100) + '%' : '') + (w.ens ? ', ensemble ' + Math.round(w.ens * 100) + '%' : '') + '; Open-Meteo scaled x' + (Math.round((w.calOm || 1) * 100) / 100) + ' from how it has done.' }); } catch (e2) { /* optional */ }
   try { cal.push({ state: 'ok', head: 'Solar caution', text: 'Plans on ' + Math.round(learnedHedge_() * 100) + '% of the forecast sun (checked weekly against real days).' }); } catch (e3) { /* optional */ }
   try { var lf = lossFit_(); cal.push({ state: lf ? 'ok' : 'wait', head: 'Battery and inverter losses', text: lf ? 'Each way ' + Math.round(lf.eta * 100) + '%, usable ' + (Math.round(lf.capKwh * 10) / 10) + ' kWh, standby ' + Math.round(lf.standbyKw * 1000) + ' W, from ' + lf.days + ' days.' : 'Needs 5 clean days.' }); } catch (e4) { /* optional */ }
+  try { var po = plannerOverrides_(); cal.push({ state: po.batteryChargeA ? 'ok' : 'wait', head: 'Battery charge and discharge limits', text: po.batteryChargeA ? 'From the inverter\'s own settings: charge ' + Math.round(po.batteryChargeA) + ' A (about ' + (Math.round(po.maxChargeKw * 10) / 10) + ' kW), discharge ' + Math.round(po.batteryDischargeA || 0) + ' A (about ' + (Math.round(po.maxDischargeKw * 10) / 10) + ' kW), battery-side amps at ' + BATTERY_V + ' V. Solis AI changes these, so they are read at every reading.' : 'Not read from the inverter yet; using ' + po.maxChargeKw + ' kW.' });
+    cal.push({ state: po.importMaxA ? 'ok' : 'warn', head: 'Grid import limit', text: po.importMaxA ? po.importMaxA + ' A (about ' + (Math.round(po.importMaxKw * 10) / 10) + ' kW): battery charging plus the car plus the house are kept under it.' : 'Not set. Enter the limit the installer sets for the 80 A supply in Settings (Plan assumptions, "Grid import limit").' }); } catch (epo) { /* optional */ }
   try { var es = shEstScale_(); cal.push({ state: es.n >= 2 ? 'ok' : 'wait', head: 'Summerhouse heater estimate', text: es.n ? 'Night x' + (Math.round(es.night * 100) / 100) + ', day x' + (Math.round(es.day * 100) / 100) + ' from ' + es.n + ' measured days.' : 'Learning from 1 December.' }); } catch (e5) { /* optional */ }
   var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
   cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
@@ -3659,7 +3675,7 @@ function helmGapSplit_(rows) {
  * not discharge inside it), export half hours one discharge window. Current at the battery's nominal 51.2 V. Up to `max` of each kind, earliest first.
  */
 function helmWindows_(rows, capKwh, max) {
-  var out = [], cur = null, V = 51.2;
+  var out = [], cur = null, V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2;
   rows.forEach(function (r) {
     var kind = r.a === 'GRID_CHARGE' ? 'charge' : r.a === 'EXPORT' ? 'export' : r.a === 'HOLD' ? 'hold' : null;
     if (kind && cur && cur.kind === kind && cur.to === r.t) { cur.to = r.t + 1800e3; cur.kw = Math.max(cur.kw, Math.abs(r.b)); cur.socTo = r.soc; return; }
@@ -5685,10 +5701,10 @@ function captureWeatherActual_() {
 
 /** Pure: the fields of an inverter reply that look like settings (modes, limits, slots, switches), as { name: value }. */
 function capSettingFields_(d) {
-  var out = {}, re = /(Limit|Mode|Slot|Enable|Switch|Schedule|Priority|OverDischarge|ForceCharge|Reserve|Backup|Set\b|Set[A-Z0-9]|Cutoff|Maximum|Max[A-Z]|Min[A-Z])/;
+  var out = {}, re = /(Limit|Mode|Slot|Enable|Switch|Schedule|Priority|OverDischarge|ForceCharge|Reserve|Backup|Set\b|Set[A-Z0-9]|Cutoff|Maximum|Max[A-Z]|Min[A-Z]|Peak|Shav)/;
   Object.keys(d || {}).forEach(function (k) {
     var v = d[k]; if (v === null || v === '' || typeof v === 'object') return;
-    if (/(Today|Total|Month|Year|Power|Energy|Temperature|Voltage|Current|Time$|Str$|Time)/.test(k) && !/(Slot|Schedule)/.test(k)) { if (!/Set/.test(k)) return; }
+    if (/(Today|Total|Month|Year|Power|Energy|Temperature|Voltage|Current|Time$|Str$|Time)/.test(k) && !/(Slot|Schedule)/.test(k)) { if (!/(Set|Limit|Peak|Shav)/.test(k)) return; }   // limits stay, so an import limit or peak-shaving setting would show up
     if (re.test(k)) out[k] = v;
   });
   return out;
@@ -8455,6 +8471,7 @@ var SETTINGS = [
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|BLEND|OURS)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only.' },
+  { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
   { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
