@@ -2519,9 +2519,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '405';
-var BUILD_ID = '43ed8df0af';
-var BUILD_TIME = '2026-12-02 12:58 UTC';
+var BUILD_NO = '406';
+var BUILD_ID = '2d02f7b95f';
+var BUILD_TIME = '2026-12-02 13:51 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7353,7 +7353,7 @@ function plugCtlTick_() {
       if (off.length) plugSwitchAll_(true, 'working morning');
       return;
     }
-    var working = wd && h >= cfg.onAt && h < offAt; if (working) return;   // a booked day in counts, up to its 'warm until' hour
+    // working hours too: the computers are left on over lunch, so both at standby means nobody is there (2 Dec 2026, Billy)
     var onNow = cfg.names.filter(function (n) { return stateOf(n) !== false; }); if (!onNow.length) return;
     if (now - last.at < 15 * 60e3) return;                                       // a switch is on its way
     if (now - Number(p.getProperty('PRESENCE_AT') || 0) < 20 * 60e3) return;     // the door opened in the last 20 minutes: someone is there
@@ -7483,10 +7483,10 @@ function presenceHook_(q) {
     if (!believedOn && shut) out = 'day off or weekend: not switched on';
     else if (!believedOn && now - lastOn > 2 * 60e3) { plugSwitchAll_(true, 'someone came in (' + src + ')'); out = 'switched on'; }
     else if (believedOn) {
-      // outside working hours, with the desk in use before the door opened: someone may be leaving, so look again in a few minutes (plugDoorCheck)
+      // the desk was in use when the door opened: someone may be leaving, so look again in a few minutes (plugDoorCheck)
       var ds = localDate_(now), wd = shWorkdayAt_(ds, Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'u'))), h = hourOf_(new Date(now)), offAt = Math.max(cfg.offFrom, shCalFor_(ds).until || 0);
       var inUse = cfg.names.some(function (n) { var q = st.plugs[n]; return q && q.w !== null && q.w !== undefined && !plugUnder_(cfg.idleW, n, Number(q.w)); });
-      if (!(wd && h >= cfg.onAt && h < offAt) && inUse && st.made && now - st.made < 40 * 60e3) { p.setProperty('PLUG_DOOR', JSON.stringify({ at: now, checks: 0 })); plugAsk_(null, 'Door: anyone still in?'); plugDoorLater_(3); out = 'watching'; }
+      if (inUse && st.made && now - st.made < 40 * 60e3) { p.setProperty('PLUG_DOOR', JSON.stringify({ at: now, checks: 0 })); plugAsk_(null, 'Door: anyone still in?'); plugDoorLater_(3); out = 'watching'; }
     }
   } catch (e) { out = 'error'; try { log_('WARN', 'Presence: ' + String(e.message).slice(0, 120)); } catch (e2) { /* nothing more */ } }
   return ContentService.createTextOutput(out);
@@ -8445,7 +8445,7 @@ var SETTINGS = [
   { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
   { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
   { name: 'PLUG_CONTROL', label: 'Plugs the app may switch', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^[^,]{1,40}(,[^,]{1,40}){0,3}$', help: 'Tapo plug names exactly as in the Tapo app, separated by commas, e.g. Summerhouse desk,Summerhouse TV. Only these can be switched; anything named like a heater, dishwasher, fridge or freezer never can.' },
-  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'Outside working hours (and all day on days off), the plugs above go off once they have been at standby power for 30 minutes, and come on again on working mornings. From Friday 18:00 to Monday 06:00, and on bank holidays and days off, nothing switches them on, not even the door.' },
+  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'At any time of day, the plugs above go off once they have been at standby power for 30 minutes (sooner just after the door opens), and come on again on working mornings or when the door opens. From Friday 18:00 to Monday 06:00, and on bank holidays and days off, nothing switches them on, not even the door.' },
   { name: 'PLUG_ON_AT', label: 'On at (working days)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 08:00. Before this, press the plug\'s button or use the app.' },
   { name: 'PLUG_OFF_FROM', label: 'Watch for nobody there from', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 17:00. From this time (and all weekend) the plugs go off once nobody is using them.' },
   { name: 'PLUG_IDLE_W', label: 'Standby below (W)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^[\\w ,=:.-]{1,200}$', help: 'Per plug, like Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=60 (each under its own limit), or one number for all of them together. Under the limit for 30 minutes means nobody is there.' },
