@@ -601,6 +601,25 @@ function socAt_(rows, ms) {
 }
 
 /**
+ * The zappi is wired outside the inverter's grid sensor, so whatever the house sends towards the car is logged by the inverter as export, though the car
+ * takes it before the meter and Octopus never sees it. carAt(hourStartMs) gives the kWh the car drew in that hour (myenergi). In each hour, up to that much of
+ * the logged export is moved out of export and into the house's own use (the car used it). Changes slots in place; returns the kWh moved.
+ */
+function carOutsideCt_(slots, carAt) {
+  if (typeof carAt !== 'function' || !slots.length) return 0;
+  var groups = {}, order = [], moved = 0;
+  slots.forEach(function (s, i) { var h = Math.floor(s.t / 3600e3) * 3600e3; if (!groups[h]) { groups[h] = []; order.push(h); } groups[h].push(i); });
+  order.forEach(function (h) {
+    var z = Number(carAt(h)) || 0; if (z <= 0) return;
+    var idx = groups[h], ex = 0; idx.forEach(function (i) { ex += Math.max(0, slots[i].exportKwh || 0); }); if (ex <= 1e-9) return;
+    var f = Math.min(ex, z);
+    idx.forEach(function (i) { var s = slots[i], part = f * Math.max(0, s.exportKwh || 0) / ex; s.exportKwh -= part; s.toCarKwh = part; s.load += part / 0.5; });
+    moved += f;
+  });
+  return moved;
+}
+
+/**
  * Real half-hour slots for [startMs, endMs) from logged readings.
  * readings: [{ t, soc, pvToday, importToday, exportToday, loadToday, chargeToday, dischargeToday }]
  * ctx: { rateAt(ms), expAt(ms), maxGapMs }
@@ -623,9 +642,10 @@ function buildActualSlots_(readings, startMs, endMs, ctx) {
                  importKwh: im.kwh[k], exportKwh: ex.kwh[k], chargeKwh: ch.kwh[k], dischargeKwh: di.kwh[k], ok: im.covered[k] >= 0.7 * SCORE_SLOT_MS });
     if (im.covered[k] >= 0.7 * SCORE_SLOT_MS) good++;
   }
+  var toCar = carOutsideCt_(slots, ctx.carAt);
   var soc = [];
   for (k = 0; k <= n; k++) soc.push(socAt_(readings, startMs + k * SCORE_SLOT_MS));
-  return { slots: slots, socPct: soc, coverage: n ? good / n : 0, loadDerived: !hasLoad, startMs: startMs, endMs: endMs };
+  return { slots: slots, socPct: soc, coverage: n ? good / n : 0, loadDerived: !hasLoad, startMs: startMs, endMs: endMs, toCarKwh: toCar };
 }
 
 /**
@@ -1603,6 +1623,24 @@ function settingsOnce_() {
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 
+/** One-off (2 Dec 2026): car charging was being counted as export (the zappi is outside the inverter's grid sensor). Pull 14 days of zappi hours,
+ *  then re-score those finished days, two per reading, so Results and the day pages show the export Octopus really paid for. */
+function carFixOnce_() {
+  var p = PropertiesService.getScriptProperties(), st = p.getProperty('CARFIX');
+  if (st === 'done' || !String(prop_('ZAPPI_KEY', '') || '').trim()) return;
+  if (!st) {
+    zappiCapture_(new Date(), 14);
+    var today = dayStartMs_(localDate_(new Date().getTime())), days = [];
+    for (var i = 14; i >= 1; i--) { var ds = localDate_(today - i * 86400e3 + 12 * 3600e3); if (dailyRowFor_(ds)) days.push(ds); }
+    p.setProperty('CARFIX', JSON.stringify(days)); return;
+  }
+  var left = parseJson_(st, []), lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  try { for (var k = 0; k < 2 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Car fix ' + d + ': ' + String(e.message).slice(0, 100)); } } }
+  finally { lock.releaseLock(); }
+  p.setProperty('CARFIX', left.length ? JSON.stringify(left) : 'done');
+  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Car charging taken out of export for the last 14 days.'); }
+}
+
 /** Time one step of a reading (ms), so the slow ones can be found. Kept for the last 12 readings in TICK_PROFILE and shared in the state copy. */
 var PROF_ = null;
 function prof_(name, fn) { var t0 = new Date().getTime(); try { return fn(); } finally { if (PROF_) PROF_[name] = (PROF_[name] || 0) + new Date().getTime() - t0; } }
@@ -1615,7 +1653,7 @@ function tick() {
   PROF_ = {};
   try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
-  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_);
+  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -1799,8 +1837,19 @@ function scoreCtx_() {
       if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms];
       return typ(new Date(ms));
     },
-    maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots
+    maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots,
+    carAt: carHourMap_()
   };
+}
+
+/** kWh the zappi drew in each hour, as carAt(hourStartMs), while the inverter cannot see the zappi (Settings: "Inverter sees the zappi" off). Null when not needed or no data. */
+function carHourMap_() {
+  try {
+    if (String(prop_('ZAPPI_SEEN', '')) === 'true') return null;
+    var m = {}, any = false;
+    zappiRowsAll_().forEach(function (r) { var p = r.date.split('-'), h = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), r.hr); var k = r.boostKwh + r.divertKwh; if (k > 0) { m[h] = (m[h] || 0) + k; any = true; } });
+    return any ? function (hMs) { return m[hMs] || 0; } : null;
+  } catch (e) { return null; }
 }
 
 /** Everything needed to score [startMs, endMs): the real slots, the forecasts saved at the time, and the context. */
@@ -2394,9 +2443,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '382';
-var BUILD_ID = '9f78fe4121';
-var BUILD_TIME = '2026-12-01 16:27 UTC';
+var BUILD_NO = '383';
+var BUILD_ID = '328f5f0b44';
+var BUILD_TIME = '2026-12-02 09:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7893,6 +7942,7 @@ var SETTINGS = [
   { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },
   { name: 'ZAPPI_HUB', label: 'myenergi hub serial number', group: 'Zappi (charging history, optional)', secret: true, help: 'The 8-digit hub serial from the myenergi app (Dad, as account holder).' },
   { name: 'ZAPPI_KEY', label: 'myenergi API key', group: 'Zappi (charging history, optional)', secret: true, help: 'Made by the account holder in the myenergi app. Reads only. Treat it like a password.' },
+  { name: 'ZAPPI_SEEN', label: 'Inverter sees the zappi', group: 'Zappi (charging history, optional)', toggle: true, help: 'Leave off while the zappi is wired outside the inverter\'s grid sensor: the app then takes the car\'s charging out of the inverter\'s export, so export matches Octopus. Turn on once the installer moves the sensor.' },
   { name: 'ZAPPI_CAR', label: 'Car the Zappi charges', group: 'Zappi (charging history, optional)', pattern: '^(billy|dad)$', help: 'billy or dad (empty = billy). The Zappi cannot tell cars apart, so its charging is billed to this one.' },
   { name: 'CAR_DAD_VIN', label: 'Dad\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'Same, for Dad\'s car. Leave empty until it is on Tessie.' },
   { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
