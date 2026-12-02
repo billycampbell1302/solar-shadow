@@ -92,7 +92,7 @@ var CONFIG = {
 
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
     capKwh: 14.4, reserveFrac: 0.11,
-    maxChargeKw: 5, maxDischargeKw: 5,   // CONFIRM from the battery and inverter settings
+    maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
     exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
   },
 
@@ -1658,9 +1658,11 @@ function alert_(subject, body) {
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
 }
 
-/** One-off settings Billy has confirmed (each runs once). 1 Dec 2026: Octopus pays for exporting grid-charged battery energy on Dad's tariff. */
+/** One-off settings Billy has confirmed (each runs once). 1 Dec 2026: Octopus pays for exporting grid-charged battery energy on Dad's tariff.
+ *  2 Dec 2026: Billy asked for the summerhouse plug schedule to go on (the door switch works); standby measured at about 11-20 W, in use 26 W and up. */
 function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('ONCE_PLUG_AUTO') !== '1') { p.setProperty('PLUG_AUTO', 'true'); p.setProperty('PLUG_IDLE_W', '20'); p.setProperty('ONCE_PLUG_AUTO', '1'); log_('INFO', 'Summerhouse plugs: automatic switching turned on (off after 17:00 and at weekends once under 20 W for 20 minutes, on at 08:00 on working days).'); }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 
@@ -2516,9 +2518,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '397';
-var BUILD_ID = '52b02e12d9';
-var BUILD_TIME = '2026-12-02 11:30 UTC';
+var BUILD_NO = '398';
+var BUILD_ID = 'a407e02671';
+var BUILD_TIME = '2026-12-02 11:48 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
