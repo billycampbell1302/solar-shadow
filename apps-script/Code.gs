@@ -1626,6 +1626,7 @@ function setup() {
     SolisHistory: HIST_HEAD,
     Runs: RUNS_HEAD,
     OctopusDays: OCT_HEAD,
+    OctopusExport: OCTX_HEAD,
     Summerhouse: SH_HEAD,
     Reconcile: ['date', 'meter_import_kwh', 'solis_import_kwh', 'diff_pct', 'meter_cost_p'],
     Predbat: PREDBAT_HEAD,
@@ -1724,6 +1725,7 @@ function profSave_() {
 function tick() {
   PROF_ = {};
   try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
+  try { prof_('shNudge', summerhouseNudgeEarly_); } catch (en) { /* the heater is read later anyway */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
   prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
@@ -2057,6 +2059,7 @@ function dailyChecksBody_() {
   // pullPredbat paused until the comparison is reworked
   try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
+  try { if (prop_('OCTOPUS_API_KEY')) octopusExportLoad(); } catch (e6) { log_('WARN', 'octopus export: ' + String(e6.message).slice(0, 150)); }
   try { checkRates(); } catch (e2) { log_('WARN', 'checkRates: ' + e2.message); }
   try { blendLearn_(); } catch (e5) { log_('WARN', 'blend: ' + String(e5.message).slice(0, 120)); }
   try { archiveDays_(); } catch (e4) { log_('WARN', 'archive: ' + String(e4.message).slice(0, 120)); }
@@ -2322,8 +2325,8 @@ function reconcile() {
  */
 var OCT_HEAD = ['date', 'import_kwh', 'cheap_kwh', 'halfhours', 'loaded'];
 
-function octopusRange_(fromMs, toMs) {
-  var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN'), sn = prop_('OCTOPUS_METER_SERIAL');
+function octopusRange_(fromMs, toMs, pt) {
+  var key = prop_('OCTOPUS_API_KEY'), mpan = pt ? pt.mpan : prop_('OCTOPUS_MPAN'), sn = pt ? pt.sn : prop_('OCTOPUS_METER_SERIAL');
   var url = 'https://api.oegb-kraken.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=2000&order_by=period' +
     '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString(), out = [], pages = 0;
   while (url && pages < 6) {
@@ -2377,6 +2380,75 @@ function meterScale_() {
   if (n < 3 || !(i > 0)) return { k: 1, days: n };
   var k = m / i; if (k < 0.85 || k > 1.10) return { k: 1, days: n };
   return { k: Math.round(k * 1000) / 1000, days: n };
+}
+
+
+/**
+ * Octopus export meter: what the smart meter says left the house, which is what Agile Outgoing pays on.
+ * The inverter's own export figure can't see the car (its clamp is after the car's branch), so this is the true figure.
+ * The export meter point is found on Dad's account (is_export), or typed into Setup. Read-only, one request a day.
+ */
+var OCTX_HEAD = ['date', 'export_kwh', 'export_p', 'halfhours', 'loaded'];
+
+/** Pure: the export meter point on an Octopus account document -> { mpan, sn }, or null. */
+function octopusExportPick_(acc, mpanWanted, importSn) {
+  var pts = [];
+  ((acc && acc.properties) || []).forEach(function (p) { (p.electricity_meter_points || []).forEach(function (m) { pts.push(m); }); });
+  var ex = pts.filter(function (m) { return mpanWanted ? String(m.mpan) === String(mpanWanted) : !!m.is_export; })[0];
+  if (!ex) return null;
+  var ms = (ex.meters || []).filter(function (x) { return x && x.serial_number; });
+  var sn = ms.length ? ms[ms.length - 1].serial_number : importSn;
+  return sn ? { mpan: String(ex.mpan), sn: String(sn) } : null;
+}
+
+function octopusExportPoint_() {
+  var m = String(prop_('OCTOPUS_EXPORT_MPAN') || '').trim(), s = String(prop_('OCTOPUS_EXPORT_SERIAL') || '').trim();
+  if (m && s) return { mpan: m, sn: s };
+  var saved = parseJson_(prop_('OCTOPUS_EXPORT_FOUND') || '', null);
+  if (saved && saved.mpan && saved.sn && (!m || saved.mpan === m)) return saved;
+  var key = prop_('OCTOPUS_API_KEY'); if (!key) return null;
+  var r = UrlFetchApp.fetch(TARIFF_API + '/accounts/' + encodeURIComponent(tariffAccountNumber_(key)) + '/', { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
+  if (r.getResponseCode() !== 200) throw new Error('Octopus account HTTP ' + r.getResponseCode());
+  var pt = octopusExportPick_(parseJson_(r.getContentText(), {}), m, prop_('OCTOPUS_METER_SERIAL'));
+  if (pt) PropertiesService.getScriptProperties().setProperty('OCTOPUS_EXPORT_FOUND', JSON.stringify(pt));
+  return pt;
+}
+
+/** Pure: half-hour export readings -> per local day { kwh, p, n }; p is null when a price is missing. Only (nearly) whole days. */
+function octopusExportSums_(rows, priceAt) {
+  var by = {};
+  rows.forEach(function (r) {
+    var ds = localDate_(r.t), o = by[ds] || (by[ds] = { kwh: 0, p: 0, n: 0 }), pr = priceAt(r.t);
+    o.kwh += r.kwh; o.n++;
+    if (o.p !== null) o.p = pr === undefined || pr === null || isNaN(pr) ? (r.kwh > 0.001 ? null : o.p) : o.p + r.kwh * pr;
+  });
+  var out = {}; Object.keys(by).forEach(function (d) { if (by[d].n >= 46) out[d] = by[d]; });
+  return out;
+}
+
+function octopusExportLoad() {
+  if (!prop_('OCTOPUS_API_KEY')) throw new Error('Save the Octopus key in Setup first');
+  var pt = octopusExportPoint_(); if (!pt) return 'No export meter found on the Octopus account. Type the export MPAN and serial into Setup.';
+  var have = {}, sh = sheet_('OctopusExport'), todayStart = dayStartMs_(localDate_(new Date().getTime()));
+  lastRows_('OctopusExport', OCTX_HEAD.length, 0).forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = 1; });
+  var keys = Object.keys(have).sort();
+  var fromMs = keys.length ? dayStartMs_(localDate_(dayStartMs_(keys[keys.length - 1]) + 36 * 3600e3)) : dayStartMs_(localDate_(todayStart - 45 * 86400e3));
+  if (fromMs >= todayStart) return 'Octopus export days are all up to date.';
+  var pm = priceMap_(), liveMs = exportLiveMs_();
+  var sums = octopusExportSums_(octopusRange_(fromMs, todayStart, pt), function (ms) { return ms < liveMs ? 0 : pm[ms]; }), added = 0;
+  Object.keys(sums).sort().forEach(function (ds) {
+    if (have[ds]) return; var o = sums[ds];
+    sh.appendRow([ds, Math.round(o.kwh * 100) / 100, o.p === null ? '' : Math.round(o.p * 10) / 10, o.n, new Date()]); added++;
+  });
+  log_('INFO', 'Octopus export days: added ' + added + ' (meter ' + pt.mpan.slice(-4) + ')');
+  return 'Added ' + added + ' day' + (added === 1 ? '' : 's') + ' of Octopus export meter data.';
+}
+
+/** Octopus export days keyed by date: { kwh, p }. */
+function octopusExportDays_() {
+  var o = {};
+  try { lastRows_('OctopusExport', OCTX_HEAD.length, 0).forEach(function (r) { var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); o[ds] = { kwh: Number(r[1]), p: r[2] === '' || r[2] === null ? null : Number(r[2]) }; }); } catch (e) { /* no sheet yet */ }
+  return o;
 }
 
 
@@ -2535,9 +2607,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '412';
-var BUILD_ID = '06757a4758';
-var BUILD_TIME = '2026-12-02 23:02 UTC';
+var BUILD_NO = '415';
+var BUILD_ID = '500e17934e';
+var BUILD_TIME = '2026-12-02 23:25 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3219,21 +3291,48 @@ function summerhouseTest() {
 
 function summerhouseSample_() {
   if (!summerhouseConfigured_()) return 'not set up';
-  if (summerhouseAutoNudge_()) Utilities.sleep(6000);   // wake the heater so the room temperature is current
+  // wake the heater so the room temperature is current. The reading nudges it at its start (summerhouseNudgeEarly_), so by now the wait is
+  // usually over; only the rest of the 6 seconds is slept (Google counts sleeping as running time).
+  var nz = Number(PropertiesService.getScriptProperties().getProperty('SH_NUDGED_AT') || 0), since = new Date().getTime() - nz;
+  if (nz && since < 90e3) { if (since < 6000) Utilities.sleep(6000 - since); }
+  else if (summerhouseAutoNudge_()) Utilities.sleep(6000);
+  PropertiesService.getScriptProperties().setProperty('SH_SAMPLE_AT', String(new Date().getTime()));
   var mp = heaterNow_();
   if (mp.temp === null) throw new Error('No room temperature found in what the heater sends: ' + mp.seen.join(', ').slice(0, 160));
   if (weatherAt_(new Date().getTime()).temp === null) { try { metWeather_(); } catch (e) { log_('WARN', 'Backup weather: ' + e.message); } }
   var wx = weatherAt_(new Date().getTime()), out = wx.temp, sh = sheet_('Summerhouse');
   function r1(v) { return v === null ? '' : Math.round(v * 10) / 10; }
   if (sh.getLastRow() === 0) sh.appendRow(SH_HEAD);
+  try { PropertiesService.getScriptProperties().setProperty('SH_LAST_HEAT', JSON.stringify({ heating: mp.heating === true || mp.powerW > 200 })); } catch (eh) { /* optional */ }
   sh.appendRow([new Date(), Math.round(mp.temp * 10) / 10, mp.heating === null ? '' : (mp.heating ? 1 : 0), mp.powerW === null ? '' : Math.round(mp.powerW), out === null ? '' : Math.round(out * 10) / 10, mp.on === null ? '' : (mp.on ? 1 : 0), r1(wx.wind), wx.sun === null ? '' : Math.round(wx.sun), wx.cloud === null ? '' : Math.round(wx.cloud), wx.dir === null ? '' : Math.round(wx.dir), r1(wx.rain), wx.hum === null ? '' : Math.round(wx.hum)]);
   return 'saved ' + mp.temp.toFixed(1) + '°C';
 }
 
 /** Called after every inverter read. Never allowed to break the read. */
+/**
+ * Is a heater reading due? Every 10 minutes while the plan heats (night soak, morning, afternoon, a day in), while the heater was last seen
+ * heating, or within 30 minutes of the plan changing block; otherwise every 20 minutes (evenings, days off, frost protection). Pure part: shSampleDue_.
+ */
+function shSampleDue_(sinceMin, heatingBlock, lastHeating, nearChange) { return sinceMin >= 19 || (sinceMin >= 9 && (heatingBlock || lastHeating || nearChange)); }
+function shSampleDueNow_() {
+  try {
+    var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), since = (now - Number(p.getProperty('SH_SAMPLE_AT') || 0)) / 60e3;
+    if (since >= 19) return true; if (since < 9) return false;
+    var d = new Date(now), h = hourOf_(d), plan = shPlanFor_(localDate_(now), now), b = plan.blocks[shBlockAt_(plan, h)];
+    var near = plan.blocks.some(function (x) { return Math.abs(x.from - h) < 0.5 || Math.abs(x.to - h) < 0.5; });
+    var last = parseJson_(p.getProperty('SH_LAST_HEAT'), null);
+    return shSampleDue_(since, b && b.kind !== 'off' && !b.frost, !!(last && last.heating), near);
+  } catch (e) { return true; }
+}
+/** At the start of a reading: if a heater reading is due, wake the heater now so it has answered by the time the reading gets to it. */
+function summerhouseNudgeEarly_() {
+  if (!summerhouseConfigured_() || !shSampleDueNow_()) return;
+  if (summerhouseAutoNudge_()) PropertiesService.getScriptProperties().setProperty('SH_NUDGED_AT', String(new Date().getTime()));
+}
+
 function summerhouseSampleSafe_() {
   if (!summerhouseConfigured_()) return;
-  try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); }
+  if (shSampleDueNow_()) { try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); } }
   try { shControlTick_(); } catch (e2) { log_('WARN', 'Summerhouse plan: ' + String(e2.message).slice(0, 140)); }
 }
 
@@ -4213,6 +4312,10 @@ function getAuditChecks(key) {
   var cmp = [], worst = 0;
   ok.forEach(function (r) { var m = oct[r.date]; if (!m) return; var a = Number(r.import_kwh), b = Number(m[1]); if (!(b > 0)) return; var pc = Math.abs(a - b) / b * 100; cmp.push(pc); if (pc > worst) worst = pc; });
   add('Solis units bought match the Octopus meter', cmp.length ? worst <= 5 : true, cmp.length ? 'Biggest gap ' + worst.toFixed(1) + '% over ' + cmp.length + ' days (allowed 5%)' : 'No meter days loaded yet');
+  // 3b our export (after taking out what the battery gave the car) against the Octopus export meter, which is what Agile Outgoing pays on
+  var octx = octopusExportDays_(), cmpx = [], worstx = { pc: 0, d: '' };
+  ok.forEach(function (r) { var m = octx[r.date]; if (!m || !(m.kwh > 1)) return; var a = Number(r.export_kwh); if (isNaN(a)) return; var pc = Math.abs(a - m.kwh) / m.kwh * 100; cmpx.push(pc); if (pc > worstx.pc) worstx = { pc: pc, d: r.date + ' (ours ' + a.toFixed(1) + ', meter ' + m.kwh.toFixed(1) + ' kWh)' }; });
+  add('Our export matches the Octopus export meter', cmpx.length ? worstx.pc <= 8 : true, cmpx.length ? 'Biggest gap ' + worstx.pc.toFixed(1) + '% on ' + worstx.d + ' over ' + cmpx.length + ' days (allowed 8%)' : 'No export meter days loaded yet');
   // 4 each day's battery picks up where the last left off
   var gaps = []; for (var i = 1; i < rows.length; i++) { var a2 = Number(rows[i - 1].soc_end_pct), b2 = Number(rows[i].soc_start_pct); if (rows[i - 1].soc_end_pct !== '' && rows[i].soc_start_pct !== '' && Math.abs(a2 - b2) > 3) gaps.push(rows[i].date + ' (' + a2.toFixed(0) + '% to ' + b2.toFixed(0) + '%)'); }
   add('Battery level carries from one day to the next', !gaps.length, gaps.length ? 'Jumps: ' + gaps.join(', ') : 'no jumps over 3%');
@@ -5968,7 +6071,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], ZappiStatus: [7, 150], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], OctopusExport: [5, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], ZappiStatus: [7, 150], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
@@ -7540,13 +7643,15 @@ function plugCtlView_() {
   return { names: cfg.names, auto: cfg.auto, onAt: cfg.onAt, offFrom: cfg.offFrom, idleW: cfg.idleW, readAt: st.made, plugs: cfg.names.map(function (n) { var q = st.plugs[n] || {}; return { name: n, on: q.on === undefined ? null : q.on, w: q.w === undefined ? null : q.w }; }),
     idle: idl, log: log, results: (st.control || []).slice(-6), owner: isOwner_(), pending: now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 4 * 60e3,
     fast: { on: /^https:/.test(prop_('ALEXA_ON_URL', '')), off: /^https:/.test(prop_('ALEXA_OFF_URL', '')), last: parseJson_(p.getProperty('PLUG_FAST'), null) },
-    presence: { at: Number(p.getProperty('PRESENCE_AT') || 0) || null, src: p.getProperty('PRESENCE_SRC') || null } };
+    presence: { at: Number(p.getProperty('PRESENCE_AT') || 0) || null, src: p.getProperty('PRESENCE_SRC') || null, motionAt: Number(p.getProperty('MOTION_AT') || 0) || null } };
 }
 
 /*
  * Instant switching and presence through Alexa (Virtual Smart Home skills), 1 Dec 2026:
  *   app -> Alexa: opening ALEXA_ON_URL / ALEXA_OFF_URL (URL Routine Trigger) starts the Alexa routine that turns the desk and TV plugs on / off.
  *   Alexa -> app: a routine on the summerhouse Ring door sensor turns on a URL Switch whose link is this app's ?presence=door&k=<key>.
+ *   A Ring motion sensor can do the same with ?presence=motion: it counts as someone in (switches the plugs on outside shut-downs and keeps the
+ *   heater out of its nobody-in setback) but never starts the "anyone still in?" check, because movement means someone is there, not leaving.
  * The app keeps the rules; Alexa only carries the messages. Without the links, switching falls back to the GitHub job (1-2 minutes).
  */
 function presenceKey_() {
@@ -7559,7 +7664,8 @@ function presenceKey_() {
 function plugPresenceLink() {
   requireOwner_();
   var u = ScriptApp.getService().getUrl(), k = presenceKey_();
-  return 'In URL Switch, make a switch called Summerhouse arrived and paste these in. Keep them private.\nON URL:\n' + u + '?presence=door&k=' + k + '\nOFF URL:\n' + u + '?presence=reset&k=' + k;
+  return 'In URL Switch, make a switch called Summerhouse arrived and paste these in. Keep them private.\nON URL:\n' + u + '?presence=door&k=' + k + '\nOFF URL:\n' + u + '?presence=reset&k=' + k +
+    '\n\nFor the motion sensor (when you add it), make a second switch called Summerhouse movement:\nON URL:\n' + u + '?presence=motion&k=' + k + '\nOFF URL:\n' + u + '?presence=reset&k=' + k;
 }
 
 /** Switch all the named plugs on or off: through Alexa when its link is set (seconds), else the GitHub job. Returns how. */
@@ -7627,6 +7733,7 @@ function presenceHook_(q) {
     if (/^(reset|off)$/i.test(String(q.presence || ''))) return ContentService.createTextOutput('ok');   // URL Switch's "off" link: nothing to do
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), src = String(q.presence || 'door').replace(/[^a-z0-9 _-]/gi, '').slice(0, 20) || 'door';
     p.setProperty('PRESENCE_AT', String(now)); p.setProperty('PRESENCE_SRC', src);
+    var motion = /^motion/i.test(src); if (motion) p.setProperty('MOTION_AT', String(now));
     var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto) return ContentService.createTextOutput('noted');
     var shut = plugShutNow_(now);
     var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), fast = parseJson_(p.getProperty('PLUG_FAST'), null);
@@ -7634,7 +7741,7 @@ function presenceHook_(q) {
     var lastOn = fast && fast.on ? fast.at : 0;
     if (!believedOn && shut) out = 'day off or weekend: not switched on';
     else if (!believedOn && now - lastOn > 2 * 60e3) { plugSwitchAll_(true, 'someone came in (' + src + ')'); out = 'switched on'; }
-    else if (believedOn) {
+    else if (believedOn && !motion) {   // movement means someone is in, not leaving: no "anyone still in?" watch for it
       // the desk was in use when the door opened: someone may be leaving, so look again in a few minutes (plugDoorCheck)
       var ds = localDate_(now), wd = shWorkdayAt_(ds, Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'u'))), h = hourOf_(new Date(now)), offAt = Math.max(cfg.offFrom, shCalFor_(ds).until || 0);
       var inUse = cfg.names.some(function (n) { var q = st.plugs[n]; return q && q.w !== null && q.w !== undefined && !plugUnder_(cfg.idleW, n, Number(q.w)); });
@@ -8163,12 +8270,12 @@ function shCalRemove(key, id) {
  * Returns { empty, why } and asks GitHub for fresh plug readings when they are old. Pure part: shEmptyDecide_.
  */
 var SH_EMPTY_MIN = 90, SH_EMPTY_FROM_H = 9.5;
-function shEmptyDecide_(b, workday, h, idle, freshMs, presenceAgoMs) {
+function shEmptyDecide_(b, workday, h, idle, freshMs, presenceAgoMs, src) {
   if (!workday || !b || (b.kind !== 'morning' && b.kind !== 'afternoon') || h < SH_EMPTY_FROM_H) return { empty: false, why: '' };
-  if (presenceAgoMs !== null && presenceAgoMs < SH_EMPTY_MIN * 60e3) return { empty: false, why: 'the door opened ' + Math.round(presenceAgoMs / 60e3) + ' min ago' };
+  if (presenceAgoMs !== null && presenceAgoMs < SH_EMPTY_MIN * 60e3) return { empty: false, why: (/^motion/i.test(src || '') ? 'movement seen ' : 'the door opened ') + Math.round(presenceAgoMs / 60e3) + ' min ago' };
   if (freshMs === null || freshMs > 25 * 60e3) return { empty: false, why: 'plug readings are old' };
   if (!idle || !idle.idle) return { empty: false, why: idle ? 'desk in use (' + idle.maxW + ' W)' : '' };
-  return { empty: true, why: 'nobody in: desk plugs at standby (' + idle.maxW + ' W at most) and the door shut for ' + SH_EMPTY_MIN + ' minutes' };
+  return { empty: true, why: 'nobody in: desk plugs at standby (' + idle.maxW + ' W at most) and no door or movement for ' + SH_EMPTY_MIN + ' minutes' };
 }
 function shEmptyNow_(plan, b, nowMs) {
   try {
@@ -8176,7 +8283,7 @@ function shEmptyNow_(plan, b, nowMs) {
     var h = hourOf_(new Date(nowMs)); if (!plan.workday || !b || (b.kind !== 'morning' && b.kind !== 'afternoon') || h < SH_EMPTY_FROM_H) return { empty: false, why: '' };
     var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0 }), pres = Number(p.getProperty('PRESENCE_AT') || 0);
     var idle = st.made ? plugIdle_(plugPowerSince_(st.made - (SH_EMPTY_MIN + 10) * 60e3), cfg.names, st.made, cfg.idleW, SH_EMPTY_MIN) : null;
-    var r = shEmptyDecide_(b, plan.workday, h, idle, st.made ? nowMs - st.made : null, pres ? nowMs - pres : null);
+    var r = shEmptyDecide_(b, plan.workday, h, idle, st.made ? nowMs - st.made : null, pres ? nowMs - pres : null, p.getProperty('PRESENCE_SRC'));
     // old readings while the desk looked idle: ask for fresh ones (at most every 20 minutes)
     if (!r.empty && /old/.test(r.why) && nowMs - Number(p.getProperty('PLUG_ASK_AT') || 0) > 20 * 60e3) { try { plugAsk_(null, 'Summerhouse: anyone in?'); } catch (ea) { /* next time */ } }
     return r;
@@ -8470,6 +8577,7 @@ function dashboardBuild_() {
   daily.forEach(function (o) { logDays[o.date] = o; });
   var oct = {};
   lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  var octx = octopusExportDays_();
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
   var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
@@ -8485,7 +8593,8 @@ function dashboardBuild_() {
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
       fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
       ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
-      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_p: o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
+      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)), exp_src: octx[o.date] ? 'meter' : 'inverter', inv_export_kwh: o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh),
+      export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
   out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
@@ -8555,6 +8664,8 @@ var SETTINGS = [
   { name: 'OCTOPUS_MPAN', label: 'Electricity MPAN', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: '13 digits, on the Octopus account page.' },
   { name: 'GAS_UNIT', label: 'Gas meter units (optional)', group: 'Octopus meter check (optional)', pattern: '^(m3|kwh)$', help: 'm3 or kwh. Leave empty and the app guesses from the size of the readings; set it if the gas use looks wrong.' },
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
+  { name: 'OCTOPUS_EXPORT_MPAN', label: 'Export MPAN (optional)', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: 'Only if the app cannot find the export meter itself. 13 digits, on the Octopus account page under export.' },
+  { name: 'OCTOPUS_EXPORT_SERIAL', label: 'Export meter serial (optional)', group: 'Octopus meter check (optional)', help: 'Usually the same as the meter serial above.' },
   { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
   { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
   { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },
@@ -8630,6 +8741,7 @@ var SETUP_ACTIONS = {
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
   swapStrings: { label: 'Swap east and west panel strings', help: 'Only if the Solar tab says the strings look swapped. Treats the inverter\'s first string as the other roof and swaps the saved roof readings to match, so the forecast learns the right roof. Press again to undo.' },
   restoreHistory: { label: 'Restore results history', help: 'Re-scores the last 7 finished days from the data still held, so a missing day (such as a night the evening job failed) appears again in Daily results. Safe to press more than once.' },
+  octopusExportLoad: { label: 'Load export meter data from Octopus', help: 'Reads what the smart meter says Dad exported each finished day, and what Agile Outgoing paid for it. One read-only request. Not scored.' },
   octopusDaysLoad: { label: 'Load meter data from Octopus', help: 'Reads Dad\'s finished days from the Octopus smart meter for the Daily log. One read-only request. Not scored.' },
   tuyaLoginStart: { label: 'Start Smart Life sign-in', help: 'Shows a QR code. Scan it in the Smart Life app (Me, scan icon, top right) and approve. This only signs the app in to read.' },
   tuyaLoginFinish: { label: 'Finish Smart Life sign-in', help: 'Press after scanning. Saves the login; the app renews it by itself.' },
@@ -8718,6 +8830,7 @@ function runSetupAction(name) {
     else if (name === 'restoreHistory') res = restoreHistoryStart_();
     else if (name === 'swapStrings') res = swapRoofStrings_();
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();
+    else if (name === 'octopusExportLoad') res = octopusExportLoad();
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
     else if (name === 'summerhouseCapabilities') res = summerhouseCapabilities();
