@@ -7,7 +7,7 @@ const region = req.region || '_A', from = Number(req.from), until = Number(req.u
 if (!from || !until) { console.error('Request has no dates'); process.exit(1); }
 const TEST = process.env.TARIFF_TEST_BASE;   // tests point this at a local fake
 const SOURCES = (TEST ? [{ id: 'octopus', base: TEST + '/octopus', query: '' }] : [
-  { id: 'octopus', base: 'https://api.octopus.energy/v1', query: 'brand=OCTOPUS_ENERGY&' },
+  { id: 'octopus', base: 'https://api.oegb-kraken.energy/v1', query: 'brand=OCTOPUS_ENERGY&' },
   { id: 'edf', base: 'https://api.edfgb-kraken.energy/v1', query: '' },
   { id: 'eonnext', base: 'https://api.eonnext-kraken.energy/v1', query: '' }
 ]);

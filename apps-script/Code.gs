@@ -1006,7 +1006,7 @@ function agileTariffCode_() {
 }
 
 function fetchAgileOutgoing_(fromDate, toDate) {
-  var url = 'https://api.octopus.energy/v1/products/' + CONFIG.octopus.agileOutgoingProduct +
+  var url = 'https://api.oegb-kraken.energy/v1/products/' + CONFIG.octopus.agileOutgoingProduct +
     '/electricity-tariffs/' + agileTariffCode_() + '/standard-unit-rates/?page_size=200' +
     '&period_from=' + fromDate.toISOString() + '&period_to=' + toDate.toISOString();
   var out = [];
@@ -2215,7 +2215,7 @@ function octopusPublicGet_(url) {
 
 /** Every variable product whose code starts with prefix (old and new versions: customers stay on the version they signed up to). */
 function findProducts_(prefix) {
-  var url = 'https://api.octopus.energy/v1/products/?brand=OCTOPUS_ENERGY&page_size=100', found = [], pages = 0;
+  var url = 'https://api.oegb-kraken.energy/v1/products/?brand=OCTOPUS_ENERGY&page_size=100', found = [], pages = 0;
   while (url && pages++ < 6) {
     var j = octopusPublicGet_(url);
     (j.results || []).forEach(function (p) {
@@ -2249,7 +2249,7 @@ function checkRates() {
       for (var i = 0; i < prods.length; i++) {
         var prod = prods[i], r;
         try {
-          var url = 'https://api.octopus.energy/v1/products/' + prod.code + '/electricity-tariffs/E-1R-' + prod.code + '-' + CONFIG.octopus.region +
+          var url = 'https://api.oegb-kraken.energy/v1/products/' + prod.code + '/electricity-tariffs/E-1R-' + prod.code + '-' + CONFIG.octopus.region +
             '/standard-unit-rates/?page_size=100&period_from=' + new Date(now.getTime() - 24 * 3600e3).toISOString() + '&period_to=' + new Date(now.getTime() + 48 * 3600e3).toISOString();
           var j = octopusPublicGet_(url), vals = (j.results || []).map(function (x) { return Number(x.value_inc_vat); });
           if (!vals.length) continue;
@@ -2282,7 +2282,7 @@ function checkRates() {
 
 function octopusConsumption_(fromMs, toMs) {
   var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN'), sn = prop_('OCTOPUS_METER_SERIAL');
-  var url = 'https://api.octopus.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=250&order_by=period' +
+  var url = 'https://api.oegb-kraken.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=250&order_by=period' +
     '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString();
   var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
   if (res.getResponseCode() !== 200) throw new Error('Octopus consumption HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 150));
@@ -2324,7 +2324,7 @@ var OCT_HEAD = ['date', 'import_kwh', 'cheap_kwh', 'halfhours', 'loaded'];
 
 function octopusRange_(fromMs, toMs) {
   var key = prop_('OCTOPUS_API_KEY'), mpan = prop_('OCTOPUS_MPAN'), sn = prop_('OCTOPUS_METER_SERIAL');
-  var url = 'https://api.octopus.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=2000&order_by=period' +
+  var url = 'https://api.oegb-kraken.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=2000&order_by=period' +
     '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString(), out = [], pages = 0;
   while (url && pages < 6) {
     var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
@@ -2535,9 +2535,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '411';
-var BUILD_ID = 'efa5251a4f';
-var BUILD_TIME = '2026-12-02 14:38 UTC';
+var BUILD_NO = '412';
+var BUILD_ID = '06757a4758';
+var BUILD_TIME = '2026-12-02 23:02 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4401,7 +4401,7 @@ function nightTrade_(pk, eta, reservePct) {
  *  - the battery was run for the CURRENT tariff, so time-of-use and Agile rows would do better with their own schedule;
  *  - export earnings are left out of the comparison (they are the same on every row).
  */
-var TARIFF_API = 'https://api.octopus.energy/v1';
+var TARIFF_API = 'https://api.oegb-kraken.energy/v1';
 var TARIFF_WINDOW_DAYS = 14;
 var TARIFF_BUDGET_MS = 150e3, TARIFF_INCOMPLETE_ = false;   // each run fetches for at most 2.5 minutes; a scan that needs more carries on in a fresh run (see tariffScanBg_)
 
@@ -4452,7 +4452,7 @@ function tariffTrackerRows_(regionLetter) {
  * Returns { rows, diag } where diag says what happened so a first real scan shows exactly what worked.
  */
 var TARIFF_SOURCES = [
-  { id: 'octopus', label: 'Octopus', base: 'https://api.octopus.energy/v1', query: 'brand=OCTOPUS_ENERGY&' },
+  { id: 'octopus', label: 'Octopus', base: 'https://api.oegb-kraken.energy/v1', query: 'brand=OCTOPUS_ENERGY&' },
   { id: 'edf', label: 'EDF', base: 'https://api.edfgb-kraken.energy/v1', query: '' },
   { id: 'eonnext', label: 'E.ON Next', base: 'https://api.eonnext-kraken.energy/v1', query: '' }
 ];
@@ -4531,7 +4531,7 @@ function tariffLiveParse_(agreement, product, unitRates, standing, now, tz) {
 function tariffAccountNumber_(key) {
   var typed = String(prop_('OCTOPUS_ACCOUNT') || '').trim(); if (typed) return typed;
   var saved = prop_('OCTOPUS_ACCOUNT_FOUND'); if (saved) return saved;
-  var gq = 'https://api.octopus.energy/v1/graphql/', post = function (body, hdr) { return UrlFetchApp.fetch(gq, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: hdr || {}, payload: JSON.stringify(body) }); };
+  var gq = 'https://api.oegb-kraken.energy/v1/graphql/', post = function (body, hdr) { return UrlFetchApp.fetch(gq, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: hdr || {}, payload: JSON.stringify(body) }); };
   var r = post({ query: 'mutation($k:String!){obtainKrakenToken(input:{APIKey:$k}){token}}', variables: { k: key } });
   var tok = (parseJson_(r.getContentText(), {}).data || {}).obtainKrakenToken; tok = tok && tok.token;
   if (!tok) throw new Error('Octopus would not give a login token for the API key (HTTP ' + r.getResponseCode() + '). Check the key in Setup.');
