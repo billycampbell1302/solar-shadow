@@ -2518,9 +2518,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '400';
-var BUILD_ID = '98fc3165b7';
-var BUILD_TIME = '2026-12-02 12:02 UTC';
+var BUILD_NO = '401';
+var BUILD_ID = '1c802b0458';
+var BUILD_TIME = '2026-12-02 12:16 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7298,14 +7298,16 @@ function plugCtlCfg_() {
   return { names: names, auto: String(prop_('PLUG_AUTO', 'false')) === 'true', onAt: hm(prop_('PLUG_ON_AT'), 8), offFrom: hm(prop_('PLUG_OFF_FROM'), 17), idleW: Number(prop_('PLUG_IDLE_W')) > 0 ? Number(prop_('PLUG_IDLE_W')) : 25 };
 }
 
-/** Pure: is nobody there? pw = { plug: { ms: W } } five-minute power; true when every 5-minute step in the 20 minutes up to endMs, added up over the plugs, is under idleW (at least 3 steps known). */
+/** Pure: is nobody there? pw = { plug: { ms: W } } five-minute power; true when every 5-minute step in the PLUG_IDLE_MIN (30) minutes up to endMs, added up over
+ *  the plugs, is under idleW (at least 5 steps known). A plug that reports nothing (-1) adds nothing. */
+var PLUG_IDLE_MIN = 30;
 function plugIdle_(pw, names, endMs, idleW) {
   var steps = 0, max = 0;
-  for (var t = Math.floor(endMs / 300000) * 300000; t > endMs - 20 * 60e3; t -= 300000) {
+  for (var t = Math.floor(endMs / 300000) * 300000; t > endMs - PLUG_IDLE_MIN * 60e3; t -= 300000) {
     var sum = 0, any = false; names.forEach(function (n) { var v = pw[n] && pw[n][t]; if (v !== undefined && v !== null) { sum += Number(v); any = true; } });
     if (!any) continue; steps++; if (sum > max) max = sum;
   }
-  return { idle: steps >= 3 && max < idleW, steps: steps, maxW: Math.round(max) };
+  return { idle: steps >= 5 && max < idleW, steps: steps, maxW: Math.round(max) };
 }
 
 /** Five-minute power per plug name since a time, from the PlugPower sheet: { plug: { ms: W } }. */
@@ -7345,8 +7347,8 @@ function plugCtlTick_() {
     if (now - last.at < 15 * 60e3) return;                                       // a switch is on its way
     if (now - Number(p.getProperty('PRESENCE_AT') || 0) < 20 * 60e3) return;     // the door opened in the last 20 minutes: someone is there
     if (now - st.made > 12 * 60e3) { if (now - askAt > 10 * 60e3) plugAsk_(null, 'Plugs: anyone there?'); return; }
-    var idl = plugIdle_(plugPowerSince_(st.made - 30 * 60e3), cfg.names, st.made, cfg.idleW);
-    if (idl.idle) plugSwitchAll_(false, 'nobody there (' + idl.maxW + ' W at most for 20 min)');
+    var idl = plugIdle_(plugPowerSince_(st.made - (PLUG_IDLE_MIN + 10) * 60e3), cfg.names, st.made, cfg.idleW);
+    if (idl.idle) plugSwitchAll_(false, 'nobody there (' + idl.maxW + ' W at most for ' + PLUG_IDLE_MIN + ' min)');
     else if (now - askAt > 10 * 60e3) plugAsk_(null, 'Plugs: anyone there?');   // in use: keep watching
   } catch (e) { try { log_('WARN', 'Plug switching: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }
 }
@@ -7370,7 +7372,7 @@ function plugSwitch(key, name, on) {
 function plugCtlView_() {
   var cfg = plugCtlCfg_(); if (!cfg.names.length) return null;
   var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {}, control: [] }), now = new Date().getTime();
-  var idl = null; try { idl = plugIdle_(plugPowerSince_(st.made - 30 * 60e3), cfg.names, st.made, cfg.idleW); } catch (e) { idl = null; }
+  var idl = null; try { idl = plugIdle_(plugPowerSince_(st.made - (PLUG_IDLE_MIN + 10) * 60e3), cfg.names, st.made, cfg.idleW); } catch (e) { idl = null; }
   var log = []; try { log = tailRows_('PlugControl', 5, 12).map(function (r) { return [r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), r[1], r[2], r[3]]; }); } catch (e2) { log = []; }
   return { names: cfg.names, auto: cfg.auto, onAt: cfg.onAt, offFrom: cfg.offFrom, idleW: cfg.idleW, readAt: st.made, plugs: cfg.names.map(function (n) { var q = st.plugs[n] || {}; return { name: n, on: q.on === undefined ? null : q.on, w: q.w === undefined ? null : q.w }; }),
     idle: idl, log: log, results: (st.control || []).slice(-6), owner: isOwner_(), pending: now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 4 * 60e3,
@@ -7415,6 +7417,10 @@ function plugSwitchAll_(on, why) {
 function plugSwitchAll(key, on) { requireView_(key); requireOwner_(); var w = on === true || on === 'true'; return { how: plugSwitchAll_(w, 'button in the app'), on: w }; }
 
 /** Alexa says someone came into the summerhouse (door opened). Records it, and switches the plugs on if they are off. Answers plain text. */
+/** Pure: the weekend shut-down, Friday 18:00 to Monday 06:00 (local). Nothing switches the plugs on then, not even the door; the buttons still work. dow 1 = Monday ... 7 = Sunday. */
+function plugWeekendShut_(dow, h) { return (dow === 5 && h >= 18) || dow === 6 || dow === 7 || (dow === 1 && h < 6); }
+function plugShutNow_(ms) { var d = new Date(ms); return plugWeekendShut_(Number(Utilities.formatDate(d, CONFIG.tz, 'u')), hourOf_(d)); }
+
 function presenceHook_(q) {
   var out = 'ok';
   try {
@@ -7423,6 +7429,7 @@ function presenceHook_(q) {
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), src = String(q.presence || 'door').replace(/[^a-z0-9 _-]/gi, '').slice(0, 20) || 'door';
     p.setProperty('PRESENCE_AT', String(now)); p.setProperty('PRESENCE_SRC', src);
     var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto) return ContentService.createTextOutput('noted');
+    if (plugShutNow_(now)) return ContentService.createTextOutput('weekend: not switched on');
     var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), fast = parseJson_(p.getProperty('PLUG_FAST'), null);
     var believedOn = fast && fast.at > st.made ? fast.on === true : cfg.names.every(function (n) { return st.plugs[n] && st.plugs[n].on === true; });
     var lastOn = fast && fast.on ? fast.at : 0;
@@ -7473,7 +7480,12 @@ function shNum_(name, dflt) { var v = Number(prop_(name, '')); return v >= SH_MI
 function shWorkday_(dateStr, weekday, extraOff) {
   if (weekday > 5) return false;
   if (SH_BANK_HOLIDAYS.indexOf(dateStr) >= 0) return false;
-  return String(extraOff || '').split(/[\s,]+/).indexOf(dateStr) < 0;
+  var off = false;
+  String(extraOff || '').split(/,/).forEach(function (part) {
+    var m = part.trim().match(/^(\d{4}-\d{2}-\d{2})(?:\s*(?:\.\.|to)\s*(\d{4}-\d{2}-\d{2}))?$/); if (!m) return;
+    if (m[2] ? dateStr >= m[1] && dateStr <= m[2] : dateStr === m[1]) off = true;   // a single date, or a range like 2026-12-21..2027-01-01
+  });
+  return !off;
 }
 
 /** Pure: linear between the model points, flat beyond them. */
@@ -8276,16 +8288,16 @@ var SETTINGS = [
   { name: 'SH_CONTROL', label: 'Let the app run the heating plan', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off (off by default). On: every 10 minutes the app checks the summerhouse heater is at the plan\'s temperature (Summerhouse tab) and sets it if not. Nothing else is ever switched. Delete any Smart Life schedules for the heater first, and leave it in its normal heating mode.' },
   { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },
   { name: 'SH_AFTERNOON_C', label: 'Afternoon temperature, noon to 5pm (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 16. Stored heat, sun and people usually keep it near 18 to 19.' },
-  { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating)', group: 'Summerhouse heater (optional)', pattern: '^[0-9, -]{0,400}$', help: 'Dates like 2026-12-24, 2026-12-31, separated by commas. Weekends and bank holidays are already off.' },
+  { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating, plugs not kept on)', group: 'Summerhouse heater (optional)', pattern: '^[0-9a-z ,.-]{0,400}$', help: 'Dates like 2026-12-24, or ranges like 2026-12-21..2027-01-01, separated by commas. Weekends and bank holidays are already off. On these days the heater is not planned and the desk plugs switch off once idle, even in the daytime.' },
   { name: 'TUYA_TEMP_CODE', label: 'Temperature value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Leave empty unless "Test Smart Life heater" says it could not find the room temperature. Use the name it lists.' },
   { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
   { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
   { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
   { name: 'PLUG_CONTROL', label: 'Plugs the app may switch', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^[^,]{1,40}(,[^,]{1,40}){0,3}$', help: 'Tapo plug names exactly as in the Tapo app, separated by commas, e.g. Summerhouse desk,Summerhouse TV. Only these can be switched; anything named like a heater, dishwasher, fridge or freezer never can.' },
-  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'Outside working hours, the plugs above go off once they have been at standby power for 20 minutes, and come on again on working mornings.' },
+  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'Outside working hours (and all day on days off), the plugs above go off once they have been at standby power for 30 minutes, and come on again on working mornings. From Friday 18:00 to Monday 06:00 nothing switches them on, not even the door.' },
   { name: 'PLUG_ON_AT', label: 'On at (working days)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 08:00. Before this, press the plug\'s button or use the app.' },
   { name: 'PLUG_OFF_FROM', label: 'Watch for nobody there from', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 17:00. From this time (and all weekend) the plugs go off once nobody is using them.' },
-  { name: 'PLUG_IDLE_W', label: 'Standby below (W)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^\\d{1,3}$', help: 'Default 25. All the plugs above together drawing less than this for 20 minutes means nobody is there.' },
+  { name: 'PLUG_IDLE_W', label: 'Standby below (W)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^\\d{1,3}$', help: 'Default 25. All the plugs above together drawing less than this for 30 minutes means nobody is there.' },
   { name: 'ALEXA_ON_URL', label: 'Alexa link: desk and TV on', group: 'Summerhouse desk and TV plugs (optional)', secret: true, pattern: '^https://\\S+$', help: 'From URL Routine Trigger (Virtual Smart Home): the link that starts the Alexa routine turning the desk and TV plugs on. Switching then takes seconds instead of 1-2 minutes.' },
   { name: 'ALEXA_OFF_URL', label: 'Alexa link: desk and TV off', group: 'Summerhouse desk and TV plugs (optional)', secret: true, pattern: '^https://\\S+$', help: 'The same, for the routine turning them off.' },
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },

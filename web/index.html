@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '90d645b5cd', u = new URL(location.href);
+    var id = '4a7f67590f', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2877,7 +2877,7 @@
     rows.appendChild(r); box.appendChild(rows);
     var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
     var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
-    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: from ' + hmTxt(C2.offFrom) + ' and all weekend, they go off once all of them together draw under ' + C2.idleW + ' W for 20 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + '; earlier, press On or open the door.' + (C2.idle && C2.idle.steps ? ' Last 20 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
+    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: after ' + hmTxt(C2.offFrom) + ', at weekends and on days off, they go off once both together draw under ' + C2.idleW + ' W for 30 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + ', or earlier when the door opens. Friday 18:00 to Monday 06:00 nothing switches them on, not even the door (the buttons still work).' + (C2.idle && C2.idle.steps ? ' Last 30 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
     box.appendChild(note);
     if (C2.presence && C2.presence.at && Date.now() - C2.presence.at < 24 * 3600e3) box.appendChild(el('div', { class: 'note' }, 'Someone came in at ' + hhmm(C2.presence.at) + ' (' + (C2.presence.src || 'door') + ', through Alexa).'));
     if (C2.log && C2.log.length) { var lg = el('div', { class: 'note' }, 'Lately: ' + C2.log.slice(-4).reverse().map(function (x) { return hhmm(x[0]) + ' ' + x[2] + ' (' + x[3] + ')'; }).join(' · ')); box.appendChild(lg); }
