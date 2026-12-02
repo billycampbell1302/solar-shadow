@@ -2518,9 +2518,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '402';
-var BUILD_ID = '26f1b73ef9';
-var BUILD_TIME = '2026-12-02 12:34 UTC';
+var BUILD_NO = '404';
+var BUILD_ID = '3a9257c5c2';
+var BUILD_TIME = '2026-12-02 12:46 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7335,6 +7335,15 @@ function plugCtlTick_() {
     var wd = shWorkday_(ds, Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'u')), prop_('SH_DAYS_OFF', ''));
     var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), last = parseJson_(p.getProperty('PLUG_LAST_CTL'), { at: 0 }), askAt = Number(p.getProperty('PLUG_ASK_AT') || 0);
     var fast = parseJson_(p.getProperty('PLUG_FAST'), null), stateOf = function (n) { return fast && fast.at > st.made ? fast.on : st.plugs[n] ? st.plugs[n].on : null; };
+    // a booked warm spell (Summerhouse page) counts as working hours: on at its start, kept on until its end, even on a day off or a weekend
+    var bk = null; try { bk = shWarmFor_(ds); } catch (eb) { bk = null; }
+    var inBook = !!(bk && h >= bk.from && h < bk.to);
+    if (inBook && h < bk.from + 0.75 && p.getProperty('PLUG_ON_DONE') !== ds + '|warm') {
+      p.setProperty('PLUG_ON_DONE', ds + '|warm');
+      if (cfg.names.some(function (n) { return stateOf(n) !== true; })) plugSwitchAll_(true, 'booked warm' + (bk.note ? ' (' + bk.note + ')' : ''));
+      return;
+    }
+    if (inBook) return;
     // working mornings: on at PLUG_ON_AT (once a day)
     if (wd && h >= cfg.onAt && h < cfg.onAt + 0.75 && p.getProperty('PLUG_ON_DONE') !== ds) {
       var off = cfg.names.filter(function (n) { return stateOf(n) !== true; });
@@ -7417,9 +7426,14 @@ function plugSwitchAll_(on, why) {
 function plugSwitchAll(key, on) { requireView_(key); requireOwner_(); var w = on === true || on === 'true'; return { how: plugSwitchAll_(w, 'button in the app'), on: w }; }
 
 /** Alexa says someone came into the summerhouse (door opened). Records it, and switches the plugs on if they are off. Answers plain text. */
-/** Pure: the weekend shut-down, Friday 18:00 to Monday 06:00 (local). Nothing switches the plugs on then, not even the door; the buttons still work. dow 1 = Monday ... 7 = Sunday. */
+/** Pure: the weekend shut-down, Friday 18:00 to Monday 06:00 (local). Nothing switches the plugs on then, not even the door; the buttons still work. dow 1 = Monday ... 7 = Sunday.
+ *  plugShutNow_ adds bank holidays and the days off in Settings (all day). A booked warm spell lifts it. */
 function plugWeekendShut_(dow, h) { return (dow === 5 && h >= 18) || dow === 6 || dow === 7 || (dow === 1 && h < 6); }
-function plugShutNow_(ms) { var d = new Date(ms); return plugWeekendShut_(Number(Utilities.formatDate(d, CONFIG.tz, 'u')), hourOf_(d)); }
+function plugShutNow_(ms) {
+  var d = new Date(ms), dow = Number(Utilities.formatDate(d, CONFIG.tz, 'u')), ds = localDate_(ms);
+  if (plugWeekendShut_(dow, hourOf_(d))) return true;
+  try { return !shWorkday_(ds, dow, prop_('SH_DAYS_OFF', '')); } catch (e) { return false; }   // bank holidays and the days off in Settings: shut all day, like a weekend
+}
 
 function presenceHook_(q) {
   var out = 'ok';
@@ -7429,7 +7443,11 @@ function presenceHook_(q) {
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), src = String(q.presence || 'door').replace(/[^a-z0-9 _-]/gi, '').slice(0, 20) || 'door';
     p.setProperty('PRESENCE_AT', String(now)); p.setProperty('PRESENCE_SRC', src);
     var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto) return ContentService.createTextOutput('noted');
-    if (plugShutNow_(now)) return ContentService.createTextOutput('weekend: not switched on');
+    if (plugShutNow_(now)) {
+      var bk = null; try { bk = shWarmFor_(localDate_(now)); } catch (eb) { bk = null; }
+      var hh = hourOf_(new Date(now));
+      if (!(bk && hh >= bk.from && hh < bk.to)) return ContentService.createTextOutput('weekend: not switched on');   // a booked warm spell lifts the weekend shut-down
+    }
     var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), fast = parseJson_(p.getProperty('PLUG_FAST'), null);
     var believedOn = fast && fast.at > st.made ? fast.on === true : cfg.names.every(function (n) { return st.plugs[n] && st.plugs[n].on === true; });
     var lastOn = fast && fast.on ? fast.at : 0;
@@ -7906,7 +7924,8 @@ function shActualDays_(rows, nowMs, days, opts) {
 function shLog_(row) { var sh = sheet_('ShControl'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'date', 'block', 'wanted_c', 'heater_was_c', 'result']); sh.appendRow(row); }
 
 
-/** Booked warm spells (the owner adds them on the Summerhouse page): [{date, from, to, c, note}], hours as numbers. A booking makes that day warm even on a day off. */
+/** Booked warm spells (the owner adds them on the Summerhouse page): [{date, from, to, c, note}], hours as numbers. A booking makes that day warm even on a day off,
+ *  and the desk and TV plugs treat it as working hours (on at the start, kept on to the end, weekend shut-down lifted). */
 function shWarmDays_() { var a = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_WARM_DAYS'), []); return Array.isArray(a) ? a : []; }
 function shWarmFor_(dateStr) { var w = shWarmDays_().filter(function (x) { return x.date === dateStr; })[0]; return w || null; }
 /** Pure: check and tidy one booking. Throws a plain message when something is wrong. */
@@ -8369,13 +8388,13 @@ var SETTINGS = [
   { name: 'SH_MORNING_C', label: 'Morning temperature, 7am to noon (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 19.' },
   { name: 'SH_AFTERNOON_C', label: 'Afternoon temperature, noon to 5pm (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.\\d)?$', help: 'Empty = 16. Stored heat, sun and people usually keep it near 18 to 19.' },
   { name: 'SH_EMPTY_C', label: 'Nobody in: hold at (°C)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,2}(\\.5)?$', help: 'Default 15. On a working day, once the desk plugs have been at standby and the door shut for 90 minutes (from 09:30), the heater holds this instead of the morning or afternoon temperature, until someone is back.' },
-  { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating, plugs not kept on)', group: 'Summerhouse heater (optional)', pattern: '^[0-9a-z ,.-]{0,400}$', help: 'Dates like 2026-12-24, or ranges like 2026-12-21..2027-01-01, separated by commas. Weekends and bank holidays are already off. On these days the heater is not planned and the desk plugs switch off once idle, even in the daytime.' },
+  { name: 'SH_DAYS_OFF', label: 'Extra days off (no heating, plugs not kept on)', group: 'Summerhouse heater (optional)', pattern: '^[0-9a-z ,.-]{0,400}$', help: 'Dates like 2026-12-24, or ranges like 2026-12-21..2027-01-01, separated by commas. Weekends and bank holidays are already off. On these days the heater is not planned, and the desk plugs are kept off like a weekend: the door does not switch them on and idle ones go off. A booked warm day on the Summerhouse page overrides both.' },
   { name: 'TUYA_TEMP_CODE', label: 'Temperature value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Leave empty unless "Test Smart Life heater" says it could not find the room temperature. Use the name it lists.' },
   { name: 'TUYA_TEMP_DIVISOR', label: 'Temperature divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,3}$', help: 'Use 10 if the heater reports 215 for 21.5 degrees. Empty = automatic.' },
   { name: 'TUYA_POWER_CODE', label: 'Power value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'If the heater reports its power in watts, the name of that value.' },
   { name: 'TUYA_POWER_DIVISOR', label: 'Power divisor (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^\\d{1,4}$', help: 'Use 10 if it reports 20 for 2.0 W. Empty = 1.' },
   { name: 'PLUG_CONTROL', label: 'Plugs the app may switch', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^[^,]{1,40}(,[^,]{1,40}){0,3}$', help: 'Tapo plug names exactly as in the Tapo app, separated by commas, e.g. Summerhouse desk,Summerhouse TV. Only these can be switched; anything named like a heater, dishwasher, fridge or freezer never can.' },
-  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'Outside working hours (and all day on days off), the plugs above go off once they have been at standby power for 30 minutes, and come on again on working mornings. From Friday 18:00 to Monday 06:00 nothing switches them on, not even the door.' },
+  { name: 'PLUG_AUTO', label: 'Switch off when nobody is there', group: 'Summerhouse desk and TV plugs (optional)', toggle: true, help: 'Outside working hours (and all day on days off), the plugs above go off once they have been at standby power for 30 minutes, and come on again on working mornings. From Friday 18:00 to Monday 06:00, and on bank holidays and days off, nothing switches them on, not even the door.' },
   { name: 'PLUG_ON_AT', label: 'On at (working days)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 08:00. Before this, press the plug\'s button or use the app.' },
   { name: 'PLUG_OFF_FROM', label: 'Watch for nobody there from', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', help: 'Default 17:00. From this time (and all weekend) the plugs go off once nobody is using them.' },
   { name: 'PLUG_IDLE_W', label: 'Standby below (W)', group: 'Summerhouse desk and TV plugs (optional)', pattern: '^\\d{1,3}$', help: 'Default 25. All the plugs above together drawing less than this for 30 minutes means nobody is there.' },

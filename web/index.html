@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '12f0d13d6b', u = new URL(location.href);
+    var id = '83179d9dd2', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2883,7 +2883,7 @@
     rows.appendChild(r); box.appendChild(rows);
     var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
     var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
-    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: after ' + hmTxt(C2.offFrom) + ', at weekends and on days off, they go off once both together draw under ' + C2.idleW + ' W for 30 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + ', or earlier when the door opens. Friday 18:00 to Monday 06:00 nothing switches them on, not even the door (the buttons still work).' + (C2.idle && C2.idle.steps ? ' Last 30 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
+    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: after ' + hmTxt(C2.offFrom) + ', at weekends and on days off, they go off once both together draw under ' + C2.idleW + ' W for 30 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + ', or earlier when the door opens. Friday 18:00 to Monday 06:00, and all day on bank holidays and days off, nothing switches them on, not even the door (the buttons still work); idle ones go off. A booked warm day (heating plan below) counts as working hours: on at its start, kept on until its end.' + (C2.idle && C2.idle.steps ? ' Last 30 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
     box.appendChild(note);
     if (C2.presence && C2.presence.at && Date.now() - C2.presence.at < 24 * 3600e3) box.appendChild(el('div', { class: 'note' }, 'Someone came in at ' + hhmm(C2.presence.at) + ' (' + (C2.presence.src || 'door') + ', through Alexa).'));
     if (C2.log && C2.log.length) { var lg = el('div', { class: 'note' }, 'Lately: ' + C2.log.slice(-4).reverse().map(function (x) { return hhmm(x[0]) + ' ' + x[2] + ' (' + x[3] + ')'; }).join(' · ')); box.appendChild(lg); }
@@ -2989,7 +2989,7 @@
   function shWarmCard(P) {
     var wrap = el('div', { class: 'shwarm' }), own = (window.__ACCESS__ || { owner: true }).owner, list = P.warmDays || [];
     wrap.appendChild(el('div', { class: 'k', style: 'margin-top:14px' }, 'Warm days'));
-    wrap.appendChild(el('div', { class: 'sub' }, 'Book a day the summerhouse should be warm even though it is not a working day, such as Christmas dinner. It heats in time for the start and goes back to frost protection after.'));
+    wrap.appendChild(el('div', { class: 'sub' }, 'Book a day the summerhouse should be warm even though it is not a working day, such as Christmas dinner. It heats in time for the start and goes back to frost protection after. The desk and TV plugs follow it: on at the start, kept on until the end.'));
     list.forEach(function (w) {
       var r = el('div', { class: 'wrow' }); r.appendChild(el('b', null, shDayName(w.date))); r.appendChild(el('span', null, shHm(w.from) + '–' + shHm(w.to) + ' · ' + w.c + '°C' + (w.note ? ' · ' + w.note : '')));
       if (own) { var x = el('button', { class: 'btn sm', type: 'button' }, 'Remove'); x.onclick = function () { x.disabled = true; gs('shWarmRemove', [(window.__ACCESS__ || {}).key || '', w.date], function () { window.__force = true; try { loadSh(); } finally { window.__force = false; } }, function (e) { x.disabled = false; msg.textContent = 'Could not remove: ' + e; }); }; r.appendChild(x); }
