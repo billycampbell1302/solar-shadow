@@ -1662,6 +1662,7 @@ function alert_(subject, body) {
  *  2 Dec 2026: Billy asked for the summerhouse plug schedule to go on (the door switch works); standby measured at about 11-20 W, in use 26 W and up. */
 function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
   if (p.getProperty('ONCE_PLUG_IDLE2') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=60'); p.setProperty('ONCE_PLUG_IDLE2', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 60 W).'); }
   if (p.getProperty('ONCE_PLUG_AUTO') !== '1') { p.setProperty('PLUG_AUTO', 'true'); p.setProperty('PLUG_IDLE_W', '20'); p.setProperty('ONCE_PLUG_AUTO', '1'); log_('INFO', 'Summerhouse plugs: automatic switching turned on (off after 17:00 and at weekends once under 20 W for 20 minutes, on at 08:00 on working days).'); }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
@@ -2519,9 +2520,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '406';
-var BUILD_ID = '2d02f7b95f';
-var BUILD_TIME = '2026-12-02 13:51 UTC';
+var BUILD_NO = '407';
+var BUILD_ID = '303796d3e7';
+var BUILD_TIME = '2026-12-02 13:56 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
