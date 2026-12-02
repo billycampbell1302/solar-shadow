@@ -156,8 +156,9 @@
   .helmhead .k { font-size:18px; font-weight:700; }
   .shwarm .wrow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); }
   .shwarm .wrow span { grid-column:1; color:var(--ink2); font-size:13px; } .shwarm .wrow button { grid-column:2; grid-row:1 / span 2; }
-  .shwarm .wform { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px; }
-  .shwarm .wform input[type=date], .shwarm .wform input[type=text] { grid-column:1 / -1; }
+  .shwarm .wform { display:grid; grid-template-columns:1fr; gap:8px; margin-top:12px; }
+  .shwarm .wform .fl { display:grid; gap:4px; font-size:13px; color:var(--ink2); }
+  .shwarm .wform .seg { margin:0; }
   .shwarm .wform input, .shwarm .wform select { font:inherit; padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--ink); min-width:0; }
   .shwarm .wform .btn { grid-column:1 / -1; }
   .helmdays { display:flex; gap:6px; overflow-x:auto; margin:8px 0 10px; padding-bottom:2px; scrollbar-width:none; }
@@ -2852,7 +2853,7 @@
     rows.appendChild(r); box.appendChild(rows);
     var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
     var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
-    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: after ' + hmTxt(C2.offFrom) + ', at weekends and on days off, they go off once both together draw under ' + C2.idleW + ' W for 30 minutes (nobody there). On working days they come on at ' + hmTxt(C2.onAt) + ', or earlier when the door opens. Friday 18:00 to Monday 06:00, and all day on bank holidays and days off, nothing switches them on, not even the door (the buttons still work); idle ones go off. A booked warm day (heating plan below) counts as working hours: on at its start, kept on until its end.' + (C2.idle && C2.idle.steps ? ' Last 30 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
+    box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: after ' + hmTxt(C2.offFrom) + ', at weekends and on days off, they go off once ' + (typeof C2.idleW === 'object' ? C2.names.map(function (n) { return n + ' is under ' + (C2.idleW[n] !== undefined ? C2.idleW[n] : C2.idleW._) + ' W'; }).join(' and ') : 'both together draw under ' + C2.idleW + ' W') + ' for 30 minutes (nobody there), or sooner when they drop to standby just after the door opens. On working days they come on at ' + hmTxt(C2.onAt) + ', or earlier when the door opens. Friday 18:00 to Monday 06:00, and all day on bank holidays and days off, nothing switches them on, not even the door (the buttons still work); idle ones go off. A booked day in (calendar below) counts as a working day.' + (C2.idle && C2.idle.steps ? ' Last 30 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));
     box.appendChild(note);
     if (C2.presence && C2.presence.at && Date.now() - C2.presence.at < 24 * 3600e3) box.appendChild(el('div', { class: 'note' }, 'Someone came in at ' + hhmm(C2.presence.at) + ' (' + (C2.presence.src || 'door') + ', through Alexa).'));
     if (C2.log && C2.log.length) { var lg = el('div', { class: 'note' }, 'Lately: ' + C2.log.slice(-4).reverse().map(function (x) { return hhmm(x[0]) + ' ' + x[2] + ' (' + x[3] + ')'; }).join(' · ')); box.appendChild(lg); }
@@ -2915,9 +2916,9 @@
       box.appendChild(tl);
       var tx = el('div', { class: 'tlx' }); ['00:00', '06:00', '12:00', '18:00', '24:00'].forEach(function (t) { tx.appendChild(el('span', null, t)); }); box.appendChild(tx);
       if (isT && P.empty) box.appendChild(el('div', { class: 'note', style: 'margin-top:8px' }, 'Nobody in: holding ' + P.empty.c + '°C instead of the plan until someone is back (' + P.empty.why + ').'));
-      if (!pl.workday && !pl.warm) box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' }, 'Not a working day: 10°C frost protection all day. No heating cost.'));
+      if (!pl.workday) box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' }, (pl.booked === 'off' ? 'Booked day off' : 'Not a working day') + ': 10°C frost protection all day, desk plugs kept off. No heating cost.'));
       else {
-        if (pl.warm) box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' }, 'Booked warm' + (pl.warm.note ? ' for ' + pl.warm.note : '') + ': ' + pl.warm.c + '°C from ' + shHm(pl.warm.from) + ' to ' + shHm(pl.warm.to) + '. The heater starts earlier so it is warm by then' + (pl.workday ? '.' : ', after a night soak on the cheap rate.')));
+        if (pl.booked === 'in') box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' }, 'Booked day in: heated like a working day' + (pl.until ? ', and kept warm until ' + shHm(pl.until) : '') + '.'));
         var ls = el('div', { class: 'blist' });
         pl.blocks.forEach(function (b, i) { var r = el('div', { class: isT && i === P.nowBlock ? 'cur' : '' }); r.appendChild(el('div', { class: 't' }, shHm(b.from) + '–' + shHm(b.to))); r.appendChild(el('div', { class: 'c' }, b.frost ? 'Anti-frost' : b.c + '°C')); var d = el('div'); d.appendChild(el('div', null, b.name + (isT && i === P.nowBlock ? ' · now' : ''))); if (b.why) d.appendChild(el('div', { class: 'w' }, b.why)); r.appendChild(d); ls.appendChild(r); });
         box.appendChild(ls);
@@ -2927,7 +2928,7 @@
           ['From the house battery', E2.battPct + '% · ' + fmt(E2.dayKwh, 1) + ' kWh', 'morning-only heating: ' + E2.beforeBattPct + '% · ' + fmt(E2.beforeDayKwh, 1) + ' kWh']]);
         if (E2) box.appendChild(el('div', { class: 'note' }, E2.learnedDays ? 'Estimates corrected by ' + E2.learnedDays + ' working day' + (E2.learnedDays > 1 ? 's' : '') + ' measured by the heater plug (full weight after 5).' : 'Estimates from the heat model; the heater plug\'s measured days start correcting them from the first full working day on the plan.'));
       }
-      box.appendChild(shWarmCard(P));
+      box.appendChild(shCalCard(P));
       var Lt = P.last;
       box.appendChild(el('div', { class: 'note' }, P.control ? 'The app checks the heater every 10 minutes and sets it to the temperature for now if it differs. To change the temperatures, use Setup.' + (Lt && Lt.note ? ' Last: ' + Lt.note + (Lt.state === 'failed' ? '.' : '.') : '') + (Lt && Lt.mode && !/comfort|manual|hot|heat/i.test(Lt.mode) ? ' The heater is in "' + Lt.mode + '" mode: switch it to its normal heating mode.' : '') : 'Plan only: the app is not changing the heater. To let it, set "Let the app run the heating plan" to on in Setup.'));
     }
@@ -2955,25 +2956,31 @@
       wk.appendChild(el('div', { class: 'note' }, 'Days before 30 Nov ran on the heater\'s own programme. ' + (past.some(function (d) { return d.measured; }) ? 'Days marked • are measured by the heater\'s Tapo plug; the rest are worked out from when it was heating.' : 'Heater use is worked out from when it was heating; days measured by the Tapo plug will be marked •.')));
     }
   }
-  function shWarmCard(P) {
-    var wrap = el('div', { class: 'shwarm' }), own = (window.__ACCESS__ || { owner: true }).owner, list = P.warmDays || [];
-    wrap.appendChild(el('div', { class: 'k', style: 'margin-top:14px' }, 'Warm days'));
-    wrap.appendChild(el('div', { class: 'sub' }, 'Book a day the summerhouse should be warm even though it is not a working day, such as Christmas dinner. It heats in time for the start and goes back to frost protection after. The desk and TV plugs follow it: on at the start, kept on until the end.'));
+  var SH_CALKIND = 'off';
+  function shCalCard(P) {
+    var wrap = el('div', { class: 'shwarm' }), own = (window.__ACCESS__ || { owner: true }).owner, list = P.calendar || [], key = (window.__ACCESS__ || {}).key || '';
+    wrap.appendChild(el('div', { class: 'k', style: 'margin-top:14px' }, 'Calendar'));
+    wrap.appendChild(el('div', { class: 'sub' }, 'Days off: no heating, desk plugs kept off. Days in: heated and powered like a working day, even at a weekend or on a bank holiday. The temperatures come from the plan as usual.'));
+    var msg = el('div', { class: 'sub', style: 'margin-top:6px' });
+    function nice(d) { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+    function reload() { window.__force = true; try { loadSh(); } finally { window.__force = false; } }
     list.forEach(function (w) {
-      var r = el('div', { class: 'wrow' }); r.appendChild(el('b', null, shDayName(w.date))); r.appendChild(el('span', null, shHm(w.from) + '–' + shHm(w.to) + ' · ' + w.c + '°C' + (w.note ? ' · ' + w.note : '')));
-      if (own) { var x = el('button', { class: 'btn sm', type: 'button' }, 'Remove'); x.onclick = function () { x.disabled = true; gs('shWarmRemove', [(window.__ACCESS__ || {}).key || '', w.date], function () { window.__force = true; try { loadSh(); } finally { window.__force = false; } }, function (e) { x.disabled = false; msg.textContent = 'Could not remove: ' + e; }); }; r.appendChild(x); }
+      var r = el('div', { class: 'wrow' }); r.appendChild(el('b', null, nice(w.from) + (w.to !== w.from ? ' – ' + nice(w.to) : '')));
+      r.appendChild(el('span', null, w.kind === 'off' ? 'Day off' : 'Day in' + (w.until ? ', warm until ' + shHm(w.until) : '')));
+      if (own) { var x = el('button', { class: 'btn sm', type: 'button' }, 'Cancel'); x.onclick = function () { x.disabled = true; gs('shCalRemove', [key, w.id], reload, function (e) { x.disabled = false; msg.textContent = 'Could not cancel: ' + e; }); }; r.appendChild(x); }
       wrap.appendChild(r);
     });
-    if (!list.length) wrap.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'Nothing booked.'));
-    var msg = el('div', { class: 'sub', style: 'margin-top:6px' });
+    if (!list.length) wrap.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'Nothing booked. Weekends and bank holidays are off already.'));
     if (own) {
-      var f = el('div', { class: 'wform' }), dt = el('input', { type: 'date', 'aria-label': 'Date' }), fr = el('select', { 'aria-label': 'Warm from' }), to = el('select', { 'aria-label': 'Warm until' }), tc = el('select', { 'aria-label': 'Temperature' }), nt = el('input', { type: 'text', placeholder: 'What for (optional)', maxlength: '40', 'aria-label': 'What for' });
-      for (var hh = 6; hh <= 23.5; hh += 0.5) { fr.appendChild(el('option', { value: String(hh) }, shHm(hh))); to.appendChild(el('option', { value: String(hh + 0.5) }, shHm(hh + 0.5))); }
-      fr.value = '12'; to.value = '20';
-      [16, 17, 18, 19, 20, 21, 22].forEach(function (c) { tc.appendChild(el('option', { value: String(c) }, c + '°C')); }); tc.value = '20';
-      var go = el('button', { class: 'btn primary', type: 'button' }, 'Book');
-      go.onclick = function () { if (!dt.value) { msg.textContent = 'Pick a date first.'; return; } go.disabled = true; msg.textContent = 'Saving…'; gs('shWarmAdd', [(window.__ACCESS__ || {}).key || '', dt.value, fr.value, to.value, tc.value, nt.value], function () { msg.textContent = 'Booked.'; window.__force = true; try { loadSh(); } finally { window.__force = false; } }, function (e) { go.disabled = false; msg.textContent = String(e); }); };
-      [dt, fr, to, tc, nt, go].forEach(function (x) { f.appendChild(x); });
+      var f = el('div', { class: 'wform' }), seg = el('div', { class: 'seg', role: 'tablist', 'aria-label': 'Day off or day in' });
+      var d1 = el('input', { type: 'date', 'aria-label': 'From' }), d2 = el('input', { type: 'date', 'aria-label': 'To (optional)' }), un = el('select', { 'aria-label': 'Keep warm until' });
+      un.appendChild(el('option', { value: '' }, 'Normal hours (until 17:00)')); for (var hh = 18; hh <= 24; hh += 1) un.appendChild(el('option', { value: String(hh) }, 'Keep warm until ' + shHm(hh)));
+      [['off', 'Day off'], ['in', 'Day in']].forEach(function (o) { var b = el('button', { type: 'button', role: 'tab' }, o[1]); b.setAttribute('aria-selected', String(SH_CALKIND === o[0])); b.onclick = function () { SH_CALKIND = o[0]; Array.prototype.forEach.call(seg.children, function (x) { x.setAttribute('aria-selected', String(x === b)); }); un.hidden = SH_CALKIND !== 'in'; }; seg.appendChild(b); });
+      un.hidden = SH_CALKIND !== 'in';
+      var l1 = el('label', { class: 'fl' }), l2 = el('label', { class: 'fl' }); l1.appendChild(el('span', null, 'From')); l1.appendChild(d1); l2.appendChild(el('span', null, 'To (leave empty for one day)')); l2.appendChild(d2);
+      var go = el('button', { class: 'btn primary', type: 'button' }, 'Add to calendar');
+      go.onclick = function () { if (!d1.value) { msg.textContent = 'Pick a start date.'; return; } go.disabled = true; msg.textContent = 'Saving…'; gs('shCalAdd', [key, d1.value, d2.value || d1.value, SH_CALKIND, SH_CALKIND === 'in' ? un.value : ''], function () { msg.textContent = 'Added.'; reload(); }, function (e) { go.disabled = false; msg.textContent = String(e); }); };
+      [seg, l1, l2, un, go].forEach(function (x) { f.appendChild(x); });
       wrap.appendChild(f);
     }
     wrap.appendChild(msg);
