@@ -1802,7 +1802,7 @@ function runPlan_(now, m, raw) {
   }
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
   sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw), JSON.stringify(loadFc)]);
-  try { var cpk = 0; slots.forEach(function (x) { cpk += (x.car || 0) * 0.5; }); PropertiesService.getScriptProperties().setProperty('CAR_PLAN', JSON.stringify(carP ? { t: now.getTime(), kwh: Math.round(cpk * 10) / 10, chance: Math.round(carP.chance * 100) / 100, usualKwh: Math.round(carP.nightKwh * 10) / 10, nights: carP.nights, basis: carP.basis } : { t: now.getTime(), none: true })); } catch (ecp) { /* display only */ }
+  try { var cpk = 0; slots.forEach(function (x) { cpk += (x.car || 0) * 0.5; }); PropertiesService.getScriptProperties().setProperty('CAR_PLAN', JSON.stringify(carP ? { t: now.getTime(), kwh: Math.round(cpk * 10) / 10, chance: Math.round(carP.chance * 100) / 100, usualKwh: Math.round(carP.nightKwh * 10) / 10, nights: carP.nights, basis: carP.basis, needKwh: carP.needKwh } : { t: now.getTime(), none: true })); } catch (ecp) { /* display only */ }
   try { saveRoofForecasts_(start, now, pv); } catch (esr) { /* roof forecasts are optional */ }
   try { saveBlend_(start, now, pvOurs); } catch (esb) { /* the blend is optional */ }
   var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
@@ -2607,9 +2607,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '415';
-var BUILD_ID = '500e17934e';
-var BUILD_TIME = '2026-12-02 23:25 UTC';
+var BUILD_NO = '416';
+var BUILD_ID = '6b2a64d865';
+var BUILD_TIME = '2026-12-02 23:53 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3672,7 +3672,7 @@ function helmCar_(props, now) {
   if (!key) return { ok: false, na: true, text: 'The zappi is not set up, so the car cannot be seen.', items: [] };
   var items = [];
   items.push({ state: seen ? 'ok' : 'warn', head: 'Inverter\'s view of the car', text: seen ? 'Settings say the inverter now sees the zappi, so nothing is corrected.' : 'The zappi is outside the inverter\'s grid sensor, so the inverter counts whatever goes into the car as export. Helm takes the car\'s charging (from myenergi, hour by hour) out of export, and plans as if selling into the car earns only the import price. Turn "Inverter sees the zappi" on in Settings once the installer moves the sensor.' });
-  if (cp && !cp.none) items.push({ state: 'ok', head: 'Tonight', text: 'Expecting ' + cp.kwh + ' kWh into the car (' + cp.basis + '; a usual charging night is ' + cp.usualKwh + ' kWh). Helm will not sell while the car charges, and fills the battery around it. Planned ' + brainAgo_(cp.t, now) + '.' });
+  if (cp && !cp.none) items.push({ state: 'ok', head: 'Tonight', text: 'Expecting ' + cp.kwh + ' kWh into the car (' + cp.basis + '; a usual charging night is ' + cp.usualKwh + ' kWh' + (cp.needKwh !== null && cp.needKwh !== undefined ? '; sized from the car\'s battery through Tessie' : '') + '). Helm will not sell while the car charges, and fills the battery around it. Planned ' + brainAgo_(cp.t, now) + '.' });
   else items.push({ state: 'wait', head: 'Tonight', text: 'Not enough zappi history to learn the usual night yet.' });
   items.push({ state: fix === 'done' ? 'ok' : 'wait', head: 'Past days replayed', text: fix === 'done' ? 'Every day back to late October has been replayed with the car taken out of export.' : fixS ? 'Replaying past days with the car taken out of export: ' + (fixS.total - fixS.left.length) + ' of ' + fixS.total + ' done (overnight, one per reading).' : 'The replay of past days starts tonight at 22:00.' });
   return { ok: !seen && !!(cp && !cp.none), na: false, text: seen ? 'The inverter sees the zappi, so no correction is needed.' : (cp && !cp.none ? 'Takes the car out of export and never plans to sell into it. Tonight: ' + cp.kwh + ' kWh expected (' + cp.basis + ').' : 'Correction on; still learning the car\'s usual night.'), items: items };
@@ -6742,7 +6742,8 @@ function tessieParse_(j) {
   var soc = cs.battery_level !== undefined ? cs.battery_level : j.battery_level, odo = vs.odometer !== undefined ? vs.odometer : j.odometer;
   soc = soc === null || soc === undefined || isNaN(Number(soc)) ? null : Math.round(Number(soc) * 10) / 10;
   odo = odo === null || odo === undefined || isNaN(Number(odo)) ? null : Math.round(Number(odo) * 10) / 10;
-  return { soc: soc, odo: odo };
+  var lim = cs.charge_limit_soc !== undefined ? Number(cs.charge_limit_soc) : NaN, st = cs.charging_state;
+  return { soc: soc, odo: odo, limit: isNaN(lim) || lim <= 0 ? null : lim, cstate: st === undefined || st === null ? null : String(st) };
 }
 
 /** Pure: should this reading be written? Only when the battery moved by 1% or more, the odometer moved, or 6 hours have passed since the last one saved. */
@@ -6793,6 +6794,7 @@ function tessieCaptureCars_(now, force) {
       if (force) { try { var ends = tessieListVinEnds_(); hint = ' Your saved VIN ends ' + vin.slice(-6) + (vin.length !== 17 ? ' and has ' + vin.length + ' characters, not 17' : '') + '. Tessie holds ' + (ends.length ? ends.length + ' car' + (ends.length === 1 ? '' : 's') + ', VINs ending ' + ends.join(', ') : 'no cars') + '.'; } catch (e3) { hint = ' (Could not list the cars on the account: ' + String(e3.message).slice(0, 60) + '.)'; } }
       lines.push(name + ': could not read the battery (' + (why || 'no battery level in the reply') + ').' + hint); log_('WARN', 'Tessie ' + id + ': ' + why); return;
     }
+    props.setProperty('TESSIE_NOW_' + id, JSON.stringify({ t: ms, soc: cur.soc, limit: cur.limit === undefined ? null : cur.limit, cstate: cur.cstate || null, odo: cur.odo }));   // the latest read, for sizing tonight's charge
     var prev = parseJson_(props.getProperty('TESSIE_LAST_' + id), null);
     var save = force || tessieWorthSaving_(prev, cur, ms);
     if (save) {
@@ -7044,7 +7046,46 @@ function zappiStatusView_(now) {
  * and how often it charges. Tonight counts as certain when the car is plugged in or charging, as unlikely when the zappi says it is unplugged during the
  * night, and otherwise at the usual rate. Returns { at(slotMs) -> kW, nightKwh, chance, nights, basis } or null when there is nothing to learn from.
  */
-function carPlanFrom_(rows, status, nowMs, hourOf) {
+/**
+ * How much the car needs tonight, from its battery % and charge limit (Tessie): (limit - battery) x grid kWh per 1%.
+ * The grid kWh per 1% is learned from nights the zappi charged while Tessie watched the battery rise (charger losses included);
+ * until there are 2 such nights it uses 0.8 (a 72 kWh battery charged at about 90%). null when Tessie has nothing recent (12 hours).
+ */
+var CAR_KWH_PER_PCT = 0.8;
+function carNeedFrom_(tess, perPct, nowMs) {
+  if (!tess || tess.soc === null || tess.soc === undefined || !tess.limit || nowMs - tess.t > 12 * 3600e3) return null;
+  var k = perPct && perPct.k ? perPct.k : CAR_KWH_PER_PCT, gap = Math.max(0, Number(tess.limit) - Number(tess.soc));
+  return { kwh: Math.round(gap * k * 10) / 10, soc: Number(tess.soc), limit: Number(tess.limit), k: k, learned: !!(perPct && perPct.k) };
+}
+/** Pure: grid kWh per 1% of the car's battery, from zappi night hours and the CarLog battery readings. { k, nights } with k null until 2 good nights. */
+function carKwhPerPct_(zrows, carRows, hourOf) {
+  var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); }, nights = {};
+  zrows.forEach(function (r) {
+    var p = r.date.split('-'), ms = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), r.hr), h = hr(ms); if (h >= 7) return;
+    var key = ms - h * 3600e3; nights[key] = (nights[key] || 0) + (r.boostKwh || 0) + (r.divertKwh || 0);
+  });
+  var log = carRows.slice().sort(function (a, b) { return a.t - b.t; }), ks = [];
+  Object.keys(nights).forEach(function (key) {
+    var m = Number(key), kwh = nights[key]; if (kwh < 3) return;
+    var before = null, after = null;
+    log.forEach(function (c) { if (c.t >= m - 6 * 3600e3 && c.t <= m + 0.5 * 3600e3) before = c; if (!after && c.t >= m + 5.5 * 3600e3 && c.t <= m + 10 * 3600e3) after = c; });
+    if (!before || !after || (before.odo !== null && after.odo !== null && before.odo !== '' && after.odo !== '' && Math.abs(after.odo - before.odo) > 1)) return;   // driven in between: no good
+    var d = after.soc - before.soc; if (d < 5) return;
+    var k = kwh / d; if (k >= 0.5 && k <= 1.3) ks.push({ m: m, k: k });
+  });
+  ks.sort(function (a, b) { return b.m - a.m; }); ks = ks.slice(0, 10).map(function (x) { return x.k; }).sort(function (a, b) { return a - b; });
+  return { k: ks.length >= 2 ? Math.round(ks[Math.floor(ks.length / 2)] * 1000) / 1000 : null, nights: ks.length };
+}
+/** Pure: spread kWh over the night hours the car usually charges in (or 00:30-05:30 on Go), at most 7.2 kWh an hour, half that in the half hours either end. */
+function carSpread_(kwh, prof) {
+  var out = [0, 0, 0, 0, 0, 0, 0], hours = [], tot = prof.reduce(function (a, b) { return a + b; }, 0);
+  for (var h = 0; h < 7; h++) if (tot > 1 ? prof[h] > 0.1 * Math.max.apply(null, prof) : (h <= 5)) hours.push(h);
+  var left = kwh;
+  hours.forEach(function (h, i) { var cap = tot > 1 ? 7.2 : (h === 0 || h === 5 ? 3.6 : 7.2); if (tot > 1 && (i === 0 || i === hours.length - 1)) cap = Math.max(cap / 2, Math.min(cap, prof[h] * 1.2)); var x = Math.min(cap, left); out[h] = x; left -= x; });
+  return out;
+}
+
+function carPlanFrom_(rows, status, nowMs, hourOf, need) {
   var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); };
   var days = {}, from = nowMs - 14 * 86400e3;
   rows.forEach(function (r) {
@@ -7060,10 +7101,15 @@ function carPlanFrom_(rows, status, nowMs, hourOf) {
   var fresh = status && nowMs - status.t < 60 * 60e3, plug = fresh ? String(status.plug || '') : '';
   if (/^(B1|B2|C1|C2)$/.test(plug)) { chance = 1; basis = 'plugged in now'; }
   else if (plug === 'A' && hr(nowMs) < 7) { chance = 0; basis = 'unplugged tonight'; }
-  var night = prof.reduce(function (a, b) { return a + b; }, 0);
+  var night = prof.reduce(function (a, b) { return a + b; }, 0), use = prof, needTxt = null;
+  if (need) {   // the car's own battery says how much it needs: same hours, that amount
+    use = carSpread_(need.kwh, prof);
+    needTxt = need.kwh < 0.5 ? 'battery ' + need.soc + '%, already at its ' + need.limit + '% limit' : 'needs ' + need.kwh + ' kWh (battery ' + need.soc + '% to ' + need.limit + '%)';
+    basis += '; ' + needTxt;
+  }
   return {
-    chance: chance, nightKwh: night, nights: charged.length, basis: basis,
-    at: function (ms) { if (ms - nowMs > 24 * 3600e3) return 0; var h = hr(ms); return h < 7 ? chance * prof[h] : 0; }   // kWh in that hour = average kW across it
+    chance: chance, nightKwh: night, nights: charged.length, basis: basis, needKwh: need ? need.kwh : null,
+    at: function (ms) { if (ms - nowMs > 24 * 3600e3) return 0; var h = hr(ms); return h < 7 ? chance * use[h] : 0; }   // kWh in that hour = average kW across it
   };
 }
 
@@ -7071,7 +7117,19 @@ function carPlanFrom_(rows, status, nowMs, hourOf) {
 function carPlan_(nowMs) {
   try {
     if (!String(prop_('ZAPPI_KEY', '') || '').trim() || String(prop_('ZAPPI_SEEN', '')) === 'true') return null;
-    return carPlanFrom_(zappiRowsAll_(), parseJson_(PropertiesService.getScriptProperties().getProperty('ZAPPI_STATUS'), null), nowMs, function (ms) { return hourOf_(new Date(ms)); });
+    var P = PropertiesService.getScriptProperties(), rows = zappiRowsAll_(), hf = function (ms) { return hourOf_(new Date(ms)); }, need = null;
+    try {
+      var tess = parseJson_(P.getProperty('TESSIE_NOW_billy'), null);
+      if (tess) {
+        var per = parseJson_(P.getProperty('CAR_KWH_PER_PCT'), null);
+        if (!per || nowMs - per.at > 24 * 3600e3) {
+          var cl = []; lastRows_('CarLog', 4, nowMs - 30 * 86400e3).forEach(function (r) { if (String(r[1]) === 'billy') cl.push({ t: Number(r[0]), soc: Number(r[2]), odo: r[3] === '' ? null : Number(r[3]) }); });
+          per = carKwhPerPct_(rows, cl, hf); per.at = nowMs; P.setProperty('CAR_KWH_PER_PCT', JSON.stringify(per));
+        }
+        need = carNeedFrom_(tess, per, nowMs);
+      }
+    } catch (et) { need = null; }
+    return carPlanFrom_(rows, parseJson_(P.getProperty('ZAPPI_STATUS'), null), nowMs, hf, need);
   } catch (e) { return null; }
 }
 
