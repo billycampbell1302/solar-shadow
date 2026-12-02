@@ -2457,9 +2457,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '387';
-var BUILD_ID = '54ad5c742f';
-var BUILD_TIME = '2026-12-02 10:09 UTC';
+var BUILD_NO = '391';
+var BUILD_ID = 'c6cd22f180';
+var BUILD_TIME = '2026-12-02 10:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3516,8 +3516,11 @@ function getHelm(key) {
   var gates = helmGates_(sc, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
   var sections = [];
   // scoreboard
-  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge), from the same readings. "Best possible" is what perfect knowledge of the day would have cost. Since 2 December every run is priced with the car in view: power sent into the car earns the import price, not the export price.',
-    table: { cols: ['Day', 'Solis AI', 'Helm', 'Difference', 'Best possible'], rows: sc.rows.slice(-14).reverse().map(function (r) { var d = Number(r.solis_cost_p) - Number(r.ours_cost_p); return [helmDay_(r.date), gbp(Number(r.solis_cost_p)), gbp(Number(r.ours_cost_p)), (d >= 0 ? '' : '+') + gbp(Math.abs(d)) + (d >= 0 ? ' saved' : ' more'), gbp(Number(r.perfect_cost_p))]; }) } });
+  var room = sc.solisP - sc.perfectP, got = room > 1 ? Math.round(sc.saveP / room * 100) : null;
+  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge), from the same readings. Hindsight is what a perfect run would have cost, knowing the whole day in advance: no plan can beat it. Saved is Helm against Solis AI. ' +
+      (sc.n ? 'Over ' + sc.n + ' days: Solis AI ' + gbp(sc.solisP) + ', Helm ' + gbp(sc.oursP) + ', hindsight ' + gbp(sc.perfectP) + '. ' + (got !== null ? (got >= 0 ? 'Of the ' + gbp(room) + ' that could have been saved on Solis AI, Helm saved ' + got + '%.' : 'Hindsight could have saved ' + gbp(room) + ' on Solis AI; Helm cost ' + gbp(-sc.saveP) + ' more instead.') : '') : '') +
+      ' Since 2 December every run is priced with the car in view: power sent into the car earns the import price, not the export price.',
+    table: { cols: ['Day', 'Solis', 'Helm', 'Hindsight', 'Saved'], rows: sc.rows.slice(-14).reverse().map(function (r) { var so = Number(r.solis_cost_p), ou = Number(r.ours_cost_p), pf = Number(r.perfect_cost_p), d = so - ou, rm = so - pf; return [helmDay_(r.date), gbp(so), gbp(ou), gbp(pf), (d >= 0 ? gbp(d) : '-' + gbp(-d))]; }) } });
   // forecasts
   sections.push({ title: 'Forecasts against what happened', intro: 'Forecast → actual, whole-day totals, for the forecast the planner was using each half hour (made a few hours ahead). Solar: ' + (acc.pvN ? 'typically ' + Math.round(acc.pvMedErr) + '% out' : 'not enough days') + '. House use: ' + (acc.ldN ? 'typically ' + Math.round(acc.ldMedErr) + '% out' : 'not enough days') + '.',
     table: { cols: ['Day', 'Solar kWh', 'Out', 'Use kWh', 'Out'], rows: acc.days.slice(-14).reverse().map(function (d) { var k = function (f, a) { return f === null ? '' : (Math.round(f * 10) / 10) + '→' + (Math.round(a * 10) / 10); }, e = function (v) { return v === null ? '' : Math.round(v) + '%'; }; return [helmDay_(d.date), k(d.pvF, d.pvA), e(d.pvErr), k(d.ldF, d.ldA), e(d.ldErr)]; }) } });
