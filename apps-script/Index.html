@@ -2751,7 +2751,7 @@
       if (d.today) return showToday(d);
       clear(cost);
       [['Solis AI', d.solisP, 'var(--solis)'], ['Helm', d.oursP, 'var(--ours)'], ['Hindsight', d.perfectP, 'var(--perfect)']].forEach(function (c) { var t = el('div', { class: 'hc' }), i = el('i'); i.style.background = c[2]; t.appendChild(i); t.appendChild(el('span', null, c[0])); t.appendChild(el('b', null, g(c[1]))); cost.appendChild(t); });
-      note.textContent = 'Loading…';
+      loadingDay(d);
       gs('getDay', [(window.__ACCESS__ || {}).key || '', d.date], function (P) {
         if (helmSel !== d.date) return;
         var n = 49, xl = [], i, ps = P.paths || {}; for (i = 0; i < n; i++) xl.push(hhmm(P.startMs + i * 1800e3));
@@ -2778,25 +2778,30 @@
         note.textContent = bits.join(' ');
       }, function (e) { if (helmSel === d.date) note.textContent = 'Could not load that day: ' + e; });
     }
-    // Today: what Solis AI has done so far, and Helm's latest plan (redone every half hour) from now to midnight
+    function loadingDay(d) {
+      note.textContent = 'Loading ' + d.label + '…'; use.textContent = '';
+      [ch, ch2, ch3].forEach(function (c) { clear(c); c.appendChild(el('div', { class: 'sub', style: 'padding:40px 0;text-align:center' }, 'Loading ' + d.label + '…')); });
+      [lg, lg2, lg3].forEach(function (x) { clear(x); });
+    }
+    // Today: Helm's whole day (its replay so far, then its plan from its own battery level now) against Solis AI so far and hindsight
     function showToday(d) {
       clear(cost);
       var sl = (TP && TP.slots) || [], W = (TP && TP.windows) || [];
-      var gP = 0, sellK = 0, buyK = 0; sl.forEach(function (x) { var e = x.g * 0.5; if (e > 0) { gP += e * x.imp; } else { gP += e * x.exp; } if (x.a === 'EXPORT' && e < 0) sellK -= e; if (x.a === 'GRID_CHARGE' && e > 0) buyK += e; });
-      [[gP < 0 ? 'Helm earns by midnight' : 'Helm pays by midnight', Math.abs(gP), 'var(--ours)'], ['Sells', null, 'var(--warn)', fmt(sellK, 1) + ' kWh'], ['Charges from grid', null, 'var(--ink2)', fmt(buyK, 1) + ' kWh']].forEach(function (c) { var t = el('div', { class: 'hc' }), i = el('i'); i.style.background = c[2]; t.appendChild(i); t.appendChild(el('span', null, c[0])); t.appendChild(el('b', null, c[3] || g(c[1]))); cost.appendChild(t); });
-      note.textContent = 'Loading…';
+      loadingDay(d);
       gs('getDay', [(window.__ACCESS__ || {}).key || '', d.date], function (P) {
         if (helmSel !== d.date) return;
-        var n = 49, xl = [], i, ps = P.paths || {}; for (i = 0; i < n; i++) xl.push(hhmm(P.startMs + i * 1800e3));
+        var n = 49, xl = [], i, ps = P.paths || {}, TR = P.todayRest || null, cp = P.costP || {}; for (i = 0; i < n; i++) xl.push(hhmm(P.startMs + i * 1800e3));
         var pick = function (a) { var v = []; for (var j = 0; j < n; j++) v.push(a && a[j] !== undefined ? a[j] : null); return v; };
-        var act = pick(ps.actual), plan = new Array(n).fill(null), nowI = -1;
-        for (i = 0; i < n; i++) if (act[i] !== null) nowI = i;
-        if (nowI >= 0) plan[nowI] = act[nowI];   // the plan starts from where the battery is now
-        sl.forEach(function (x) { var k = Math.round((x.t - P.startMs) / 1800e3) + 1; if (k > nowI && k < n && x.pct !== null) plan[k] = x.pct; });
-        var ser = [{ name: 'Solis AI so far', color: C.solis, values: act }, { name: 'Helm\'s plan', color: C.ours, values: plan, dash: '4 4' }];
+        var act = pick(ps.actual), ours = pick(ps.ours), hind = TR && TR.perfect ? pick(TR.perfect) : pick(ps.perfect), nowI = TR ? TR.fromIdx : -1;
+        if (TR && TR.ours && TR.ours.length) { for (i = 0; i < TR.ours.length && nowI + i < n; i++) ours[nowI + i] = TR.ours[i]; }
+        else { for (i = 0; i < n; i++) if (act[i] !== null) nowI = i; sl.forEach(function (x) { var k = Math.round((x.t - P.startMs) / 1800e3) + 1; if (k > nowI && k < n && x.pct !== null) ours[k] = x.pct; }); }
+        var tile = function (name, a, b, col) { var t = el('div', { class: 'hc' }), ii = el('i'); ii.style.background = col; t.appendChild(ii); t.appendChild(el('span', null, name)); t.appendChild(el('b', null, g(a))); if (b !== null && b !== undefined) t.appendChild(el('span', { style: 'grid-column:1 / -1' }, 'whole day\u00a0' + g(b).replace('-', '\u2011'))); cost.appendChild(t); };
+        var oDay = TR && TR.oursRestP !== null && cp.ours !== undefined ? cp.ours + TR.oursRestP : null;
+        tile('Solis AI so far', cp.solis, null, 'var(--solis)'); tile('Helm so far', cp.ours, oDay, 'var(--ours)'); tile('Hindsight so far', TR && TR.perfectSoFarP !== null ? TR.perfectSoFarP : cp.perfect, TR ? TR.perfectP : null, 'var(--perfect)');
+        var ser = [{ name: 'Solis AI', color: C.solis, values: act }, { name: 'Helm', color: C.ours, values: ours }, { name: 'Hindsight', color: C.perfect, values: hind, dash: '4 4' }];
         legend(lg, ser);
         var narrow = ch.clientWidth < 460;
-        lineChart(ch, { x: xl, series: ser, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level today: Solis AI so far and Helm\'s plan from now' });
+        lineChart(ch, { x: xl, series: ser, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level today: Solis AI so far, Helm all day and hindsight' });
         var px = xl.slice(0, 48), ps2 = [{ name: 'Buy', color: 'var(--ink2)', values: pick(P.impP).slice(0, 48) }, { name: 'Sell', color: 'var(--warn)', values: pick(P.expP).slice(0, 48) }];
         legend(lg2, ps2);
         lineChart(ch2, { h: 140, x: px, series: ps2, yMin: 0, yFmt: function (v) { return Math.round(v) + 'p'; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'Buy and sell prices today' });
@@ -2805,8 +2810,8 @@
         legend(lg3, us);
         lineChart(ch3, { h: 150, x: px, series: us, yMin: 0, yFmt: function (v) { return (Math.round(v * 10) / 10) + ''; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'House use today: expected and so far' });
         use.textContent = '';
-        var bits = ['Helm\'s latest plan' + (TP && TP.madeAt ? ', made at ' + hhmm(TP.madeAt) : '') + '. It is redone every half hour, so it changes as the day goes. Nothing is sent to the inverter.'];
-        if (W.length) bits.push('Plan: ' + W.map(function (w) { return (w.kind === 'export' ? 'sell ' : w.kind === 'hold' ? 'hold ' : 'charge ') + hhmm(w.from) + '–' + hhmm(w.to); }).join(', ') + '.');
+        var bits = ['Up to ' + (nowI >= 0 ? xl[nowI] : 'now') + ' Helm\'s line is what it would have done with the forecasts it had; after that it is its plan from its own battery level, and hindsight uses the real half hours so far and the forecast for the rest. Redone every half hour. Nothing is sent to the inverter.'];
+        if (W.length) bits.push('From the real battery now, the live plan would: ' + W.map(function (w) { return (w.kind === 'export' ? 'sell ' : w.kind === 'hold' ? 'hold ' : 'charge ') + hhmm(w.from) + '–' + hhmm(w.to); }).join(', ') + '.');
         else bits.push('Plan: run the house from the battery (no charging or selling).');
         note.textContent = bits.join(' ');
       }, function (e) { if (helmSel === d.date) note.textContent = 'Could not load today: ' + e; });

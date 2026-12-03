@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '422';
-var BUILD_ID = '0c162eee2a';
-var BUILD_TIME = '2026-12-03 11:22 UTC';
+var BUILD_NO = '423';
+var BUILD_ID = 'd14985e1a5';
+var BUILD_TIME = '2026-12-03 11:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4027,6 +4027,30 @@ function dayPackBuild_(dateStr, now) {
   // The car: the zappi is outside the inverter's grid sensor, so the inverter's import leaves it out. Octopus's meter sees house and car together.
   var carK = 0, toCarK = 0; s.forEach(function (x) { if (x.ok) { carK += (x.car || 0) * 0.5; toCarK += x.toCarKwh || 0; } });
   if (carK > 0.05) { out.totals.carKwh = round_(carK, 2); out.totals.carFromBatteryKwh = round_(Math.min(carK, toCarK), 2); out.totals.meterImportKwh = round_((out.totals.importKwh || 0) + Math.max(0, carK - toCarK), 2); }
+  // Today: Helm's whole day = its replay so far, then its plan from its own battery level now to midnight (the planner looks on to 07:00 tomorrow,
+  // as the live plan does); hindsight's whole day = the best plan knowing the real half hours so far and the forecast for the rest.
+  if (!out.fullDay && s.length && res.paths && res.paths.ours) {
+    try {
+      var P0 = plannerOverrides_(), cap0 = P0.capKwh || CONFIG.planner.capKwh, pm0 = priceMap_(), tx0 = typicalExport_(pm0), lm0 = loadModel_(), cp0 = null, hg0 = 1;
+      try { cp0 = carPlan_(now); } catch (ec0) { cp0 = null; } try { hg0 = learnedHedge_(); } catch (eh0) { hg0 = 1; }
+      var fut0 = [], k0 = 0;
+      for (var t0 = end; t0 < full + 7 * 3600e3; t0 += SLOT_MS, k0++) {
+        var d0 = new Date(t0), i0 = s.length + k0, inDay = t0 < full;
+        fut0.push({ t: t0, load: (inDay && ldF[i0] !== null && ldF[i0] !== undefined ? ldF[i0] : lm0(d0)) + (P0.standbyKw || 0), pv: inDay && pvF[i0] ? pvF[i0] * hg0 : 0,
+          imp: importRate_(d0), exp: pm0[t0] !== undefined ? pm0[t0] : tx0(d0), car: cp0 ? cp0.at(t0) : 0 });
+      }
+      var oNow = res.paths.ours[s.length], aStart = res.paths.actual[0];
+      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : planRobust(fut0, oNow / 100 * cap0, P0);
+      var past0 = s.map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, car: x.car || 0 }; });
+      var hind0 = aStart === null || aStart === undefined || isNaN(aStart) ? null : plan(past0.concat(fut0), aStart / 100 * cap0, P0);
+      var pct0 = function (kwh) { return round_(kwh / cap0 * 100, 1); }, sum0 = function (r, a, b) { var c = 0; r.slots.forEach(function (x) { if (x.t >= a && x.t < b) c += x.costP; }); return c; };
+      var oP = [], hP = [];
+      if (restO) { oP.push(round_(oNow, 1)); restO.slots.forEach(function (x) { if (x.t < full) oP.push(pct0(x.soc)); }); }
+      if (hind0) { hP.push(round_(aStart, 1)); hind0.slots.forEach(function (x) { if (x.t < full) hP.push(pct0(x.soc)); }); }
+      out.todayRest = { fromIdx: s.length, ours: oP, oursRestP: restO ? round_(sum0(restO, end, full), 1) : null,
+        perfect: hind0 ? hP : null, perfectP: hind0 ? round_(sum0(hind0, start, full), 1) : null, perfectSoFarP: hind0 ? round_(sum0(hind0, start, end), 1) : null };
+    } catch (etr) { out.todayRest = null; }
+  }
   out.live = dayLive_(out, s, start, full, now);
   return out;
 }
