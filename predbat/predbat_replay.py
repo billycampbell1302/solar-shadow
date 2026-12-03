@@ -36,11 +36,20 @@ def apply_slot(soc, b_wanted, slot, p):
     g = net + b
     if g < 0:
         lim = p["exportLimitKw"] if p["exportEnabled"] else 0.0
-        lim = min(lim, max(0.0, -net))  # brownExportOk is false: never export more than the solar surplus
+        if not p.get("brownExportOk", False):
+            lim = min(lim, max(0.0, -net))  # never export more than the solar surplus unless battery export is allowed
         if -g > lim:
             g = -lim
     dE = b * p["etaCharge"] * dt if b >= 0 else b * dt / p["etaDischarge"]
-    cost = (g * slot["imp"] if g > 0 else g * slot["exp"]) * dt + (-dE * p["wearPencePerKwh"] if dE < 0 else 0.0)
+    # the car is outside the inverter's grid sensor: the meter sees house + car, anything the house sends out goes into the car first,
+    # and the house is credited the import price for what it gives the car (Planner.gs slotCostP_)
+    car = max(0.0, float(slot.get("car", 0) or 0))
+    if car > 0:
+        m = g + car
+        money = ((m * slot["imp"]) if m > 0 else (m * slot["exp"])) - car * slot["imp"]
+    else:
+        money = g * slot["imp"] if g > 0 else g * slot["exp"]
+    cost = money * dt + (-dE * p["wearPencePerKwh"] if dE < 0 else 0.0)
     return soc + dE, b, g, cost
 
 
@@ -85,7 +94,7 @@ def plan_first_action(pb, horizon, soc, p, origin):
     pb.end_record = minutes
     pb.load_minutes = {}; pb.load_minutes_age = 0
     pb.num_cars = 0; pb.car_charging_slots = [[]]
-    pb.load_forecast = per_minute([s["load"] for s in horizon], cumulative=True)
+    pb.load_forecast = per_minute([s["load"] + max(0.0, float(s.get("car", 0) or 0)) for s in horizon], cumulative=True)   # Predbat sees the car as house load, so it does not plan to sell into it
     pb.pv_forecast_minute = {m: v / 60.0 for m, v in per_minute([s["pv"] for s in horizon]).items()}
     pb.pv_forecast_minute10 = dict(pb.pv_forecast_minute)
     pb.pv_forecast_minute90 = dict(pb.pv_forecast_minute)

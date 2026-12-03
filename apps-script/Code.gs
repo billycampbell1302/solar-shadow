@@ -222,7 +222,10 @@ var PLANNER_DEFAULTS = {
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
   terminalPencePerKwh: 6.5, // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
-  tradeMarginPencePerKwh: 5 // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost)
+  tradeMarginPencePerKwh: 5, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost)
+  slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
+                           // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
+  terminalAuto: true       // value energy left at the end of the plan at what it would cost to refill (cheapest import ahead, plus losses and wear), as Predbat does; false = terminalPencePerKwh
 };
 
 function plannerParams_(over) {
@@ -272,7 +275,12 @@ function plan(slots, soc0, over, constraint) {
   var p = plannerParams_(over), K = slots.length, N = p.levels;
   var W = N + 1, V = new Float64Array((K + 1) * W), C = new Int16Array(K * W);
   var i, j, k, E_i;
-  for (i = 0; i <= N; i++) V[K * W + i] = i < p.minLevel ? 1e9 : -p.terminalPencePerKwh * p.etaDischarge * i * p.step;
+  var termP = p.terminalPencePerKwh * p.etaDischarge;
+  if (p.terminalAuto && K) {   // a kWh left over is worth what it would cost to put back: the cheapest import ahead, grossed up for losses, plus wear; never more than the dearest import can save
+    var mnI = 1e9, mxI = 0; for (k = 0; k < K; k++) { if (slots[k].imp < mnI) mnI = slots[k].imp; if (slots[k].imp > mxI) mxI = slots[k].imp; }
+    termP = Math.max(1, Math.min(mnI / (p.etaCharge * p.etaDischarge) + p.wearPencePerKwh, mxI * p.etaDischarge - p.wearPencePerKwh));
+  }
+  for (i = 0; i <= N; i++) V[K * W + i] = i < p.minLevel ? 1e9 : -termP * i * p.step;
   // optional constraint: at least constraint.kwh of charge at the START of slot constraint.idx
   // exact: the level must equal constraint.kwh, so every solar scenario shares the same overnight charge
   var needLevel = constraint ? Math.round(constraint.kwh / p.step) : 0;
@@ -290,7 +298,7 @@ function plan(slots, soc0, over, constraint) {
         var b = powerFor_(dE, p);
         var g = gridFor_(s, b, p);
         if (p.importMaxKw && b > 0 && g + (s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit
-        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + V[(k + 1) * W + j];
+        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + V[(k + 1) * W + j];
         if (c < best) { best = c; bj = j; }
       }
       V[k * W + i] = best; C[k * W + i] = bj;
@@ -1800,10 +1808,17 @@ function runPlan_(now, m, raw) {
     var s = start + k * SLOT_MS, d = new Date(s);
     var rawPv = pv[s] === undefined ? 0 : pv[s], ld = loadAt(d);
     pvRaw.push(Math.round(rawPv * 1000) / 1000); loadFc.push(Math.round(ld * 1000) / 1000);
-    slots.push({ t: s, load: ld + (p.standbyKw || 0), pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d), car: carP ? carP.at(s) : 0 });
+    slots.push({ t: s, load: ld, pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d), car: carP ? carP.at(s) : 0 });
   }
+  // Correct for how the day is really going (the same rule the scored replay uses): the last two hours' real house use and solar against what was
+  // forecast for them, fading out over the next few hours. Then the running load on top, as everywhere else.
+  var recent = []; try { recent = liveRecentFrom_(lastRows_('Readings', 7, start - 2.5 * 3600e3), lastRows_('Forecasts', 5, start - 6 * 3600e3), start); } catch (erc2) { recent = []; }
+  var pvRaw0 = pvRaw.slice(), loadFc0 = loadFc.slice();
+  if (recent.length) slots = adaptiveCorrect(slots, recent, { maxPvRatio: 2.2 });
+  slots.forEach(function (x) { x.load += (p.standbyKw || 0); });
+  try { PropertiesService.getScriptProperties().setProperty('PLAN_ADAPT', JSON.stringify({ t: now.getTime(), n: recent.length, dLoad: recent.length ? Math.round(recent.reduce(function (a, r) { return a + r.load - r.loadFc; }, 0) / recent.length * 100) / 100 : 0 })); } catch (epa) { /* optional */ }
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
-  sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw), JSON.stringify(loadFc)]);
+  sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw0), JSON.stringify(loadFc0)]);   // before the in-day correction: the replay applies it itself
   try { var cpk = 0; slots.forEach(function (x) { cpk += (x.car || 0) * 0.5; }); PropertiesService.getScriptProperties().setProperty('CAR_PLAN', JSON.stringify(carP ? { t: now.getTime(), kwh: Math.round(cpk * 10) / 10, chance: Math.round(carP.chance * 100) / 100, usualKwh: Math.round(carP.nightKwh * 10) / 10, nights: carP.nights, basis: carP.basis, needKwh: carP.needKwh } : { t: now.getTime(), none: true })); } catch (ecp) { /* display only */ }
   try { saveRoofForecasts_(start, now, pv); } catch (esr) { /* roof forecasts are optional */ }
   try { saveBlend_(start, now, pvOurs); } catch (esb) { /* the blend is optional */ }
@@ -1824,6 +1839,24 @@ function runPlan_(now, m, raw) {
     time: now.toISOString(), socPct: m.socPct, socKwh: socKwh, action: lab, battKw: first.b, gridKw: first.g,
     costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge
   }));
+}
+
+
+/** Pure: the last four finished half hours, real house use and solar against what was forecast for them at the time.
+ *  reads = Readings rows [time, soc, pv_kw, ac_kw, load_kw, ...]; fcRows = Forecasts rows [start, made, hedge, pv JSON, load JSON]. */
+function liveRecentFrom_(reads, fcRows, startMs) {
+  var rec = [];
+  for (var k = 4; k >= 1; k--) {
+    var s = startMs - k * SLOT_MS, L = 0, P = 0, n = 0;
+    reads.forEach(function (r) { var t = msOf_(r[0]); if (t >= s && t < s + SLOT_MS && r[4] !== '' && r[2] !== '' && !isNaN(Number(r[4]))) { L += Number(r[4]); P += Number(r[2]) || 0; n++; } });
+    if (n < 2) continue;
+    var best = null; fcRows.forEach(function (f) { var t0 = msOf_(f[0]); if (t0 <= s && (!best || t0 > msOf_(best[0]))) best = f; });
+    if (!best) continue;
+    var off = Math.round((s - msOf_(best[0])) / SLOT_MS), pvA = parseJson_(best[3], []), ldA = parseJson_(best[4], []), hg = Number(best[2]) || 1;
+    if (off > 6 || pvA[off] === undefined || ldA[off] === undefined || pvA[off] === null || ldA[off] === null) continue;
+    rec.push({ load: L / n, pv: P / n, loadFc: Number(ldA[off]), pvFc: Number(pvA[off]) * hg });
+  }
+  return rec;
 }
 
 
@@ -2032,7 +2065,8 @@ function closeDayBody_() {
     var todayStart = dayStartMs_(localDate_(new Date().getTime())), yesterday = localDate_(todayStart - 3 * 3600e3);
     scoreDay_(yesterday);
     try { compareDay_(yesterday); } catch (e1) { log_('WARN', 'compareDay_: ' + e1.message); }
-    // Predbat replays paused until the comparison is reworked
+    // Predbat head-to-head (3 Dec 2026, reworked: battery selling allowed as for Helm, the car priced the same way): hand the finished day to the GitHub replay
+    try { if (ghConfigured_()) pushPredbatInputs(); } catch (e2) { log_('WARN', 'Predbat send: ' + String(e2.message).slice(0, 120)); }
   } catch (e) { log_('ERROR', 'closeDay: ' + e.message); fail_('closeDay failed: ' + e.message); }
   finally { lock.releaseLock(); }
 }
@@ -2058,7 +2092,7 @@ function scoreMissingDays_() {
 
 function dailyChecksBody_() {
   try { scoreMissingDays_(); } catch (e0) { log_('WARN', 'score missing: ' + String(e0.message).slice(0, 120)); }
-  // pullPredbat paused until the comparison is reworked
+  try { if (ghConfigured_()) { pullPredbat(); pushPredbatInputs(); } } catch (ep) { log_('WARN', 'Predbat collect: ' + String(ep.message).slice(0, 120)); }
   try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
   try { if (prop_('OCTOPUS_API_KEY')) octopusExportLoad(); } catch (e6) { log_('WARN', 'octopus export: ' + String(e6.message).slice(0, 150)); }
@@ -2516,7 +2550,7 @@ function predbatInputsRange_(start, end, dateStr, etaCal) {
   var inp = dayInputs_(start, end), over = plannerOverrides_(), p = plannerParams_(over);
   var fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx), n = inp.act.slots.length, k;
   if (!n || inp.act.socPct[0] === null || inp.act.socPct[n] === null) return null;
-  function trim(s) { return { load: round_(s.load, 3), pv: round_(s.pv, 3), imp: round_(s.imp, 3), exp: round_(s.exp, 3) }; }
+  function trim(s) { return { load: round_(s.load, 3), pv: round_(s.pv, 3), imp: round_(s.imp, 3), exp: round_(s.exp, 3), car: round_(s.car || 0, 3) }; }
   var sbK = p.standbyKw || 0;   // the simulated runs carry the same running load, so Predbat is priced on the same house
   var actual = inp.act.slots.map(function (s) { var q = trim(s); q.load = round_(q.load + sbK, 3); return q; }), horizons = [], minImp = 1e9;
   inp.act.slots.forEach(function (s) { if (s.imp < minImp) minImp = s.imp; });
@@ -2528,14 +2562,14 @@ function predbatInputsRange_(start, end, dateStr, etaCal) {
     // what the real system did, half hour by half hour (for checking the pricing against reality; Predbat ignores it)
     real: { importKwh: inp.act.slots.map(function (s) { return round_(s.importKwh, 3); }), chargeKwh: inp.act.slots.map(function (s) { return round_(s.chargeKwh, 3); }), dischargeKwh: inp.act.slots.map(function (s) { return round_(s.dischargeKwh, 3); }), socPct: inp.act.socPct.map(function (v) { return round_(v, 1); }) },
     params: { capKwh: p.capKwh, reserveFrac: p.reserveFrac, maxChargeKw: p.maxChargeKw, maxDischargeKw: p.maxDischargeKw, etaCharge: etaCal > 0 ? etaCal : p.etaCharge, etaDischarge: etaCal > 0 ? etaCal : p.etaDischarge,
-      exportLimitKw: p.exportLimitKw, exportEnabled: !!p.exportEnabled, wearPencePerKwh: p.wearPencePerKwh, terminalPencePerKwh: p.terminalPencePerKwh, dt: p.dt } };
+      exportLimitKw: p.exportLimitKw, exportEnabled: !!p.exportEnabled, brownExportOk: !!p.brownExportOk, wearPencePerKwh: p.wearPencePerKwh, terminalPencePerKwh: p.terminalPencePerKwh, dt: p.dt } };
 }
 
 /** Send up to 3 finished, good days that Predbat has not been given yet. Called after the day is scored. */
 function pushPredbatInputs() {
   if (!ghConfigured_()) return 'GitHub not set up';
   var sent = 0, rows = lastRows_('Daily', DAILY_HEAD.length, 0), sp = PropertiesService.getScriptProperties(), pushed = parseJson_(sp.getProperty('PRED_ETA_SENT'), {});
-  var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 3 * 86400e3);
+  var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 10 * 86400e3);
   // a day is sent when Predbat has never had it, or when it was sent on a different efficiency (the day was recalibrated, so Predbat must be replayed on the same machine)
   rows.slice().reverse().forEach(function (r) {
     var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), eta = Number(r[iEta]);
@@ -2609,9 +2643,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '427';
-var BUILD_ID = 'c66c84836f';
-var BUILD_TIME = '2026-12-03 12:35 UTC';
+var BUILD_NO = '428';
+var BUILD_ID = 'e17d405f03';
+var BUILD_TIME = '2026-12-03 13:25 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3770,10 +3804,15 @@ function getHelm(key) {
   var sections = [];
   // scoreboard
   var room = sc.solisP - sc.perfectP, got = room > 1 ? Math.round(sc.saveP / room * 100) : null;
-  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge), from the same readings. Hindsight is what a perfect run would have cost, knowing the whole day in advance: no plan can beat it. Saved is Helm against Solis AI. ' +
+  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge), from the same readings. Hindsight is what a perfect run would have cost, knowing the whole day in advance: no plan can beat it. Saved is Helm against Solis AI. Predbat (when shown) is the open-source planner run on the same days with the same forecasts, as a second opinion. ' +
       (sc.n ? 'Over ' + sc.n + ' days: Solis AI ' + gbp(sc.solisP) + ', Helm ' + gbp(sc.oursP) + ', hindsight ' + gbp(sc.perfectP) + '. ' + (got !== null ? (got >= 0 ? 'Of the ' + gbp(room) + ' that could have been saved on Solis AI, Helm saved ' + got + '%.' : 'Hindsight could have saved ' + gbp(room) + ' on Solis AI; Helm cost ' + gbp(-sc.saveP) + ' more instead.') : '') : '') +
       ' Helm is only allowed plans the inverter can carry out (up to 6 charge and 6 export windows a day; holding the battery uses a charge window). Since 2 December every run is priced with the car in view: power sent into the car earns the import price, not the export price.',
-    table: { cols: ['Day', 'Solis', 'Helm', 'Hindsight', 'Saved'], rows: sc.rows.slice(-14).reverse().map(function (r) { var so = Number(r.solis_cost_p), ou = Number(r.ours_cost_p), pf = Number(r.perfect_cost_p), d = so - ou, rm = so - pf; return [helmDay_(r.date), gbp(so), gbp(ou), gbp(pf), (d >= 0 ? gbp(d) : '-' + gbp(-d))]; }) } });
+    table: (function () {
+      var PB = {}; try { lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (q) { var dq = q[0] instanceof Date ? localDate_(q[0].getTime()) : String(q[0]).slice(0, 10); if (q[1] !== '' && !isNaN(Number(q[1]))) PB[dq] = Number(q[1]); }); } catch (epb) { PB = {}; }
+      var rs = sc.rows.slice(-14).reverse(), anyPb = rs.some(function (r) { return PB[r.date] !== undefined; });
+      return { cols: ['Day', 'Solis', 'Helm'].concat(anyPb ? ['Predbat'] : []).concat(['Hindsight', 'Saved']), rows: rs.map(function (r) { var so = Number(r.solis_cost_p), ou = Number(r.ours_cost_p), pf = Number(r.perfect_cost_p), d = so - ou;
+        return [helmDay_(r.date), gbp(so), gbp(ou)].concat(anyPb ? [PB[r.date] !== undefined ? gbp(PB[r.date]) : ''] : []).concat([gbp(pf), (d >= 0 ? gbp(d) : '-' + gbp(-d))]); }) };
+    })() });
   // forecasts
   sections.push({ title: 'Forecasts against what happened', intro: 'Forecast → actual, whole-day totals, for the forecast the planner was using each half hour (made a few hours ahead). Solar: ' + (acc.pvN ? 'typically ' + Math.round(acc.pvMedErr) + '% out' : 'not enough days') + '. House use: ' + (acc.ldN ? 'typically ' + Math.round(acc.ldMedErr) + '% out' : 'not enough days') + '.',
     table: { cols: ['Day', 'Solar kWh', 'Out', 'Use kWh', 'Out'], rows: acc.days.slice(-14).reverse().map(function (d) { var k = function (f, a) { return f === null ? '' : (Math.round(f * 10) / 10) + '→' + (Math.round(a * 10) / 10); }, e = function (v) { return v === null ? '' : Math.round(v) + '%'; }; return [helmDay_(d.date), k(d.pvF, d.pvA), e(d.pvErr), k(d.ldF, d.ldA), e(d.ldErr)]; }) } });
@@ -3811,12 +3850,14 @@ function getHelm(key) {
     var minImp = prows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9);
     prows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });   // as in the replay: a hold is only set while the house is on the cheap rate
     var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge }), wins = cmd1.send;
+    var sentR = parseJson_(props.getProperty('HELM_SENT'), null), chR = parseJson_(props.getProperty('HELM_CHANGES'), {});
+    if (sentR && sentR.windows) wins = sentR.windows.filter(function (w) { return w.to > now; });   // what would be on the inverter: only rewritten at the point of difference
     var dEnd = dayStartMs_(localDate_(now)) + 86400e3;
     todayPlan = { date: localDate_(now), capKwh: capK, madeAt: prows.length ? prows[0].t : null,
       slots: prows.filter(function (r) { return r.t < dEnd; }).map(function (r) { return { t: r.t, a: r.a, pct: capK ? Math.round(r.soc / capK * 1000) / 10 : null, load: Math.round(r.load * 100) / 100, g: Math.round(r.g * 100) / 100, imp: r.imp, exp: r.exp }; }),
       windows: wins.filter(function (w) { return w.from < dEnd; }).map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, socToPct: w.socToPct }; }) };
     var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); };
-    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'Helm\'s latest plan for the next 24 hours, written as the inverter\'s time slots. Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
+    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans every half hour, but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
       items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
   } catch (ew) { /* optional */ }
   if (sv) {
@@ -3968,6 +4009,23 @@ function helmWatchdog_(S, K) {
   return out;
 }
 
+/**
+ * Pure: should the inverter be rewritten now? sent = the windows on it (null = nothing yet), wins = the new plan's windows. Each half hour from now is
+ * compared (charge / hold / sell / normal, and the power within 10% or 5 A); the first that differs is the point of difference. It is sent only when that
+ * point starts before the next plan (within the next half hour), so anything later keeps adapting. Returns { send, diffAt }.
+ */
+function helmSendDecide_(sent, wins, nowMs) {
+  if (!sent) return { send: true, diffAt: nowMs };
+  var S = 1800e3, t0 = Math.floor(nowMs / S) * S;
+  function at(list, t) { for (var i = 0; i < list.length; i++) if (list[i].from <= t && t < list[i].to) return list[i]; return null; }
+  for (var t = t0; t < t0 + 48 * S; t += S) {
+    var a = at(sent, t), b = at(wins, t);
+    var same = (!a && !b) || (a && b && a.kind === b.kind && Math.abs((a.amps || 0) - (b.amps || 0)) <= Math.max(5, 0.1 * Math.max(a.amps || 0, b.amps || 0)));
+    if (!same) return { send: t < t0 + 2 * S, diffAt: t };
+  }
+  return { send: false, diffAt: null };
+}
+
 /** Called after every plan (half hourly): check the would-send commands and the live system, keep a record, and email once a day if anything was found. Never throws. */
 function helmSafetyRun_(nowMs, m, plan) {
   try {
@@ -3981,14 +4039,14 @@ function helmSafetyRun_(nowMs, m, plan) {
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
     if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });
-    // how often the commands would change today: only the slots in the next 3 hours count (the controller rewrites the inverter when those change; slots
-    // further ahead are expected to move as forecasts firm up)
-    var near = wins.filter(function (w) { return w.to > nowMs && w.from < nowMs + 3 * 3600e3; });
-    var sig = JSON.stringify(near.map(function (w) { return [w.kind, w.from, w.to, Math.round(w.amps / 10)]; })), ds = localDate_(nowMs), ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0, sig: '' });
-    if (ch.date !== ds) ch = { date: ds, n: 0, sig: ch.sig };
-    if (sig !== ch.sig) { ch.n++; ch.sig = sig; }
+    // Send only at the point of difference: the plan is redone every half hour and may change freely, but the inverter is only rewritten when the first
+    // half hour where the new plan differs from what is on it starts before the next plan (so later parts keep adapting until they are about to run).
+    var sentRec = parseJson_(p.getProperty('HELM_SENT'), null), dec = helmSendDecide_(sentRec ? sentRec.windows : null, wins, nowMs), ds = localDate_(nowMs);
+    var ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0 }); if (ch.date !== ds) ch = { date: ds, n: 0 };
+    if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
+    ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
-    if (ch.n > HELM_SAFE.maxChangesPerDay) issues.push({ level: 'warn', window: null, what: 'the slots would have changed ' + ch.n + ' times today (limit ' + HELM_SAFE.maxChangesPerDay + '): later changes would be held back' });
+    if (ch.n > HELM_SAFE.maxChangesPerDay) issues.push({ level: 'warn', window: null, what: 'the inverter would have been rewritten ' + ch.n + ' times today (limit ' + HELM_SAFE.maxChangesPerDay + '): later changes would be held back' });
     // the live system
     var last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0), age = last ? (nowMs - msOf_(last.time)) / 60e3 : null;
     var zs = null; try { zs = parseJson_(p.getProperty('ZAPPI_STATUS'), null); } catch (ez) { zs = null; }
