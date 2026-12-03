@@ -1,1 +1,1 @@
-{"from":1796337659528,"state":"pending","steps":[["22:40","switched the heater on (it was off)"]],"swTries":1,"wait":1796337659528}
+{"from":1796337659528,"state":"failed","steps":[["22:40","switched the heater on (it was off)"],["22:50","Smart Life refused setting Comfort (Smart Life said: 2008 (code 2008)): please set it to Comfort in Smart Life"]],"swTries":1,"wait":1796337659528}
