@@ -719,9 +719,11 @@ function makeForecastAt_(snaps, slots, ctx) {
       }
       var off = Math.round((s - snap.t) / SCORE_SLOT_MS);
       var hedge = ctx.hedge !== undefined ? ctx.hedge : (snap.hedge !== undefined ? snap.hedge : 1);
+      // the car: what could be expected at the time (its usual nights up to then, and whether it was already charging), never what it really did later
+      var cpk = ctx.carFc ? ctx.carFc(s, k > 0 && slots[k - 1] && slots[k - 1].car > 0.5) : null;
       for (i = 0; off + i < snap.pv.length && i < (ctx.horizon || 96); i++) {
         var t = s + i * SCORE_SLOT_MS;
-        out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made), car: slots[k + i] && slots[k + i].car ? slots[k + i].car : 0 });   // the car's charging is taken as known (the zappi and its timer say when)
+        out.push({ t: t, load: snap.load[off + i], pv: snap.pv[off + i] * hedge, imp: ctx.rateAt(t), exp: ctx.expAt(t, snap.made), car: cpk ? cpk.at(t) : (slots[k + i] && slots[k + i].car ? slots[k + i].car : 0) });   // the car's charging is taken as known (the zappi and its timer say when)
       }
       if (ctx.adapt === false || k < 1) return withStandby_(out);
       // Learn from the last few half hours that have already happened: how far the real solar and load were from what was forecast for them.
@@ -1954,8 +1956,23 @@ function scoreCtx_() {
       return typ(new Date(ms));
     },
     maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots,
-    carAt: carHourMap_()
+    carAt: carHourMap_(), carFc: carForecastFn_()
   };
+}
+
+/** For the replays: the car's expected charging as it could have been known at a moment (Zappi.gs carPlanFrom_ on the nights before it, and "plugged in"
+ *  when it was already charging the half hour before), so a replay never knows when the car really charged later. Null when not needed. */
+function carForecastFn_() {
+  try {
+    if (String(prop_('ZAPPI_SEEN', '')) === 'true' || !String(prop_('ZAPPI_KEY', '') || '').trim()) return null;
+    var rows = zappiRowsAll_(), hf = function (ms) { return hourOf_(new Date(ms)); }, cache = {}, none = { at: function () { return 0; } };
+    if (!rows.length) return null;
+    return function (nowMs, chargingNow) {
+      var key = Math.floor(nowMs / 1800e3) + (chargingNow ? 'c' : '');
+      if (!cache[key]) cache[key] = carPlanFrom_(rows, chargingNow ? { t: nowMs, plug: 'C2' } : null, nowMs, hf) || none;
+      return cache[key];
+    };
+  } catch (e) { return null; }
 }
 
 /** kWh the zappi drew in each hour, as carAt(hourStartMs), while the inverter cannot see the zappi (Settings: "Inverter sees the zappi" off). Null when not needed or no data. */
@@ -2648,9 +2665,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '429';
-var BUILD_ID = 'c8ed044dd2';
-var BUILD_TIME = '2026-12-03 13:27 UTC';
+var BUILD_NO = '430';
+var BUILD_ID = 'dc1c4be4c0';
+var BUILD_TIME = '2026-12-03 13:40 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4189,7 +4206,10 @@ function dayPackBuild_(dateStr, now) {
           imp: importRate_(d0), exp: pm0[t0] !== undefined ? pm0[t0] : tx0(d0), car: cp0 ? cp0.at(t0) : 0 });
       }
       var oNow = res.paths.ours[s.length], aStart = res.paths.actual[0];
-      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : planRobust(fut0, oNow / 100 * cap0, P0);
+      // the same forecast Helm's replay uses (made from what was known as of the last finished half hour, with its in-day correction and the car as expected), on from now
+      var hz0 = null; try { hz0 = fc.at(s.length - 1).slice(1); } catch (ehz) { hz0 = null; }
+      if (hz0 && hz0.length >= 4) fut0 = hz0;
+      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : (P0.robust ? planRobust(fut0, oNow / 100 * cap0, P0) : plan(fut0, oNow / 100 * cap0, P0));
       var past0 = s.map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, car: x.car || 0 }; });
       var hind0 = aStart === null || aStart === undefined || isNaN(aStart) ? null : plan(past0.concat(fut0), aStart / 100 * cap0, P0);
       var pct0 = function (kwh) { return round_(kwh / cap0 * 100, 1); }, sum0 = function (r, a, b) { var c = 0; r.slots.forEach(function (x) { if (x.t >= a && x.t < b) c += x.costP; }); return c; };
