@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a003a18842', u = new URL(location.href);
+    var id = '70c8cceb3d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2767,15 +2767,19 @@
     return ul;
   }
   var helmSel = null;
-  function helmDayCard(days) {
-    var card = el('div', { class: 'card', style: 'margin-top:14px' }); card.appendChild(el('h2', { style: 'font-size:14px' }, 'What Helm would have done'));
+  function helmDayCard(days, TP) {
+    var card = el('div', { class: 'card', style: 'margin-top:14px' }), h2 = el('h2', { style: 'font-size:14px' }, 'What Helm would have done'); card.appendChild(h2);
     var seg = el('div', { class: 'helmdays', role: 'tablist', 'aria-label': 'Choose a day' }), cost = el('div', { class: 'helmcost' }), lg = el('div', { class: 'legend' }), ch = el('div', { class: 'chart' });
     var lg2 = el('div', { class: 'legend' }), ch2 = el('div', { class: 'chart helmprice' }), lg3 = el('div', { class: 'legend' }), ch3 = el('div', { class: 'chart' }), use = el('div', { class: 'sub', style: 'margin-top:4px' }), note = el('div', { class: 'sub', style: 'margin-top:8px' });
     if (!helmSel || !days.some(function (d) { return d.date === helmSel; })) helmSel = days[0].date;
     days.slice(0, 7).forEach(function (d) { var b = el('button', { type: 'button', role: 'tab' }, d.label); b.setAttribute('aria-selected', String(d.date === helmSel)); b.addEventListener('click', function () { helmSel = d.date; Array.prototype.forEach.call(seg.children, function (x) { x.setAttribute('aria-selected', String(x === b)); }); show(d); }); seg.appendChild(b); });
-    [seg, cost, el('div', { class: 'sub', style: 'margin-top:10px' }, 'Battery level through the day'), lg, ch, el('div', { class: 'sub', style: 'margin-top:12px' }, 'House use: what Helm expected and what happened (kW)'), lg3, ch3, use, el('div', { class: 'sub', style: 'margin-top:12px' }, 'Prices that day (p/kWh)'), lg2, ch2, note].forEach(function (x) { card.appendChild(x); });
+    var tUse = el('div', { class: 'sub', style: 'margin-top:12px' }, 'House use: what Helm expected and what happened (kW)'), tPr = el('div', { class: 'sub', style: 'margin-top:12px' }, 'Prices that day (p/kWh)');
+    [seg, cost, el('div', { class: 'sub', style: 'margin-top:10px' }, 'Battery level through the day'), lg, ch, tUse, lg3, ch3, use, tPr, lg2, ch2, note].forEach(function (x) { card.appendChild(x); });
     function g(p) { return p === null || p === undefined || isNaN(p) ? '–' : (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); }
     function show(d) {
+      h2.textContent = d.today ? 'What Helm plans today' : 'What Helm would have done';
+      tUse.textContent = d.today ? 'House use: what Helm expects and so far (kW)' : 'House use: what Helm expected and what happened (kW)'; tPr.textContent = d.today ? 'Prices today (p/kWh)' : 'Prices that day (p/kWh)';
+      if (d.today) return showToday(d);
       clear(cost);
       [['Solis AI', d.solisP, 'var(--solis)'], ['Helm', d.oursP, 'var(--ours)'], ['Hindsight', d.perfectP, 'var(--perfect)']].forEach(function (c) { var t = el('div', { class: 'hc' }), i = el('i'); i.style.background = c[2]; t.appendChild(i); t.appendChild(el('span', null, c[0])); t.appendChild(el('b', null, g(c[1]))); cost.appendChild(t); });
       note.textContent = 'Loading…';
@@ -2805,6 +2809,39 @@
         note.textContent = bits.join(' ');
       }, function (e) { if (helmSel === d.date) note.textContent = 'Could not load that day: ' + e; });
     }
+    // Today: what Solis AI has done so far, and Helm's latest plan (redone every half hour) from now to midnight
+    function showToday(d) {
+      clear(cost);
+      var sl = (TP && TP.slots) || [], W = (TP && TP.windows) || [];
+      var gP = 0, sellK = 0, buyK = 0; sl.forEach(function (x) { var e = x.g * 0.5; if (e > 0) { gP += e * x.imp; } else { gP += e * x.exp; } if (x.a === 'EXPORT' && e < 0) sellK -= e; if (x.a === 'GRID_CHARGE' && e > 0) buyK += e; });
+      [[gP < 0 ? 'Helm earns by midnight' : 'Helm pays by midnight', Math.abs(gP), 'var(--ours)'], ['Sells', null, 'var(--warn)', fmt(sellK, 1) + ' kWh'], ['Charges from grid', null, 'var(--ink2)', fmt(buyK, 1) + ' kWh']].forEach(function (c) { var t = el('div', { class: 'hc' }), i = el('i'); i.style.background = c[2]; t.appendChild(i); t.appendChild(el('span', null, c[0])); t.appendChild(el('b', null, c[3] || g(c[1]))); cost.appendChild(t); });
+      note.textContent = 'Loading…';
+      gs('getDay', [(window.__ACCESS__ || {}).key || '', d.date], function (P) {
+        if (helmSel !== d.date) return;
+        var n = 49, xl = [], i, ps = P.paths || {}; for (i = 0; i < n; i++) xl.push(hhmm(P.startMs + i * 1800e3));
+        var pick = function (a) { var v = []; for (var j = 0; j < n; j++) v.push(a && a[j] !== undefined ? a[j] : null); return v; };
+        var act = pick(ps.actual), plan = new Array(n).fill(null), nowI = -1;
+        for (i = 0; i < n; i++) if (act[i] !== null) nowI = i;
+        if (nowI >= 0) plan[nowI] = act[nowI];   // the plan starts from where the battery is now
+        sl.forEach(function (x) { var k = Math.round((x.t - P.startMs) / 1800e3) + 1; if (k > nowI && k < n && x.pct !== null) plan[k] = x.pct; });
+        var ser = [{ name: 'Solis AI so far', color: C.solis, values: act }, { name: 'Helm\'s plan', color: C.ours, values: plan, dash: '4 4' }];
+        legend(lg, ser);
+        var narrow = ch.clientWidth < 460;
+        lineChart(ch, { x: xl, series: ser, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level today: Solis AI so far and Helm\'s plan from now' });
+        var px = xl.slice(0, 48), ps2 = [{ name: 'Buy', color: 'var(--ink2)', values: pick(P.impP).slice(0, 48) }, { name: 'Sell', color: 'var(--warn)', values: pick(P.expP).slice(0, 48) }];
+        legend(lg2, ps2);
+        lineChart(ch2, { h: 140, x: px, series: ps2, yMin: 0, yFmt: function (v) { return Math.round(v) + 'p'; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'Buy and sell prices today' });
+        var fc = pick(P.loadFcKw).slice(0, 48); sl.forEach(function (x) { var k = Math.round((x.t - P.startMs) / 1800e3); if (k >= 0 && k < 48) fc[k] = x.load; });
+        var us = [{ name: 'Expected', color: 'var(--ours)', values: fc, dash: '4 4' }, { name: 'Actual so far', color: 'var(--ink2)', values: pick(P.loadKw).slice(0, 48) }];
+        legend(lg3, us);
+        lineChart(ch3, { h: 150, x: px, series: us, yMin: 0, yFmt: function (v) { return (Math.round(v * 10) / 10) + ''; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'House use today: expected and so far' });
+        use.textContent = '';
+        var bits = ['Helm\'s latest plan' + (TP && TP.madeAt ? ', made at ' + hhmm(TP.madeAt) : '') + '. It is redone every half hour, so it changes as the day goes. Nothing is sent to the inverter.'];
+        if (W.length) bits.push('Plan: ' + W.map(function (w) { return (w.kind === 'export' ? 'sell ' : w.kind === 'hold' ? 'hold ' : 'charge ') + hhmm(w.from) + '–' + hhmm(w.to); }).join(', ') + '.');
+        else bits.push('Plan: run the house from the battery (no charging or selling).');
+        note.textContent = bits.join(' ');
+      }, function (e) { if (helmSel === d.date) note.textContent = 'Could not load today: ' + e; });
+    }
     setTimeout(function () { show(days.filter(function (d) { return d.date === helmSel; })[0]); }, 0);
     return card;
   }
@@ -2818,7 +2855,7 @@
       hc.appendChild(bar); hc.appendChild(el('div', { class: 'sub' }, B.sub)); hc.appendChild(brItems(B.gates));
       out.appendChild(hc);
     }
-    if (B.days && B.days.length) out.appendChild(helmDayCard(B.days));
+    if (B.days && B.days.length) out.appendChild(helmDayCard(B.days, B.todayPlan));
     B.sections.forEach(function (S) {
       var card = el('div', { class: 'card', style: 'margin-top:14px' }); card.appendChild(el('h2', { style: 'font-size:14px' }, S.title));
       if (S.intro) card.appendChild(el('div', { class: 'sub' }, S.intro));
