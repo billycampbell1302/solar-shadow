@@ -221,7 +221,8 @@ var PLANNER_DEFAULTS = {
   exportEnabled: false,    // false until Octopus approves Agile Outgoing
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
-  terminalPencePerKwh: 6.5 // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
+  terminalPencePerKwh: 6.5, // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
+  tradeMarginPencePerKwh: 5 // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost)
 };
 
 function plannerParams_(over) {
@@ -289,7 +290,7 @@ function plan(slots, soc0, over, constraint) {
         var b = powerFor_(dE, p);
         var g = gridFor_(s, b, p);
         if (p.importMaxKw && b > 0 && g + (s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit
-        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + V[(k + 1) * W + j];
+        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + V[(k + 1) * W + j];
         if (c < best) { best = c; bj = j; }
       }
       V[k * W + i] = best; C[k * W + i] = bj;
@@ -656,7 +657,7 @@ function carOutsideCt_(slots, carAt) {
 }
 
 /** True only while a finished day is scored for keeps (scoreDay_): then the Helm gap breakdown is worked out too. */
-var SCORE_GAPS_ = false;
+var SCORE_GAPS_ = false, REPLAY_NO_GAPS_ = false;
 
 /**
  * Real half-hour slots for [startMs, endMs) from logged readings.
@@ -1694,8 +1695,9 @@ function dayPicsCarOnce_() {
   for (; t <= today; t = nextDayStartMs_(t)) dayCacheDrop_(localDate_(t + 12 * 3600e3));
 }
 
+var HELMFIX_KEY = 'HELMFIX5';   // 3 Dec 2026: replayed again with the 5p trade margin (gap split kept from the first pass, so each day stays well inside Google's 6 minutes)
 function carFixOnce_() {
-  var p = PropertiesService.getScriptProperties(), st = p.getProperty('HELMFIX4');
+  var p = PropertiesService.getScriptProperties(), st = p.getProperty(HELMFIX_KEY);
   if (st === 'done') return;
   // Each day takes a minute or two of Google's time, and the app must stay inside Google's daily limit: so one day per reading, overnight only (22:00-06:30).
   var hr = hourOf_(new Date()); if (hr >= 6.5 && hr < 22) return;
@@ -1704,14 +1706,14 @@ function carFixOnce_() {
     var fsh = sheet_('Forecasts'), first = fsh.getLastRow() >= 2 ? new Date(fsh.getRange(2, 1).getValue()).getTime() : 0;
     var today = dayStartMs_(localDate_(new Date().getTime())), from = Math.max(first || today, today - 45 * 86400e3), days = [];
     for (var t = dayStartMs_(localDate_(from + 12 * 3600e3)); t < today; t = nextDayStartMs_(t)) days.push(localDate_(t + 12 * 3600e3));
-    p.setProperty('HELMFIX4', JSON.stringify({ left: days, total: days.length })); return;
+    p.setProperty(HELMFIX_KEY, JSON.stringify({ left: days, total: days.length })); return;
   }
   var S = parseJson_(st, { left: [], total: 0 }), left = S.left || [], lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
-  UNLOCK_OURS_ = true;   // how every run is priced has changed, so our own result is re-run too (same saved forecasts, nothing learned later)
+  UNLOCK_OURS_ = true; REPLAY_NO_GAPS_ = true;   // how every run is priced has changed, so our own result is re-run too (same saved forecasts, nothing learned later)
   try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
-  finally { UNLOCK_OURS_ = false; lock.releaseLock(); }
-  p.setProperty('HELMFIX4', left.length ? JSON.stringify({ left: left, total: S.total }) : 'done');
-  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (car taken out of export, inverter windows only).'); }
+  finally { UNLOCK_OURS_ = false; REPLAY_NO_GAPS_ = false; lock.releaseLock(); }
+  p.setProperty(HELMFIX_KEY, left.length ? JSON.stringify({ left: left, total: S.total }) : 'done');
+  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (car taken out of export, inverter windows only, 5p trade margin).'); }
 }
 
 /** Time one step of a reading (ms), so the slow ones can be found. Kept for the last 12 readings in TICK_PROFILE and shared in the state copy. */
@@ -2006,7 +2008,7 @@ function dailyRow_(date, res) {
 var UNLOCK_OURS_ = false;   // true only while the one-off move to money-only costs rewrites finished days (the replay is deterministic and uses only the forecasts saved at the time)
 function scoreDay_(dateStr) {
   var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), res;
-  SCORE_GAPS_ = true; try { res = scoreRange_(start, end); } finally { SCORE_GAPS_ = false; }
+  SCORE_GAPS_ = !REPLAY_NO_GAPS_; try { res = scoreRange_(start, end); } finally { SCORE_GAPS_ = false; }
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   try { if (res.gaps) helmGapSave_(dateStr, res); } catch (eg) { /* the breakdown is optional */ }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
@@ -2607,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '416';
-var BUILD_ID = '6b2a64d865';
-var BUILD_TIME = '2026-12-02 23:53 UTC';
+var BUILD_NO = '417';
+var BUILD_ID = 'c21331762f';
+var BUILD_TIME = '2026-12-03 08:00 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3668,7 +3670,7 @@ function helmGates_(sc, acc, eta, car, G) {
 
 /** Car status for the page and the car check. */
 function helmCar_(props, now) {
-  var seen = String(prop_('ZAPPI_SEEN', '')) === 'true', key = !!String(prop_('ZAPPI_KEY', '') || '').trim(), cp = parseJson_(props.getProperty('CAR_PLAN'), null), fix = props.getProperty('HELMFIX4'), fixS = fix && fix !== 'done' ? parseJson_(fix, null) : null;
+  var seen = String(prop_('ZAPPI_SEEN', '')) === 'true', key = !!String(prop_('ZAPPI_KEY', '') || '').trim(), cp = parseJson_(props.getProperty('CAR_PLAN'), null), fix = props.getProperty(HELMFIX_KEY), fixS = fix && fix !== 'done' ? parseJson_(fix, null) : null;
   if (!key) return { ok: false, na: true, text: 'The zappi is not set up, so the car cannot be seen.', items: [] };
   var items = [];
   items.push({ state: seen ? 'ok' : 'warn', head: 'Inverter\'s view of the car', text: seen ? 'Settings say the inverter now sees the zappi, so nothing is corrected.' : 'The zappi is outside the inverter\'s grid sensor, so the inverter counts whatever goes into the car as export. Helm takes the car\'s charging (from myenergi, hour by hour) out of export, and plans as if selling into the car earns only the import price. Turn "Inverter sees the zappi" on in Settings once the installer moves the sensor.' });
