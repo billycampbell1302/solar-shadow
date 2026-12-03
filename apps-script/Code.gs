@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '418';
-var BUILD_ID = '5abe7b175c';
-var BUILD_TIME = '2026-12-03 08:20 UTC';
+var BUILD_NO = '419';
+var BUILD_ID = '33ddd93ab9';
+var BUILD_TIME = '2026-12-03 08:29 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3094,7 +3094,8 @@ function tuyaCall_(path, params, sess, body) {
     var md = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_HEATER_MODES'), null);
     var modeOk = !!(md && cs && cs.length === 1 && cs[0].code === md.code && !/^(switch|switch_1|child_lock)$/.test(md.code) && md.code !== 'temp_set' &&
       (cs[0].value === md.comfort || cs[0].value === md.frost) && /comfort|anti|frost|manual|hot/i.test(String(cs[0].value)));
-    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
+    var swOk = !!(cs && cs.length === 1 && cs[0].value === true && (cs[0].code === (prop_('TUYA_SWITCH_CODE') || '') || /^(switch|switch_1|power_switch)$/.test(cs[0].code)));   // switching ON only, never off
+    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || swOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
   } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
   if (/\/devices\/detail$/.test(path) && (!params || params.devIds !== prop_('TUYA_DEVICE_ID'))) throw new Error('READ-ONLY lock: only the configured heater may be read');
   var sm = path.match(/^\/v1\.1\/m\/life\/([A-Za-z0-9]+)\/specifications$/);
@@ -8112,12 +8113,31 @@ function shControlOn_() { return String(prop_('SH_CONTROL', 'off')).toLowerCase(
 
 /** The heater's target as it reports it, in C, and the factor its numbers use (1, or 10 when it reports 205 for 20.5 C). */
 function shHeaterTarget_() {
-  var cur = null, mode = null;
+  var cur = null, mode = null, sw = null, swCode = null, want = prop_('TUYA_SWITCH_CODE') || '';
   var md = shHeaterModes_();
-  (tuyaDetail_().status || []).forEach(function (x) { if (x.code === 'temp_set') cur = Number(x.value); if (md ? x.code === md.code : /^(mode|work_mode|preset)$/.test(x.code)) mode = x.value; });
+  (tuyaDetail_().status || []).forEach(function (x) {
+    if (x.code === 'temp_set') cur = Number(x.value); if (md ? x.code === md.code : /^(mode|work_mode|preset)$/.test(x.code)) mode = x.value;
+    if (typeof x.value === 'boolean' && (want ? x.code === want : /^(switch|switch_1|power_switch)$/.test(x.code)) && swCode === null) { sw = x.value; swCode = x.code; }
+  });
   if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature');
   var f = Math.abs(cur) > 60 ? 10 : 1;
-  return { c: cur / f, factor: f, mode: mode };
+  return { c: cur / f, factor: f, mode: mode, sw: sw, swCode: swCode };
+}
+
+/**
+ * Pure: the heater's own on/off switch. If it is off while the plan wants heat (night soak, morning, afternoon), switch it back on: the heater can
+ * drop off Wi-Fi and come back switched off (3 Dec 2026, 02:40). Never switches it off, and leaves it alone in the off and frost parts of the day.
+ * If it goes off again within an hour of being seen back on, someone or something wants it off: leave it for the rest of the day. At most 3 a day.
+ * rec = { d: date, n: switch-ons today, at: last switch-on ms, seenOn: seen on since then, gaveUp }. Returns { act: 'on'|'none'|'gaveup', rec, first }.
+ */
+function shSwitchDecide_(b, swOn, rec, nowMs, ds) {
+  var r = rec && rec.d === ds ? Object.assign({}, rec) : { d: ds, n: 0, at: 0, seenOn: false, gaveUp: false };
+  if (swOn !== false) { if (swOn === true && r.at) r.seenOn = true; return { act: 'none', rec: r }; }
+  if (!b || b.kind === 'off' || b.frost) return { act: 'none', rec: r };
+  if (r.gaveUp) return { act: 'gaveup', rec: r, first: false };
+  if (r.n >= 3 || (r.at && r.seenOn && nowMs - r.at < 60 * 60e3)) { r.gaveUp = true; return { act: 'gaveup', rec: r, first: true }; }
+  r.n++; r.at = nowMs; r.seenOn = false;
+  return { act: 'on', rec: r };
 }
 
 /** The plan's temperature for right now (C), or null when the plan is not running. */
@@ -8151,6 +8171,20 @@ function shControlTick_() {
   try {
     var cur = shHeaterTarget_(), md = shHeaterModes_(); st.mode = cur.mode; st.seen = cur.c;
     var cmd = '/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands';
+    if (cur.swCode) {
+      var swd = shSwitchDecide_(b, cur.sw, parseJson_(props.getProperty('SH_SWITCH'), null), now, ds);
+      props.setProperty('SH_SWITCH', JSON.stringify(swd.rec));
+      if (swd.act === 'on') {
+        tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: cur.swCode, value: true }] });
+        shLog_([new Date(now), ds, b.name, b.c, cur.c, 'switched the heater on (its own switch was off)']);
+        log_('WARN', 'Summerhouse: the heater\'s own switch was off during "' + b.name + '", so the app switched it on');
+        st.note = 'switched the heater on (its own switch was off)'; st.at = now; st.state = 'sent'; props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+      }
+      if (swd.act === 'gaveup' && swd.first) {
+        shLog_([new Date(now), ds, b.name, b.c, cur.c, 'the heater keeps being switched off; left off for the rest of today']);
+        log_('WARN', 'Summerhouse: the heater was switched off again soon after the app switched it on; left off for the rest of today');
+      }
+    }
     if (b.frost && md) {
       // Anti-frost block: only the mode matters (the heater's own frost threshold does the rest)
       if (cur.mode === md.frost) {
