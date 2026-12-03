@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '424';
-var BUILD_ID = '2d1775f6da';
-var BUILD_TIME = '2026-12-03 11:49 UTC';
+var BUILD_NO = '425';
+var BUILD_ID = '7fac5e01f1';
+var BUILD_TIME = '2026-12-03 12:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3188,7 +3188,21 @@ function summerhouseCapabilities() {
   return 'Heater: ' + (d.name || '?') + ', ' + (d.product_name || d.category || '?') + '. Online.\n' +
     'It reports: ' + ((sp.status || []).map(line).join('; ') || 'nothing listed') + '.\n' +
     'It can be told: ' + ((sp.functions || []).map(line).join('; ') || 'nothing listed') + '.\n' +
-    'Values now: ' + (d.status || []).map(function (x) { return x.code + '=' + x.value; }).join(', ') + '.';
+    'Values now: ' + (d.status || []).map(function (x) { return x.code + '=' + x.value; }).join(', ') + '.' + shModeLines_();
+}
+
+/** For the Settings button: the heater's full settings (shadow properties) and what the app makes of its mode. Reads only. */
+function shModeLines_() {
+  var out = '\nFull settings: ';
+  try {
+    var m = shModeRead_(new Date().getTime(), true), sh = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_SHADOW'), {});
+    if (sh.error) return out + 'Smart Life would not show them (' + sh.error + ').';
+    out += (sh.props || []).map(function (x) { return x[0] + '=' + x[2]; }).join(', ') || 'none listed';
+    var rk = Object.keys(sh.ranges || {}); if (rk.length) out += '.\nAllowed values: ' + rk.map(function (k) { return k + ': ' + sh.ranges[k].join('/'); }).join('; ');
+    out += '.\nMode: ' + (m ? m.code + ' is ' + m.cur + (m.comfort ? '; Comfort is called "' + m.comfort + '", so the app can switch Anti-frost to it' : '; the app does not know what Comfort is called yet (it learns it the first time it sees the heater in Comfort)') : 'not found among the settings, so the app cannot see or change it') + '.';
+    if (String(PropertiesService.getScriptProperties().getProperty('SH_MODE_WRITE') || '') === 'no') out += ' Smart Life has refused a mode change before, so the app emails instead.';
+  } catch (e) { out += 'could not read (' + String(e.message).slice(0, 120) + ').'; }
+  return out;
 }
 
 /** Pure: turn the heater's list of {code, value} into temperature, heating state and power. Codes and scaling can be overridden in Setup. */
