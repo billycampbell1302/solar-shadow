@@ -192,7 +192,16 @@ async function switchPlug(host, d, name, on, token, allow, heaterOn) {
   const s0 = await shadowOf(host, d.deviceId, token); if (!Number.isFinite(s0.version)) throw new Error('no shadow version to update');
   if (s0.on === on) return { ok: true, on, note: 'already ' + (on ? 'on' : 'off') };
   GRANT = { id: d.deviceId, on };
-  try { await nbuReq(host, 'PATCH', `/v1/things/${enc(d.deviceId)}/shadows`, token, { version: s0.version, state: { desired: { on } } }); } finally { GRANT = null; }
+  try {
+    const send = v => nbuReq(host, 'PATCH', `/v1/things/${enc(d.deviceId)}/shadows`, token, { version: v, state: { desired: { on } } });
+    try { await send(s0.version); }
+    catch (e) {   // TP-Link's own answer when the shadow has moved on (code 11000): send the same command once more at the version it names
+      const cur = Number((String(e.message).match(/"code":11000[^}]*"curVersion":(\d+)/) || [])[1]);
+      if (!Number.isFinite(cur) || cur <= s0.version) throw e;
+      console.log(`${name}: shadow version ${s0.version} was behind (now ${cur}), sending again at ${cur}`);
+      await send(cur);
+    }
+  } finally { GRANT = null; }
   let s1 = null; for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 1500)); s1 = await shadowOf(host, d.deviceId, token); if (s1.on === on) break; }
   return { ok: s1 && s1.on === on, on: s1 ? s1.on : null, note: s1 && s1.on === on ? 'done' : 'sent, plug has not confirmed yet' };
 }
