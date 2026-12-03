@@ -2712,9 +2712,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '441';
-var BUILD_ID = '0eb489e15a';
-var BUILD_TIME = '2026-12-03 19:43 UTC';
+var BUILD_NO = '442';
+var BUILD_ID = 'f5c6259968';
+var BUILD_TIME = '2026-12-03 22:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3461,7 +3461,7 @@ function summerhouseSampleSafe_() {
   if (shSampleDueNow_()) { try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); } }
   try { var ls0 = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_SHADOW'), null), n0 = new Date().getTime(); if (!ls0 || n0 - (ls0.t || 0) > 3600e3) shModeRead_(n0, true); } catch (esh) { /* the full settings are optional */ }
   try { shControlTick_(); } catch (e2) { log_('WARN', 'Summerhouse plan: ' + String(e2.message).slice(0, 140)); }
-  try { var hpt = parseJson_(PropertiesService.getScriptProperties().getProperty('HEATER_PLUG_TEST2'), null); if (!hpt || hpt.state === 'pending') { if (ghConfigured_()) heaterPlugLiveTest_(); } } catch (ept) { /* one-off */ }
+  try { var hpp = parseJson_(PropertiesService.getScriptProperties().getProperty('HEATER_PREP_1'), null); if (!hpp || hpp.state === 'pending') heaterPrepTonight_(); } catch (epp) { /* one-off */ }
 }
 
 /** Pure. Least squares through the origin: y ~ sum(coef[i] * X[i]). Returns coefficients (tiny ridge keeps it stable), or null. */
@@ -8864,6 +8864,40 @@ function heaterPlugLiveTest_() {
   heaterPlugAskOn_(name, 'live test (Billy asked)');
   st.state = 'done'; st.asked = now; p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st));
   log_('INFO', 'Heater plug live test: asked for the heater plug on. Smart Life saw it unplugged: ' + (st.seen2001 ? 'yes' : 'no') + ' (' + st.note + ')');
+}
+
+
+/** One-off (3 Dec 2026, Billy asked: the night heat must run tonight). Before 00:30, do what the night soak needs, one step per reading, so any
+ *  refusal shows up while Billy can still fix it by hand: switch the heater on (its own switch, ON only), then if it is in Frost set Gear to
+ *  Comfort (the only mode the app may set). The normal plan keeps the 12 C until 00:30 and then 22 C. Each step is written to
+ *  live/heater-check.json on GitHub so it can be seen at once. Stops when done, or at 01:00. */
+function heaterPrepTonight_() {
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), st = parseJson_(p.getProperty('HEATER_PREP_1'), null);
+  if (!st) st = { from: now, state: 'pending', steps: [] };
+  var say = function (msg, state) {
+    st.steps.push([Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm'), msg]); if (state) st.state = state;
+    p.setProperty('HEATER_PREP_1', JSON.stringify(st)); log_(state === 'failed' ? 'WARN' : 'INFO', 'Heater check for tonight: ' + msg);
+    try { if (ghConfigured_()) ghWriteJson_('live/heater-check.json', st, 'Heater check: ' + msg.slice(0, 80), true); } catch (eg) { /* the log has it */ }
+  };
+  if (now > new Date('2026-12-04T01:00:00Z').getTime()) { say('stopped at 01:00 (' + ((st.steps.slice(-1)[0] || [])[1] || 'nothing done') + ')', 'expired'); return; }
+  if (st.wait && now - st.wait < 8 * 60e3) return;   // give the heater a few minutes to take each change
+  var cur; try { cur = shHeaterTarget_(); } catch (e) { say('Smart Life did not answer for the heater: ' + String(e.message).slice(0, 80)); st.wait = now; p.setProperty('HEATER_PREP_1', JSON.stringify(st)); return; }
+  var cmd = '/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands';
+  if (cur.sw === false) {
+    if ((st.swTries || 0) >= 2) { say('the heater is still switched off after 2 tries: please switch it on in Smart Life', 'failed'); return; }
+    try { tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: cur.swCode, value: true }] }); st.swTries = (st.swTries || 0) + 1; st.wait = now; say('switched the heater on (it was off)'); }
+    catch (e1) { say('Smart Life refused switching the heater on (' + String(e1.message).slice(0, 80) + '): please switch it on in Smart Life', 'failed'); }
+    return;
+  }
+  var m = shModeRead_(now, true);
+  if (!m) { say('could not read the heater\'s mode; will try again'); st.wait = now; p.setProperty('HEATER_PREP_1', JSON.stringify(st)); return; }
+  if (m.frost) {
+    if ((st.modeTries || 0) >= 2) { say('the heater is on but still in ' + m.cur + ' after 2 tries: please set it to Comfort in Smart Life', 'failed'); return; }
+    try { tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: m.code, value: m.comfort }] }); st.modeTries = (st.modeTries || 0) + 1; st.wait = now; say('set the heater to ' + m.comfort + ' (it was in ' + m.cur + ')'); }
+    catch (e2) { p.setProperty('SH_MODE_WRITE', 'no'); say('Smart Life refused setting ' + m.comfort + ' (' + String(e2.message).slice(0, 80) + '): please set it to Comfort in Smart Life', 'failed'); }
+    return;
+  }
+  say('ready for tonight: the heater is on, in ' + (m.cur || 'Comfort') + ', set to ' + cur.c + ' C (22 C from 00:30)', 'done');
 }
 
 
