@@ -1759,11 +1759,14 @@ function carFixOnce_() {
   if (!st) {
     try { if (String(prop_('ZAPPI_KEY', '') || '').trim()) zappiCapture_(new Date(), 35); } catch (ez) { log_('WARN', 'Replay: zappi history ' + String(ez.message).slice(0, 80)); }
     var fsh = sheet_('Forecasts'), first = fsh.getLastRow() >= 2 ? new Date(fsh.getRange(2, 1).getValue()).getTime() : 0;
-    var today = dayStartMs_(localDate_(new Date().getTime())), from = Math.max(first || today, today - 45 * 86400e3), days = [];
+    var today = dayStartMs_(localDate_(new Date().getTime())), from = Math.max(first || today, today - 10 * 86400e3), days = [];   // 3 Dec: last 10 days only (Google's daily allowance)
     for (var t = dayStartMs_(localDate_(from + 12 * 3600e3)); t < today; t = nextDayStartMs_(t)) days.push(localDate_(t + 12 * 3600e3));
     p.setProperty(HELMFIX_KEY, JSON.stringify({ left: days, total: days.length })); return;
   }
+  var nightKey = localDate_(new Date().getTime() - 12 * 3600e3), nt = parseJson_(p.getProperty('HELMFIX_NIGHT'), {});
+  if (nt.night === nightKey && nt.n >= 3) return;   // at most 3 days a night: each takes 1-5 minutes of Google's 90 a day
   var S = parseJson_(st, { left: [], total: 0 }), left = S.left || [], lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  p.setProperty('HELMFIX_NIGHT', JSON.stringify({ night: nightKey, n: (nt.night === nightKey ? nt.n : 0) + 1 }));
   UNLOCK_OURS_ = true; REPLAY_NO_GAPS_ = true;   // how every run is priced has changed, so our own result is re-run too (same saved forecasts, nothing learned later)
   try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
   finally { UNLOCK_OURS_ = false; REPLAY_NO_GAPS_ = false; lock.releaseLock(); }
@@ -2064,6 +2067,8 @@ function scoreTodayBody_() {
   try {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
+    var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) return;   // 3 Dec: hourly is enough (it took 20-170 s each time)
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -2706,9 +2711,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '436';
-var BUILD_ID = 'f9e4f88017';
-var BUILD_TIME = '2026-12-03 15:21 UTC';
+var BUILD_NO = '437';
+var BUILD_ID = '3ab05cde76';
+var BUILD_TIME = '2026-12-03 18:07 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4374,7 +4379,7 @@ function dayPackBuild_(dateStr, now) {
       // the same forecast Helm's replay uses (made from what was known as of the last finished half hour, with its in-day correction and the car as expected), on from now
       var hz0 = null; try { hz0 = fc.at(s.length - 1).slice(1); } catch (ehz) { hz0 = null; }
       if (hz0 && hz0.length >= 4) fut0 = hz0;
-      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : (P0.robust ? planRobust(fut0, oNow / 100 * cap0, P0) : plan(fut0, oNow / 100 * cap0, P0));
+      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : plan(fut0, oNow / 100 * cap0, P0);   // one run (the robust set is several): a picture, not a decision
       var past0 = s.map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, car: x.car || 0 }; });
       var hind0 = aStart === null || aStart === undefined || isNaN(aStart) ? null : plan(past0.concat(fut0), aStart / 100 * cap0, P0);
       var pct0 = function (kwh) { return round_(kwh / cap0 * 100, 1); }, sum0 = function (r, a, b) { var c = 0; r.slots.forEach(function (x) { if (x.t >= a && x.t < b) c += x.costP; }); return c; };
@@ -4501,7 +4506,7 @@ function warmCaches_() {
   if (new Date().getTime() - t0 > 60e3) return;
   try { dayGetCore_(null); } catch (e) {}
   var now = new Date().getTime(), built = 0;
-  for (var k = 1; k <= 7 && built < 2 && new Date().getTime() - t0 < 90e3; k++) {
+  for (var k = 1; k <= 7 && built < 1 && new Date().getTime() - t0 < 30e3; k++) {   // 3 Dec: one older day at most, and only if quick (Google's daily allowance)
     var d = localDate_(now - k * 86400e3);
     if (d < CONFIG.tariffs[0].from) break;
     if (cacheGetBig_('day_' + d)) continue;
@@ -4509,7 +4514,7 @@ function warmCaches_() {
   }
   // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
   [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
-    if (new Date().getTime() - t0 > 100e3 || !seen('seen_' + w[0])) return;            // only pages opened lately
+    if (new Date().getTime() - t0 > 45e3 || !seen('seen_' + w[0])) return;             // only pages opened lately, and only while there is time
     try { if (cacheGetBig_(apiCacheKey_(w[0], w[1]))) return; } catch (ek) { /* build it */ }   // still ready: leave it
     try { REQ_OWNER_ = true; apiWarm_(w[0], w[1]); } catch (e) { /* the next request builds it */ } finally { REQ_OWNER_ = false; }
   });
@@ -8637,7 +8642,7 @@ function shControlTick_() {
       shLog_([new Date(now), ds, b.name, b.c, cur.c, 'set']);
     }
   } catch (e) {
-    if (/offline/i.test(String(e.message))) { try { shHeaterPlugCheck_(b, now, ds); } catch (ehp) { /* optional */ } }
+    if (/offline|2001/i.test(String(e.message))) { try { shHeaterPlugCheck_(b, now, ds); } catch (ehp) { /* optional */ } }   // Smart Life reports an unplugged heater as code 2001
     // Smart Life code 2008: the heater does not accept that value. Without a stated range, try one degree higher next time (never above 16 C).
     if (/2008/.test(String(e.message)) && !parseJson_(props.getProperty('SH_HEATER_RANGE'), null) && b.c < 16) {
       props.setProperty('SH_HEATER_MIN_TRY', String(Math.min(16, Math.floor(b.c) + 1)));
