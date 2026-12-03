@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '419';
-var BUILD_ID = '33ddd93ab9';
-var BUILD_TIME = '2026-12-03 08:29 UTC';
+var BUILD_NO = '420';
+var BUILD_ID = '99ab188d36';
+var BUILD_TIME = '2026-12-03 10:59 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3306,6 +3306,7 @@ function summerhouseSample_() {
   var wx = weatherAt_(new Date().getTime()), out = wx.temp, sh = sheet_('Summerhouse');
   function r1(v) { return v === null ? '' : Math.round(v * 10) / 10; }
   if (sh.getLastRow() === 0) sh.appendRow(SH_HEAD);
+  try { PropertiesService.getScriptProperties().setProperty('SH_SEEN', JSON.stringify({ t: new Date().getTime(), seen: (mp.seen || []).slice(0, 30) })); } catch (es) { /* optional */ }
   try { PropertiesService.getScriptProperties().setProperty('SH_LAST_HEAT', JSON.stringify({ heating: mp.heating === true || mp.powerW > 200 })); } catch (eh) { /* optional */ }
   sh.appendRow([new Date(), Math.round(mp.temp * 10) / 10, mp.heating === null ? '' : (mp.heating ? 1 : 0), mp.powerW === null ? '' : Math.round(mp.powerW), out === null ? '' : Math.round(out * 10) / 10, mp.on === null ? '' : (mp.on ? 1 : 0), r1(wx.wind), wx.sun === null ? '' : Math.round(wx.sun), wx.cloud === null ? '' : Math.round(wx.cloud), wx.dir === null ? '' : Math.round(wx.dir), r1(wx.rain), wx.hum === null ? '' : Math.round(wx.hum)]);
   return 'saved ' + mp.temp.toFixed(1) + '°C';
@@ -6081,7 +6082,7 @@ function stateShareBuild_(now) {
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
-  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
+  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
 }
 
@@ -8113,15 +8114,16 @@ function shControlOn_() { return String(prop_('SH_CONTROL', 'off')).toLowerCase(
 
 /** The heater's target as it reports it, in C, and the factor its numbers use (1, or 10 when it reports 205 for 20.5 C). */
 function shHeaterTarget_() {
-  var cur = null, mode = null, sw = null, swCode = null, want = prop_('TUYA_SWITCH_CODE') || '';
+  var cur = null, mode = null, sw = null, swCode = null, frost = false, want = prop_('TUYA_SWITCH_CODE') || '';
   var md = shHeaterModes_();
   (tuyaDetail_().status || []).forEach(function (x) {
     if (x.code === 'temp_set') cur = Number(x.value); if (md ? x.code === md.code : /^(mode|work_mode|preset)$/.test(x.code)) mode = x.value;
     if (typeof x.value === 'boolean' && (want ? x.code === want : /^(switch|switch_1|power_switch)$/.test(x.code)) && swCode === null) { sw = x.value; swCode = x.code; }
+    if (x.code !== 'temp_set' && (/anti.?frost|frost/i.test(String(x.value)) || (/frost/i.test(x.code) && x.value === true))) frost = true;
   });
   if (cur === null || isNaN(cur)) throw new Error('The heater does not report a target temperature');
   var f = Math.abs(cur) > 60 ? 10 : 1;
-  return { c: cur / f, factor: f, mode: mode, sw: sw, swCode: swCode };
+  return { c: cur / f, factor: f, mode: mode, sw: sw, swCode: swCode, frost: frost };
 }
 
 /**
@@ -8179,6 +8181,25 @@ function shControlTick_() {
         shLog_([new Date(now), ds, b.name, b.c, cur.c, 'switched the heater on (its own switch was off)']);
         log_('WARN', 'Summerhouse: the heater\'s own switch was off during "' + b.name + '", so the app switched it on');
         st.note = 'switched the heater on (its own switch was off)'; st.at = now; st.state = 'sent'; props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+      }
+      if (swd.act === 'none' && cur.sw === true && cur.frost && b.kind !== 'off' && !b.frost && !md) {
+        // Back on, but in Anti-frost (the heater comes back that way after it has been off). Smart Life does not let the app choose the mode for this
+        // heater, so: re-send the temperature once (a change can take it out of Anti-frost), and if that does not work, email once a day.
+        var fz = parseJson_(props.getProperty('SH_FROST_SEEN'), {});
+        if (fz.d !== ds) fz = { d: ds, nudged: false, told: false };
+        if (!fz.nudged) {
+          var hr0 = shHeaterRange_(), alt = Math.min(hr0 && hr0.max ? hr0.max : SH_MAX_C, b.c + 1);
+          tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: Math.round(alt * cur.factor) }] });
+          fz.nudged = true; fz.at = now; props.setProperty('SH_FROST_SEEN', JSON.stringify(fz));
+          shLog_([new Date(now), ds, b.name, b.c, cur.c, 'the heater is in Anti-frost: nudged the temperature to try to wake Comfort']);
+          st.note = 'the heater is in Anti-frost; nudged it'; st.at = now; st.state = 'sent'; props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+        }
+        if (!fz.told && now - (fz.at || 0) > 15 * 60e3) {
+          fz.told = true; props.setProperty('SH_FROST_SEEN', JSON.stringify(fz));
+          log_('WARN', 'Summerhouse: the heater is on but in Anti-frost, so it will not heat to ' + b.c + '°C. Switch it to Comfort in Smart Life.');
+          try { alert_('Summerhouse heater is in Anti-frost', 'The summerhouse heater is switched on but in Anti-frost mode, so it will not heat to ' + b.c + '°C for "' + b.name + '". Smart Life does not let the app change the mode on this heater: please switch it to Comfort in the Smart Life app.'); } catch (ea) { /* email is optional */ }
+          shLog_([new Date(now), ds, b.name, b.c, cur.c, 'still in Anti-frost: asked for it to be switched to Comfort by hand']);
+        }
       }
       if (swd.act === 'gaveup' && swd.first) {
         shLog_([new Date(now), ds, b.name, b.c, cur.c, 'the heater keeps being switched off; left off for the rest of today']);
