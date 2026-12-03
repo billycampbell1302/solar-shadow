@@ -2706,9 +2706,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '434';
-var BUILD_ID = '0893160111';
-var BUILD_TIME = '2026-12-03 14:54 UTC';
+var BUILD_NO = '435';
+var BUILD_ID = '6f0b964c2f';
+var BUILD_TIME = '2026-12-03 15:07 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3613,16 +3613,16 @@ function tuyaShadow_() {
 /** Pure: the mode setting among the heater's settings, with its Comfort value where it can be told. modes = the values it may take (if known).
  *  Returns { code, cur, frost: bool, comfort } or null. */
 function shModeFind_(props, known, ranges) {
-  var m = null;
-  (props || []).forEach(function (x) {
-    if (m || typeof x.value !== 'string' || /^(switch|switch_1|child_lock|temp_set|temp_unit_convert|temp_current)$/.test(x.code)) return;
-    if (/mode|level|preset|work/i.test(x.code) || /frost|comfort|eco/i.test(x.value)) m = { code: x.code, cur: x.value };
-  });
+  var m = null, cands = (props || []).filter(function (x) { return typeof x.value === 'string' && !/^(switch|switch_1|child_lock|temp_set|temp_unit_convert|temp_current|power|tempset|tempcurrent)$/i.test(x.code); });
+  // the setting whose value is Comfort / Eco / Anti-frost wins (this heater calls it "Gear"; its "Mode" is day/night/program); a name like mode is the fallback
+  cands.forEach(function (x) { if (!m && /frost|freez|comfort|eco/i.test(x.value)) m = { code: x.code, cur: x.value }; });
+  if (!m && known && known.code) cands.forEach(function (x) { if (!m && x.code === known.code) m = { code: x.code, cur: x.value }; });
+  cands.forEach(function (x) { if (!m && /gear|level|preset|work|mode/i.test(x.code)) m = { code: x.code, cur: x.value }; });
   if (!m) return null;
   var r = (ranges && ranges[m.code]) || [], comfort = r.filter(function (v) { return /comfort|manual|hot/i.test(String(v)) && !/eco|frost/i.test(String(v)); })[0];
   if (comfort === undefined && known && known.code === m.code && known.comfort) comfort = known.comfort;
   if (comfort === undefined && /comfort|manual|hot/i.test(m.cur) && !/eco|frost/i.test(m.cur)) comfort = m.cur;   // seen in Comfort once: that is its name
-  m.frost = /frost/i.test(m.cur); m.comfort = comfort === undefined ? null : comfort;
+  m.frost = /frost|freez/i.test(m.cur); m.comfort = comfort === undefined ? null : comfort;
   return m;
 }
 
