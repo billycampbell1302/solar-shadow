@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '425';
-var BUILD_ID = '7fac5e01f1';
-var BUILD_TIME = '2026-12-03 12:14 UTC';
+var BUILD_NO = '426';
+var BUILD_ID = '729093dfa4';
+var BUILD_TIME = '2026-12-03 12:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3810,7 +3810,7 @@ function getHelm(key) {
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
     var minImp = prows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9);
     prows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });   // as in the replay: a hold is only set while the house is on the cheap rate
-    var capK = (plannerOverrides_().capKwh || CONFIG.planner.capKwh), wins = helmWindows_(prows, capK, INVERTER_WINDOWS.charge);
+    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge }), wins = cmd1.send;
     var dEnd = dayStartMs_(localDate_(now)) + 86400e3;
     todayPlan = { date: localDate_(now), capKwh: capK, madeAt: prows.length ? prows[0].t : null,
       slots: prows.filter(function (r) { return r.t < dEnd; }).map(function (r) { return { t: r.t, a: r.a, pct: capK ? Math.round(r.soc / capK * 1000) / 10 : null, load: Math.round(r.load * 100) / 100, g: Math.round(r.g * 100) / 100, imp: r.imp, exp: r.exp }; }),
@@ -3870,6 +3870,23 @@ function helmGapSplit_(rows) {
  * for the coming half hours. Consecutive charge or hold half hours become one charge window (a hold is a charge window at almost no current: the battery does
  * not discharge inside it), export half hours one discharge window. Current at the battery's nominal 51.2 V. Up to `max` of each kind, earliest first.
  */
+/**
+ * Pure: what Helm would actually send, from its plan's windows. The inverter takes at most L.maxWindowsEach charge (or hold) and sell slots, and its
+ * own export limit caps a sell slot anyway: so a sell slot asks for no more than the export limit plus the house, and when there are too many slots of
+ * one kind the smallest (least energy) are left out. Returns { send: [windows], dropped: [windows] }.
+ */
+function helmCommands_(rows, capKwh, L) {
+  var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, wins = helmWindows_(rows, capKwh, 999), max = (L && L.maxWindowsEach) || 6;
+  wins.forEach(function (w) {
+    if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
+  });
+  [true, false].forEach(function (isExp) {
+    var mine = wins.filter(function (w) { return (w.kind === 'export') === isExp; });
+    if (mine.length > max) mine.slice().sort(function (a, b) { return a.kw * (a.to - a.from) - b.kw * (b.to - b.from) || a.from - b.from; }).slice(0, mine.length - max).forEach(function (w) { w.drop = true; });
+  });
+  return { send: wins.filter(function (w) { return !w.drop; }), dropped: wins.filter(function (w) { return w.drop; }) };
+}
+
 function helmWindows_(rows, capKwh, max) {
   var out = [], cur = null, V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2;
   rows.forEach(function (r) {
@@ -3958,13 +3975,16 @@ function helmSafetyRun_(nowMs, m, plan) {
     var rows = plan.map(function (r) { return { t: r.t, a: r.a, b: r.b, soc: r.soc, load: r.load, pv: r.pv, imp: r.imp }; });
     var minImp = rows.reduce(function (x, r) { return Math.min(x, r.imp); }, 1e9);
     rows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });
-    var wins = helmWindows_(rows, cap, 99);
     var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
     var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0,
       socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null };
+    var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
-    // how often the commands would change today (a different set of slots from the last plan counts as one change)
-    var sig = JSON.stringify(wins.map(function (w) { return [w.kind, w.from, w.to, Math.round(w.amps / 10)]; })), ds = localDate_(nowMs), ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0, sig: '' });
+    if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });
+    // how often the commands would change today: only the slots in the next 3 hours count (the controller rewrites the inverter when those change; slots
+    // further ahead are expected to move as forecasts firm up)
+    var near = wins.filter(function (w) { return w.to > nowMs && w.from < nowMs + 3 * 3600e3; });
+    var sig = JSON.stringify(near.map(function (w) { return [w.kind, w.from, w.to, Math.round(w.amps / 10)]; })), ds = localDate_(nowMs), ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0, sig: '' });
     if (ch.date !== ds) ch = { date: ds, n: 0, sig: ch.sig };
     if (sig !== ch.sig) { ch.n++; ch.sig = sig; }
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
