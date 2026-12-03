@@ -2711,9 +2711,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '437';
-var BUILD_ID = '3ab05cde76';
-var BUILD_TIME = '2026-12-03 18:07 UTC';
+var BUILD_NO = '438';
+var BUILD_ID = '6e9d486105';
+var BUILD_TIME = '2026-12-03 18:47 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4277,7 +4277,7 @@ function controlView_(nowMs) {
  * and what the saved solar forecast had said. READ-ONLY: it reads our own sheets and writes only a saved copy of the picture (DayPacks).
  * Finished days are worked out once and kept; today is refreshed every 10 minutes.
  */
-var DAYPACK_TODAY_MS = 10 * 60e3;
+var DAYPACK_TODAY_MS = 30 * 60e3;   // 3 Dec: today's picture replays the whole day so far (20-60 s); Helm replans half-hourly, so half-hourly is enough
 
 function dayCacheGet_(dateStr) {
   var sh = sheet_('DayPacks'), last = sh.getLastRow(); if (last < 2) return null;
@@ -4500,7 +4500,7 @@ function warmCaches_() {
   var t0 = new Date().getTime(), C = CacheService.getScriptCache();
   // Keep pages ready only while someone is using the app (opened in the last 2 hours): warming every 10 minutes all day cost about
   // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
-  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 2 * 3600e3; };
+  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 45 * 60e3; };   // 3 Dec: opened in the last 45 minutes (was 2 hours)
   if (!seen('seen_any')) return;
   try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
   if (new Date().getTime() - t0 > 60e3) return;
