@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '882dc486fd', u = new URL(location.href);
+    var id = 'c3d8eb4558', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -3523,10 +3523,9 @@
 })();
 </script>
 <script>
-/* Helm: owner-only page, reached from System health (System health | Helm) */
+/* Helm: reached from System health (System health | Helm); shown on Dad's link too (read-only) */
 (function () {
   var $ = function (id) { return document.getElementById(id); }, acc = window.__ACCESS__ || { owner: true }, tb = $('tabBr');
-  if (!acc.owner) { if (tb) tb.hidden = true; var mb = document.querySelector('#moreSheet button[data-t="br"]'); if (mb) mb.remove(); return; }
   if (tb) tb.hidden = false;
   function seg(active) {
     var s = document.createElement('div'); s.className = 'seg moneyseg'; s.setAttribute('role', 'tablist'); s.setAttribute('aria-label', 'System pages');

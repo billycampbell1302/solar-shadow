@@ -3492,10 +3492,9 @@
 })();
 </script>
 <script>
-/* Helm: owner-only page, reached from System health (System health | Helm) */
+/* Helm: reached from System health (System health | Helm); shown on Dad's link too (read-only) */
 (function () {
   var $ = function (id) { return document.getElementById(id); }, acc = window.__ACCESS__ || { owner: true }, tb = $('tabBr');
-  if (!acc.owner) { if (tb) tb.hidden = true; var mb = document.querySelector('#moreSheet button[data-t="br"]'); if (mb) mb.remove(); return; }
   if (tb) tb.hidden = false;
   function seg(active) {
     var s = document.createElement('div'); s.className = 'seg moneyseg'; s.setAttribute('role', 'tablist'); s.setAttribute('aria-label', 'System pages');

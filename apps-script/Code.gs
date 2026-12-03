@@ -2706,9 +2706,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '432';
-var BUILD_ID = '7869ae5d7d';
-var BUILD_TIME = '2026-12-03 14:35 UTC';
+var BUILD_NO = '433';
+var BUILD_ID = '6b343e0b45';
+var BUILD_TIME = '2026-12-03 14:47 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3847,7 +3847,7 @@ function helmCar_(props, now) {
 }
 
 function getHelm(key) {
-  requireView_(key); requireOwner_();
+  requireView_(key);   // shared with Dad's link too (3 Dec 2026, Billy's request): read-only, it changes nothing
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), gbp = function (p) { return p === null || p === undefined || isNaN(p) ? '' : (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); };
   // Daily rows (last 28)
   var rows = [], sh = sheet_('Daily'), last = sh.getLastRow();
