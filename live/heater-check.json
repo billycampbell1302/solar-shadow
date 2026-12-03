@@ -1,1 +1,1 @@
-{"from":1796337659528,"state":"failed","steps":[["22:40","switched the heater on (it was off)"],["22:50","Smart Life refused setting Comfort (Smart Life said: 2008 (code 2008)): please set it to Comfort in Smart Life"]],"swTries":1,"wait":1796337659528}
+{"from":1796338975536,"state":"pending","steps":[["23:02","waiting for the Smart Life scene: no Smart Life Tap-to-Run scene with \"heater\" and \"comfort\" in its name"]],"noScene":true}
