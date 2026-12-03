@@ -2712,9 +2712,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '442';
-var BUILD_ID = 'f5c6259968';
-var BUILD_TIME = '2026-12-03 22:34 UTC';
+var BUILD_NO = '443';
+var BUILD_ID = '6a58ae9872';
+var BUILD_TIME = '2026-12-03 22:56 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3041,7 +3041,7 @@ function getActivity(key) {
  */
 var SH_RELIABLE_FROM = Date.UTC(2026, 10, 25, 19, 0); // earlier rows without a power reading treated 'on' as 'heating'
 var SH_HEAD = ['time', 'temp_c', 'heating', 'power_w', 'outside_c', 'switch_on', 'wind_ms', 'sun_wm2', 'cloud_pct', 'wind_dir', 'rain_mm', 'humidity_pct'];
-var TUYA_PATHS = [/^\/v1\.0\/m\/life\/users\/homes$/, /^\/v1\.0\/m\/life\/ha\/home\/devices$/, /^\/v1\.0\/m\/life\/ha\/devices\/detail$/, /^\/v1\.1\/m\/life\/[A-Za-z0-9]+\/specifications$/, /^\/v1\.1\/m\/thing\/[A-Za-z0-9]+\/commands$/, /^\/v1\.0\/m\/token\/[A-Za-z0-9]+$/, /^\/v1\.0\/m\/life\/ha\/[A-Za-z0-9]+\/shadow\/properties$/];
+var TUYA_PATHS = [/^\/v1\.0\/m\/life\/users\/homes$/, /^\/v1\.0\/m\/life\/ha\/home\/devices$/, /^\/v1\.0\/m\/life\/ha\/devices\/detail$/, /^\/v1\.1\/m\/life\/[A-Za-z0-9]+\/specifications$/, /^\/v1\.1\/m\/thing\/[A-Za-z0-9]+\/commands$/, /^\/v1\.0\/m\/token\/[A-Za-z0-9]+$/, /^\/v1\.0\/m\/life\/ha\/[A-Za-z0-9]+\/shadow\/properties$/, /^\/v1\.0\/m\/scene\/ha\/home\/scenes$/, /^\/v1\.0\/m\/scene\/ha\/trigger$/];
 
 function summerhouseConfigured_() { return !!(prop_('TUYA_USER_CODE') && prop_('TUYA_DEVICE_ID') && PropertiesService.getScriptProperties().getProperty('TUYA_SESSION')); }
 
@@ -3202,6 +3202,10 @@ function tuyaCall_(path, params, sess, body) {
       !/^(switch|switch_1|child_lock|temp_set)$/.test(ms0.code) && /comfort|manual|hot/i.test(String(ms0.comfort)) && !/eco|frost/i.test(String(ms0.comfort)));
     var swOk = !!(cs && cs.length === 1 && cs[0].value === true && (cs[0].code === (prop_('TUYA_SWITCH_CODE') || '') || /^(switch|switch_1|power_switch)$/.test(cs[0].code)));   // switching ON only, never off
     if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || comfortOk || swOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
+  } else if (/\/scene\/ha\/trigger$/.test(path)) {
+    // run one Smart Life Tap-to-Run scene: only the one Billy made to put the heater in Comfort, checked by shComfortScene_ (heater only, nothing switched off)
+    var sc0 = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_SCENE'), null);
+    if (!sc0 || !sc0.ok || !body || Object.keys(body).length !== 2 || String(body.sceneId) !== String(sc0.sceneId) || String(body.homeId) !== String(sc0.homeId) || params) throw new Error('READ-ONLY lock: the only scene the app may run is the checked heater Comfort scene');
   } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
   if (/\/devices\/detail$/.test(path) && (!params || params.devIds !== prop_('TUYA_DEVICE_ID'))) throw new Error('READ-ONLY lock: only the configured heater may be read');
   var shm = path.match(/^\/v1\.0\/m\/life\/ha\/([A-Za-z0-9]+)\/shadow\/properties$/);
@@ -3461,7 +3465,7 @@ function summerhouseSampleSafe_() {
   if (shSampleDueNow_()) { try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); } }
   try { var ls0 = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_SHADOW'), null), n0 = new Date().getTime(); if (!ls0 || n0 - (ls0.t || 0) > 3600e3) shModeRead_(n0, true); } catch (esh) { /* the full settings are optional */ }
   try { shControlTick_(); } catch (e2) { log_('WARN', 'Summerhouse plan: ' + String(e2.message).slice(0, 140)); }
-  try { var hpp = parseJson_(PropertiesService.getScriptProperties().getProperty('HEATER_PREP_1'), null); if (!hpp || hpp.state === 'pending') heaterPrepTonight_(); } catch (epp) { /* one-off */ }
+  try { var hpp = parseJson_(PropertiesService.getScriptProperties().getProperty('HEATER_PREP_2'), null); if (!hpp || hpp.state === 'pending') heaterPrepTonight_(); } catch (epp) { /* one-off */ }
 }
 
 /** Pure. Least squares through the origin: y ~ sum(coef[i] * X[i]). Returns coefficients (tiny ridge keeps it stable), or null. */
@@ -3650,6 +3654,41 @@ function shModeRead_(nowMs, force) {
     p.setProperty('SH_SHADOW', JSON.stringify({ t: nowMs, error: String(e.message).slice(0, 160) }));
     return null;
   }
+}
+
+
+/** The Smart Life Tap-to-Run scene that puts the summerhouse heater in Comfort (Smart Life will not let this sign-in set the heater's Gear directly,
+ *  code 2008, but it does let it run a scene). Found by name ("heater" and "comfort"), and only accepted if every action is on the heater and nothing
+ *  is switched off. Saved in SH_SCENE. Looked up again every 6 hours, or every 15 minutes while it is missing. Returns { ok, homeId, sceneId, name, why }. */
+function shComfortScene_(nowMs) {
+  var p = PropertiesService.getScriptProperties(), last = parseJson_(p.getProperty('SH_SCENE'), null), now = nowMs || new Date().getTime();
+  if (last && now - (last.t || 0) < (last.ok ? 6 * 3600e3 : 15 * 60e3)) return last;
+  var dev = String(prop_('TUYA_DEVICE_ID') || ''), out = { ok: false, t: now, why: 'no Smart Life Tap-to-Run scene with "heater" and "comfort" in its name' };
+  (tuyaGet_('/v1.0/m/life/users/homes') || []).forEach(function (h) {
+    if (out.ok) return;
+    var hid = String(h.ownerId);
+    (tuyaGet_('/v1.0/m/scene/ha/home/scenes', { homeId: hid }) || []).forEach(function (sc) {
+      if (out.ok || !/heater/i.test(String(sc.name)) || !/comfort/i.test(String(sc.name))) return;
+      var acts = sc.actions || [], bad = '';
+      if (!acts.length) bad = 'it has no actions';
+      acts.forEach(function (a) {
+        if (bad) return;
+        if (String(a.entityId || a.entity_id || '') !== dev) bad = 'it changes something other than the summerhouse heater';
+        else if (JSON.stringify(a.executorProperty || a.executor_property || {}).indexOf('false') >= 0) bad = 'it switches something off';
+        else if (/eco|frost/i.test(JSON.stringify(a.executorProperty || a.executor_property || {}))) bad = 'it sets Eco or Anti-frost';
+      });
+      out = bad ? { ok: false, t: now, why: 'found "' + sc.name + '" but ' + bad } : { ok: true, t: now, homeId: hid, sceneId: String(sc.scene_id || sc.sceneId || sc.id), name: String(sc.name),
+        acts: JSON.stringify(acts.map(function (a) { return a.executorProperty || a.executor_property; })).slice(0, 200) };
+    });
+  });
+  p.setProperty('SH_SCENE', JSON.stringify(out));
+  return out;
+}
+/** Runs the checked Comfort scene. Throws if there is none, or Smart Life refuses. */
+function shComfortByScene_(nowMs) {
+  var sc = shComfortScene_(nowMs); if (!sc.ok) throw new Error(sc.why);
+  tuyaCall_('/v1.0/m/scene/ha/trigger', null, tuyaFresh_(), { homeId: sc.homeId, sceneId: sc.sceneId });
+  return sc;
 }
 
 
@@ -8571,6 +8610,15 @@ function shControlTick_() {
       }
       // the mode is not in the heater's standard list, so read its full settings: if it is in Anti-frost, switch it to Comfort (the only mode the app may set)
       var msn = null; if (swd.act === 'none' && cur.sw === true && b.kind !== 'off' && !b.frost && !md) { msn = shModeRead_(now); if (msn && msn.frost) cur.frost = true; }
+      if (msn && msn.frost) {   // first choice: Billy's Smart Life "Heater Comfort" scene (Smart Life refuses the Gear setting itself, code 2008)
+        try {
+          var scn = shComfortByScene_(now);
+          shLog_([new Date(now), ds, b.name, b.c, cur.c, 'ran the Smart Life scene "' + scn.name + '" to switch the heater to Comfort (it was in ' + msn.cur + ')']);
+          log_('INFO', 'Summerhouse: the heater was in ' + msn.cur + '; ran the scene "' + scn.name + '" to switch it to Comfort');
+          props.deleteProperty('SH_SHADOW');
+          st.note = 'ran the Comfort scene'; st.at = now; st.state = 'sent'; props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+        } catch (esc) { st.sceneWhy = String(esc.message).slice(0, 120); }
+      }
       if (msn && msn.frost && msn.comfort && String(props.getProperty('SH_MODE_WRITE') || '') !== 'no') {
         try {
           tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: msn.code, value: msn.comfort }] });
@@ -8872,16 +8920,16 @@ function heaterPlugLiveTest_() {
  *  Comfort (the only mode the app may set). The normal plan keeps the 12 C until 00:30 and then 22 C. Each step is written to
  *  live/heater-check.json on GitHub so it can be seen at once. Stops when done, or at 01:00. */
 function heaterPrepTonight_() {
-  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), st = parseJson_(p.getProperty('HEATER_PREP_1'), null);
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), st = parseJson_(p.getProperty('HEATER_PREP_2'), null);
   if (!st) st = { from: now, state: 'pending', steps: [] };
   var say = function (msg, state) {
     st.steps.push([Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm'), msg]); if (state) st.state = state;
-    p.setProperty('HEATER_PREP_1', JSON.stringify(st)); log_(state === 'failed' ? 'WARN' : 'INFO', 'Heater check for tonight: ' + msg);
+    p.setProperty('HEATER_PREP_2', JSON.stringify(st)); log_(state === 'failed' ? 'WARN' : 'INFO', 'Heater check for tonight: ' + msg);
     try { if (ghConfigured_()) ghWriteJson_('live/heater-check.json', st, 'Heater check: ' + msg.slice(0, 80), true); } catch (eg) { /* the log has it */ }
   };
   if (now > new Date('2026-12-04T01:00:00Z').getTime()) { say('stopped at 01:00 (' + ((st.steps.slice(-1)[0] || [])[1] || 'nothing done') + ')', 'expired'); return; }
   if (st.wait && now - st.wait < 8 * 60e3) return;   // give the heater a few minutes to take each change
-  var cur; try { cur = shHeaterTarget_(); } catch (e) { say('Smart Life did not answer for the heater: ' + String(e.message).slice(0, 80)); st.wait = now; p.setProperty('HEATER_PREP_1', JSON.stringify(st)); return; }
+  var cur; try { cur = shHeaterTarget_(); } catch (e) { say('Smart Life did not answer for the heater: ' + String(e.message).slice(0, 80)); st.wait = now; p.setProperty('HEATER_PREP_2', JSON.stringify(st)); return; }
   var cmd = '/v1.1/m/thing/' + prop_('TUYA_DEVICE_ID') + '/commands';
   if (cur.sw === false) {
     if ((st.swTries || 0) >= 2) { say('the heater is still switched off after 2 tries: please switch it on in Smart Life', 'failed'); return; }
@@ -8890,11 +8938,13 @@ function heaterPrepTonight_() {
     return;
   }
   var m = shModeRead_(now, true);
-  if (!m) { say('could not read the heater\'s mode; will try again'); st.wait = now; p.setProperty('HEATER_PREP_1', JSON.stringify(st)); return; }
+  if (!m) { say('could not read the heater\'s mode; will try again'); st.wait = now; p.setProperty('HEATER_PREP_2', JSON.stringify(st)); return; }
   if (m.frost) {
-    if ((st.modeTries || 0) >= 2) { say('the heater is on but still in ' + m.cur + ' after 2 tries: please set it to Comfort in Smart Life', 'failed'); return; }
-    try { tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: m.code, value: m.comfort }] }); st.modeTries = (st.modeTries || 0) + 1; st.wait = now; say('set the heater to ' + m.comfort + ' (it was in ' + m.cur + ')'); }
-    catch (e2) { p.setProperty('SH_MODE_WRITE', 'no'); say('Smart Life refused setting ' + m.comfort + ' (' + String(e2.message).slice(0, 80) + '): please set it to Comfort in Smart Life', 'failed'); }
+    if ((st.modeTries || 0) >= 3) { say('the heater is on but still in ' + m.cur + ' after 3 tries: please set it to Comfort in Smart Life', 'failed'); return; }
+    var sc = null; try { sc = shComfortScene_(now); } catch (es) { sc = { ok: false, why: String(es.message).slice(0, 80) }; }
+    if (!sc.ok) { if (!st.noScene) { st.noScene = true; say('waiting for the Smart Life scene: ' + sc.why); } st.wait = now; p.setProperty('HEATER_PREP_2', JSON.stringify(st)); return; }
+    try { shComfortByScene_(now); st.modeTries = (st.modeTries || 0) + 1; st.wait = now; p.deleteProperty('SH_SHADOW'); say('ran the scene "' + sc.name + '" to set Comfort (it was in ' + m.cur + ')'); }
+    catch (e2) { say('Smart Life refused running the scene "' + sc.name + '" (' + String(e2.message).slice(0, 80) + '): please set it to Comfort in Smart Life', 'failed'); }
     return;
   }
   say('ready for tonight: the heater is on, in ' + (m.cur || 'Comfort') + ', set to ' + cur.c + ' C (22 C from 00:30)', 'done');
