@@ -1787,7 +1787,8 @@ function tick() {
   try { settingsOnce_(); } catch (eo) { /* settings stay as they were */ }
   try { prof_('shNudge', summerhouseNudgeEarly_); } catch (en) { /* the heater is read later anyway */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
-  prof_('summerhouse', summerhouseSampleSafe_); prof_('plugs', tapoCaptureSafe_); prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
+  prof_('plugs', tapoCaptureSafe_); prof_('summerhouse', summerhouseSampleSafe_);   // plug copy first, so the heater plug check sees this reading's plugs
+   prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -2711,9 +2712,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '440';
-var BUILD_ID = 'cccc30430c';
-var BUILD_TIME = '2026-12-03 19:13 UTC';
+var BUILD_NO = '441';
+var BUILD_ID = '0eb489e15a';
+var BUILD_TIME = '2026-12-03 19:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3460,7 +3461,7 @@ function summerhouseSampleSafe_() {
   if (shSampleDueNow_()) { try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); } }
   try { var ls0 = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_SHADOW'), null), n0 = new Date().getTime(); if (!ls0 || n0 - (ls0.t || 0) > 3600e3) shModeRead_(n0, true); } catch (esh) { /* the full settings are optional */ }
   try { shControlTick_(); } catch (e2) { log_('WARN', 'Summerhouse plan: ' + String(e2.message).slice(0, 140)); }
-  try { var hpt = parseJson_(PropertiesService.getScriptProperties().getProperty('HEATER_PLUG_TEST'), null); if (!hpt || hpt.state === 'pending') { if (ghConfigured_()) heaterPlugLiveTest_(); } } catch (ept) { /* one-off */ }
+  try { var hpt = parseJson_(PropertiesService.getScriptProperties().getProperty('HEATER_PLUG_TEST2'), null); if (!hpt || hpt.state === 'pending') { if (ghConfigured_()) heaterPlugLiveTest_(); } } catch (ept) { /* one-off */ }
 }
 
 /** Pure. Least squares through the origin: y ~ sum(coef[i] * X[i]). Returns coefficients (tiny ridge keeps it stable), or null. */
@@ -8830,7 +8831,7 @@ function shHeaterPlugCheck_(b, now, ds) {
   if (!b || b.kind === 'off' || b.frost || !ghConfigured_()) return;
   var p = PropertiesService.getScriptProperties(), name = heaterPlugName_(); if (!name) return;
   var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), q = st.plugs[name] || {};
-  if (now - (st.made || 0) > 15 * 60e3) { if (now - Number(p.getProperty('PLUG_ASK_AT') || 0) > 10 * 60e3) plugAsk_(null, 'Heater offline: is its plug on?'); return; }
+  if (now - (st.made || 0) > 30 * 60e3) { if (now - Number(p.getProperty('PLUG_ASK_AT') || 0) > 10 * 60e3) plugAsk_(null, 'Heater offline: is its plug on?'); return; }
   var dec = shSwitchDecide_(b, q.on === false ? false : q.on === true ? true : null, parseJson_(p.getProperty('SH_PLUG_SW'), null), now, ds);
   p.setProperty('SH_PLUG_SW', JSON.stringify(dec.rec));
   if (dec.act === 'on') {
@@ -8847,21 +8848,21 @@ function shHeaterPlugCheck_(b, now, ds) {
  *  Smart Life reports the unplugged heater (code 2001), then asks the plug job to switch the heater plug ON (same lock: on only, this plug only).
  *  The heater then holds the evening's 12 C. Logged as "Heater plug live test". */
 function heaterPlugLiveTest_() {
-  var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('HEATER_PLUG_TEST'), null), now = new Date().getTime();
-  if (!st) { st = { from: now, state: 'pending' }; p.setProperty('HEATER_PLUG_TEST', JSON.stringify(st)); }
+  var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('HEATER_PLUG_TEST2'), null), now = new Date().getTime();
+  if (!st) { st = { from: now, state: 'pending' }; p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st)); }
   if (st.state !== 'pending') return;
-  if (now - st.from > 60 * 60e3) { st.state = 'expired'; p.setProperty('HEATER_PLUG_TEST', JSON.stringify(st)); log_('WARN', 'Heater plug live test: gave up after an hour (' + (st.note || 'no fresh plug reading') + ')'); return; }
+  if (now - st.from > 60 * 60e3) { st.state = 'expired'; p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st)); log_('WARN', 'Heater plug live test: gave up after an hour (' + (st.note || 'no fresh plug reading') + ')'); return; }
   if (st.seen2001 === undefined) {
     try { shHeaterTarget_(); st.seen2001 = false; st.note = 'Smart Life still answers for the heater, so it is not seen as unplugged'; }
     catch (e) { st.seen2001 = /offline|2001/i.test(String(e.message)); st.note = 'Smart Life said: ' + String(e.message).slice(0, 80); }
-    p.setProperty('HEATER_PLUG_TEST', JSON.stringify(st));
+    p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st));
   }
   var name = heaterPlugName_(), tp = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), q = name ? tp.plugs[name] || {} : {};
-  if (!name) { st.state = 'done'; st.note = 'no heater plug found'; p.setProperty('HEATER_PLUG_TEST', JSON.stringify(st)); log_('WARN', 'Heater plug live test: no heater plug found'); return; }
-  if (now - (tp.made || 0) > 15 * 60e3) { if (now - Number(p.getProperty('PLUG_ASK_AT') || 0) > 8 * 60e3) plugAsk_(null, 'Heater plug live test: reading the plugs'); return; }
-  if (q.on === true) { st.state = 'done'; st.note = (st.note || '') + '; the heater plug is already on'; p.setProperty('HEATER_PLUG_TEST', JSON.stringify(st)); log_('INFO', 'Heater plug live test: the plug is already on (' + st.note + ')'); return; }
+  if (!name) { st.state = 'done'; st.note = 'no heater plug found'; p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st)); log_('WARN', 'Heater plug live test: no heater plug found'); return; }
+  if (now - (tp.made || 0) > 30 * 60e3) { if (now - Number(p.getProperty('PLUG_ASK_AT') || 0) > 8 * 60e3) plugAsk_(null, 'Heater plug live test: reading the plugs'); return; }
+  if (q.on === true) { st.state = 'done'; st.note = (st.note || '') + '; the heater plug is already on'; p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st)); log_('INFO', 'Heater plug live test: the plug is already on (' + st.note + ')'); return; }
   heaterPlugAskOn_(name, 'live test (Billy asked)');
-  st.state = 'done'; st.asked = now; p.setProperty('HEATER_PLUG_TEST', JSON.stringify(st));
+  st.state = 'done'; st.asked = now; p.setProperty('HEATER_PLUG_TEST2', JSON.stringify(st));
   log_('INFO', 'Heater plug live test: asked for the heater plug on. Smart Life saw it unplugged: ' + (st.seen2001 ? 'yes' : 'no') + ' (' + st.note + ')');
 }
 
