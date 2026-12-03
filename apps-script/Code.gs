@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '417';
-var BUILD_ID = 'c21331762f';
-var BUILD_TIME = '2026-12-03 08:00 UTC';
+var BUILD_NO = '418';
+var BUILD_ID = '5abe7b175c';
+var BUILD_TIME = '2026-12-03 08:20 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7498,10 +7498,23 @@ function plugPowerDay_(ds) {
   return out;
 }
 
-/** Pure: one plug-day priced at the import rate in force each half hour (each hour's kWh split evenly between its two half hours). rateAt(ms) -> p/kWh. */
-function plugValue_(hours, startMs, rateAt, nightP) {
+/** Pure: an hour's kWh split between its two half hours by when the plug drew power (12 five-minute watts, null where not read).
+ *  Each half's readings are scaled up for any missing ones; with no readings in a half, or no power at all, it is split evenly. */
+function plugHalfSplit_(e, ws) {
+  if (!ws || !ws.length) return [e / 2, e / 2];
+  var w = [0, 0], n = [0, 0];
+  for (var j = 0; j < 12; j++) { var v = ws[j]; if (v === null || v === undefined || isNaN(Number(v))) continue; var q = j < 6 ? 0 : 1; w[q] += Math.max(0, Number(v)); n[q]++; }
+  if (!n[0] || !n[1]) return [e / 2, e / 2];
+  var a = w[0] * 6 / n[0], b = w[1] * 6 / n[1];
+  return a + b > 0 ? [e * a / (a + b), e * b / (a + b)] : [e / 2, e / 2];
+}
+
+/** Pure: one plug-day priced at the import rate in force each half hour. Each hour's kWh is split between its half hours by the plug's 5-minute
+ *  power where it was read (pw = 288 watts), else evenly. rateAt(ms) -> p/kWh. */
+function plugValue_(hours, startMs, rateAt, nightP, pw) {
   var v = 0, cheap = 0, kwh = 0;
-  (hours || []).forEach(function (e, h) { if (!(e > 0)) return; kwh += e; for (var q = 0; q < 2; q++) { var r = rateAt(startMs + (h * 2 + q) * 1800e3); v += e / 2 * r; if (r <= nightP + 0.01) cheap += e / 2; } });
+  (hours || []).forEach(function (e, h) { if (!(e > 0)) return; kwh += e; var sp = plugHalfSplit_(e, pw ? pw.slice(h * 12, h * 12 + 12) : null);
+    for (var q = 0; q < 2; q++) { var r = rateAt(startMs + (h * 2 + q) * 1800e3); v += sp[q] * r; if (r <= nightP + 0.01) cheap += sp[q]; } });
   return { kwh: Math.round(kwh * 100) / 100, valueP: Math.round(v * 10) / 10, cheapKwh: Math.round(cheap * 100) / 100 };
 }
 
@@ -7567,11 +7580,12 @@ function plugHouseHours_(ds) {
 function getAppliances(key, days) {
   requireView_(key);
   var now = new Date().getTime(), today = localDate_(now), nd = Math.max(1, Math.min(14, Number(days) || 8)), from = localDate_(now - (nd - 1) * 86400e3);
-  var H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { return importRate_(new Date(ms)); };
+  var H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { return importRate_(new Date(ms)); }, PW = {};
+  try { PW = plugPowerRange_(from, today); } catch (ep) { PW = {}; }
   var out = { now: now, today: today, nightP: night, dayP: tariffAt_(today).day, readAt: Number(PropertiesService.getScriptProperties().getProperty('TAPO_LAST_MADE') || 0) || null, days: [], dish: { runs: [] } };
   Object.keys(H).sort().reverse().forEach(function (ds) {
     var start = dayStartMs_(ds), house = plugHouseHours_(ds), hk = house ? house.reduce(function (a, b) { return a + (b || 0); }, 0) : null, plugs = [];
-    Object.keys(H[ds]).forEach(function (name) { var v = plugValue_(H[ds][name], start, rateAt, night); v.name = name; v.hours = H[ds][name]; plugs.push(v); });
+    Object.keys(H[ds]).forEach(function (name) { var v = plugValue_(H[ds][name], start, rateAt, night, (PW[ds] || {})[name] || null); v.name = name; v.hours = H[ds][name]; plugs.push(v); });
     plugs.sort(function (a, b) { var ia = PLUG_ORDER.indexOf(a.name), ib = PLUG_ORDER.indexOf(b.name); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib); });
     out.days.push({ date: ds, houseKwh: hk === null ? null : Math.round(hk * 10) / 10, plugs: plugs });
     var dn = Object.keys(H[ds]).filter(function (n) { return PLUG_DISH.test(n); })[0];
@@ -7936,7 +7950,7 @@ function shEstScaleFrom_(days) {
 /**
  * Pure: one day of the heater from its plug. hk = 24 hourly kWh (the plug's own meter), pw = 288 five-minute watts (null where not read).
  * Hours with all twelve 5-minute readings are split at 00:30 / 05:30 by when the power was drawn, and count as heating where it drew over onW;
- * other hours fall back to half of hour 0 and half of hour 5 being in the cheap window, and heating time from the energy (1.85 kW heater).
+ * other hours split hours 0 and 5 by the readings they do have (half each when none), and heating time from the energy (1.85 kW heater).
  * Returns { kwh, nightKwh, dayKwh, heatH, exact }.
  */
 function shHeaterDay_(hk, pw, onW) {
@@ -7949,7 +7963,9 @@ function shHeaterDay_(hk, pw, onW) {
       for (var j = 0; j < 12; j++) { var m = h * 60 + j * 5, part = e * (tot > 0 ? Number(ws[j]) / tot : 1 / 12); if (m >= 30 && m < 330) night += part; else day += part; if (Number(ws[j]) > on) heatH += 5 / 60; }
     } else {
       if (e > 0.01) exact = false;
-      var nf = h === 0 || h === 5 ? 0.5 : h >= 1 && h <= 4 ? 1 : 0; night += e * nf; day += e * (1 - nf); heatH += e / 1.85;
+      var nf = h >= 1 && h <= 4 ? 1 : 0;
+      if (h === 0 || h === 5) { var sp = plugHalfSplit_(e, ws); nf = e > 0 ? (h === 0 ? sp[1] : sp[0]) / e : 0.5; }   // 00:30 and 05:30 fall mid-hour: split by when it drew power where it was read
+      night += e * nf; day += e * (1 - nf); heatH += e / 1.85;
     }
   }
   return { kwh: night + day, nightKwh: night, dayKwh: day, heatH: heatH, exact: exact };
