@@ -1232,7 +1232,13 @@ function loadModel_() {
   lastRows_('Readings', 6, now - 28 * 86400e3).forEach(function (r) {
     var kw = Number(r[4]);
     if (r[4] === '' || isNaN(kw)) return;
-    if (heaterOut) kw = Math.max(0, kw - hAt(new Date(r[0]).getTime()));
+    if (heaterOut) {
+      var tt = new Date(r[0]).getTime(), dw = dowOf_(new Date(tt)), hh = hourOf_(new Date(tt));
+      // a working-day half hour (05:00-17:00) from before the heater was measured holds an unknown amount of heater: it would count the heater twice
+      // (once here, once in the heating plan), so the house's own use is not learned from it
+      if (hAt.known && !hAt.known(tt) && dw >= 1 && dw <= 5 && hh >= 5 && hh < 17) return;
+      kw = Math.max(0, kw - hAt(tt));
+    }
     var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.round(hourOf_(t) * 2) % 48;
     var key = dowOf_(t) + ':' + slot;
     dowSum[key] = (dowSum[key] || 0) + kw * w; dowW[key] = (dowW[key] || 0) + w;
@@ -1255,13 +1261,19 @@ function heaterKwAtFn_(fromMs) {
   var pm = {}, flags = [], kw = (CONFIG.heater && CONFIG.heater.kw) || 1.85;
   try { pm = heaterPowerMap_(fromMs); } catch (e) { pm = {}; }
   try { flags = summerhouseRows_(new Date().getTime()).filter(function (r) { return r.t >= fromMs && r.heat !== null; }); } catch (e2) { flags = []; }
-  return function (t) {
-    var k = Math.floor(t / 300000) * 300000; if (pm[k] !== undefined) return pm[k]; if (pm[k - 300000] !== undefined) return pm[k - 300000];
-    var lo = 0, hi = flags.length - 1; if (hi < 0) return 0;
+  function near(t) {
+    var lo = 0, hi = flags.length - 1; if (hi < 0) return null;
     while (lo < hi) { var mid = (lo + hi) >> 1; if (flags[mid].t < t) lo = mid + 1; else hi = mid; }
     var best = flags[lo], prev = flags[lo - 1]; if (prev && Math.abs(prev.t - t) < Math.abs(best.t - t)) best = prev;
-    return best && Math.abs(best.t - t) <= 8 * 60e3 && best.heat ? kw : 0;
+    return best && Math.abs(best.t - t) <= 8 * 60e3 ? best : null;
+  }
+  var fn = function (t) {
+    var k = Math.floor(t / 300000) * 300000; if (pm[k] !== undefined) return pm[k]; if (pm[k - 300000] !== undefined) return pm[k - 300000];
+    var b = near(t); return b && b.heat ? kw : 0;
   };
+  /** Was the heater's power at t really known (its plug, or its own heating flag)? Before the plug (26 Nov 2026) it mostly was not. */
+  fn.known = function (t) { var k = Math.floor(t / 300000) * 300000; return pm[k] !== undefined || pm[k - 300000] !== undefined || near(t) !== null; };
+  return fn;
 }
 
 /**
@@ -2694,9 +2706,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '431';
-var BUILD_ID = 'cbb4984830';
-var BUILD_TIME = '2026-12-03 14:06 UTC';
+var BUILD_NO = '432';
+var BUILD_ID = '7869ae5d7d';
+var BUILD_TIME = '2026-12-03 14:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
