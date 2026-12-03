@@ -2706,9 +2706,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '435';
-var BUILD_ID = '6f0b964c2f';
-var BUILD_TIME = '2026-12-03 15:07 UTC';
+var BUILD_NO = '436';
+var BUILD_ID = 'f9e4f88017';
+var BUILD_TIME = '2026-12-03 15:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -8192,6 +8192,22 @@ function presenceHook_(q) {
 }
 
 
+/**
+ * The summerhouse heater's own Tapo plug: switched ON (never off) when the heating plan wants heat and the heater has gone offline because its plug
+ * is off (3 Dec 2026, at Billy's request). The GitHub job allows this one plug, on only, and only when the request names it as heaterOn.
+ */
+function heaterPlugName_() {
+  var st = parseJson_(PropertiesService.getScriptProperties().getProperty('TAPO_STATE'), { plugs: {} });
+  return Object.keys(st.plugs || {}).filter(function (n) { return PLUG_HEATER.test(n); })[0] || null;
+}
+function heaterPlugAskOn_(name, why) {
+  var now = new Date().getTime();
+  ghWriteJson_(TAPO_ASK, { asked: now, fresh: true, control: [{ name: name, on: true, why: why }], allow: [], heaterOn: name }, 'Heater plug on (' + why + ')', true);
+  PropertiesService.getScriptProperties().setProperty('PLUG_ASK_AT', String(now));
+  plugLog_(now, [name], true, why);
+}
+
+
 // ======== ShPlan.gs ========
 /**
  * ShPlan.gs - the summerhouse heating plan, and (only when SH_CONTROL is "on") the app setting the heater's target temperature to follow it.
@@ -8621,6 +8637,7 @@ function shControlTick_() {
       shLog_([new Date(now), ds, b.name, b.c, cur.c, 'set']);
     }
   } catch (e) {
+    if (/offline/i.test(String(e.message))) { try { shHeaterPlugCheck_(b, now, ds); } catch (ehp) { /* optional */ } }
     // Smart Life code 2008: the heater does not accept that value. Without a stated range, try one degree higher next time (never above 16 C).
     if (/2008/.test(String(e.message)) && !parseJson_(props.getProperty('SH_HEATER_RANGE'), null) && b.c < 16) {
       props.setProperty('SH_HEATER_MIN_TRY', String(Math.min(16, Math.floor(b.c) + 1)));
@@ -8798,6 +8815,25 @@ function shEmptyNow_(plan, b, nowMs) {
     if (!r.empty && /old/.test(r.why) && nowMs - Number(p.getProperty('PLUG_ASK_AT') || 0) > 20 * 60e3) { try { plugAsk_(null, 'Summerhouse: anyone in?'); } catch (ea) { /* next time */ } }
     return r;
   } catch (e) { return { empty: false, why: '' }; }
+}
+
+
+/** The heater is offline in Smart Life during a heating part of the day: if its Tapo plug is off, switch the plug on (same rules as the heater's own
+ *  switch: never off, at most 3 a day, and left alone for the day if it is switched off again within the hour). */
+function shHeaterPlugCheck_(b, now, ds) {
+  if (!b || b.kind === 'off' || b.frost || !ghConfigured_()) return;
+  var p = PropertiesService.getScriptProperties(), name = heaterPlugName_(); if (!name) return;
+  var st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {} }), q = st.plugs[name] || {};
+  if (now - (st.made || 0) > 15 * 60e3) { if (now - Number(p.getProperty('PLUG_ASK_AT') || 0) > 10 * 60e3) plugAsk_(null, 'Heater offline: is its plug on?'); return; }
+  var dec = shSwitchDecide_(b, q.on === false ? false : q.on === true ? true : null, parseJson_(p.getProperty('SH_PLUG_SW'), null), now, ds);
+  p.setProperty('SH_PLUG_SW', JSON.stringify(dec.rec));
+  if (dec.act === 'on') {
+    heaterPlugAskOn_(name, 'heater plug was off during "' + b.name + '"');
+    shLog_([new Date(now), ds, b.name, b.c, '', 'the heater\'s plug was off: asked for it to be switched on']);
+    log_('WARN', 'Summerhouse: the heater\'s Tapo plug was off during "' + b.name + '", so the app switched it on');
+  } else if (dec.act === 'gaveup' && dec.first) {
+    shLog_([new Date(now), ds, b.name, b.c, '', 'the heater\'s plug keeps being switched off; left off for the rest of today']);
+  }
 }
 
 

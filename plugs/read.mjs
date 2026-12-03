@@ -76,7 +76,12 @@ export function serviceOk(id) { const l = String(id || '').toLowerCase(); return
 // Plug switching: only through switchPlug(), which grants exactly one PATCH for one named, allowed plug, carrying only on/off.
 export const NEVER_SWITCH = /heat|dish|fridge|freez|boiler|pump|alarm|medical/i;
 let GRANT = null;
-export function switchAllowed(name, allow) { return typeof name === 'string' && Array.isArray(allow) && allow.includes(name) && !NEVER_SWITCH.test(name); }
+export function switchAllowed(name, allow, on, heaterOn) {
+  if (typeof name !== 'string') return false;
+  // the one exception (3 Dec 2026, Billy): the summerhouse heater's own plug may be switched ON - never off - when the app names it as heaterOn
+  if (on === true && typeof heaterOn === 'string' && name === heaterOn && /heat/i.test(name)) return true;
+  return Array.isArray(allow) && allow.includes(name) && !NEVER_SWITCH.test(name);
+}
 export function shadowBodyOk(b) { return !!b && Object.keys(b).length === 2 && Number.isFinite(b.version) && b.state && Object.keys(b.state).length === 1 && b.state.desired && Object.keys(b.state.desired).length === 1 && typeof b.state.desired.on === 'boolean'; }
 export function nbuOk(method, path, body) {
   if (method === 'PATCH') { const m = path.match(/^\/v1\/things\/([A-Za-z0-9_%-]+)\/shadows$/); return !!m && !!GRANT && decodeURIComponent(m[1]) === GRANT.id && shadowBodyOk(body) && body.state.desired.on === GRANT.on; }
@@ -182,8 +187,8 @@ async function shadowOf(host, id, token) {
   return { version: Number(x.version), on: typeof x.state?.reported?.on === 'boolean' ? x.state.reported.on : null };
 }
 // Switch one allowed plug on or off, as the Tapo app does, then read back what it reports.
-async function switchPlug(host, d, name, on, token, allow) {
-  if (!switchAllowed(name, allow)) throw new Error('not on the list of plugs the app may switch');
+async function switchPlug(host, d, name, on, token, allow, heaterOn) {
+  if (!switchAllowed(name, allow, on, heaterOn)) throw new Error('not on the list of plugs the app may switch');
   const s0 = await shadowOf(host, d.deviceId, token); if (!Number.isFinite(s0.version)) throw new Error('no shadow version to update');
   if (s0.on === on) return { ok: true, on, note: 'already ' + (on ? 'on' : 'off') };
   GRANT = { id: d.deviceId, on };
@@ -200,7 +205,7 @@ async function readAll(token, list, nbu) {
     const base = { name: plugName(d), model: d.deviceModel || '' }, host = hosts[d.deviceId] || nbu;
     if (host !== nbu) console.log(`${base.name}: device server ${host.replace(/^https:\/\//, '')}`);
     const ctl = CONTROL.list.find(c => c.name === base.name);
-    if (ctl && !CONTROL.done?.[base.name]) { (CONTROL.done = CONTROL.done || {})[base.name] = 1; try { const sw = await switchPlug(host, d, base.name, ctl.on, token, CONTROL.allow); CONTROL_LOG.push([Date.now(), base.name, ctl.on, sw.ok, sw.note, ctl.why || '']); console.log(`${base.name}: switch ${ctl.on ? 'on' : 'off'}: ${sw.note}`); } catch (e) { CONTROL_LOG.push([Date.now(), base.name, ctl.on, false, String(e.message).slice(0, 120), ctl.why || '']); console.log(`${base.name}: switch failed: ${e.message}`); if (e.auth) { authFail = true; } } }
+    if (ctl && !CONTROL.done?.[base.name]) { (CONTROL.done = CONTROL.done || {})[base.name] = 1; try { const sw = await switchPlug(host, d, base.name, ctl.on, token, CONTROL.allow, CONTROL.heaterOn); CONTROL_LOG.push([Date.now(), base.name, ctl.on, sw.ok, sw.note, ctl.why || '']); console.log(`${base.name}: switch ${ctl.on ? 'on' : 'off'}: ${sw.note}`); } catch (e) { CONTROL_LOG.push([Date.now(), base.name, ctl.on, false, String(e.message).slice(0, 120), ctl.why || '']); console.log(`${base.name}: switch failed: ${e.message}`); if (e.auth) { authFail = true; } } }
     try { const sh = await shadowOf(host, d.deviceId, token); base.on = sh.on; } catch (e) { base.on = null; }
     try { const r = reading(await usage(host, d.deviceId, token)); if (!r) throw new Error('usage answered with no figures'); const hz = await history(host, d.deviceId, token, Date.now(), base.name); const lastW = Object.keys(hz.power).sort().map(k => hz.power[k]).pop(); plugs.push({ ...base, ...r, w: r.w !== null ? r.w : (lastW === undefined ? null : lastW), ok: true, via: 'usage', hz }); continue; }
     catch (e) {
@@ -265,7 +270,7 @@ async function main() {
   let tapoTok = null;
   const fresh = ask.fresh && Date.now() - (ask.asked || 0) < 20 * 60e3;
   if (Array.isArray(ask.control) && ask.control.length && Date.now() - (ask.asked || 0) < 20 * 60e3) {
-    CONTROL = { list: ask.control.filter(c => c && typeof c.name === 'string' && typeof c.on === 'boolean').slice(0, 6), allow: Array.isArray(ask.allow) ? ask.allow.filter(n => typeof n === 'string') : [] };
+    CONTROL = { list: ask.control.filter(c => c && typeof c.name === 'string' && typeof c.on === 'boolean').slice(0, 6), allow: Array.isArray(ask.allow) ? ask.allow.filter(n => typeof n === 'string') : [], heaterOn: typeof ask.heaterOn === 'string' ? ask.heaterOn : null };
   }
   if (ask.control) { delete ask.control; fs.writeFileSync('live/plugs-request.json', JSON.stringify(ask)); }   // carried out once, never repeated
   // While no plug answers, try only every 6 hours (or when asked from the app), so TP-Link doesn't see a sign-in every hour for nothing.
