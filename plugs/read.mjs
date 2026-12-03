@@ -195,12 +195,12 @@ async function switchPlug(host, d, name, on, token, allow, heaterOn) {
   GRANT = { id: d.deviceId, on };
   try {
     const send = v => nbuReq(host, 'PATCH', `/v1/things/${enc(d.deviceId)}/shadows`, token, { version: v, state: { desired: { on } } });
-    try { await send(s0.version); }
+    try { await send(s0.version + 1); }   // TP-Link takes the next version number (sending the current one is refused with code 11000)
     catch (e) {   // TP-Link's own answer when the shadow has moved on (code 11000): send the same command once more at the version it names
       const cur = Number((String(e.message).match(/"code":11000[^}]*"curVersion":(\d+)/) || [])[1]);
-      if (!Number.isFinite(cur)) throw e;
-      const v = cur > s0.version ? cur : cur + 1;   // behind: catch up; already level: TP-Link wants the next one
-      console.log(`${name}: TP-Link refused shadow version ${s0.version} (it is at ${cur}), sending the same command once more at ${v}`);
+      if (!Number.isFinite(cur) || cur === s0.version) throw e;
+      const v = cur + 1;   // the shadow moved on between the read and the write: the next one after where it is now
+      console.log(`${name}: TP-Link refused shadow version ${s0.version + 1} (it is at ${cur}), sending the same command once more at ${v}`);
       await send(v);
     }
   } finally { GRANT = null; }
