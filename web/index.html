@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '00328da0ca', u = new URL(location.href);
+    var id = '882dc486fd', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1711,7 +1711,7 @@
     // 2. east and west
     var c = el('div', { class: 'card' });
     c.appendChild(el('div', { class: 'k' }, 'East and west roofs'));
-    var rb = function (k) { var a = d[k + 'Feeds'] && d[k + 'Feeds'].blend; return useB && a && a.filter(function (v) { return v !== null && v !== undefined; }).length >= 8 ? a : d[k + 'Fc']; };
+    var rb = function (k) { var a = d[k + 'Feeds'] && d[k + 'Feeds'].blend, o = d[k + 'Fc'] || []; return useB && a && a.filter(function (v) { return v !== null && v !== undefined; }).length >= 8 ? a.map(function (v, i) { return v === null || v === undefined ? (o[i] === undefined ? null : o[i]) : v; }) : o; };   // gaps filled the same way as the headline, so the roofs add up to it
     var E = d.stringsFound ? kwhSum(d.east) : null, W = d.stringsFound ? kwhSum(d.west) : null, Ef = kwhSum(rb('east')), Wf = kwhSum(rb('west'));
     var mx = Math.max(E || 0, W || 0, Ef || 0, Wf || 0, 0.1);
     c.appendChild(el('div', { class: 'sub' }, future ? 'What each roof is forecast to make.' : d.stringsFound ? 'Each roof against its own ' + (useB ? 'planner\'s ' : '') + 'forecast. Solid is made, outline is forecast.' : 'Separate roof readings start once the inverter reports each string; until then only the forecast is shown.'));
@@ -1744,11 +1744,12 @@
       f.appendChild(el('div', { class: 'k' }, 'The forecasts'));
       f.appendChild(el('div', { class: 'sub' }, 'The planner plans with the blend: it mixes the others by how close each has been' + (Wt.sc !== undefined ? ' (now Solcast ' + Math.round(Wt.sc * 100) + '%, ours ' + Math.round(Wt.om * 100) + '%, weather models ' + Math.round(Wt.ens * 100) + '%)' : '') + '.'));
       var mxF = Math.max.apply(null, list.map(function (z) { return kwhSum(z[2]) || 0; }).concat([made || 0, 0.1])), best = null;
+      var ourL = d.pvFcKw || [], untilOf = function (a) { var lastI = -1, gap = false; (a || []).forEach(function (v, i) { if (v !== null && v !== undefined) lastI = i; else if (ourL[i] > 0.01) gap = true; }); return gap && lastI >= 0 ? hhmm(start + (lastI + 1) * 1800e3) : null; };
       var rowsF = list.map(function (z) { var q = kwhPair(tot, z[2]), e = !future && q.n >= 4 && q.fc > 0.2 ? Math.round((q.fc - q.made) / Math.max(q.made, 0.1) * 100) : null; if (e !== null && (best === null || Math.abs(e) < Math.abs(best.e))) best = { k: z[0], e: e }; return { z: z, day: kwhSum(z[2]), e: e }; });
       rowsF.forEach(function (o, oi) {
         var row = el('div', { class: 'roof' }), nm = el('div'); nm.appendChild(el('b', { style: 'font-size:13.5px' }, o.z[1])); if (best && best.k === o.z[0] && rowsF.filter(function (x2) { return x2.e !== null; }).length > 1) nm.appendChild(el('div', { class: 'note', style: 'margin:0;color:var(--good)' }, 'closest ' + (isToday ? 'so far' : 'on this day')));
         var bars = el('div', { class: 'bars' }), bi = el('i'); bi.style.background = o.z[3]; bars.appendChild(bi);
-        var v = el('div', { class: 'v' }, fmt(o.day, 1) + ' kWh'); v.appendChild(el('span', { class: 'n' }, o.e === null ? 'for the day' : Math.abs(o.e) < 3 ? 'spot on' + (isToday ? ' so far' : '') : Math.abs(o.e) + '% ' + (o.e > 0 ? 'high' : 'low') + (isToday ? ' so far' : '')));
+        var v = el('div', { class: 'v' }, fmt(o.day, 1) + ' kWh'); v.appendChild(el('span', { class: 'n' }, o.e === null ? (untilOf(o.z[2]) ? 'saved up to ' + untilOf(o.z[2]) + ' only' : 'for the day') : Math.abs(o.e) < 3 ? 'spot on' + (isToday ? ' so far' : '') : Math.abs(o.e) + '% ' + (o.e > 0 ? 'high' : 'low') + (isToday ? ' so far' : '')));
         row.appendChild(nm); row.appendChild(bars); row.appendChild(v); f.appendChild(row);
         setTimeout(function () { bi.style.width = Math.max(1, (o.day || 0) / mxF * 100) + '%'; }, 100 + oi * 80);
       });

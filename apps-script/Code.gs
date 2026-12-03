@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '426';
-var BUILD_ID = '729093dfa4';
-var BUILD_TIME = '2026-12-03 12:22 UTC';
+var BUILD_NO = '427';
+var BUILD_ID = 'c66c84836f';
+var BUILD_TIME = '2026-12-03 12:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6264,7 +6264,7 @@ function forecastTodayShare_(nowMs) {
  * The planner keeps using our usual forecast until the blend has proved itself.
  */
 
-var BLEND_SLOTS = 48;
+var BLEND_SLOTS = 96;   // 48 hours, as far as the planner looks (was 24 hours, so tomorrow afternoon had no saved blend before midday)
 var BLEND_PRIOR = { om: 0.5, sc: 0.3, ens: 0.2 };
 var BLENDSCORE_HEAD = ['date', 'days', 'slots', 'mae_om', 'mae_sc', 'mae_ens', 'mae_blend', 'w_om', 'w_sc', 'w_ens'];
 var BLENDFC_HEAD = ['slot_start_ms', 'made', 'om_json', 'sc_json', 'ens_json', 'blend_json', 'weights_json', 'roofs_json'];
