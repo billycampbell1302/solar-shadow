@@ -2609,9 +2609,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '423';
-var BUILD_ID = 'd14985e1a5';
-var BUILD_TIME = '2026-12-03 11:35 UTC';
+var BUILD_NO = '424';
+var BUILD_ID = '2d1775f6da';
+var BUILD_TIME = '2026-12-03 11:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2938,7 +2938,7 @@ function getActivity(key) {
  */
 var SH_RELIABLE_FROM = Date.UTC(2026, 10, 25, 19, 0); // earlier rows without a power reading treated 'on' as 'heating'
 var SH_HEAD = ['time', 'temp_c', 'heating', 'power_w', 'outside_c', 'switch_on', 'wind_ms', 'sun_wm2', 'cloud_pct', 'wind_dir', 'rain_mm', 'humidity_pct'];
-var TUYA_PATHS = [/^\/v1\.0\/m\/life\/users\/homes$/, /^\/v1\.0\/m\/life\/ha\/home\/devices$/, /^\/v1\.0\/m\/life\/ha\/devices\/detail$/, /^\/v1\.1\/m\/life\/[A-Za-z0-9]+\/specifications$/, /^\/v1\.1\/m\/thing\/[A-Za-z0-9]+\/commands$/, /^\/v1\.0\/m\/token\/[A-Za-z0-9]+$/];
+var TUYA_PATHS = [/^\/v1\.0\/m\/life\/users\/homes$/, /^\/v1\.0\/m\/life\/ha\/home\/devices$/, /^\/v1\.0\/m\/life\/ha\/devices\/detail$/, /^\/v1\.1\/m\/life\/[A-Za-z0-9]+\/specifications$/, /^\/v1\.1\/m\/thing\/[A-Za-z0-9]+\/commands$/, /^\/v1\.0\/m\/token\/[A-Za-z0-9]+$/, /^\/v1\.0\/m\/life\/ha\/[A-Za-z0-9]+\/shadow\/properties$/];
 
 function summerhouseConfigured_() { return !!(prop_('TUYA_USER_CODE') && prop_('TUYA_DEVICE_ID') && PropertiesService.getScriptProperties().getProperty('TUYA_SESSION')); }
 
@@ -3094,10 +3094,15 @@ function tuyaCall_(path, params, sess, body) {
     var md = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_HEATER_MODES'), null);
     var modeOk = !!(md && cs && cs.length === 1 && cs[0].code === md.code && !/^(switch|switch_1|child_lock)$/.test(md.code) && md.code !== 'temp_set' &&
       (cs[0].value === md.comfort || cs[0].value === md.frost) && /comfort|anti|frost|manual|hot/i.test(String(cs[0].value)));
+    var ms0 = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_MODE_SEEN'), null);   // the mode as found in the heater's full settings: Comfort only
+    var comfortOk = !!(ms0 && ms0.code && ms0.comfort !== undefined && ms0.comfort !== null && cs && cs.length === 1 && cs[0].code === ms0.code && cs[0].value === ms0.comfort &&
+      !/^(switch|switch_1|child_lock|temp_set)$/.test(ms0.code) && /comfort|manual|hot/i.test(String(ms0.comfort)) && !/eco|frost/i.test(String(ms0.comfort)));
     var swOk = !!(cs && cs.length === 1 && cs[0].value === true && (cs[0].code === (prop_('TUYA_SWITCH_CODE') || '') || /^(switch|switch_1|power_switch)$/.test(cs[0].code)));   // switching ON only, never off
-    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || swOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
+    if (!cm || cm[1] !== prop_('TUYA_DEVICE_ID') || !cs || cs.length !== 1 || params || !(modeOk || comfortOk || swOk || (cs[0].code === 'temp_set' && v0 >= 5 && v0 <= 25))) throw new Error('READ-ONLY lock: the only changes allowed are the summerhouse heater\'s target temperature (5 to 25°C) and switching it between Comfort and Anti-frost');
   } else if (body) throw new Error('READ-ONLY lock: this path takes no body');
   if (/\/devices\/detail$/.test(path) && (!params || params.devIds !== prop_('TUYA_DEVICE_ID'))) throw new Error('READ-ONLY lock: only the configured heater may be read');
+  var shm = path.match(/^\/v1\.0\/m\/life\/ha\/([A-Za-z0-9]+)\/shadow\/properties$/);
+  if (shm && (shm[1] !== prop_('TUYA_DEVICE_ID') || body)) throw new Error('READ-ONLY lock: only the configured heater\'s settings may be read');
   var sm = path.match(/^\/v1\.1\/m\/life\/([A-Za-z0-9]+)\/specifications$/);
   if (sm && sm[1] !== prop_('TUYA_DEVICE_ID')) throw new Error('READ-ONLY lock: only the configured heater may be read');
   var s = sess || tuyaSession_();
@@ -3337,6 +3342,7 @@ function summerhouseNudgeEarly_() {
 function summerhouseSampleSafe_() {
   if (!summerhouseConfigured_()) return;
   if (shSampleDueNow_()) { try { jobRun_('summerhouse', summerhouseSample_); } catch (e) { log_('WARN', 'Summerhouse: ' + e.message); } }
+  try { var ls0 = parseJson_(PropertiesService.getScriptProperties().getProperty('SH_SHADOW'), null), n0 = new Date().getTime(); if (!ls0 || n0 - (ls0.t || 0) > 3600e3) shModeRead_(n0, true); } catch (esh) { /* the full settings are optional */ }
   try { shControlTick_(); } catch (e2) { log_('WARN', 'Summerhouse plan: ' + String(e2.message).slice(0, 140)); }
 }
 
@@ -3480,6 +3486,52 @@ function getSummerhouse(key) {
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
     actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+}
+
+
+/**
+ * The heater's full list of settings ("shadow properties"), read through the same Smart Life sign-in. This shows settings the
+ * standard list leaves out, such as its mode (Comfort / Eco / Anti-frost). Read-only. Returns [{ code, dp, value }].
+ */
+function tuyaShadow_() {
+  var r = tuyaGet_('/v1.0/m/life/ha/' + prop_('TUYA_DEVICE_ID') + '/shadow/properties', null);
+  var list = Array.isArray(r) ? r : (r && (r.properties || r.list)) || [];
+  return list.map(function (x) { return { code: String(x.code || x.dp_code || ''), dp: x.dp_id !== undefined ? x.dp_id : x.dpId, value: x.value }; }).filter(function (x) { return x.code; });
+}
+
+/** Pure: the mode setting among the heater's settings, with its Comfort value where it can be told. modes = the values it may take (if known).
+ *  Returns { code, cur, frost: bool, comfort } or null. */
+function shModeFind_(props, known, ranges) {
+  var m = null;
+  (props || []).forEach(function (x) {
+    if (m || typeof x.value !== 'string' || /^(switch|switch_1|child_lock|temp_set|temp_unit_convert|temp_current)$/.test(x.code)) return;
+    if (/mode|level|preset|work/i.test(x.code) || /frost|comfort|eco/i.test(x.value)) m = { code: x.code, cur: x.value };
+  });
+  if (!m) return null;
+  var r = (ranges && ranges[m.code]) || [], comfort = r.filter(function (v) { return /comfort|manual|hot/i.test(String(v)) && !/eco|frost/i.test(String(v)); })[0];
+  if (comfort === undefined && known && known.code === m.code && known.comfort) comfort = known.comfort;
+  if (comfort === undefined && /comfort|manual|hot/i.test(m.cur) && !/eco|frost/i.test(m.cur)) comfort = m.cur;   // seen in Comfort once: that is its name
+  m.frost = /frost/i.test(m.cur); m.comfort = comfort === undefined ? null : comfort;
+  return m;
+}
+
+/** Reads the heater's settings, keeps what its mode is called (SH_MODE_SEEN) and shares them. At most every 15 minutes. Never throws. */
+function shModeRead_(nowMs, force) {
+  var p = PropertiesService.getScriptProperties(), last = parseJson_(p.getProperty('SH_SHADOW'), null);
+  if (!force && last && nowMs - (last.t || 0) < 15 * 60e3) return parseJson_(p.getProperty('SH_MODE_SEEN'), null);
+  try {
+    var props = tuyaShadow_(), ranges = {};
+    try { var spec = tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null);
+      ((spec && spec.status) || []).concat((spec && spec.functions) || []).forEach(function (f) { var v = typeof f.values === 'string' ? parseJson_(f.values, null) : f.values; if (v && v.range) ranges[f.code] = v.range; });
+    } catch (es) { /* ranges are optional */ }
+    p.setProperty('SH_SHADOW', JSON.stringify({ t: nowMs, props: props.slice(0, 30).map(function (x) { return [x.code, x.dp, typeof x.value === 'string' ? x.value.slice(0, 40) : x.value]; }), ranges: ranges }));
+    var m = shModeFind_(props, parseJson_(p.getProperty('SH_MODE_SEEN'), null), ranges);
+    if (m) { m.t = nowMs; p.setProperty('SH_MODE_SEEN', JSON.stringify(m)); }
+    return m;
+  } catch (e) {
+    p.setProperty('SH_SHADOW', JSON.stringify({ t: nowMs, error: String(e.message).slice(0, 160) }));
+    return null;
+  }
 }
 
 
@@ -6112,7 +6164,7 @@ function stateShareBuild_(now) {
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
-  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
+  try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterShadow: parseJson_(PS.getProperty('SH_SHADOW'), null), heaterMode: parseJson_(PS.getProperty('SH_MODE_SEEN'), null), heaterModeWrite: PS.getProperty('SH_MODE_WRITE') || null, heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
 }
 
@@ -8212,12 +8264,27 @@ function shControlTick_() {
         log_('WARN', 'Summerhouse: the heater\'s own switch was off during "' + b.name + '", so the app switched it on');
         st.note = 'switched the heater on (its own switch was off)'; st.at = now; st.state = 'sent'; props.setProperty('SH_CTRL', JSON.stringify(st)); return;
       }
+      // the mode is not in the heater's standard list, so read its full settings: if it is in Anti-frost, switch it to Comfort (the only mode the app may set)
+      var msn = null; if (swd.act === 'none' && cur.sw === true && b.kind !== 'off' && !b.frost && !md) { msn = shModeRead_(now); if (msn && msn.frost) cur.frost = true; }
+      if (msn && msn.frost && msn.comfort && String(props.getProperty('SH_MODE_WRITE') || '') !== 'no') {
+        try {
+          tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: msn.code, value: msn.comfort }] });
+          shLog_([new Date(now), ds, b.name, b.c, cur.c, 'switched the heater to ' + msn.comfort + ' (it was in ' + msn.cur + ')']);
+          log_('INFO', 'Summerhouse: the heater was in ' + msn.cur + '; switched it to ' + msn.comfort);
+          props.deleteProperty('SH_SHADOW');   // read it again next time, to see that it took
+          st.note = 'switched the heater to ' + msn.comfort; st.at = now; st.state = 'sent'; props.setProperty('SH_CTRL', JSON.stringify(st)); return;
+        } catch (emw) {
+          props.setProperty('SH_MODE_WRITE', 'no');   // Smart Life will not let this sign-in set the mode: fall back to an email
+          shLog_([new Date(now), ds, b.name, b.c, cur.c, 'Smart Life would not let the app set the mode (' + String(emw.message).slice(0, 80) + ')']);
+          log_('WARN', 'Summerhouse: Smart Life refused the mode change (' + String(emw.message).slice(0, 100) + '); the app will email instead');
+        }
+      }
       if (swd.act === 'none' && cur.sw === true && cur.frost && b.kind !== 'off' && !b.frost && !md) {
         // Back on, but in Anti-frost (the heater comes back that way after it has been off). Smart Life does not let the app choose the mode for this
         // heater, so: re-send the temperature once (a change can take it out of Anti-frost), and if that does not work, email once a day.
         var fz = parseJson_(props.getProperty('SH_FROST_SEEN'), {});
         if (fz.d !== ds) fz = { d: ds, nudged: false, told: false };
-        if (!fz.nudged) {
+        if (!fz.nudged && !(msn && msn.comfort)) {
           var hr0 = shHeaterRange_(), alt = Math.min(hr0 && hr0.max ? hr0.max : SH_MAX_C, b.c + 1);
           tuyaCall_(cmd, null, tuyaFresh_(), { commands: [{ code: 'temp_set', value: Math.round(alt * cur.factor) }] });
           fz.nudged = true; fz.at = now; props.setProperty('SH_FROST_SEEN', JSON.stringify(fz));
