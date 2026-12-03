@@ -1687,6 +1687,11 @@ function alert_(subject, body) {
 function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
+  if (p.getProperty('ONCE_PREDBAT_RESET') !== '1') {   // 3 Dec 2026: the Predbat replay was reworked (battery selling, car pricing): forget the old results so the days are replayed
+    p.setProperty('ONCE_PREDBAT_RESET', '1'); p.deleteProperty('PRED_ETA_SENT');
+    try { var shp = sheet_('Predbat'); if (shp.getLastRow() > 1) shp.getRange(2, 1, shp.getLastRow() - 1, shp.getLastColumn()).clearContent(); } catch (epr) { /* optional */ }
+    log_('INFO', 'Predbat head-to-head reset: finished days will be replayed with the reworked comparison.');
+  }
   if (p.getProperty('ONCE_PLUG_IDLE2') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=60'); p.setProperty('ONCE_PLUG_IDLE2', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 60 W).'); }
   if (p.getProperty('ONCE_PLUG_AUTO') !== '1') { p.setProperty('PLUG_AUTO', 'true'); p.setProperty('PLUG_IDLE_W', '20'); p.setProperty('ONCE_PLUG_AUTO', '1'); log_('INFO', 'Summerhouse plugs: automatic switching turned on (off after 17:00 and at weekends once under 20 W for 20 minutes, on at 08:00 on working days).'); }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
@@ -2643,9 +2648,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '428';
-var BUILD_ID = 'e17d405f03';
-var BUILD_TIME = '2026-12-03 13:25 UTC';
+var BUILD_NO = '429';
+var BUILD_ID = 'c8ed044dd2';
+var BUILD_TIME = '2026-12-03 13:27 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
