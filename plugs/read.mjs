@@ -184,12 +184,13 @@ async function history(host, id, token, nowMs, name) {
 // The plug's reported on/off from its thing shadow (a read). null when it does not say.
 async function shadowOf(host, id, token) {
   const sh = await nbuReq(host, 'GET', `/v1/things/shadows?thingNames=${enc(id)}`, token), x = (sh.shadows || [])[0] || {};
-  return { version: Number(x.version), on: typeof x.state?.reported?.on === 'boolean' ? x.state.reported.on : null };
+  return { version: Number(x.version), on: typeof x.state?.reported?.on === 'boolean' ? x.state.reported.on : null, keys: Object.keys(x).filter(k => k !== 'state').join(' ') + ' | state: ' + Object.keys(x.state || {}).join(' ') };
 }
 // Switch one allowed plug on or off, as the Tapo app does, then read back what it reports.
 async function switchPlug(host, d, name, on, token, allow, heaterOn) {
   if (!switchAllowed(name, allow, on, heaterOn)) throw new Error('not on the list of plugs the app may switch');
   const s0 = await shadowOf(host, d.deviceId, token); if (!Number.isFinite(s0.version)) throw new Error('no shadow version to update');
+  console.log(`${name}: shadow version ${s0.version}, reported on ${s0.on}${s0.keys ? ', fields ' + s0.keys : ''}`);
   if (s0.on === on) return { ok: true, on, note: 'already ' + (on ? 'on' : 'off') };
   GRANT = { id: d.deviceId, on };
   try {
@@ -197,9 +198,10 @@ async function switchPlug(host, d, name, on, token, allow, heaterOn) {
     try { await send(s0.version); }
     catch (e) {   // TP-Link's own answer when the shadow has moved on (code 11000): send the same command once more at the version it names
       const cur = Number((String(e.message).match(/"code":11000[^}]*"curVersion":(\d+)/) || [])[1]);
-      if (!Number.isFinite(cur) || cur <= s0.version) throw e;
-      console.log(`${name}: shadow version ${s0.version} was behind (now ${cur}), sending again at ${cur}`);
-      await send(cur);
+      if (!Number.isFinite(cur)) throw e;
+      const v = cur > s0.version ? cur : cur + 1;   // behind: catch up; already level: TP-Link wants the next one
+      console.log(`${name}: TP-Link refused shadow version ${s0.version} (it is at ${cur}), sending the same command once more at ${v}`);
+      await send(v);
     }
   } finally { GRANT = null; }
   let s1 = null; for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 1500)); s1 = await shadowOf(host, d.deviceId, token); if (s1.on === on) break; }
