@@ -1788,7 +1788,7 @@ function tick() {
   try { prof_('shNudge', summerhouseNudgeEarly_); } catch (en) { /* the heater is read later anyway */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
   prof_('plugs', tapoCaptureSafe_); prof_('summerhouse', summerhouseSampleSafe_);   // plug copy first, so the heater plug check sees this reading's plugs
-   prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { prof_('carBatt', carBattBackfill_); } catch (ecb) { /* one-off */ } try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
+   prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); prof_('axle', axleCaptureSafe_); try { prof_('carBatt', carBattBackfill_); } catch (ecb) { /* one-off */ } try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -2730,9 +2730,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '446';
-var BUILD_ID = '07e311d198';
-var BUILD_TIME = '2026-12-04 10:01 UTC';
+var BUILD_NO = '447';
+var BUILD_ID = '4a4d0b332e';
+var BUILD_TIME = '2026-12-04 12:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4326,6 +4326,106 @@ function controlView_(nowMs) {
   if (day) items.push({ state: day.requests > SOLIS_DAILY_REQUESTS * 0.4 ? 'warn' : 'ok', head: 'Today: ' + day.writes + ' rewrite' + (day.writes === 1 ? '' : 's') + ', about ' + day.requests + ' control requests', text: 'SolisCloud allows about ' + SOLIS_DAILY_REQUESTS + ' requests a day on its open API (Predbat\'s figure), shared with the app\'s own readings. Only changed settings are written, and only at the point of difference.' });
   items.push({ state: 'ok', head: 'Hand back to Solis AI', text: 'Ready: every Helm slot switched off and cleared (' + solisHandBack_().length + ' settings), leaving plain self-use, then an email to switch Solis AI back on in the Solis app (Solis AI is not reachable through the API). Triggered by any safety check that says "hand back".' });
   return { title: 'Taking control (rehearsal)', intro: 'The exact SolisCloud settings Helm would write, built from the slots that would be on the inverter, using the same settings Predbat writes on Solis inverters. Nothing is sent. When Solis grants access, the first live step is a single harmless write (a setting rewritten to the value it already has, then read back).', items: items };
+}
+
+
+// ======== Axle.gs ========
+/**
+ * Axle Energy grid events (4 Dec 2026, Billy asked to connect it). Axle pays £1 for each kWh the battery exports during a grid event, on top of
+ * Agile Outgoing. Axle runs the battery itself during an event; this app only READS the event schedule:
+ *   GET https://api.axle.energy/vpp/home-assistant/event   Authorization: Bearer AXLE_TOKEN   (the token from the Axle portal's Home Assistant section)
+ * The answer is the next or current event: { start_time, end_time, import_export, opted_out, updated_at }, or nothing.
+ * Events are kept in the AxleEvents tab; what each one earned comes from the inverter's export counter during the event (an estimate of what
+ * Axle will pay on the smart meter's figure).
+ */
+var AXLE_URL = 'https://api.axle.energy/vpp/home-assistant/event', AXLE_HEAD = ['start', 'end', 'kind', 'opted_out', 'updated', 'first_seen', 'last_seen'];
+var AXLE_PENCE = 100;   // per kWh exported during an event
+
+/** Pure: Axle's answer -> { start, end, kind, optedOut, updated } or null when there is no event. */
+function axleParse_(j) {
+  if (!j || typeof j !== 'object' || !j.start_time || !j.end_time) return null;
+  var s = Date.parse(j.start_time), e = Date.parse(j.end_time); if (!isFinite(s) || !isFinite(e) || e <= s) return null;
+  return { start: s, end: e, kind: /import/i.test(String(j.import_export)) ? 'import' : 'export', optedOut: j.opted_out === true || j.opted_out === 'true', updated: Date.parse(j.updated_at) || null };
+}
+
+/** Pure: is it time to ask Axle again? Every 10 minutes, every reading from 2 hours before an event until 15 minutes after it. */
+function axleDue_(nowMs, lastMs, ev) {
+  if (!lastMs) return true;
+  var near = ev && nowMs > ev.start - 2 * 3600e3 && nowMs < ev.end + 15 * 60e3;
+  return nowMs - lastMs >= (near ? 3 * 60e3 : 10 * 60e3);
+}
+
+function axleCaptureSafe_() { try { axleCapture_(false); } catch (e) { var p = PropertiesService.getScriptProperties(); p.setProperty('AXLE_ERR', String(e.message).slice(0, 120)); } }
+
+function axleCapture_(force) {
+  var tok = prop_('AXLE_TOKEN'); if (!tok) return null;
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), cur = parseJson_(p.getProperty('AXLE_EVENT'), null);
+  if (!force && !axleDue_(now, Number(p.getProperty('AXLE_AT') || 0), cur)) return cur;
+  p.setProperty('AXLE_AT', String(now));
+  var r = UrlFetchApp.fetch(AXLE_URL, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }), code = r.getResponseCode();
+  if (code === 401 || code === 403) {
+    if (p.getProperty('AXLE_ERR') !== 'token refused') log_('WARN', 'Axle: the token was refused (HTTP ' + code + '). Copy it again from the Axle portal\'s Home Assistant section into Settings.');
+    p.setProperty('AXLE_ERR', 'token refused'); return cur;
+  }
+  if (code !== 200 && code !== 204) { p.setProperty('AXLE_ERR', 'Axle answered HTTP ' + code); return cur; }
+  var txt = r.getContentText(), ev = axleParse_(txt ? parseJson_(txt, null) : null);
+  if (p.getProperty('AXLE_OK') === null) log_('INFO', 'Axle connected: ' + (ev ? 'next event ' + Utilities.formatDate(new Date(ev.start), CONFIG.tz, 'EEE d MMM HH:mm') : 'no event planned yet') + '.');
+  p.deleteProperty('AXLE_ERR'); p.setProperty('AXLE_OK', String(now));
+  if (ev) axleSave_(ev, now);
+  p.setProperty('AXLE_EVENT', JSON.stringify(ev));
+  return ev;
+}
+
+/** Adds or updates the event in the AxleEvents tab (by its start time). Logs a new one. */
+function axleSave_(ev, nowMs) {
+  var sh = sheet_('AxleEvents'); if (sh.getLastRow() === 0) sh.appendRow(AXLE_HEAD);
+  var last = sh.getLastRow(), at = -1, first = nowMs;
+  if (last > 1) sh.getRange(2, 1, last - 1, 6).getValues().forEach(function (r, i) { if (Number(r[0]) === ev.start) { at = i + 2; first = Number(r[5]) || nowMs; } });
+  var row = [ev.start, ev.end, ev.kind, ev.optedOut ? 'yes' : '', ev.updated || '', first, nowMs];
+  if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]);
+  else {
+    sh.appendRow(row);
+    log_('INFO', 'Axle grid event announced: ' + Utilities.formatDate(new Date(ev.start), CONFIG.tz, 'EEE d MMM HH:mm') + '–' + Utilities.formatDate(new Date(ev.end), CONFIG.tz, 'HH:mm') + ' (' + ev.kind + (ev.optedOut ? ', opted out' : '') + ').');
+  }
+}
+
+/** All saved events, oldest first: [{ start, end, kind, optedOut }]. */
+function axleEvents_() {
+  var sh = sheet_('AxleEvents'), last = sh.getLastRow(); if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 4).getValues().map(function (r) { return { start: Number(r[0]), end: Number(r[1]), kind: String(r[2]), optedOut: String(r[3]) === 'yes' }; })
+    .filter(function (e) { return isFinite(e.start) && isFinite(e.end) && e.end > e.start; }).sort(function (a, b) { return a.start - b.start; });
+}
+
+/** Pure: kWh exported between two times, from readings [{ t, exportToday }] (the inverter's day counter; interpolated at the ends, resets at midnight). */
+function axleExportKwh_(rs, startMs, endMs) {
+  var pts = rs.filter(function (r) { return r.exportToday !== null && r.exportToday !== undefined && isFinite(r.exportToday); }).sort(function (a, b) { return a.t - b.t; });
+  function at(ms) {
+    var a = null, b = null; pts.forEach(function (r) { if (r.t <= ms) a = r; if (r.t >= ms && !b) b = r; });
+    if (!a || !b) return null; if (b.t === a.t) return a.exportToday;
+    if (b.exportToday < a.exportToday) return null;   // the counter reset between them
+    return a.exportToday + (b.exportToday - a.exportToday) * (ms - a.t) / (b.t - a.t);
+  }
+  var x0 = at(startMs), x1 = at(endMs); if (x0 === null || x1 === null || x1 < x0) return null;
+  return Math.round((x1 - x0) * 100) / 100;
+}
+
+/** For the Overview: connection state, the next or current event, and the past events with what they earned. */
+function axleView_() {
+  if (!prop_('AXLE_TOKEN')) return null;
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), evs = axleEvents_(), out = { ok: Number(p.getProperty('AXLE_OK') || 0) || null, err: p.getProperty('AXLE_ERR') || null, next: null, past: [], earnedP: 0, kwh: 0 };
+  evs.forEach(function (e) { if (e.end > now && !out.next) out.next = { start: e.start, end: e.end, kind: e.kind, optedOut: e.optedOut, live: e.start <= now }; });
+  var done = evs.filter(function (e) { return e.end <= now; }).slice(-12);
+  if (done.length) {
+    var rs = readingObjs_(done[0].start - 3600e3);
+    done.forEach(function (e) {
+      var k = e.optedOut || e.kind !== 'export' ? 0 : axleExportKwh_(rs.filter(function (r) { return r.t >= e.start - 3600e3 && r.t <= e.end + 3600e3; }), e.start, e.end);
+      var pe = k === null ? null : Math.round(k * AXLE_PENCE);
+      out.past.push({ start: e.start, end: e.end, kind: e.kind, optedOut: e.optedOut, kwh: k, p: pe });
+      if (pe) { out.earnedP += pe; out.kwh += k; }
+    });
+  }
+  out.kwh = Math.round(out.kwh * 100) / 100;
+  return out;
 }
 
 
@@ -9310,6 +9410,7 @@ function dashboardBuild_() {
   try { out.meter = meterScale_(); } catch (emk) { out.meter = { k: 1, days: 0 }; }
   try { var zw = zappiWeek_(new Date(now)), zd = localDate_(now), zt = ((zw && zw.ledger) || []).filter(function (d) { return d.date === zd; })[0]; out.carToday = zt ? { car: zw.car, kwh: zt.kwh, p: zt.p, parts: zt.parts } : (zw ? { car: zw.car, kwh: 0, p: 0, parts: [] } : null); } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
+  try { out.axle = axleView_(); } catch (eax) { out.axle = { err: String(eax.message).slice(0, 80) }; }
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
   out.exportEnabled = !!status.exportEnabled;
@@ -9435,6 +9536,7 @@ var SETTINGS = [
   { name: 'OCTOPUS_METER_SERIAL', label: 'Meter serial number', group: 'Octopus meter check (optional)', help: 'Same page.' },
   { name: 'OCTOPUS_EXPORT_MPAN', label: 'Export MPAN (optional)', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: 'Only if the app cannot find the export meter itself. 13 digits, on the Octopus account page under export.' },
   { name: 'OCTOPUS_EXPORT_SERIAL', label: 'Export meter serial (optional)', group: 'Octopus meter check (optional)', help: 'Usually the same as the meter serial above.' },
+  { name: 'AXLE_TOKEN', label: 'Axle Energy token', group: 'Axle Energy grid events (optional)', secret: true, help: 'From the Axle portal, the Home Assistant section. The app only reads the event times with it; Axle runs the battery during an event, not this app. Treat it like a password.' },
   { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
   { name: 'CAR_BILLY_VIN', label: 'Billy\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'The 17-character VIN, from the Tesla app or the car\'s windscreen corner.' },
   { name: 'CAR_CHARGER_KW', label: 'Charger power (kW)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d+(\\.\\d+)?$', help: 'The most the charger can deliver, in kW (empty = 7). The car plan cannot charge more than this times the cheap-rate hours in one night.' },

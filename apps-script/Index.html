@@ -746,6 +746,7 @@
   </section>
 
   <div class="kpis" id="kpis"></div>
+  <section aria-label="Axle grid events" id="axleSec" class="card" hidden></section>
   <section aria-label="Appliances" id="applSec" hidden><div class="shtop" id="applTop"></div></section>
 
   <section aria-label="Today">
@@ -1183,6 +1184,22 @@
     $('heroSub').textContent = cap + ' Solis AI cost ' + gbp(solis) + ' in total; ours ' + gbp(ours) + '.' + pbTxt;
   }
 
+  // Axle Energy grid events: the next one, and what the past ones earned (£1 per kWh exported, on top of Agile Outgoing)
+  function renderAxle() {
+    var A = D && D.axle, box = $('axleSec'); if (!box) return; clear(box); box.hidden = !A; if (!A) return;
+    var tm = function (ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
+    var dy = function (ms) { return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }); };
+    box.appendChild(el('div', { class: 'k' }, 'Axle grid events'));
+    if (A.err && !A.ok) { box.appendChild(el('div', { class: 'sub' }, 'Not connected yet: ' + A.err + '.')); return; }
+    if (!A.ok) { box.appendChild(el('div', { class: 'sub' }, 'Connecting: the first check runs within 10 minutes.')); return; }
+    var N = A.next;
+    box.appendChild(el('div', { class: 'sub' }, N ? (N.live ? 'Event on now, until ' + tm(N.end) : 'Next event: ' + dy(N.start) + ', ' + tm(N.start) + '–' + tm(N.end)) + (N.kind === 'import' ? ' (Axle asks the house to take power)' : ' (Axle has the battery export)') + (N.optedOut ? ' · opted out' : '') : 'No event planned. Axle usually announces one the day before.'));
+    if ((A.past || []).length) {
+      shRows(box, A.past.slice().reverse().slice(0, 6).map(function (e) { return [dy(e.start) + ' ' + tm(e.start), e.optedOut ? 'opted out' : e.kwh === null ? 'no readings' : fmt(e.kwh, 1) + ' kWh · ' + gbp(e.p)]; }));
+      box.appendChild(el('div', { class: 'note' }, 'Earned from Axle so far: ' + gbp(A.earnedP) + ' for ' + fmt(A.kwh, 1) + ' kWh. Worked out from the inverter\'s export during each event; Axle pays on the smart meter\'s figure, which can differ a little. Octopus pays its Agile Outgoing price for the same kWh as well.'));
+    }
+    if (A.err) box.appendChild(el('div', { class: 'note' }, 'Last check failed: ' + A.err + '.'));
+  }
   function renderKpis() {
     var L = D.live, k = $('kpis'); clear(k);
     var ICON = {
@@ -1454,7 +1471,7 @@
     var P = dayPack; if (!P) return;
     var di = $('dayDate'); di.min = P.minDate; di.max = P.maxDate; di.value = P.date;
     $('dayPrev').disabled = P.date <= P.minDate; $('dayNext').disabled = P.date >= P.maxDate; $('dayToday').disabled = P.date >= P.maxDate;
-    renderToday(); renderDayCharts(); try { if (D) renderKpis(); } catch (ek) { /* the top card fills in when the day arrives */ }
+    renderToday(); renderDayCharts(); try { if (D) { renderKpis(); renderAxle(); } } catch (ek) { /* the top card fills in when the day arrives */ }
   }
   var CHSW = null, CHNAMES = ['Battery level', 'Solar and house', 'Price', 'Cost', 'Grid', 'Battery in and out', 'What used power'];
   function chartSwitch() {
@@ -2687,7 +2704,7 @@
         st.style.whiteSpace = 'normal'; tr.appendChild(st); tb.appendChild(tr);
       });
       hc.appendChild(tb);
-      hc.appendChild(el('div', { class: 'note' }, 'Grid kWh are priced at the rate in force that hour; an hour that crosses the start or end of the cheap window counts at the cheap rate, as the charger runs inside it. Spare solar is priced at the export rate Dad gives up. When Solis sells from Dad's battery while the car charges, the car takes that power before the meter and Octopus pays nothing, so it is priced at the export price then (or the import price if that is higher). A paid day keeps the amount it was paid at.'));
+      hc.appendChild(el('div', { class: 'note' }, 'Grid kWh are priced at the rate in force that hour; an hour that crosses the start or end of the cheap window counts at the cheap rate, as the charger runs inside it. Spare solar is priced at the export rate Dad gives up. When Solis sells from Dad\'s battery while the car charges, the car takes that power before the meter and Octopus pays nothing, so it is priced at the export price then (or the import price if that is higher). A paid day keeps the amount it was paid at.'));
       out.appendChild(hc);
     }
     // 4. next 7 nights
@@ -3152,7 +3169,7 @@
     freshAt = Date.now(); freshAge = d.live ? d.live.ageMin : null;
     $('fresh').textContent = d.live ? (window.matchMedia && matchMedia('(max-width:470px)').matches ? '' : 'Updated ') + ago(d.live.ageMin) : 'No readings yet';
     $('exportState').textContent = d.exportEnabled ? 'on' : 'off';
-    renderHero(); try { renderLongRun(); } catch (eL) { /* the long run card must never stop the page */ } renderKpis(); renderToday(); if (!dayPack || !selDate) { if (!window.__noDay) loadDay(selDate); } else renderDay(); renderPlan(); renderHistory(); renderLog(); renderForecast(); renderQuality(); renderLearn();
+    renderHero(); try { renderLongRun(); } catch (eL) { /* the long run card must never stop the page */ } renderKpis(); try { renderAxle(); } catch (eAx) { /* optional card */ } renderToday(); if (!dayPack || !selDate) { if (!window.__noDay) loadDay(selDate); } else renderDay(); renderPlan(); renderHistory(); renderLog(); renderForecast(); renderQuality(); renderLearn();
     $('foot').textContent = 'Generated ' + new Intl.DateTimeFormat('en-GB', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d.generated)) + '. Refreshes every 5 minutes.';
   }
   // loading bar: counts requests to the server that the person is waiting on (background prefetching is quiet)
