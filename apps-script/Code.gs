@@ -1853,13 +1853,13 @@ function runPlan_(now, m, raw) {
   var pv = solarForecast_(); logPvCheck_(now, pv, m);
   try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
   var pvOurs = pv; try { pv = planPv_(pvOurs, now.getTime()); } catch (epb) { pv = pvOurs; }   // the planner runs on the blended forecast (Blend.gs)
-  var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm);
+  var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm), axb = axleBonusFn_();
   var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [], carP = carPlan_(now.getTime());
   for (var k = 0; k < CONFIG.horizonSlots; k++) {
     var s = start + k * SLOT_MS, d = new Date(s);
     var rawPv = pv[s] === undefined ? 0 : pv[s], ld = loadAt(d);
     pvRaw.push(Math.round(rawPv * 1000) / 1000); loadFc.push(Math.round(ld * 1000) / 1000);
-    slots.push({ t: s, load: ld, pv: rawPv * hedge, imp: importRate_(d), exp: pm[s] !== undefined ? pm[s] : typExp(d), car: carP ? carP.at(s) : 0 });
+    slots.push({ t: s, load: ld, pv: rawPv * hedge, imp: importRate_(d), exp: (pm[s] !== undefined ? pm[s] : typExp(d)) + axb(s, now.getTime()), car: carP ? carP.at(s) : 0 });   // + Axle's £1/kWh in an announced export event
   }
   // Correct for how the day is really going (the same rule the scored replay uses): the last two hours' real house use and solar against what was
   // forecast for them, fading out over the next few hours. Then the running load on top, as everywhere else.
@@ -1989,15 +1989,17 @@ function exportPriceKnown_(slotMs, refMs) {
 }
 
 function scoreCtx_() {
-  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_();
+  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_(), axb = axleBonusFn_();
   return {
     rateAt: function (ms) { return importRate_(new Date(ms)); },
     expAt: function (ms, refMs) {
       // before Agile Outgoing started paying (EXPORT_LIVE_FROM) exported energy earned nothing, so it is worth nothing in the day's real cost
       if (ms < liveMs) return 0;
-      // what we knew at the time: real price if it had been published, else the typical price for that half hour
-      if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms];
-      return typ(new Date(ms));
+      // what we knew at the time: real price if it had been published, else the typical price for that half hour; plus Axle's £1/kWh during an
+      // export event that had been announced by then (Solis AI's real day and Helm's replay both get it, so the comparison stays fair)
+      var bonus = axb(ms, refMs);
+      if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms] + bonus;
+      return typ(new Date(ms)) + bonus;
     },
     maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots,
     carAt: carHourMap_(), carFc: carForecastFn_()
@@ -2070,7 +2072,7 @@ function scoreTodayBody_() {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) return;   // 3 Dec: hourly is enough (it took 20-170 s each time)
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { predbatSendOne_(now); return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -2136,7 +2138,7 @@ function closeDayBody_() {
     scoreDay_(yesterday);
     try { compareDay_(yesterday); } catch (e1) { log_('WARN', 'compareDay_: ' + e1.message); }
     // Predbat head-to-head (3 Dec 2026, reworked: battery selling allowed as for Helm, the car priced the same way): hand the finished day to the GitHub replay
-    try { if (ghConfigured_()) pushPredbatInputs(); } catch (e2) { log_('WARN', 'Predbat send: ' + String(e2.message).slice(0, 120)); }
+    // the Predbat send runs from the daytime scoreboard job now (predbatSendOne_): about 2 minutes a day, too long here
   } catch (e) { log_('ERROR', 'closeDay: ' + e.message); fail_('closeDay failed: ' + e.message); }
   finally { lock.releaseLock(); }
 }
@@ -2180,7 +2182,7 @@ function dailyChecksBody_() {
   step('archive', function () { archiveDays_(); });
   step('weather actual', function () { captureWeatherActual_(); });
   step('predbat collect', function () { return ghConfigured_() ? pullPredbat() : 'GitHub not set up'; });   // last: the slowest and least important
-  step('predbat send', function () { return ghConfigured_() ? pushPredbatInputs() : ''; });
+  // the Predbat send (about 2 minutes a day) runs from the half-hourly scoreboard job instead, one day at a time (predbatSendOne_)
   p.setProperty('DAILY_PROGRESS', JSON.stringify({ t: t0, done: done, fin: true }));
   log_('INFO', 'Daily job done in ' + Math.round((new Date().getTime() - t0) / 1000) + 's: ' + done.join(', '));
   p.setProperty('DAILY_OK', localDate_(new Date().getTime()));
@@ -2230,6 +2232,19 @@ function prune_() {
     while (n < times.length && new Date(times[n][0]).getTime() < cutoff) n++;
     if (n > 0) sh.deleteRows(2, n);
   });
+}
+
+
+/** Sends Predbat one finished day to replay, from the half-hourly scoreboard run that is not scoring (each day takes about 2 minutes to prepare,
+ *  too long for the overnight job). Daytime only, and only while there are days it has not had. */
+function predbatSendOne_(now) {
+  try {
+    var h = Number(Utilities.formatDate(now, CONFIG.tz, 'H')); if (h < 9 || h >= 21 || !ghConfigured_()) return;
+    var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('PRED_SEND_DAY'), {});
+    if (st.none && now.getTime() - (st.at || 0) < 3 * 3600e3) return;   // nothing left to send: look again in 3 hours
+    var r = pushPredbatInputs(1); p.setProperty('PRED_SEND_DAY', JSON.stringify({ at: now.getTime(), none: /^sent 0/.test(r), last: r }));
+    if (!/^sent 0/.test(r)) log_('INFO', 'Predbat: ' + r);
+  } catch (e) { log_('WARN', 'Predbat send: ' + String(e.message).slice(0, 120)); }
 }
 
 
@@ -2649,7 +2664,8 @@ function predbatInputsRange_(start, end, dateStr, etaCal) {
 }
 
 /** Send up to 3 finished, good days that Predbat has not been given yet. Called after the day is scored. */
-function pushPredbatInputs() {
+function pushPredbatInputs(maxDays) {
+  maxDays = maxDays || 3;
   if (!ghConfigured_()) return 'GitHub not set up';
   var sent = 0, rows = lastRows_('Daily', DAILY_HEAD.length, 0), sp = PropertiesService.getScriptProperties(), pushed = parseJson_(sp.getProperty('PRED_ETA_SENT'), {});
   var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 10 * 86400e3);
@@ -2657,7 +2673,7 @@ function pushPredbatInputs() {
   var why = [], t0 = new Date().getTime(), stop = false;
   rows.slice().reverse().forEach(function (r) {
     var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), eta = Number(r[iEta]);
-    if (sent >= 3 || stop || d < cutoff || Math.abs((pushed[d] || -1) - eta) < 0.0005) return;
+    if (sent >= maxDays || stop || d < cutoff || Math.abs((pushed[d] || -1) - eta) < 0.0005) return;
     if (r[1] !== 'ok') { why.push(d.slice(5) + ' ' + r[1]); return; }
     if (!(eta > 0)) { why.push(d.slice(5) + ' no eta'); return; }
     if (new Date().getTime() - t0 > 90e3) { why.push('stopped for time'); stop = true; return; }
@@ -2730,9 +2746,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '449';
-var BUILD_ID = 'd72c7886e3';
-var BUILD_TIME = '2026-12-04 13:19 UTC';
+var BUILD_NO = '451';
+var BUILD_ID = 'db3cd18208';
+var BUILD_TIME = '2026-12-04 13:32 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4172,6 +4188,8 @@ function helmSafetyRun_(nowMs, m, plan) {
     // Send only at the point of difference: the plan is redone every half hour and may change freely, but the inverter is only rewritten when the first
     // half hour where the new plan differs from what is on it starts before the next plan (so later parts keep adapting until they are about to run).
     var sentRec = parseJson_(p.getProperty('HELM_SENT'), null), dec = helmSendDecide_(sentRec ? sentRec.windows : null, wins, nowMs), ds = localDate_(nowMs);
+    var axNow = axleActiveAt_(nowMs);   // Axle runs the battery during its events: Helm sends nothing then and picks up afterwards
+    if (axNow) { dec = { send: false, diffAt: dec.diffAt || null }; issues.push({ level: 'info', window: null, what: 'Axle grid event until ' + helmSafeHm_(axNow.end) + ': Helm stands aside while Axle runs the battery' }); }
     var ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0 }); if (ch.date !== ds) ch = { date: ds, n: 0 };
     if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
     ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
@@ -4447,6 +4465,32 @@ function axleTest() {
   return lines.join('\n');
 }
 
+/* ---- Helm and the graphs ---- */
+var AXLE_EV_CACHE_ = null;
+/** Saved events with when the app first saw them (announced): [{ start, end, kind, optedOut, firstSeen }]. Nothing without a token. Cached per run. */
+function axleEventsFull_() {
+  if (AXLE_EV_CACHE_) return AXLE_EV_CACHE_;
+  if (!prop_('AXLE_TOKEN')) return (AXLE_EV_CACHE_ = []);
+  var sh = sheet_('AxleEvents'), last = sh.getLastRow(), out = [];
+  if (last >= 2) out = sh.getRange(2, 1, last - 1, 6).getValues().map(function (r) { return { start: Number(r[0]), end: Number(r[1]), kind: String(r[2]), optedOut: String(r[3]) === 'yes', firstSeen: Number(r[5]) || Number(r[0]) }; })
+    .filter(function (e) { return isFinite(e.start) && isFinite(e.end) && e.end > e.start; });
+  return (AXLE_EV_CACHE_ = out);
+}
+/** Pure: the extra a kWh exported at ms earns (AXLE_PENCE inside an export event not opted out of, else 0). With refMs, only events already announced
+ *  by then count, so a replay never knows about an event before Axle announced it. */
+function axleBonusFrom_(evs) {
+  var ex = (evs || []).filter(function (e) { return e.kind === 'export' && !e.optedOut; });
+  return function (ms, refMs) {
+    for (var i = 0; i < ex.length; i++) { var e = ex[i]; if (ms >= e.start && ms < e.end && (refMs === undefined || refMs === null || refMs >= e.firstSeen)) return AXLE_PENCE; }
+    return 0;
+  };
+}
+function axleBonusFn_() { try { return axleBonusFrom_(axleEventsFull_()); } catch (e) { return function () { return 0; }; } }
+/** The event running at ms (Axle is running the battery), or null. */
+function axleActiveAt_(ms) { var e = null; try { axleEventsFull_().forEach(function (x) { if (!x.optedOut && ms >= x.start && ms < x.end) e = x; }); } catch (er) { e = null; } return e; }
+/** Events overlapping [a, b) for the graphs: [[start, end, kind, optedOut]]. */
+function axleBetween_(a, b) { try { return axleEventsFull_().filter(function (e) { return e.end > a && e.start < b; }).map(function (e) { return [e.start, e.end, e.kind, e.optedOut]; }); } catch (er) { return []; } }
+
 
 // ======== Day.gs ========
 /**
@@ -4639,8 +4683,9 @@ function getDay(key, dateStr) {
 }
 /** A day's picture with the Tapo plugs' hour-by-hour use beside it (for the 'What used power' chart). */
 function dayWithPlugs_(p) {
-  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph }); } } catch (e) { /* plugs are optional */ }
-  return p;
+  var ax = []; try { if (p && p.startMs) ax = axleBetween_(p.startMs, p.startMs + 25 * 3600e3); } catch (ea) { ax = []; }   // Axle events, for the shaded band
+  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph, axle: ax }); } } catch (e) { /* plugs are optional */ }
+  return p && p.date ? Object.assign({}, p, { axle: ax }) : p;
 }
 
 /** Owner only: throw away the saved picture of one day and rebuild it from the readings we hold now. Reads our own sheets only. */

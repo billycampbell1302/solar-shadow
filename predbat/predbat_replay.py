@@ -84,6 +84,18 @@ def hardware(pb, p):
     pb.soc_min = pb.reserve
 
 
+def export_active(lim):
+    """Predbat v9.12+ keeps each export limit as (mode, target, power): mode 0 (EXPORT_MODE_TARGET) is a forced export, the others are idle or
+    freeze. Older versions used a number: below 99 was an export (99 freeze, 100 idle)."""
+    if isinstance(lim, (tuple, list)):
+        try:
+            from const import EXPORT_MODE_TARGET
+        except Exception:
+            EXPORT_MODE_TARGET = 0
+        return lim[0] == EXPORT_MODE_TARGET
+    return lim < 99
+
+
 def plan_first_action(pb, horizon, soc, p, origin):
     """Ask Predbat's planner what to do now. Returns the battery AC power (kW, +charge) it wants this half hour."""
     n = len(horizon); minutes = n * 30
@@ -108,7 +120,7 @@ def plan_first_action(pb, horizon, soc, p, origin):
             return min(p["maxChargeKw"], (lim - soc) / (p["etaCharge"] * p["dt"])), "GRID_CHARGE"
     if p["exportEnabled"]:
         for win, lim in zip(pb.export_window_best, pb.export_limits_best):
-            if win["start"] < 30 and win["end"] > 0 and lim < 100:
+            if win["start"] < 30 and win["end"] > 0 and export_active(lim):
                 return -p["maxDischargeKw"], "EXPORT"
     return None, "SELF_USE"
 

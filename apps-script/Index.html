@@ -1080,6 +1080,11 @@
     var xt = (o.xTickIdx || []).map(function (i) { return { x: xs(i), label: o.x[i] }; });
     var y = axes(f, lo, hi, o.yFmt, xt, o.yTicks);
     if (o.shade) { var bw0 = f.iw / Math.max(1, n - 1) / 2, a0 = -1; for (var si0 = 0; si0 <= n; si0++) { var on = si0 < n && o.shade[si0]; if (on && a0 < 0) a0 = si0; if (!on && a0 >= 0) { f.s.appendChild(svg('rect', { x: xs(a0) - bw0, y: f.m.t, width: xs(si0 - 1) - xs(a0) + 2 * bw0, height: f.ih, fill: 'var(--perfect)', opacity: .12 })); a0 = -1; } } }
+    if (o.events && o.events.length) o.events.forEach(function (ev) {   // Axle grid events: a shaded band with a small label
+      var a1 = Math.max(0, ev[0]), b1 = Math.min(n - 1, ev[1]); if (b1 <= a1) return;
+      f.s.appendChild(svg('rect', { x: xs(a1), y: f.m.t, width: xs(b1) - xs(a1), height: f.ih, fill: 'var(--predbat)', opacity: ev[2] ? .07 : .18 }));
+      f.s.appendChild(svg('text', { x: xs(a1) + 3, y: f.m.t + 11, fill: 'var(--predbat)', 'font-size': 10.5 }, ev[2] ? 'Axle (opted out)' : 'Axle'));
+    });
     var ends = [];
     o.series.forEach(function (s, si) {
       var d = '', last = -1, started = false;
@@ -1185,6 +1190,8 @@
   }
 
   // Axle Energy grid events: the next one, and what the past ones earned (£1 per kWh exported, on top of Agile Outgoing)
+  // Axle events as chart bands: [[fromIdx, toIdx, optedOut]] for a chart whose point i is at startMs + i half hours
+  function axBands(list, startMs) { return (list || []).map(function (e) { return [(e[0] - startMs) / 1800e3, (e[1] - startMs) / 1800e3, !!e[3]]; }); }
   function renderAxle() {
     var A = D && D.axle, box = $('axleSec'); if (!box) return; clear(box); box.hidden = !A; if (!A) return;
     var tm = function (ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
@@ -1432,7 +1439,7 @@
     var n = 49, xl = [], i; for (i = 0; i < n; i++) xl.push(hhmm(T.startMs + i * 1800e3));
     var ser = keys.map(function (k) { var p = k === 'predbat' ? PB.pathPct : (T.paths[k === 'solis' ? 'actual' : k] || []); var v = []; for (i = 0; i < n; i++) v.push(p[i] === undefined ? null : p[i]); return { name: NAMES[k].replace(/ \(.*\)/, ''), color: C[k], values: v }; });
     legend($('todayLegend'), ser);
-    lineChart($('chToday'), { x: xl, series: ser, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: ($('chToday').clientWidth < 460 ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48]), right: 0, label: 'Battery level today for each way of running it' });
+    lineChart($('chToday'), { x: xl, series: ser, events: axBands(dayPack ? dayPack.axle : null, T.startMs), yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: ($('chToday').clientWidth < 460 ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48]), right: 0, label: 'Battery level today for each way of running it' });
     table($('tblToday'), ['Time'].concat(ser.map(function (s) { return s.name; })), xl.map(function (t, j) { return [t].concat(ser.map(function (s) { return s.values[j] === null ? '–' : fmt(s.values[j], 0) + '%'; })); }).filter(function (_, j) { return j % 2 === 0; }));
   }
 
@@ -2757,6 +2764,16 @@
   var helmSel = null;
   function helmDayCard(days, TP) {
     var card = el('div', { class: 'card', style: 'margin-top:14px' }), h2 = el('h2', { style: 'font-size:14px' }, 'What Helm would have done'); card.appendChild(h2);
+    try {   // the next Axle grid event, and how Helm's plan meets it (it values each kWh exported then at £1 on top of Agile)
+      var AX = D && D.axle && D.axle.next;
+      if (AX && !AX.optedOut) {
+        var hm = function (ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
+        var at = (D.plan || []).filter(function (r) { return r.t >= AX.start - 900e3 && r.t <= AX.start + 900e3; })[0], cap = D.capKwh || 16;
+        var txt = (AX.live ? 'Axle grid event on now, until ' + hm(AX.end) + ': Axle is running the battery and Helm stands aside.' : 'Next Axle grid event: ' + new Date(AX.start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }) + ' ' + hm(AX.start) + '–' + hm(AX.end) + '.')
+          + (!AX.live && AX.kind === 'export' ? (at && at.socKwh !== null && at.socKwh !== undefined ? ' Helm plans to have the battery at ' + Math.round(at.socKwh / cap * 100) + '% by then, to export through the event at £1/kWh plus the Agile price.' : ' Helm will plan to have the battery full by then; the event is beyond today\'s plan for now.') : '');
+        card.appendChild(el('div', { class: 'sub', style: 'margin:2px 0 8px;padding:8px 10px;border-left:3px solid var(--predbat)' }, txt));
+      }
+    } catch (eAX) { /* optional line */ }
     var seg = el('div', { class: 'helmdays', role: 'tablist', 'aria-label': 'Choose a day' }), cost = el('div', { class: 'helmcost' }), lg = el('div', { class: 'legend' }), ch = el('div', { class: 'chart' });
     var lg2 = el('div', { class: 'legend' }), ch2 = el('div', { class: 'chart helmprice' }), lg3 = el('div', { class: 'legend' }), ch3 = el('div', { class: 'chart' }), use = el('div', { class: 'sub', style: 'margin-top:4px' }), note = el('div', { class: 'sub', style: 'margin-top:8px' });
     if (!helmSel || !days.some(function (d) { return d.date === helmSel; })) helmSel = days[0].date;
@@ -2779,11 +2796,11 @@
         var ser = [{ name: 'Solis AI', color: C.solis, values: pick(ps.actual) }, { name: 'Helm', color: C.ours, values: pick(ps.ours) }, { name: 'Hindsight', color: C.perfect, values: pick(ps.perfect), dash: '4 4' }];
         legend(lg, ser);
         var narrow = ch.clientWidth < 460;
-        lineChart(ch, { x: xl, series: ser, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level on ' + d.label + ': Solis AI, Helm and hindsight' });
+        lineChart(ch, { x: xl, series: ser, events: axBands(P.axle, P.startMs), yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level on ' + d.label + ': Solis AI, Helm and hindsight' });
         solarChart(P, xl, narrow, false);
         var px = xl.slice(0, 48), ps2 = [{ name: 'Buy', color: 'var(--ink2)', values: pick(P.impP).slice(0, 48) }, { name: 'Sell', color: 'var(--warn)', values: pick(P.expP).slice(0, 48) }];
         legend(lg2, ps2);
-        lineChart(ch2, { h: 140, x: px, series: ps2, yMin: 0, yFmt: function (v) { return Math.round(v) + 'p'; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'Buy and sell prices on ' + d.label });
+        lineChart(ch2, { h: 140, x: px, series: ps2, events: axBands(P.axle, P.startMs), yMin: 0, yFmt: function (v) { return Math.round(v) + 'p'; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'Buy and sell prices on ' + d.label });
         var us = [{ name: 'Expected', color: 'var(--ours)', values: pick(P.loadFcKw).slice(0, 48), dash: '4 4' }, { name: 'Actual', color: 'var(--ink2)', values: pick(P.loadKw).slice(0, 48) }];
         legend(lg3, us);
         lineChart(ch3, { h: 150, x: px, series: us, yMin: 0, yFmt: function (v) { return (Math.round(v * 10) / 10) + ''; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'House use on ' + d.label + ': expected and actual' });
@@ -2831,11 +2848,11 @@
         var ser = [{ name: 'Solis AI', color: C.solis, values: act }, { name: 'Helm', color: C.ours, values: ours }];
         legend(lg, ser);
         var narrow = ch.clientWidth < 460;
-        lineChart(ch, { x: xl, series: ser, yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level today: Solis AI so far and Helm all day' });
+        lineChart(ch, { x: xl, series: ser, events: axBands(P.axle, P.startMs), yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100], yFmt: function (v) { return Math.round(v) + '%'; }, xTickIdx: narrow ? [0, 16, 32, 48] : [0, 8, 16, 24, 32, 40, 48], right: 0, label: 'Battery level today: Solis AI so far and Helm all day' });
         solarChart(P, xl, narrow, true);
         var px = xl.slice(0, 48), ps2 = [{ name: 'Buy', color: 'var(--ink2)', values: pick(P.impP).slice(0, 48) }, { name: 'Sell', color: 'var(--warn)', values: pick(P.expP).slice(0, 48) }];
         legend(lg2, ps2);
-        lineChart(ch2, { h: 140, x: px, series: ps2, yMin: 0, yFmt: function (v) { return Math.round(v) + 'p'; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'Buy and sell prices today' });
+        lineChart(ch2, { h: 140, x: px, series: ps2, events: axBands(P.axle, P.startMs), yMin: 0, yFmt: function (v) { return Math.round(v) + 'p'; }, xTickIdx: narrow ? [0, 16, 32, 47] : [0, 8, 16, 24, 32, 40, 47], right: 0, label: 'Buy and sell prices today' });
         var fc = pick(P.loadFcKw).slice(0, 48); sl.forEach(function (x) { var k = Math.round((x.t - P.startMs) / 1800e3); if (k >= 0 && k < 48) fc[k] = x.load; });
         var us = [{ name: 'Expected', color: 'var(--ours)', values: fc, dash: '4 4' }, { name: 'Actual so far', color: 'var(--ink2)', values: pick(P.loadKw).slice(0, 48) }];
         legend(lg3, us);
