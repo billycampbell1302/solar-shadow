@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '16ba7f5570', u = new URL(location.href);
+    var id = 'c5deb66a43', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -722,7 +722,7 @@
   #viewCar .cbar .ct span { position:absolute; top:-17px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--muted); white-space:nowrap; }
   #viewCar .split { display:flex; height:12px; border-radius:6px; overflow:hidden; margin:12px 0 6px; gap:2px; }
   #viewCar .split > div { height:100%; transform-origin:left; animation:shseg .5s ease both; }
-  #viewCar .nig, #viewCar .splitk i.nig { background:var(--solis); } #viewCar .day, #viewCar .splitk i.day { background:var(--crit); } #viewCar .sol, #viewCar .splitk i.sol { background:var(--warn); }
+  #viewCar .bat, #viewCar .splitk i.bat { background:var(--predbat); } #viewCar .nig, #viewCar .splitk i.nig { background:var(--solis); } #viewCar .day, #viewCar .splitk i.day { background:var(--crit); } #viewCar .sol, #viewCar .splitk i.sol { background:var(--warn); }
   #viewCar .splitk { display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--ink2); }
   #viewCar .splitk i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
   #viewCar .stp { display:inline-block; font-size:11.5px; font-weight:650; padding:2px 8px; border-radius:99px; }
@@ -2637,7 +2637,7 @@
     var out = $('carOut'); clear(out); $('carMsg').hidden = true; var C2 = CAR; if (!C2) return;
     if (!C2.enabled) { out.appendChild(el('div', { class: 'card shcard' }, 'The car advisor is switched off. Turn it on in Setup under "Electric cars" (CAR_ADVISOR).')); return; }
     function payCall(fn, arg, btn) { btn.disabled = true; gs(fn, [arg], function (r) { CAR = r; renderCar(); }, function (e) { btn.disabled = false; var m = $('carMsg'); m.hidden = false; m.textContent = 'Could not save: ' + e; }); }
-    function partLabel(x) { return x.k === 'solar' ? 'Spare solar' : Math.abs(x.rate - C2.nightP) < 0.06 ? 'Night rate' : 'Day rate'; }
+    function partLabel(x) { return x.k === 'solar' ? 'Spare solar' : x.k === 'battery' ? 'From Dad\'s battery (export price)' : Math.abs(x.rate - C2.nightP) < 0.06 ? 'Night rate' : 'Day rate'; }
     var r0 = (C2.plan || [])[0], top = el('div', { class: 'shtop' }); out.appendChild(top);
     // 1. each car
     C2.cars.forEach(function (c) {
@@ -2703,7 +2703,7 @@
       hc.appendChild(el('div', { class: 'sub' }, 'Since ' + dayLabel(Z.firstDay) + ': ' + fmt(totK, 1) + ' kWh, ' + pounds(totP) + ' · ' + pounds(Z.paidP) + ' paid, ' + pounds(Z.owedP) + ' owed.'));
       if ((Z.parts || []).length) {
         var pk = Z.parts.reduce(function (s, x) { return s + x.kwh; }, 0) || 1, sb = el('div', { class: 'split', role: 'img', 'aria-label': 'Where the charge came from' }), lg = el('div', { class: 'splitk' });
-        Z.parts.forEach(function (x, i) { var seg = el('div', { class: x.k === 'solar' ? 'sol' : (Math.abs(x.rate - C2.nightP) < 0.06 ? 'nig' : 'day') }); seg.style.width = (x.kwh / pk * 100) + '%'; seg.style.animationDelay = (i * 0.1) + 's'; sb.appendChild(seg);
+        Z.parts.forEach(function (x, i) { var seg = el('div', { class: x.k === 'solar' ? 'sol' : x.k === 'battery' ? 'bat' : (Math.abs(x.rate - C2.nightP) < 0.06 ? 'nig' : 'day') }); seg.style.width = (x.kwh / pk * 100) + '%'; seg.style.animationDelay = (i * 0.1) + 's'; sb.appendChild(seg);
           var li = el('span'); li.appendChild(el('i', { class: seg.className })); li.appendChild(document.createTextNode(partLabel(x) + ' ' + fmt(x.kwh, 1) + ' kWh × ' + fmt(x.rate, 1) + 'p = ' + pounds(x.p))); lg.appendChild(li); });
         hc.appendChild(sb); hc.appendChild(lg);
       }
@@ -2718,7 +2718,7 @@
         st.style.whiteSpace = 'normal'; tr.appendChild(st); tb.appendChild(tr);
       });
       hc.appendChild(tb);
-      hc.appendChild(el('div', { class: 'note' }, 'Grid kWh are priced at the rate in force that hour; an hour that crosses the start or end of the cheap window counts at the cheap rate, as the charger runs inside it. Spare solar is priced at the export rate Dad gives up. A paid day keeps the amount it was paid at.'));
+      hc.appendChild(el('div', { class: 'note' }, 'Grid kWh are priced at the rate in force that hour; an hour that crosses the start or end of the cheap window counts at the cheap rate, as the charger runs inside it. Spare solar is priced at the export rate Dad gives up. When Solis sells from Dad\'s battery while the car charges, the car takes that power before the meter and Octopus pays nothing, so it is priced at the export price then (or the import price if that is higher). A paid day keeps the amount it was paid at.'));
       out.appendChild(hc);
     }
     // 4. next 7 nights
@@ -2937,6 +2937,14 @@
       r.appendChild(bb);
     }
     rows.appendChild(r); box.appendChild(rows);
+    var SV = C2.saved;
+    if (SV && SV.since) {
+      var svRow = function (lbl, o) { return [lbl, fmt(o.kwh, o.kwh < 1 ? 2 : 1) + ' kWh · ' + gbp(o.p)]; };
+      var sbw = Object.keys(SV.standbyW || {}).map(function (n) { return n.replace(/ Summerhouse Plugs$/, '') + ' ' + SV.standbyW[n] + ' W'; }).join(', ');
+      box.appendChild(el('div', { class: 'k', style: 'margin-top:12px' }, 'Saved by switching off'));
+      shRows(box, [svRow('Today', SV.today), svRow('Last 7 days', SV.week), svRow('Since ' + new Date(SV.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), SV.all)]);
+      box.appendChild(el('div', { class: 'note' }, 'Standby power that was not used while the app had the plugs off' + (sbw ? ' (standby measured just before switching off: ' + sbw + ')' : '') + ', priced at the rate in force at the time.'));
+    }
     var hmTxt = function (v) { var hh = Math.floor(v), mm = Math.round((v - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
     var note = el('div', { class: 'note' }, C2.pending ? 'A switch or read is on its way (1–2 minutes).' : '');
     box.appendChild(el('div', { class: 'note' }, C2.auto ? 'Automatic: at any time they go off once ' + (typeof C2.idleW === 'object' ? C2.names.map(function (n) { return n + ' is under ' + (C2.idleW[n] !== undefined ? C2.idleW[n] : C2.idleW._) + ' W'; }).join(' and ') : 'both together draw under ' + C2.idleW + ' W') + ' for 30 minutes (nobody there), or sooner when they drop to standby just after the door opens. On working days they come on at ' + hmTxt(C2.onAt) + ', or earlier when the door opens. Friday 18:00 to Monday 06:00, and all day on bank holidays and days off, nothing switches them on, not even the door (the buttons still work); idle ones go off. A booked day in (calendar below) counts as a working day.' + (C2.idle && C2.idle.steps ? ' Last 30 minutes: ' + C2.idle.maxW + ' W at most.' : '') : 'Automatic switching is off (Settings, "Switch off when nobody is there"). The buttons still work.'));

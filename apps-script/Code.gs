@@ -1788,7 +1788,7 @@ function tick() {
   try { prof_('shNudge', summerhouseNudgeEarly_); } catch (en) { /* the heater is read later anyway */ }
   var r = prof_('reading', function () { return jobRun_('tick', tickBody_, function () { return Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0) === 0; }); });
   prof_('plugs', tapoCaptureSafe_); prof_('summerhouse', summerhouseSampleSafe_);   // plug copy first, so the heater plug check sees this reading's plugs
-   prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
+   prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); try { prof_('carBatt', carBattBackfill_); } catch (ecb) { /* one-off */ } try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
   profSave_();
   return r;
@@ -2049,6 +2049,7 @@ function scoreRange_(startMs, endMs) {
   var res = scoreWindow_(inp.act, fc.at, over, rest);
   if (res.error) return res;
   res.forecastCoverage = forecastCoverage_(fc, inp.act.slots);
+  res.carBatt = carBattOf_(inp.act.slots);
   res.hedgeUsed = inp.snaps.length ? inp.snaps.reduce(function (a, s) { return a + s.hedge; }, 0) / inp.snaps.length : null;
   res.exportEnabled = over.exportEnabled;
   return res;
@@ -2112,6 +2113,7 @@ function scoreDay_(dateStr) {
   SCORE_GAPS_ = !REPLAY_NO_GAPS_; try { res = scoreRange_(start, end); } finally { SCORE_GAPS_ = false; }
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   try { if (res.gaps) helmGapSave_(dateStr, res); } catch (eg) { /* the breakdown is optional */ }
+  try { if (res.carBatt) carBattSave_(dateStr, res.carBatt); } catch (ecb) { /* only for Billy's charging bill */ }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
   try { var hc = sh.getRange(1, DAILY_HEAD.length, 1, 1); if (String(hc.getValue()) !== DAILY_HEAD[DAILY_HEAD.length - 1]) hc.setValue(DAILY_HEAD[DAILY_HEAD.length - 1]); } catch (eh) { /* the heading is cosmetic */ }
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
@@ -2728,9 +2730,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '444';
-var BUILD_ID = '03b2d83adf';
-var BUILD_TIME = '2026-12-04 08:04 UTC';
+var BUILD_NO = '446';
+var BUILD_ID = '07e311d198';
+var BUILD_TIME = '2026-12-04 10:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7296,11 +7298,11 @@ function zappiParseHours_(j) {
 }
 
 /** Pure: cost of rows. priceFn(ms) -> {imp, exp} pence per kWh. Returns totals. */
-function zappiCost_(rows, priceFn) {
+function zappiCost_(rows, priceFn, battAt) {
   var t = { gridKwh: 0, solarKwh: 0, gridP: 0, solarP: 0 };
   rows.forEach(function (r) {
-    var ms = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), p = priceFn(ms);
-    t.gridKwh += r.boostKwh; t.solarKwh += r.divertKwh; t.gridP += r.boostKwh * p.imp; t.solarP += r.divertKwh * p.exp;
+    var ms = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), p = priceFn(ms), bs = zappiBattSplit_(r.boostKwh, ms, p.imp, battAt, priceFn);
+    t.gridKwh += r.boostKwh; t.solarKwh += r.divertKwh; t.gridP += bs.gridKwh * p.imp + bs.battP; t.solarP += r.divertKwh * p.exp;
   });
   t.totalP = t.gridP + t.solarP; t.kwh = t.gridKwh + t.solarKwh; return t;
 }
@@ -7364,13 +7366,28 @@ function zappiPaidMap_() {
   return out;
 }
 
-/** Pure: one entry per day from the hours, with paid and still-owed amounts. priceFn(ms) -> {imp, exp}. */
-function zappiLedger_(rows, priceFn, paid) {
+/**
+ * Pure: of an hour's grid-side charging (boost kWh), how much came out of Dad's house battery. The zappi is outside the inverter's grid sensor, so when
+ * Solis sells from the battery while the car charges, the car takes it and Octopus pays Dad nothing (4 Dec 2026, Billy: pay Dad the export price for it
+ * so he does not lose out). battAt(hourMs) -> [{ ms, kwh }] for the hour's half hours (what the inverter logged as export that went to the car).
+ * That part is priced at the higher of the export price then and the import price (Dad is never worse off than before); the rest at the import price.
+ */
+function zappiBattSplit_(boostKwh, hourMs, imp, battAt, priceFn) {
+  var out = { gridKwh: boostKwh, battKwh: 0, battP: 0 }; if (typeof battAt !== 'function' || !(boostKwh > 0)) return out;
+  var hs = battAt(hourMs) || [], tot = 0; hs.forEach(function (x) { tot += Math.max(0, x.kwh || 0); }); if (tot <= 1e-6) return out;
+  var take = Math.min(boostKwh, tot);
+  hs.forEach(function (x) { var k = take * Math.max(0, x.kwh || 0) / tot; if (k <= 0) return; var e = Number(priceFn(x.ms).exp); out.battKwh += k; out.battP += k * Math.max(imp, isFinite(e) ? e : imp); });
+  out.gridKwh = boostKwh - out.battKwh; return out;
+}
+
+/** Pure: one entry per day from the hours, with paid and still-owed amounts. priceFn(ms) -> {imp, exp}. battAt as zappiBattSplit_ (optional). */
+function zappiLedger_(rows, priceFn, paid, battAt) {
   var days = {};
-  function add(d, k, rate, kwh) { if (kwh <= 0) return; var key = k + '|' + (Math.round(rate * 10) / 10), o = d.parts[key] = d.parts[key] || { k: k, rate: Math.round(rate * 10) / 10, kwh: 0, p: 0 }; o.kwh += kwh; o.p += kwh * rate; }
+  function add(d, k, rate, kwh, pence) { if (kwh <= 0) return; var key = k === 'battery' ? k : k + '|' + (Math.round(rate * 10) / 10), o = d.parts[key] = d.parts[key] || { k: k, rate: Math.round(rate * 10) / 10, kwh: 0, p: 0 }; o.kwh += kwh; o.p += pence === undefined ? kwh * rate : pence; if (k === 'battery') o.rate = Math.round(o.p / o.kwh * 10) / 10; }
   rows.forEach(function (r) {
     var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0, parts: {} }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), pr = priceFn(m);
-    d.kwh += r.boostKwh + r.divertKwh; d.p += r.boostKwh * pr.imp + r.divertKwh * pr.exp; add(d, 'grid', pr.imp, r.boostKwh); add(d, 'solar', pr.exp, r.divertKwh);
+    var bs = zappiBattSplit_(r.boostKwh, m, pr.imp, battAt, priceFn);
+    d.kwh += r.boostKwh + r.divertKwh; d.p += bs.gridKwh * pr.imp + bs.battP + r.divertKwh * pr.exp; add(d, 'grid', pr.imp, bs.gridKwh); add(d, 'battery', 0, bs.battKwh, bs.battP); add(d, 'solar', pr.exp, r.divertKwh);
   });
   return Object.keys(days).sort().map(function (k) {
     var d = days[k], pd = paid && paid[k] ? paid[k] : { kwh: 0, p: 0, t: 0 }, owedKwh = Math.max(0, d.kwh - pd.kwh), owedP = Math.max(0, d.p - pd.p);
@@ -7383,8 +7400,8 @@ function zappiLedger_(rows, priceFn, paid) {
 /** Pure: add up the parts of several ledger days into one breakdown (same kind and rate together). */
 function zappiPartsTotal_(ledger) {
   var m = {};
-  ledger.forEach(function (d) { (d.parts || []).forEach(function (x) { var key = x.k + '|' + x.rate, o = m[key] = m[key] || { k: x.k, rate: x.rate, kwh: 0, p: 0 }; o.kwh += x.kwh; o.p += x.p; }); });
-  return Object.keys(m).map(function (k) { var o = m[k]; return { k: o.k, rate: o.rate, kwh: round_(o.kwh, 1), p: Math.round(o.p) }; }).sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.rate - b.rate; });
+  ledger.forEach(function (d) { (d.parts || []).forEach(function (x) { var key = x.k === 'battery' ? x.k : x.k + '|' + x.rate, o = m[key] = m[key] || { k: x.k, rate: x.rate, kwh: 0, p: 0 }; o.kwh += x.kwh; o.p += x.p; }); });
+  return Object.keys(m).map(function (k) { var o = m[k]; return { k: o.k, rate: o.k === 'battery' && o.kwh > 0 ? Math.round(o.p / o.kwh * 10) / 10 : o.rate, kwh: round_(o.kwh, 1), p: Math.round(o.p) }; }).sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.rate - b.rate; });
 }
 
 /** The charging for the Cars tab: last 7 days, plus every stored day with what is paid and what is owed. null when nothing is stored. */
@@ -7394,9 +7411,10 @@ function zappiWeek_(now) {
   // The Zappi reports whole hours. An hour that crosses the start or end of a cheap window (00:30 on Go) is priced at the cheaper half, because the charger runs inside the window.
   var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, ms) }; };
   var rows = all.filter(function (r) { return r.date >= from; }); if (!rows.length) rows = all.slice(-24);
-  var t = zappiCost_(rows, priceFn), ledger = zappiLedger_(all, priceFn, zappiPaidMap_()), owedP = 0, owedKwh = 0, paidP = 0, paidKwh = 0;
+  var battAt = null; try { battAt = carBattAt_(); } catch (eb) { battAt = null; }
+  var t = zappiCost_(rows, priceFn, battAt), ledger = zappiLedger_(all, priceFn, zappiPaidMap_(), battAt), owedP = 0, owedKwh = 0, paidP = 0, paidKwh = 0;
   ledger.forEach(function (d) { owedP += d.owedP; owedKwh += d.owedKwh; paidP += d.paidP; paidKwh += Math.min(d.paidKwh, d.kwh); });
-  var wk = zappiLedger_(rows, priceFn, null);
+  var wk = zappiLedger_(rows, priceFn, null, battAt);
   return { car: String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', kwh: round_(t.kwh, 1), gridKwh: round_(t.gridKwh, 1), solarKwh: round_(t.solarKwh, 1), gridP: Math.round(t.gridP), solarP: Math.round(t.solarP), totalP: Math.round(t.totalP), from: from,
     days: wk.map(function (d) { return [d.date, d.kwh, d.p]; }), ledger: ledger, owedP: owedP, owedKwh: round_(owedKwh, 1), paidP: paidP, paidKwh: round_(paidKwh, 1), firstDay: ledger.length ? ledger[0].date : null, parts: zappiPartsTotal_(ledger), allKwh: round_(owedKwh + paidKwh, 1) };
 }
@@ -7561,6 +7579,41 @@ function carPlan_(nowMs) {
     } catch (et) { need = null; }
     return carPlanFrom_(rows, parseJson_(P.getProperty('ZAPPI_STATUS'), null), nowMs, hf, need);
   } catch (e) { return null; }
+}
+
+
+/* Car charging that came out of Dad's house battery, per half hour (the inverter logged it as export; carOutsideCt_ moves it to toCarKwh).
+ * Saved when a day is scored, in the CarFromBattery tab: date, day start (ms), 48 kWh as JSON. */
+function carBattOf_(slots) {
+  var any = false, kwh = (slots || []).map(function (s) { var v = Math.round((s.toCarKwh || 0) * 1000) / 1000; if (v > 0) any = true; return [s.t, v]; });
+  return any ? kwh.filter(function (x) { return x[1] > 0; }) : null;
+}
+function carBattSave_(dateStr, pairs) {
+  var sh = sheet_('CarFromBattery'); if (sh.getLastRow() === 0) sh.appendRow(['date', 'slots_json']);
+  var last = sh.getLastRow(), at = -1;
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).replace(/^'/, '') === dateStr) at = i + 2; });
+  var row = ["'" + dateStr, JSON.stringify(pairs || [])];
+  if (at > 0) sh.getRange(at, 1, 1, 2).setValues([row]); else sh.appendRow(row);
+}
+/** hourMs -> [{ ms, kwh }] from the CarFromBattery tab (all days). */
+function carBattAt_() {
+  var sh = sheet_('CarFromBattery'), last = sh.getLastRow(), byHour = {};
+  if (last >= 2) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
+    (parseJson_(r[1], []) || []).forEach(function (x) { var h = Math.floor(Number(x[0]) / 3600e3) * 3600e3; (byHour[h] = byHour[h] || []).push({ ms: Number(x[0]), kwh: Number(x[1]) || 0 }); });
+  });
+  return function (hourMs) { return byHour[hourMs] || []; };
+}
+/** One-off, one day per reading: the days already scored before this was saved (the car's charging nights from late November). */
+function carBattBackfill_() {
+  var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('CARBATT_FILL'), null); if (st && st.done) return;
+  if (!st) {
+    var days = {}; zappiRowsAll_().forEach(function (r) { if (r.boostKwh > 0.05) days[r.date] = 1; });
+    var today = localDate_(new Date().getTime()); st = { todo: Object.keys(days).filter(function (d) { return d < today; }).sort(), done: false };
+  }
+  var d = st.todo.shift();
+  if (d) { st.n = (st.n || 0) + 1; try { var start = dayStartMs_(d), inp = dayInputs_(start, nextDayStartMs_(start)), cb = carBattOf_(inp.act.slots); carBattSave_(d, cb || []); } catch (e) { log_('WARN', 'Car from battery ' + d + ': ' + String(e.message).slice(0, 100)); } }
+  if (!st.todo.length) { st.done = true; if (st.n) log_('INFO', 'Billy\'s charging: the nights the car took power from Dad\'s battery are now priced at the export price.'); }
+  p.setProperty('CARBATT_FILL', JSON.stringify(st));
 }
 
 
@@ -7928,6 +7981,10 @@ function plugPowerDay_(ds) {
 
 /** Pure: an hour's kWh split between its two half hours by when the plug drew power (12 five-minute watts, null where not read).
  *  Each half's readings are scaled up for any missing ones; with no readings in a half, or no power at all, it is split evenly. */
+/** The twelve 5-minute readings that make up hour h of a 288-reading day, in order 00-05 ... 55-60. Tapo stamps each 5-minute reading with
+ *  the time it ENDS (checked 4 Dec 2026: the heater switched on at 00:30 shows from the 00:35 reading and off at 05:30 from the 05:35 one), so
+ *  stored index i covers the 5 minutes before it: hour h is indices h*12+1 .. h*12+12 (the last one of the day belongs to the next date). */
+function plugHourSlots_(pw, h) { return pw ? pw.slice(h * 12 + 1, h * 12 + 13) : null; }
 function plugHalfSplit_(e, ws) {
   if (!ws || !ws.length) return [e / 2, e / 2];
   var w = [0, 0], n = [0, 0];
@@ -7941,7 +7998,7 @@ function plugHalfSplit_(e, ws) {
  *  power where it was read (pw = 288 watts), else evenly. rateAt(ms) -> p/kWh. */
 function plugValue_(hours, startMs, rateAt, nightP, pw) {
   var v = 0, cheap = 0, kwh = 0;
-  (hours || []).forEach(function (e, h) { if (!(e > 0)) return; kwh += e; var sp = plugHalfSplit_(e, pw ? pw.slice(h * 12, h * 12 + 12) : null);
+  (hours || []).forEach(function (e, h) { if (!(e > 0)) return; kwh += e; var sp = plugHalfSplit_(e, plugHourSlots_(pw, h));
     for (var q = 0; q < 2; q++) { var r = rateAt(startMs + (h * 2 + q) * 1800e3); v += sp[q] * r; if (r <= nightP + 0.01) cheap += sp[q]; } });
   return { kwh: Math.round(kwh * 100) / 100, valueP: Math.round(v * 10) / 10, cheapKwh: Math.round(cheap * 100) / 100 };
 }
@@ -8136,13 +8193,49 @@ function plugSwitch(key, name, on) {
   return { asked: true, names: names, on: want };
 }
 
+/**
+ * Pure: what switching the desk plugs off automatically has saved. log = [[ms, 'Plug A, Plug B', 'on'|'off', why]] (oldest first); only the automatic
+ * "nobody there" switch-offs count. pw = { plug: { ms: W } } five-minute power. For each plug: its standby is the average of its readings in the 30 minutes
+ * before the switch-off (2 W or more), and each 5 minutes after it counts as saved while the plug reads under 2 W (off), until it reads more (switched on
+ * again, by the door, the 08:00 rule or a button), the next "on" in the log, or now. Priced at the import rate in force then (rateAt(ms) p/kWh).
+ * Returns { today, week, all: { kwh, p }, since, standbyW: { plug: W } }.
+ */
+function plugStandbySaved_(log, pw, names, nowMs, todayStartMs, rateAt) {
+  var out = { today: { kwh: 0, p: 0 }, week: { kwh: 0, p: 0 }, all: { kwh: 0, p: 0 }, since: null, standbyW: {} }, wk = nowMs - 7 * 86400e3, STEP = 300000;
+  (log || []).forEach(function (r, i) {
+    if (r[2] !== 'off' || !/^nobody there/i.test(String(r[3] || ''))) return;
+    var t = Number(r[0]), end = nowMs;
+    for (var j = i + 1; j < log.length; j++) if (log[j][2] === 'on') { end = Number(log[j][0]); break; }
+    String(r[1] || '').split(',').map(function (x) { return x.trim(); }).filter(function (n) { return names.indexOf(n) >= 0; }).forEach(function (n) {
+      var P = pw[n] || {}, sum = 0, cnt = 0, s;
+      for (s = Math.floor(t / STEP) * STEP; s > t - 30 * 60e3; s -= STEP) { var v = P[s]; if (v !== undefined && v !== null && Number(v) >= 2) { sum += Number(v); cnt++; } }
+      if (!cnt) return;
+      var w = sum / cnt; out.standbyW[n] = Math.round(w);
+      for (s = Math.floor(t / STEP) * STEP + STEP; s <= end; s += STEP) {
+        var v2 = P[s]; if (v2 !== undefined && v2 !== null && Number(v2) >= 2) break;   // on again
+        var k = w / 1000 / 12, pp = k * (Number(rateAt(s - STEP / 2)) || 0);
+        out.all.kwh += k; out.all.p += pp; if (s >= wk) { out.week.kwh += k; out.week.p += pp; } if (s >= todayStartMs) { out.today.kwh += k; out.today.p += pp; }
+        if (out.since === null || t < out.since) out.since = t;
+      }
+    });
+  });
+  ['today', 'week', 'all'].forEach(function (k) { out[k].kwh = Math.round(out[k].kwh * 100) / 100; out[k].p = Math.round(out[k].p * 10) / 10; });
+  return out;
+}
+
 /** For the Summerhouse page: the switched plugs now, the rules, and what was done lately. */
 function plugCtlView_() {
   var cfg = plugCtlCfg_(); if (!cfg.names.length) return null;
   var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('TAPO_STATE'), { made: 0, plugs: {}, control: [] }), now = new Date().getTime();
   var idl = null; try { idl = plugIdle_(plugPowerSince_(st.made - (PLUG_IDLE_MIN + 10) * 60e3), cfg.names, st.made, cfg.idleW); } catch (e) { idl = null; }
   var log = []; try { log = tailRows_('PlugControl', 5, 12).map(function (r) { return [r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), r[1], r[2], r[3]]; }); } catch (e2) { log = []; }
-  return { names: cfg.names, auto: cfg.auto, onAt: cfg.onAt, offFrom: cfg.offFrom, idleW: cfg.idleW, readAt: st.made, plugs: cfg.names.map(function (n) { var q = st.plugs[n] || {}; return { name: n, on: q.on === undefined ? null : q.on, w: q.w === undefined ? null : q.w }; }),
+  var saved = null;
+  try {
+    var allLog = tailRows_('PlugControl', 5, 600).map(function (r) { return [r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(), r[1], r[2], r[3]]; }).filter(function (r) { return isFinite(r[0]); }).sort(function (a, b) { return a[0] - b[0]; });
+    var firstOff = allLog.filter(function (r) { return r[2] === 'off' && /^nobody there/i.test(String(r[3] || '')); })[0];
+    if (firstOff) saved = plugStandbySaved_(allLog, plugPowerSince_(Math.max(firstOff[0], now - 45 * 86400e3) - 40 * 60e3), cfg.names, now, dayStartMs_(localDate_(now)), function (ms) { return importRate_(new Date(ms)); });
+  } catch (esv) { saved = null; }
+  return { names: cfg.names, auto: cfg.auto, onAt: cfg.onAt, offFrom: cfg.offFrom, idleW: cfg.idleW, readAt: st.made, saved: saved, plugs: cfg.names.map(function (n) { var q = st.plugs[n] || {}; return { name: n, on: q.on === undefined ? null : q.on, w: q.w === undefined ? null : q.w }; }),
     idle: idl, log: log, results: (st.control || []).slice(-6), owner: isOwner_(), pending: now - Number(p.getProperty('PLUG_ASK_AT') || 0) < 4 * 60e3,
     fast: { on: /^https:/.test(prop_('ALEXA_ON_URL', '')), off: /^https:/.test(prop_('ALEXA_OFF_URL', '')), last: parseJson_(p.getProperty('PLUG_FAST'), null) },
     presence: { at: Number(p.getProperty('PRESENCE_AT') || 0) || null, src: p.getProperty('PRESENCE_SRC') || null, motionAt: Number(p.getProperty('MOTION_AT') || 0) || null } };
@@ -8400,7 +8493,7 @@ function shEstScaleFrom_(days) {
 function shHeaterDay_(hk, pw, onW) {
   var on = onW || 200, night = 0, day = 0, heatH = 0, exact = true;
   for (var h = 0; h < 24; h++) {
-    var e = Number(hk && hk[h]) || 0, ws = pw ? pw.slice(h * 12, h * 12 + 12) : null;
+    var e = Number(hk && hk[h]) || 0, ws = plugHourSlots_(pw, h);
     var full = !!ws && ws.length === 12 && ws.every(function (v) { return v !== null && v !== undefined && !isNaN(Number(v)); });
     if (full) {
       var tot = ws.reduce(function (a, b) { return a + Number(b); }, 0);
