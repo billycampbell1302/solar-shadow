@@ -2730,9 +2730,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '447';
-var BUILD_ID = '4a4d0b332e';
-var BUILD_TIME = '2026-12-04 12:49 UTC';
+var BUILD_NO = '448';
+var BUILD_ID = '588909cb02';
+var BUILD_TIME = '2026-12-04 13:03 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4426,6 +4426,25 @@ function axleView_() {
   }
   out.kwh = Math.round(out.kwh * 100) / 100;
   return out;
+}
+
+/** Settings button: ask Axle now and show what came back (never the token). Saves any event, as the regular check does. */
+function axleTest() {
+  var tok = prop_('AXLE_TOKEN'); if (!tok) return 'No Axle token saved yet. Paste it into "Axle Energy token" (Axle Energy grid events) and save, then press this again.';
+  var t0 = new Date().getTime(), r = UrlFetchApp.fetch(AXLE_URL, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }), code = r.getResponseCode(), ms = new Date().getTime() - t0;
+  var txt = String(r.getContentText() || '').split(tok).join('[hidden]'), lines = ['Axle answered HTTP ' + code + ' in ' + ms + ' ms.'];
+  if (code === 401 || code === 403) return lines.concat(['The token was refused. Copy it again from the Axle portal (Home Assistant section) into Settings, with no spaces before or after it.']).join('\n');
+  if (code !== 200 && code !== 204) return lines.concat(['Answer: ' + txt.slice(0, 300)]).join('\n');
+  lines.push('Raw answer: ' + (txt ? txt.slice(0, 400) : '(empty: no event planned)'));
+  var ev = axleParse_(txt ? parseJson_(txt, null) : null), f = function (x) { return Utilities.formatDate(new Date(x), CONFIG.tz, 'EEE d MMM HH:mm'); };
+  var p = PropertiesService.getScriptProperties();
+  if (ev) { axleSave_(ev, t0); lines.push('Event: ' + f(ev.start) + ' to ' + Utilities.formatDate(new Date(ev.end), CONFIG.tz, 'HH:mm') + ', ' + ev.kind + (ev.optedOut ? ', you have opted out' : '') + '.'); }
+  else lines.push('No event planned right now. That is normal: Axle has 3-6 a month and announces each one about a day ahead.');
+  if (p.getProperty('AXLE_OK') === null) log_('INFO', 'Axle connected (test button).');
+  p.deleteProperty('AXLE_ERR'); p.setProperty('AXLE_OK', String(t0)); p.setProperty('AXLE_AT', String(t0)); p.setProperty('AXLE_EVENT', JSON.stringify(ev));
+  var evs = axleEvents_(); lines.push('Events saved so far: ' + evs.length + (evs.length ? ' (latest ' + f(evs[evs.length - 1].start) + ')' : '') + '. The Overview card updates within about 7 minutes.');
+  try { cacheDropBig_('dash'); } catch (ec) { /* the card catches up on its own */ }
+  return lines.join('\n');
 }
 
 
@@ -9608,6 +9627,7 @@ var SETUP_ACTIONS = {
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
   washerTest: { label: 'Test the washing machine', help: 'With no login saved yet, checks Candy\'s sign-in and the simply-Fi service answer. With the login, signs in to Candy simply-Fi, finds the washer and reads its state, phase and time left. Read only: it never starts, stops or changes the machine. Once it works the washer is read every 10 minutes.' },
   tapoTest: { label: 'Read the Tapo plugs', help: 'Shows the latest plug readings (power now, energy today) that GitHub saved, and asks GitHub for a fresh read if they are old. Read only: never switches a plug. The Tapo login lives only in the GitHub repo\'s Actions secrets.' },
+  axleTest: { label: 'Test the Axle connection', help: 'Asks Axle for the grid event schedule now and shows exactly what came back: the answer, the event it found (if any) and the events saved so far. Read only.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
   tessieNow: { label: 'Read the cars now (Tessie)', help: 'Reads each car\'s battery % and odometer from Tessie right now, saves them to the car log, and shows what came back or what went wrong.' },
   swapStrings: { label: 'Swap east and west panel strings', help: 'Only if the Solar tab says the strings look swapped. Treats the inverter\'s first string as the other roof and swaps the saved roof readings to match, so the forecast learns the right roof. Press again to undo.' },
@@ -9695,6 +9715,7 @@ function runSetupAction(name) {
     else if (name === 'solisHistoryLoad') res = solisHistoryLoad();
     else if (name === 'tapoTest') res = tapoTest();
     else if (name === 'washerTest') res = washerTest();
+    else if (name === 'axleTest') res = axleTest();
     else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
@@ -9712,7 +9733,7 @@ function runSetupAction(name) {
     else if (name === 'installTriggers') { installTriggers(); res = 'Schedule started: ' + ScriptApp.getProjectTriggers().length + ' timers.'; }
   } catch (e) {
     var msg = String(e && e.message ? e.message : e);
-    ['SOLIS_KEY_SECRET', 'SOLIS_KEY_ID', 'OCTOPUS_API_KEY', 'SOLCAST_API_KEY', 'GITHUB_TOKEN', 'TUYA_USER_CODE'].forEach(function (k) { var sv = prop_(k); if (sv && sv.length > 3) msg = msg.split(sv).join('[hidden]'); });
+    ['SOLIS_KEY_SECRET', 'SOLIS_KEY_ID', 'OCTOPUS_API_KEY', 'SOLCAST_API_KEY', 'GITHUB_TOKEN', 'TUYA_USER_CODE', 'AXLE_TOKEN'].forEach(function (k) { var sv = prop_(k); if (sv && sv.length > 3) msg = msg.split(sv).join('[hidden]'); });
     return { ok: false, name: name, message: msg.slice(0, 300) };
   }
   return { ok: true, name: name, result: res, ms: new Date().getTime() - t0 };
