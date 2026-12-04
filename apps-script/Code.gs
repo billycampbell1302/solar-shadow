@@ -2159,17 +2159,29 @@ function scoreMissingDays_() {
 }
 
 function dailyChecksBody_() {
-  try { scoreMissingDays_(); } catch (e0) { log_('WARN', 'score missing: ' + String(e0.message).slice(0, 120)); }
-  try { if (ghConfigured_()) { pullPredbat(); pushPredbatInputs(); } } catch (ep) { log_('WARN', 'Predbat collect: ' + String(ep.message).slice(0, 120)); }
-  try { loadBiasUpdate_(); } catch (elb) { log_('WARN', 'evening correction: ' + String(elb.message).slice(0, 120)); }
-  try { reconcile(); } catch (e) { log_('WARN', 'reconcile: ' + e.message); }
-  try { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); } catch (e) { log_('WARN', 'octopus days: ' + e.message); }
-  try { if (prop_('OCTOPUS_API_KEY')) octopusExportLoad(); } catch (e6) { log_('WARN', 'octopus export: ' + String(e6.message).slice(0, 150)); }
-  try { checkRates(); } catch (e2) { log_('WARN', 'checkRates: ' + e2.message); }
-  try { blendLearn_(); } catch (e5) { log_('WARN', 'blend: ' + String(e5.message).slice(0, 120)); }
-  try { archiveDays_(); } catch (e4) { log_('WARN', 'archive: ' + String(e4.message).slice(0, 120)); }
-  try { captureWeatherActual_(); } catch (e3) { log_('WARN', 'weather actual: ' + String(e3.message).slice(0, 120)); }
-  PropertiesService.getScriptProperties().setProperty('DAILY_OK', localDate_(new Date().getTime()));
+  // each step is timed, and how far it got is saved after every step, so a run that Google stops at its 6-minute limit still says where it stopped
+  var p = PropertiesService.getScriptProperties(), prev = parseJson_(p.getProperty('DAILY_PROGRESS'), null), t0 = new Date().getTime(), done = [];
+  if (prev && !prev.fin && p.getProperty('DAILY_PREV_SAID') !== String(prev.t)) { p.setProperty('DAILY_PREV_SAID', String(prev.t)); log_('WARN', 'Daily job: the run at ' + Utilities.formatDate(new Date(prev.t), CONFIG.tz, 'HH:mm') + ' was stopped by Google after: ' + (prev.done.join(', ') || 'nothing') + ' (it then ran out of time)'); }
+  function step(name, fn) {
+    var a = new Date().getTime(), r = '';
+    try { r = fn(); } catch (e) { r = 'failed: ' + String(e && e.message ? e.message : e).slice(0, 100); log_('WARN', name + ': ' + r); }
+    done.push(name + ' ' + Math.round((new Date().getTime() - a) / 1000) + 's' + (typeof r === 'string' && r ? ' (' + r.slice(0, 80) + ')' : ''));
+    p.setProperty('DAILY_PROGRESS', JSON.stringify({ t: t0, done: done, fin: false }));
+  }
+  step('score missing', function () { return 'scored ' + scoreMissingDays_(); });
+  step('evening correction', function () { loadBiasUpdate_(); });
+  step('reconcile', function () { reconcile(); });
+  step('octopus days', function () { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); });
+  step('octopus export', function () { if (prop_('OCTOPUS_API_KEY')) octopusExportLoad(); });
+  step('rates', function () { checkRates(); });
+  step('blend', function () { blendLearn_(); });
+  step('archive', function () { archiveDays_(); });
+  step('weather actual', function () { captureWeatherActual_(); });
+  step('predbat collect', function () { return ghConfigured_() ? pullPredbat() : 'GitHub not set up'; });   // last: the slowest and least important
+  step('predbat send', function () { return ghConfigured_() ? pushPredbatInputs() : ''; });
+  p.setProperty('DAILY_PROGRESS', JSON.stringify({ t: t0, done: done, fin: true }));
+  log_('INFO', 'Daily job done in ' + Math.round((new Date().getTime() - t0) / 1000) + 's: ' + done.join(', '));
+  p.setProperty('DAILY_OK', localDate_(new Date().getTime()));
 }
 
 /** The morning job can fail when Google is busy ("Too many simultaneous invocations"), and then nothing (archive copy, Octopus days, rates, blend
@@ -2640,16 +2652,20 @@ function pushPredbatInputs() {
   var sent = 0, rows = lastRows_('Daily', DAILY_HEAD.length, 0), sp = PropertiesService.getScriptProperties(), pushed = parseJson_(sp.getProperty('PRED_ETA_SENT'), {});
   var iEta = DAILY_HEAD.indexOf('eta_cal'), cutoff = localDate_(new Date().getTime() - 10 * 86400e3);
   // a day is sent when Predbat has never had it, or when it was sent on a different efficiency (the day was recalibrated, so Predbat must be replayed on the same machine)
+  var why = [], t0 = new Date().getTime(), stop = false;
   rows.slice().reverse().forEach(function (r) {
     var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), eta = Number(r[iEta]);
-    if (sent >= 3 || r[1] !== 'ok' || d < cutoff || !(eta > 0) || Math.abs((pushed[d] || -1) - eta) < 0.0005) return;
+    if (sent >= 3 || stop || d < cutoff || Math.abs((pushed[d] || -1) - eta) < 0.0005) return;
+    if (r[1] !== 'ok') { why.push(d.slice(5) + ' ' + r[1]); return; }
+    if (!(eta > 0)) { why.push(d.slice(5) + ' no eta'); return; }
+    if (new Date().getTime() - t0 > 90e3) { why.push('stopped for time'); stop = true; return; }
     var inp = predbatInputs_(d);
-    if (!inp) return;
+    if (!inp) { why.push(d.slice(5) + ' no SoC at the day ends'); return; }
     ghWriteJson_('inbox/' + d + '.json', inp, 'Predbat input ' + d, true);
     pushed[d] = eta; sent++;
   });
   sp.setProperty('PRED_ETA_SENT', JSON.stringify(pushed));
-  return 'sent ' + sent;
+  return 'sent ' + sent + (why.length ? '; ' + why.join(', ') : '');
 }
 
 /** Collect finished Predbat replays into the Predbat sheet, costing them exactly as the other runs are costed. */
@@ -2712,9 +2728,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '443';
-var BUILD_ID = '6a58ae9872';
-var BUILD_TIME = '2026-12-03 22:56 UTC';
+var BUILD_NO = '444';
+var BUILD_ID = '03b2d83adf';
+var BUILD_TIME = '2026-12-04 08:04 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
