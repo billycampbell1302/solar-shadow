@@ -34,3 +34,5 @@ Rule: a figure is worked out in ONE place. Everything else reads or sums it. If 
 - Car charging cost (Zappi.gs): kWh and hour come from the Zappi via myenergi (read only, hourly); grid kWh priced at the import rate in force, spare-solar kWh at the export rate. Which car is set by ZAPPI_CAR.
 
 - Solar forecast (Forecast.gs, Learn.gs roofFactor_): each roof is its own model corrected only from its own string readings; the whole-system forecast is east + west added up, with no whole-system correction. Orientation fitting, sun-position shading and Hay-Davies transposition are planned, not built.
+
+- Solis 5-minute day copies (SolisDays.gs `solis5ArchiveIfDue_`): one read-only inverterDay call per finished day, saved to `archive/solis5/<date>.json` (both strings, AC power, battery, grid, load, state, limits). Yesterday after 01:30, then back to ARCHIVE_FIRST; max one call every 20 min and 12 a day. Read by the separate Solar-Model engine, which makes no Solis calls itself.
