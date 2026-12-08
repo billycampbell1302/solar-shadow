@@ -2747,9 +2747,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '453';
-var BUILD_ID = 'c5a7e1d453';
-var BUILD_TIME = '2026-12-08 12:58 UTC';
+var BUILD_NO = '454';
+var BUILD_ID = 'c5a7e1d454';
+var BUILD_TIME = '2026-12-08 13:05 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9817,7 +9817,7 @@ function restoreHistoryRun() {
  * Each record keeps both panel strings (pow1/pow2, volts, amps), AC power, battery, grid, load, inverter state and limits.
  */
 var SOLIS5_DAILY_CAP = 12, SOLIS5_GAP_MS = 20 * 60e3;
-var SOLIS5_KEEP = /^(dataTimestamp|timeStr|dataTimeStr|pow\d+|uPv\d+|iPv\d+|pac|state|stateExceptionFlag|currentState|inverterTemperature|eToday|batteryCapacitySoc|batteryPower|pSum|psum|familyLoadPower|totalLoadPower|gridPurchasedTodayEnergy|gridSellTodayEnergy|[a-zA-Z]*[Ll]imit[a-zA-Z]*)(Str|Pec)?$/;
+var SOLIS5_KEEP = /^(dataTimestamp|timeStr|dataTimeStr|pow[12]|uPv[12]|iPv[12]|pac|state|stateExceptionFlag|currentState|inverterTemperature|eToday|batteryCapacitySoc|batteryPower|pSum|psum|familyLoadPower|totalLoadPower|gridPurchasedTodayEnergy|gridSellTodayEnergy|[a-zA-Z]*[Ll]imit[a-zA-Z]*)(Str|Pec)?$/;
 
 /** Pure: keep only the fields the solar model needs from one record. */
 function solis5Trim_(r) {
