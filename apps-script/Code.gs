@@ -2747,9 +2747,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '452';
-var BUILD_ID = 'c5a7e1d452';
-var BUILD_TIME = '2026-12-08 12:45 UTC';
+var BUILD_NO = '453';
+var BUILD_ID = 'c5a7e1d453';
+var BUILD_TIME = '2026-12-08 12:58 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -2780,7 +2780,7 @@ function getAppVersion() {
  * being predicted (day-ahead = last forecast made before midnight; "3 h ahead" = last made 3 h before each half hour).
  * Fairness note: our Open-Meteo forecast already includes our learned correction for Dad's panels; Solcast is used as it arrives.
  */
-var SOLCAST_HEAD = ['slot_start_ms', 'made', 'pv_kw_json', 'pv10_kw_json'];
+var SOLCAST_HEAD = ['slot_start_ms', 'made', 'pv_kw_json', 'pv10_kw_json', 'roofs_json'];
 var COMPARE_HEAD = ['date', 'actual_kwh', 'om_dayahead_kwh', 'sc_dayahead_kwh', 'om_dayahead_mae_kw', 'sc_dayahead_mae_kw', 'om_3h_mae_kw', 'sc_3h_mae_kw', 'slots'];
 
 function solcastConfigured_() { return !!(prop_('SOLCAST_API_KEY') && prop_('SOLCAST_SITE_IDS')); }
@@ -2792,8 +2792,9 @@ function solcastFetchBody_() {
   var key = 'SOLCAST_CALLS_' + localDate_(new Date().getTime()), props = PropertiesService.getScriptProperties(), used = Number(props.getProperty(key) || 0);
   var cap = (CONFIG.solcast && CONFIG.solcast.maxCallsPerDay) || 8;
   if (used + ids.length > cap) return 'daily call cap reached (' + used + ' of ' + cap + ')';
-  var kw = {}, kw10 = {}, got = 0;
-  ids.forEach(function (id) {
+  var kw = {}, kw10 = {}, got = 0, per = [];   // per: each site's own figures (east then west), kept for the separate solar model
+  ids.forEach(function (id, si) {
+    var mine = { kw: {}, kw10: {}, kw90: {} }; per.push(mine);
     props.setProperty(key, String(Number(props.getProperty(key) || 0) + 1));
     var res = UrlFetchApp.fetch('https://api.solcast.com.au/rooftop_sites/' + encodeURIComponent(id) + '/forecasts?format=json&hours=48', { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('SOLCAST_API_KEY') } });
     if (res.getResponseCode() !== 200) throw new Error('Solcast HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 120));
@@ -2801,13 +2802,16 @@ function solcastFetchBody_() {
       var end = Date.parse(String(f.period_end).replace(/(\.\d{3})\d*Z$/, '$1Z')), s = end - SLOT_MS;
       if (isNaN(end) || f.period !== 'PT30M' && f.period !== undefined) return;
       kw[s] = (kw[s] || 0) + Number(f.pv_estimate); kw10[s] = (kw10[s] || 0) + Number(f.pv_estimate10 === undefined ? f.pv_estimate : f.pv_estimate10);
+      mine.kw[s] = Number(f.pv_estimate); mine.kw10[s] = Number(f.pv_estimate10 === undefined ? f.pv_estimate : f.pv_estimate10); mine.kw90[s] = Number(f.pv_estimate90 === undefined ? f.pv_estimate : f.pv_estimate90);
     });
     got++;
   });
   var now = new Date(), start = slotStart_(now) + SLOT_MS, a = [], b = [];   // the first half hour not yet over
   for (var i = 0; i < 96; i++) { var t = start + i * SLOT_MS; if (kw[t] === undefined) break; a.push(Math.round(kw[t] * 1000) / 1000); b.push(Math.round(kw10[t] * 1000) / 1000); }
   if (!a.length) throw new Error('Solcast returned no usable half hours');
-  sheet_('SolcastSnaps').appendRow([start, now, JSON.stringify(a), JSON.stringify(b)]);
+  var roofs = per.map(function (m) { var o = { p50: [], p10: [], p90: [] }; for (var j = 0; j < a.length; j++) { var tj = start + j * SLOT_MS; o.p50.push(m.kw[tj] === undefined ? null : Math.round(m.kw[tj] * 1000) / 1000); o.p10.push(m.kw10[tj] === undefined ? null : Math.round(m.kw10[tj] * 1000) / 1000); o.p90.push(m.kw90[tj] === undefined ? null : Math.round(m.kw90[tj] * 1000) / 1000); } return o; });
+  var roofNames = ids.length === 2 ? ['east', 'west'] : ids.map(function (x, k) { return 'site' + (k + 1); }), roofObj = {}; roofs.forEach(function (o, k) { roofObj[roofNames[k]] = o; });
+  sheet_('SolcastSnaps').appendRow([start, now, JSON.stringify(a), JSON.stringify(b), JSON.stringify(roofObj)]);
   return 'saved ' + a.length + ' half hours from ' + got + ' sites';
 }
 
@@ -6568,7 +6572,7 @@ function capRowsBetween_(rows, fromMs, toMs) { return rows.filter(function (r) {
 /** One finished day's data from every learning sheet, in one object for the archive. */
 function archiveDayBuild_(dateStr) {
   var from = dayStartMs_(dateStr), to = nextDayStartMs_(from), cut = function (name, n) { return capRowsBetween_(lastRows_(name, n, from), from, to); };
-  var out = { date: dateStr, made: new Date().getTime(), Readings: cut('Readings', 13), PVDetail: cut('PVDetail', 17), PVCheck: cut('PVCheck', 4), Forecasts: cut('Forecasts', 5), Plans: cut('Plans', 10), SolcastSnaps: cut('SolcastSnaps', 4), WeatherFc: cut('WeatherFc', 3), WeatherModels: cut('WeatherModels', 3), RoofForecasts: cut('RoofForecasts', 4), BlendForecasts: cut('BlendForecasts', 7), RoofCheck: cut('RoofCheck', 6), Notes: cut('Notes', 4), InverterSettings: cut('InverterSettings', 4) };
+  var out = { date: dateStr, made: new Date().getTime(), Readings: cut('Readings', 13), PVDetail: cut('PVDetail', 17), PVCheck: cut('PVCheck', 4), Forecasts: cut('Forecasts', 5), Plans: cut('Plans', 10), SolcastSnaps: cut('SolcastSnaps', 5), WeatherFc: cut('WeatherFc', 3), WeatherModels: cut('WeatherModels', 3), RoofForecasts: cut('RoofForecasts', 4), BlendForecasts: cut('BlendForecasts', 7), RoofCheck: cut('RoofCheck', 6), Notes: cut('Notes', 4), InverterSettings: cut('InverterSettings', 4) };
   try { out.Summerhouse = cut('Summerhouse', 12); out.ReadingsHist = cut('ReadingsHist', 13); } catch (es) { /* extras never stop the archive */ }
   try { var zh = sheet_('ZappiHours'), zl = zh.getLastRow(), zk = dayStartMs_(dateStr), zd0 = Utilities.formatDate(new Date(zk + 12 * 3600e3), 'GMT', 'yyyy-MM-dd'); out.ZappiHours = zl >= 2 ? zh.getRange(Math.max(2, zl - 120), 1, Math.min(121, zl - 1), 4).getValues().filter(function (r) { return zappiDateKey_(r[0], zh) === zd0; }).map(function (r) { return [zd0, r[1], r[2], r[3]]; }) : []; } catch (ez) { out.ZappiHours = []; }
   try { out.Daily = tailRows_('Daily', 40, 3); out.Tuning = tailRows_('Tuning', 5, 20); out.Reconcile = tailRows_('Reconcile', 5, 5); } catch (ed) { /* extras never stop the archive */ }
