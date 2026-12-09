@@ -1823,6 +1823,7 @@ function tickBody_() {
     }
     try { prof_('archive', function () { archiveBackfillIfDue_(new Date()); }); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
     try { prof_('solis5', function () { solis5ArchiveIfDue_(new Date()); }); } catch (e5) { log_('WARN', 'Solis 5-minute copy: ' + String(e5.message).slice(0, 120)); }
+    try { prof_('pvNow', function () { pvNowShareIfDue_(new Date()); }); } catch (ep) { log_('WARN', 'panel readings share: ' + String(ep.message).slice(0, 120)); }
   } finally { lock.releaseLock(); }
 }
 
@@ -2747,9 +2748,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '454';
-var BUILD_ID = 'c5a7e1d454';
-var BUILD_TIME = '2026-12-08 13:05 UTC';
+var BUILD_NO = '455';
+var BUILD_ID = 'c5a7e1d455';
+var BUILD_TIME = '2026-12-09 19:15 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9863,4 +9864,27 @@ function solis5ArchiveIfDue_(now) {
   else st.back = job.date;
   props.setProperty('SOLIS5_STATE', JSON.stringify(st));
   return 1;
+}
+
+
+// ======== PvNow.gs ========
+/**
+ * PvNow.gs - shares the last two hours of panel readings (both strings, battery, held-back guess) as live/pv-now.json, at most every
+ * 20 minutes and only in daylight, for the separate solar model's next-hours correction. Uses readings this app already took:
+ * no extra Solis calls. Holds no keys or personal details.
+ */
+var PVNOW_GAP_MS = 20 * 60e3;
+
+function pvNowShareIfDue_(now) {
+  if (!ghConfigured_()) return false;
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime();
+  if (ms - Number(props.getProperty('PVNOW_SHARED') || 0) < PVNOW_GAP_MS) return false;
+  var rows = lastRows_('PVDetail', 17, ms - 2 * 3600e3).reverse();
+  var lit = rows.some(function (r) { return Number(r[1]) + Number(r[2]) > 0.02; });
+  if (!lit) return false;                                   // night, or no readings yet: nothing worth sharing
+  props.setProperty('PVNOW_SHARED', String(ms));
+  var out = { made: ms, string1: 'west', string2: 'east', cols: ['time', 'string1_kw', 'string2_kw', 'soc_pct', 'limited_guess'],
+    rows: rows.map(function (r) { return [new Date(r[0]).toISOString(), Number(r[1]), Number(r[2]), Number(r[10]), Number(r[14])]; }) };
+  ghWriteJson_('live/pv-now.json', out, 'Panel readings', true);
+  return true;
 }
