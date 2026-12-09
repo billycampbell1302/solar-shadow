@@ -2,6 +2,7 @@
 // with fake Solis, Octopus and Open-Meteo responses. Run: node test/appsscript.mock.test.js
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto'), assert = require('assert');
 const root = path.join(__dirname, '..');
+const REPO_ = fs.existsSync(path.join(__dirname, '..', '..', 'live')) ? path.join(__dirname, '..', '..') : '/home/claude/solar-shadow';   // src/ in the repo, or the old working copy
 const TZ = 'Europe/London';
 const NOW = new Date('2026-11-24T16:20:00Z'); // a Tuesday, after prices are published
 
@@ -900,7 +901,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
 
 // ---- speed check of the pricing step on the real GitHub price copy (only with PERF=1) ----
 if (process.env.PERF) (function () {
-  const file = fs.readFileSync('/home/claude/solar-shadow/live/tariffs.json', 'utf8'), f = JSON.parse(file), now = Date.now();
+  const file = fs.readFileSync(REPO_ + '/live/tariffs.json', 'utf8'), f = JSON.parse(file), now = Date.now();
   f.made = now - 600e3;
   ctx.ghConfigured_ = () => true; ctx.ghReadText_ = () => JSON.stringify(f); ctx.TC_ = null; ctx.TARIFF_LISTS = {};
   const days = []; const day0 = Math.floor(now / 864e5) * 864e5 - 14 * 864e5;
@@ -1221,7 +1222,7 @@ if (process.env.PERF) (function () {
     const lmOff = run('(function () { var f = loadModel_(), a = []; for (var k = 0; k < 48; k++) a.push(f(new Date(Date.UTC(2026, 11, 1) + k * 1800e3))); return a; })()');
     assert.ok(lmOn.every(v => isFinite(v) && v >= 0) && lmOff.every(v => isFinite(v) && v >= 0), 'house-load model works with and without the heating plan');
     { // the hourly copy goes in: real file from the GitHub job
-      const real = JSON.parse(require('fs').readFileSync('/home/claude/solar-shadow/live/plugs.json', 'utf8'));
+      const real = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'fixtures', 'plugs.json'), 'utf8'));
       ctx.ghConfigured_ = () => true; ctx.ghReadJson_ = () => JSON.parse(JSON.stringify(real)); delete store.TAPO_CHECK_AT; delete store.TAPO_LAST_MADE;
       let err = null; try { run('(function () { var p = PropertiesService.getScriptProperties(); var lastMade = 0, copy = ghReadJson_(TAPO_COPY); plugIngest_(copy); return tapoRows_(copy, 0).length; })()'); } catch (e) { err = e; }
       assert.ok(!err, 'ingest of the real copy: ' + (err && err.stack));
@@ -1324,7 +1325,7 @@ if (process.env.PERF) (function () {
         console.log('ok  desk and TV plugs: only listed plugs (never the heater), nobody-there detection');
       }
       { // today's real weather so far, from the GitHub copy
-        let wa = null; try { wa = JSON.parse(require('fs').readFileSync('/home/claude/solar-shadow/live/weather-actual.json', 'utf8')); } catch (e) { wa = null; }
+        let wa = null; try { wa = JSON.parse(require('fs').readFileSync(REPO_ + '/live/weather-actual.json', 'utf8')); } catch (e) { wa = null; }
         if (wa) { const day = Object.values(wa.raw)[0].hourly.time.at(-1).slice(0, 10), o = JSON.parse(JSON.stringify(run('wxDaySoFar_(' + JSON.stringify(wa.raw) + ', ' + JSON.stringify(day) + ', 12)')));
           assert.ok(o && o.gE.length === 24 && o.temp[11] !== null && o.temp[12] === null && o.gW[11] !== null, 'hours before noon filled, the rest empty');
           const keep = ctx.ghReadJson_; ctx.ghReadJson_ = () => Object.assign({}, wa, { made: Date.parse(day + 'T11:20:00Z') });
@@ -1334,7 +1335,7 @@ if (process.env.PERF) (function () {
       }
       { // Solis AI's night selling, on the real archived days
         for (const ds of ['2026-11-29', '2026-11-30']) {
-          let pk = null; try { pk = JSON.parse(require('fs').readFileSync('/home/claude/solar-shadow/archive/' + ds + '.json', 'utf8')).dayPack; } catch (e) { pk = null; }
+          let pk = null; try { pk = JSON.parse(require('fs').readFileSync(REPO_ + '/archive/' + ds + '.json', 'utf8')).dayPack; } catch (e) { pk = null; }
           if (!pk) continue;
           const n = JSON.parse(JSON.stringify(run('nightTrade_(' + JSON.stringify(pk) + ', 0.9, 11)')));
           assert.ok(n && n.soldKwh > 2 && n.avgP > 14 && n.avgP < 18, ds + ' night selling found: ' + JSON.stringify(n));

@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path');
 const src=['Planner.gs','Score.gs','Tune.gs'].map(f=>fs.readFileSync(f,'utf8')).join('\n');const m={exports:{}};new Function('module',src)(m);const S=m.exports,SLOT=S.SCORE_SLOT_MS;
-const d=JSON.parse(fs.readFileSync('/home/claude/solar-shadow/live/in.json'));
+const d=JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', '..') + '/live/in.json'));
 const base=d.actual, n=base.length, D0=Date.UTC(2026,10,26,0,0), CAP=14.4;
 // the REAL machine: losses and a hidden standby that the house-load counter does not show
 function real(target, etaR, sbKw, soc0pct=12){

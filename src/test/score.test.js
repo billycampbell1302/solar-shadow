@@ -177,7 +177,7 @@ console.log('score tests passed');
 
 // ---- the perfect-hindsight benchmark is never beaten by a real run ----
 (function () {
-  const f = '/home/claude/solar-shadow/inbox/2026-11-25.json'; if (!fs.existsSync(f)) return;
+  const f = require('path').join(__dirname, '..', '..') + '/inbox/2026-11-25.json'; if (!fs.existsSync(f)) return;
   const d = JSON.parse(fs.readFileSync(f)), slots = d.actual.map((x, i) => ({ t: i * 1800e3, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, importKwh: Math.max(0, x.load - x.pv) * 0.5, exportKwh: 0, chargeKwh: 0, dischargeKwh: 0 }));
   const act = { slots, socPct: slots.concat([0]).map(() => d.soc0Kwh / d.params.capKwh * 100), coverage: 1, startMs: 0, endMs: 48 * 1800e3 };
   const fc = (k) => d.horizons[k] ? slots.slice(k).map(s => ({ t: s.t, load: s.load, pv: s.pv, imp: s.imp, exp: s.exp })) : [];
@@ -188,7 +188,7 @@ console.log('score tests passed');
 
 // ---- a day still going is carried to midnight so the policies compare fairly ----
 (function () {
-  const f = '/home/claude/solar-shadow/inbox/2026-11-25.json'; if (!fs.existsSync(f)) return;
+  const f = require('path').join(__dirname, '..', '..') + '/inbox/2026-11-25.json'; if (!fs.existsSync(f)) return;
   const d = JSON.parse(fs.readFileSync(f)), all = d.actual.map((x, i) => ({ t: i * 1800e3, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, importKwh: Math.max(0, x.load - x.pv) * 0.5, exportKwh: 0, chargeKwh: 0, dischargeKwh: 0 }));
   const n = 24, slots = all.slice(0, n), soc = d.soc0Kwh / d.params.capKwh * 100;
   const act = { slots, socPct: slots.concat([0]).map(() => soc), coverage: 1, startMs: 0, endMs: n * 1800e3 };
