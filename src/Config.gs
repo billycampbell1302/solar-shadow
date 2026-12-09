@@ -1,0 +1,186 @@
+/**
+ * Config.gs - settings that are NOT secret. Secrets (Solis and Octopus keys)
+ * live in Project Settings > Script Properties, never in this file or a sheet.
+ *
+ * Script Properties to create:
+ *   SOLIS_KEY_ID, SOLIS_KEY_SECRET   from the Solis API access request
+ *   SOLIS_INVERTER_SN                inverter serial from SolisCloud
+ *   OCTOPUS_API_KEY                  (optional, for meter data later; new key, not the exposed one)
+ *   ALERT_EMAIL                      where failure emails go
+ *   EXPORT_ENABLED                   'true' only after Agile Outgoing is approved
+ *   BROWN_EXPORT_OK                  'true' only after Octopus confirms in writing that
+ *                                    exporting grid-charged battery energy is paid
+ */
+var CONFIG = {
+  tz: 'Europe/London',
+  lat: 51.8, lon: 0.74,
+
+  // CONFIRM tilt and azimuth with the installer (azimuth: 0 = south, -90 = east, 90 = west).
+  // East roof 10 panels x 490 W = 4.90 kWp, west roof 12 panels x 490 W = 5.88 kWp (confirmed). Tilt 35 and orientations 80 deg (west roof) and 100 deg (east roof) from due south are from the installer's proposal.
+  arrays: [
+    { name: 'east', kwp: 4.90, tilt: 35, azimuth: -100 },
+    { name: 'west', kwp: 5.88, tilt: 35, azimuth: 80 }
+  ],
+  // CALIBRATED on Dad's real output, 30 Oct to 20 Nov 2026, 22 days (analysis/solar_yield.py): 6.2 kWh made per
+  // kWh/m2 of horizontal sunlight. For east/west roofs at 35 degrees that is a performance of about 0.60 in
+  // winter, which already includes the tree shading on the low winter sun. The learner (Learn.gs) keeps correcting it.
+  pvPerformance: 0.58,
+  // ASSUMPTION, to be learned: the tree shades the panels a little when the sun is low. As the sun climbs the
+  // shading falls, so forecast output per unit of sunlight rises. Multiplier by month (Jan..Dec), 1.0 = winter level.
+  shadeRecovery: [1.00, 1.02, 1.06, 1.10, 1.12, 1.12, 1.12, 1.10, 1.06, 1.02, 1.00, 1.00],
+  learn: { windowDays: 21, halfLifeDays: 4, priorWeight: 0.5, minCal: 0.3, maxCal: 3.0, skipSocPct: 98 },
+  pvHedge: 0.8,          // plan on 80% of forecast solar; tests show a cautious forecast helps
+
+  solisBase: 'https://www.soliscloud.com:13333',
+  readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
+                      // 10 minutes = 144 reads a day. If Solis says the limit is 200, keep it at 10 or slower.
+  // What the house has, so the Tariffs tab only offers deals it can take. Billy's Tesla charges here from 28 Nov 2026 (Dad's own car comes later).
+  // The cars. Billy's Tesla charges at the house from 28 Nov 2026; Dad's own car comes in 2027 (add it here when known).
+  cars: [{ owner: 'Billy', model: 'Tesla Model 3 (LFP)', batteryKwh: 60, from: '2026-11-28', milesFrom: '2026-11-29', chargesAt: 'the house' }],   // milesFrom: odometer miles count from this day (28 Nov was the collection drive)
+  equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false, storageHeaters: false },
+  octopus: {
+    region: 'A',                                   // Eastern England
+    agileOutgoingProduct: 'AGILE-OUTGOING-19-05-13' // CONFIRM from the Octopus API or your account
+  },
+
+  // Import tariffs in order. p/kWh as billed (check whether your figures include VAT).
+  // Update the second entry with the version you actually choose.
+  // productPrefix is used by checkRates() to find the product in Octopus's public product list.
+  tariffs: [
+    { from: '2026-10-29', name: 'Octopus standard (before Go)', nightFrom: 0.5, nightTo: 5.5, night: 24.73, day: 24.73, productPrefix: 'VAR-22-11-01' },
+    { from: '2026-11-04', name: 'Go variable',          nightFrom: 0.5,  nightTo: 5.5, night: 9.4,  day: 34.71, productPrefix: 'GO-' }
+  ],
+  // Deals that are only being compared, never assumed. The planner and the scores use the tariff above; when you do switch, add the new one to the list above with its start date.
+  candidateTariffs: [
+    { name: 'Intelligent Octopus Go (rates from Config; not in Octopus\'s feed)', nightFrom: 23.5, nightTo: 5.5, night: 9.9, day: 34.46, standing: 51.94, productPrefix: 'IOG-SMB-VAR' }
+  ],
+
+  // Standing charge (p/day, inc VAT) for each tariff above, by start date. Go figure is from Dad's Octopus account.
+  standing: [
+    { from: '2026-10-29', p: 51.67 }     // from the Octopus account; update when the tariff changes
+  ],
+
+  // Ofgem price cap, used only as the "what would this day have cost with no solar or battery" yardstick on the Daily log tab.
+  // NATIONAL AVERAGE direct-debit figures for 1 Oct to 31 Dec 2026: 26.32p/kWh and 54.83p/day. There is NO VAT on electricity from
+  // 1 Oct 2026 to 31 Mar 2027, so these are the final figures (they match the spreadsheet's Price Cap Rates tab).
+  // Not the Eastern England (region A) figures: replace with those if wanted, and add a new line each quarter.
+  priceCap: [
+    { from: '2026-10-01', unitP: 26.32, standingP: 54.83 }
+  ],
+
+  // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.
+  shadow: {
+    minReadingCoverage: 0.8,   // a day counts toward totals only if 80% of it has readings (gaps hide energy)
+    maxGapMin: 25,             // a gap between readings longer than this counts as "not covered"
+    minForecastCoverage: 0.9,  // and only if 90% of its half hours have a forecast that was saved at the time
+    staleForecastSlots: 6,     // a saved forecast older than 3 hours is not used for a slot
+    keepForecastDays: 400,     // frozen forecasts, plans and forecast checks older than this are deleted. Kept long so the future planner can learn from a full year; a nightly copy also goes to GitHub (archive/)
+    tuneLevels: 60,            // battery grid used for the weekly tuning replays (coarser than live = faster, still fair for comparing settings)
+    tuneMinDays: 7,            // weekly self-tuning needs this many usable days before it may change anything
+    tuneMinGainFrac: 0.02,     // ...and the better setting must have saved at least 2% of cost
+    tuneMinGainP: 15           // ...and at least 15p over the window
+  },
+
+  // Summerhouse heater. days: 0 = Sunday ... 6 = Saturday.
+  heater: { kw: 1.85, schedule: [ { days: [1], from: 5, to: 8 }, { days: [2, 3, 4, 5], from: 7, to: 8 } ] },
+
+  houseKwhPerDay: 15.3,    // 5,593 kWh a year from the tracker; replaced by learned values
+  winterLoadFactor: 1.25,  // Nov to Feb
+
+  fallbackExportP: 8,      // p/kWh assumed past the published prices until learned
+
+  planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
+    capKwh: 14.4, reserveFrac: 0.11,
+    maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
+    exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
+  },
+
+  // Tariffs projection (Projection.gs). extraKwhPerDay: add the electric car if the recorded days do not include it yet.
+  projection: { priorDays: 7, spreadPctPerMonth: 1, maxSpreadPct: 15, extraKwhPerDay: 0,
+    capBaselineBill: 1719,   // typical dual-fuel bill (£ a year) under today's cap (Oct to Dec 2026); a forecast bill divided by this gives the price change. 2166 / 1.26
+    outlookUrl: 'https://cornwall-insight.com/predictions-and-insights-into-the-default-tariff-cap' },
+
+  solcast: { maxCallsPerDay: 8 },   // hobbyist limit believed to be 10 a day (unconfirmed); two roofs = 2 calls per fetch
+
+  horizonSlots: 96         // plan 48 hours ahead
+};
+
+function prop_(name, fallback) {
+  var v = PropertiesService.getScriptProperties().getProperty(name);
+  return v === null || v === '' ? fallback : v;
+}
+/** When Agile Outgoing started paying (EXPORT_LIVE_FROM, a date). Before it, exported energy earned nothing, so no past half hour is credited with a sale price. */
+function exportLiveMs_() {
+  var d = String(prop_('EXPORT_LIVE_FROM', '2026-11-28') || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = '2026-11-28';
+  return Utilities.parseDate(d + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
+}
+
+/** The battery's nominal voltage: amps on the battery side x this = power (16 kWh LFP pack). */
+var BATTERY_V = 51.2;
+
+function plannerOverrides_() {
+  var o = {}, k;
+  for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
+  o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
+  o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
+  var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
+  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
+  o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
+  // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
+  try {
+    var cs = parseJson_(PropertiesService.getScriptProperties().getProperty('CAP_SETTINGS'), null), ca = cs ? Number(cs.batteryCMaxiSet) : NaN, da = cs ? Number(cs.batteryDMaxiSet) : NaN;
+    if (ca > 20 && ca < 400) { o.maxChargeKw = Math.min(o.maxChargeKw, ca * BATTERY_V / 1000); o.batteryChargeA = ca; }
+    if (da > 20 && da < 400) { o.maxDischargeKw = Math.min(o.maxDischargeKw, da * BATTERY_V / 1000); o.batteryDischargeA = da; }
+  } catch (ecs) { /* the configured rates stand */ }
+  // the grid import limit the installer set for the 80 A supply (Settings): battery charging plus the car plus the house must stay under it
+  var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
+  return o;
+}
+
+/** The rates Octopus currently lists for Dad's own agreement (saved by the tariff scan), if fresh. Read once a minute at most. */
+var LIVE_TARIFF_CACHE_ = null;
+function liveTariff_() {
+  var now = new Date().getTime();
+  if (LIVE_TARIFF_CACHE_ && now - LIVE_TARIFF_CACHE_.at < 60000) return LIVE_TARIFF_CACHE_.v;
+  var v = null; try { v = parseJson_(prop_('TARIFF_LIVE', ''), null); } catch (e) { v = null; }
+  if (v && (!(Number(v.at) > 0) || now - Number(v.at) > 4 * 86400e3 || isNaN(Number(v.day)) || isNaN(Number(v.night)))) v = null;   // stale or unusable: use the typed rates
+  LIVE_TARIFF_CACHE_ = { at: now, v: v };
+  return v;
+}
+
+/** The typed tariff in force on a day (yyyy-MM-dd): exactly what is written in Config. Used to compare the typed rates against Octopus. */
+function tariffRaw_(dateStr) {
+  var t = CONFIG.tariffs[0]; CONFIG.tariffs.forEach(function (x) { if (x.from <= dateStr) t = x; }); return t;
+}
+/** THE tariff for a day. The typed one, except that today and later take what Octopus lists for the agreement (the same figures the Tariffs tab shows). Past days keep the rates in force then. Every page, plan and score asks here. */
+function tariffAt_(dateStr) {
+  var t = tariffRaw_(dateStr);
+  if (t !== CONFIG.tariffs[CONFIG.tariffs.length - 1] || dateStr < Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')) return t;
+  var live = liveTariff_(); if (!live) return t;
+  if (Math.abs(Number(live.night) - Number(live.day)) < 0.01 && Math.abs((t.night !== null && t.night !== undefined ? t.night : t.day) - t.day) > 0.01) return t;   // a single listed rate for a two-rate tariff is not trusted
+  var o = {}; Object.keys(t).forEach(function (k) { o[k] = t[k]; });
+  o.night = Number(live.night); o.day = Number(live.day); if (live.name) o.name = live.name;
+  if (live.nightFrom !== null && live.nightFrom !== undefined) { o.nightFrom = Number(live.nightFrom); if (live.nightTo !== null && live.nightTo !== undefined) o.nightTo = Number(live.nightTo); }
+  return o;
+}
+/** The tariff in force today. */
+function currentTariff_() { return tariffAt_(Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')); }
+/** The standing charge (p/day) in force on a day: typed, with today's and later taken from Octopus when it lists one. */
+function standingAt_(dateStr) {
+  var st = null; (CONFIG.standing || []).forEach(function (x) { if (x.from <= dateStr) st = x; });
+  var live = dateStr >= Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd') ? liveTariff_() : null;
+  if (live && live.standing !== null && live.standing !== undefined && !isNaN(Number(live.standing))) return Number(live.standing);
+  return st ? st.p : 0;
+}
+
+/** Import price (p/kWh) for the slot starting at a Date. */
+function importRate_(d) {
+  var t = tariffAt_(Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd')), h = hourOf_(d);
+  var night = t.nightFrom > t.nightTo ? (h >= t.nightFrom || h < t.nightTo) : (h >= t.nightFrom && h < t.nightTo);
+  return night ? t.night : t.day;
+}
+function hourOf_(d) {
+  return Number(Utilities.formatDate(d, CONFIG.tz, 'H')) + Number(Utilities.formatDate(d, CONFIG.tz, 'm')) / 60;
+}
+function dowOf_(d) { return Number(Utilities.formatDate(d, CONFIG.tz, 'u')) % 7; } // 0 = Sunday

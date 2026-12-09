@@ -4,19 +4,53 @@ name: Deploy Apps Script
 on:
   push:
     branches: [main]
-    paths: ['apps-script/**', '.github/workflows/deploy-apps-script.yml']
+    paths: ['apps-script/**', 'src/**', '.github/workflows/deploy-apps-script.yml']
   workflow_dispatch:
 concurrency: apps-script-deploy
 permissions:
   contents: read
 jobs:
-  deploy:
+  # 9 Dec 2026 (automation audit phase 2): one source of code, and nothing reaches the house without its tests passing.
+  # src/ holds the source files; apps-script/Code.gs must be exactly what src/make_bundle.js builds from them (only the build stamp may differ).
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
+      - name: apps-script/ was built from src/
+        run: |
+          node src/make_bundle.js > /dev/null
+          if ! diff <(grep -v '^var BUILD_' apps-script/Code.gs) <(grep -v '^var BUILD_' src/paste/Code.gs) > /tmp/drift.txt; then
+            head -40 /tmp/drift.txt
+            echo "::error::apps-script/Code.gs does not match what src/ builds. Edit the files in src/, run node src/make_bundle.js, and copy src/paste/Code.gs to apps-script/."
+            exit 1
+          fi
+          cmp -s apps-script/Index.html src/Index.html || { echo "::error::apps-script/Index.html differs from src/Index.html"; exit 1; }
+      - name: Unit tests
+        run: |
+          for t in planner api cache learn; do node src/test/$t.test.js > /tmp/$t.txt 2>&1 || { tail -30 /tmp/$t.txt; echo "::error::$t tests failed"; exit 1; }; done
+      - name: Whole-app tests (failure paths included)
+        run: node src/test/appsscript.mock.test.js > /tmp/mock.txt 2>&1 || { tail -40 /tmp/mock.txt; echo "::error::app tests failed"; exit 1; }
+      - name: Watchdog logic
+        run: python3 .github/watchdog.py --test
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Anything to deploy?
+        id: changed
+        run: |
+          # a change only to src/ notes or tests does not use up one of Apps Script's 200 versions
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || git diff --name-only HEAD^ HEAD | grep -q '^apps-script/\|^\.github/workflows/deploy-apps-script.yml'; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "Nothing in apps-script/ changed: no deploy."; fi
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.go == '1'
+        with: { node-version: '20' }
       - name: Push to Apps Script
+        if: steps.changed.outputs.go == '1'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SCRIPT_ID: ${{ secrets.SCRIPT_ID }}

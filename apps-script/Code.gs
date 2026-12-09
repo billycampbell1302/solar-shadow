@@ -126,7 +126,7 @@ function plannerOverrides_() {
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
   o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
-  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // no flat standby is modelled: only money paid for grid power is ever shown
+  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
@@ -994,13 +994,14 @@ function mapDetail_(d) {
     acKw: kw_(d, ['pac']),
     loadKw: kw_(d, ['familyLoadPower', 'homeLoadPower']),
     gridKw: neg_(kw_(d, ['psum', 'pSum'])),                 // Solis reports the meter power positive when SELLING; the app everywhere else uses positive = buying, so flip it (confirmed 29 Nov 2026: showed 'importing' while exporting)
-    battKw: kw_(d, ['batteryPower', 'storageBatteryPower']), // sign to be checked against the app
+    battKw: kw_(d, ['batteryPower', 'storageBatteryPower']), // + charging, - discharging (checked 5 Dec 2026 against the charge/discharge counters: 266 readings, no exceptions)
     pvTodayKwh: kwh_(d, ['eToday', 'dailyEnergy']),
     importTodayKwh: kwh_(d, ['gridPurchasedTodayEnergy', 'homeGridTodayEnergy']),
     exportTodayKwh: kwh_(d, ['gridSellTodayEnergy', 'gridFeedTodayEnergy']),
     loadTodayKwh: kwh_(d, ['homeLoadTodayEnergy', 'familyLoadTodayEnergy']),
     chargeTodayKwh: kwh_(d, ['batteryTodayChargeEnergy', 'batteryChargeTodayEnergy']),
-    dischargeTodayKwh: kwh_(d, ['batteryTodayDischargeEnergy', 'batteryDischargeTodayEnergy'])
+    dischargeTodayKwh: kwh_(d, ['batteryTodayDischargeEnergy', 'batteryDischargeTodayEnergy']),
+    dataMs: Number(d && d.dataTimestamp) > 1.5e12 ? Number(d.dataTimestamp) : null   // when the inverter itself took this reading (SolisCloud can hand back old data if the logger drops off)
   };
 }
 
@@ -1790,6 +1791,7 @@ function tick() {
   prof_('plugs', tapoCaptureSafe_); prof_('summerhouse', summerhouseSampleSafe_);   // plug copy first, so the heater plug check sees this reading's plugs
    prof_('plugRules', plugCtlTick_); prof_('washer', washerCaptureSafe_); prof_('zappiMode', zappiStatusSafe_); prof_('axle', axleCaptureSafe_); try { prof_('carBatt', carBattBackfill_); } catch (ecb) { /* one-off */ } try { dayPicsCarOnce_(); prof_('carFix', carFixOnce_); } catch (ecf) { /* one-off, tried again next reading */ } try { dailyRetryIfDue_(); } catch (edr) { /* tried again next reading */ }
   try { prof_('warm', warmCaches_); } catch (e) {}
+  try { prof_('heartbeat', heartbeatIfDue_); } catch (ehb) { /* the outside watchdog notices a missing heartbeat */ }
   profSave_();
   return r;
 }
@@ -1832,6 +1834,7 @@ function fail_(msg) {
   var props = PropertiesService.getScriptProperties();
   var n = Number(props.getProperty('FAILS') || 0) + 1;
   props.setProperty('FAILS', String(n));
+  try { helmWatchTick_(new Date().getTime()); } catch (ewt) { /* the watchdog must never stop the reading job */ }
   if (n === 3) alert_('Three failed runs in a row', msg + '\nThe inverter keeps following its own schedule.');
 }
 
@@ -2748,9 +2751,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '455';
-var BUILD_ID = 'c5a7e1d455';
-var BUILD_TIME = '2026-12-09 19:15 UTC';
+var BUILD_NO = '456';
+var BUILD_ID = 'b6e83e1fc5';
+var BUILD_TIME = '2026-12-09 19:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4069,7 +4072,11 @@ function helmGapSplit_(rows) {
  * one kind the smallest (least energy) are left out. Returns { send: [windows], dropped: [windows] }.
  */
 function helmCommands_(rows, capKwh, L) {
-  var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, wins = helmWindows_(rows, capKwh, 999), max = (L && L.maxWindowsEach) || 6;
+  var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, max = (L && L.maxWindowsEach) || 6;
+  // The inverter's time-of-use slots are clock times that repeat every day, so only the next 24 hours of the 48-hour plan can be put on it: anything later
+  // would land on today's clock times. Windows are clipped at 24 hours from the current half hour (later ones go on as the plan rolls forward).
+  var t0 = L && L.nowMs ? Math.floor(L.nowMs / 1800e3) * 1800e3 : null;
+  var wins = helmWindows_(t0 === null ? rows : rows.filter(function (r) { return r.t >= t0 && r.t < t0 + 86400e3; }), capKwh, 999);
   wins.forEach(function (w) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
   });
@@ -4170,12 +4177,70 @@ function helmSendDecide_(sent, wins, nowMs) {
   if (!sent) return { send: true, diffAt: nowMs };
   var S = 1800e3, t0 = Math.floor(nowMs / S) * S;
   function at(list, t) { for (var i = 0; i < list.length; i++) if (list[i].from <= t && t < list[i].to) return list[i]; return null; }
-  for (var t = t0; t < t0 + 48 * S; t += S) {
-    var a = at(sent, t), b = at(wins, t);
+  // what the inverter will do at t: its slots are clock times that repeat every day, so a slot sent for 01:00-03:00 yesterday runs again today
+  function onInv(t) { for (var i = 0; i < sent.length; i++) { var w = sent[i], d = ((t - w.from) % 86400e3 + 86400e3) % 86400e3; if (d < w.to - w.from) return w; } return null; }
+  for (var t = t0; t < t0 + 48 * S; t += S) {   // 48 half hours = the next 24 hours: all the inverter can hold
+    var a = onInv(t), b = at(wins, t);
     var same = (!a && !b) || (a && b && a.kind === b.kind && Math.abs((a.amps || 0) - (b.amps || 0)) <= Math.max(5, 0.1 * Math.max(a.amps || 0, b.amps || 0)));
     if (!same) return { send: t < t0 + 2 * S, diffAt: t };
   }
   return { send: false, diffAt: null };
+}
+
+/**
+ * Pure: the last gate before anything is written. Any 'refuse' finding stops the send, and so does reaching the day's change limit (maxChangesPerDay
+ * writes already made today). Adds an 'info' (refused) or 'refuse' (limit) finding saying why. Returns the decision, possibly with send turned off.
+ */
+function helmSendGate_(dec, issues, changesToday, K) {
+  if (!dec || !dec.send) return dec;
+  if (issues.some(function (x) { return x.level === 'refuse'; })) { issues.push({ level: 'info', window: null, what: 'not sent: a command above would be refused, so the inverter keeps what it has' }); return { send: false, diffAt: dec.diffAt, blocked: 'refused' }; }
+  if (changesToday >= K.maxChangesPerDay) { issues.push({ level: 'refuse', window: null, what: 'not sent: the inverter has already been rewritten ' + changesToday + ' times today (limit ' + K.maxChangesPerDay + ')' }); return { send: false, diffAt: dec.diffAt, blocked: 'limit' }; }
+  return dec;
+}
+
+/**
+ * Pure: one step of the plan-versus-battery check. prev = { n, at } (n in a row), onInv = the slots on the inverter (daily-repeating clock times),
+ * m = the reading { battKw: + charging, - discharging }. A mismatch is charging over 0.5 kW inside a sell slot, or discharging over 0.5 kW inside a charge
+ * slot (a hold slot: discharging over 0.5 kW). Anything else, or no slot, resets the count. Returns { n, at, what }.
+ */
+function helmMismatchStep_(prev, onInv, m, nowMs) {
+  var w = null; (onInv || []).forEach(function (x) { var d = ((nowMs - x.from) % 86400e3 + 86400e3) % 86400e3; if (d < x.to - x.from) w = x; });
+  var b = m && m.battKw !== null && m.battKw !== undefined ? Number(m.battKw) : null, bad = false;
+  if (w && b !== null) bad = (w.kind === 'export' && b > 0.5) || ((w.kind === 'charge' || w.kind === 'hold') && b < -0.5);
+  return { n: bad ? ((prev && prev.n) || 0) + 1 : 0, at: nowMs, what: bad ? (w.kind === 'export' ? 'charging in a sell slot' : 'discharging in a ' + w.kind + ' slot') : null };
+}
+
+/**
+ * Every reading, whether or not it worked (the plan and its checks only run after a good reading): the hand-back conditions that do not need a fresh
+ * reading, from the failure counter and the age of the last good reading. Recorded in HELM_WATCH and the HelmSafety tab, and emailed once a day.
+ * With control on, a hand-back here is what returns the battery to Solis AI. Never throws.
+ */
+function helmWatchTick_(nowMs) {
+  try {
+    var p = PropertiesService.getScriptProperties(), last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0);
+    var age = helmReadingAgeMin_(last, nowMs);
+    var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: null, socMinPct: 0, importKw: null, importMaxKw: 0, mismatchCount: 0 });
+    var prev = parseJson_(p.getProperty('HELM_WATCH'), null);
+    p.setProperty('HELM_WATCH', JSON.stringify({ at: nowMs, fails: fails, ageMin: age === null ? null : Math.round(age), handback: wd.map(function (x) { return x.what; }) }));
+    if (!wd.length) return wd;
+    var newly = !prev || !(prev.handback || []).length;
+    if (newly) {
+      var sh = sheet_('HelmSafety'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'refused', 'warnings', 'watchdog']);
+      sh.appendRow([new Date(nowMs), '', '', wd.map(function (x) { return x.level + ': ' + x.what; }).join(' | ')]);
+      var ds = localDate_(nowMs), day = parseJson_(p.getProperty('HELM_SAFETY_DAY'), { date: '', n: 0, mailed: false });
+      if (day.date !== ds) day = { date: ds, n: 0, mailed: false }; day.n++;
+      if (!day.mailed) { day.mailed = true; try { alert_('Helm safety check (read-only)', 'Helm controls nothing yet, but its watchdog would hand the battery back to Solis AI now:\n\n' + wd.map(function (x) { return '- ' + x.what; }).join('\n')); } catch (em) { /* mail is optional */ } }
+      p.setProperty('HELM_SAFETY_DAY', JSON.stringify(day));
+    }
+    return wd;
+  } catch (e) { return []; }
+}
+
+/** Pure: minutes since the inverter's last reading: its own data time when SolisCloud gives one (so old data handed back as new still counts as old), else when it was fetched. */
+function helmReadingAgeMin_(last, nowMs) {
+  if (!last) return null;
+  var t = last.m && last.m.dataMs ? Math.min(Number(last.m.dataMs), msOf_(last.time)) : msOf_(last.time);
+  return (nowMs - t) / 60e3;
 }
 
 /** Called after every plan (half hourly): check the would-send commands and the live system, keep a record, and email once a day if anything was found. Never throws. */
@@ -4187,7 +4252,7 @@ function helmSafetyRun_(nowMs, m, plan) {
     rows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });
     var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
     var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0,
-      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null };
+      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, nowMs: nowMs };
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
     if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });
@@ -4197,20 +4262,24 @@ function helmSafetyRun_(nowMs, m, plan) {
     var axNow = axleActiveAt_(nowMs);   // Axle runs the battery during its events: Helm sends nothing then and picks up afterwards
     if (axNow) { dec = { send: false, diffAt: dec.diffAt || null }; issues.push({ level: 'info', window: null, what: 'Axle grid event until ' + helmSafeHm_(axNow.end) + ': Helm stands aside while Axle runs the battery' }); }
     var ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0 }); if (ch.date !== ds) ch = { date: ds, n: 0 };
+    dec = helmSendGate_(dec, issues, ch.n, HELM_SAFE);   // a refused command, or the day's change limit, stops the send: the inverter keeps what it has
     if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
     ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
     try { var onInvW = dec.send ? wins : ((parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || wins); controlRehearse_(nowMs, onInvW.filter(function (w) { return w.to > nowMs; }), dec.send); controlAccessProbe_(nowMs); } catch (ecr) { /* rehearsal is optional */ }
-    if (ch.n > HELM_SAFE.maxChangesPerDay) issues.push({ level: 'warn', window: null, what: 'the inverter would have been rewritten ' + ch.n + ' times today (limit ' + HELM_SAFE.maxChangesPerDay + '): later changes would be held back' });
     // the live system
-    var last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0), age = last ? (nowMs - msOf_(last.time)) / 60e3 : null;
+    var last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0), age = helmReadingAgeMin_(last, nowMs);
     var zs = null; try { zs = parseJson_(p.getProperty('ZAPPI_STATUS'), null); } catch (ez) { zs = null; }
     var imp = zs && zs.gridW !== null && nowMs - zs.t < 40 * 60e3 ? zs.gridW / 1000 : (m && m.gridKw !== null ? m.gridKw : null);   // the zappi's clamp sees the whole supply
     var ov = parseJson_(p.getProperty('HELM_IMPORT_OVER'), null);
     if (L.importMaxKw && imp !== null && imp > L.importMaxKw) { if (!ov) ov = { since: nowMs }; } else ov = null;
     p.setProperty('HELM_IMPORT_OVER', JSON.stringify(ov));
-    // the battery against the plan: did it charge when the plan held or sold, or sell when the plan charged? (Solis AI runs it now, so this is expected to differ: watched, not counted)
-    var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: m ? m.socPct : null, socMinPct: L.socMinPct, importKw: imp, importMaxKw: L.importMaxKw, importOverMin: ov ? (nowMs - ov.since) / 60e3 : 0, mismatchCount: 0 });
+    // the battery against what is on the inverter: did it charge in a sell slot, or sell in a charge slot? Counted in a row (HELM_MISMATCH). While Solis AI runs
+    // the battery (control off) it is expected to differ, so it is recorded as 'watch' and never as a hand-back.
+    var onInv = (parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || [], mm = helmMismatchStep_(parseJson_(p.getProperty('HELM_MISMATCH'), null), onInv, m, nowMs);
+    p.setProperty('HELM_MISMATCH', JSON.stringify(mm));
+    var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: m ? m.socPct : null, socMinPct: L.socMinPct, importKw: imp, importMaxKw: L.importMaxKw, importOverMin: ov ? (nowMs - ov.since) / 60e3 : 0, mismatchCount: mm.n });
+    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan/.test(x.what)) x.level = 'watch'; });
     var rec = { at: nowMs, windows: wins.length, refuse: issues.filter(function (x) { return x.level === 'refuse'; }), warn: issues.filter(function (x) { return x.level === 'warn'; }), watchdog: wd, changesToday: ch.n, limits: { chargeA: L.chargeA, dischargeA: L.dischargeA, exportMaxKw: L.exportMaxKw, importMaxA: po.importMaxA || null, socMinPct: L.socMinPct } };
     p.setProperty('HELM_SAFETY', JSON.stringify(rec));
     // a running record: one row per plan that had anything to say
@@ -4230,6 +4299,26 @@ function helmSafetyView_(nowMs) {
   var p = PropertiesService.getScriptProperties(), rec = parseJson_(p.getProperty('HELM_SAFETY'), null), days = {}, from = nowMs - 7 * 86400e3;
   try { var sh = sheet_('HelmSafety'), n = sh.getLastRow(); if (n > 1) sh.getRange(Math.max(2, n - 400), 1, Math.min(401, n - 1), 4).getValues().forEach(function (r) { var t = msOf_(r[0]); if (t < from) return; var d = localDate_(t); days[d] = days[d] || { refused: 0, warn: 0, watchdog: 0 }; if (r[1]) days[d].refused++; if (r[2]) days[d].warn++; if (r[3]) days[d].watchdog++; }); } catch (e) { days = {}; }
   return { latest: rec, days: days, control: String(prop_('HELM_CONTROL', 'off')) };
+}
+
+
+/**
+ * Heartbeat for the outside watchdog (9 Dec 2026, automation audit phase 1). Every 30 minutes the reading job writes live/heartbeat.json to GitHub:
+ * when it ran, the build, the last good inverter reading and how old it is, failures in a row, and whether an alert email is set (yes/no, never the
+ * address). GitHub's watchdog workflow checks it every 30 minutes and raises an issue (a phone notification) when it is over 50 minutes old, which is
+ * the one failure the app cannot report itself: Google no longer running it.
+ */
+function heartbeatIfDue_() {
+  if (typeof ghConfigured_ !== 'function' || !ghConfigured_()) return 'no GitHub';
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  if (now - Number(p.getProperty('HEARTBEAT_AT') || 0) < 29 * 60e3) return 'not due';
+  var last = parseJson_(p.getProperty('LAST_READING'), null), age = helmReadingAgeMin_(last, now), sh = parseJson_(p.getProperty('SH_CTRL'), null);
+  var hb = { t: now, at: new Date(now).toISOString(), build: typeof BUILD_NO !== 'undefined' ? BUILD_NO : null, fails: Number(p.getProperty('FAILS') || 0),
+    lastReading: last ? last.time : null, readingAgeMin: age === null ? null : Math.round(age), alertEmailSet: !!prop_('ALERT_EMAIL'),
+    heater: sh ? { block: sh.block || null, want: sh.want === undefined ? null : sh.want, state: sh.state || null } : null };
+  ghWriteJson_('live/heartbeat.json', hb, 'Heartbeat', true);
+  p.setProperty('HEARTBEAT_AT', String(now));   // only after it landed: a failed write is tried again on the next reading
+  return 'sent';
 }
 
 
@@ -4496,6 +4585,87 @@ function axleBonusFn_() { try { return axleBonusFrom_(axleEventsFull_()); } catc
 function axleActiveAt_(ms) { var e = null; try { axleEventsFull_().forEach(function (x) { if (!x.optedOut && ms >= x.start && ms < x.end) e = x; }); } catch (er) { e = null; } return e; }
 /** Events overlapping [a, b) for the graphs: [[start, end, kind, optedOut]]. */
 function axleBetween_(a, b) { try { return axleEventsFull_().filter(function (e) { return e.end > a && e.start < b; }).map(function (e) { return [e.start, e.end, e.kind, e.optedOut]; }); } catch (er) { return []; } }
+
+
+// ======== SolisDays.gs ========
+/**
+ * SolisDays.gs - keeps a full copy of each finished day's SolisCloud 5-minute records in archive/solis5/<date>.json, for the separate
+ * solar model (Solar-Model repo). That model reads this archive and makes no Solis calls of its own.
+ * READ-ONLY: one history read (inverterDay) per day. Yesterday is copied each morning after 01:30; older days are filled in back to
+ * ARCHIVE_FIRST (default 29 Oct 2026), at most one call every 20 minutes and SOLIS5_DAILY_CAP calls a day.
+ * Each record keeps both panel strings (pow1/pow2, volts, amps), AC power, battery, grid, load, inverter state and limits.
+ */
+var SOLIS5_DAILY_CAP = 12, SOLIS5_GAP_MS = 20 * 60e3;
+var SOLIS5_KEEP = /^(dataTimestamp|timeStr|dataTimeStr|pow[12]|uPv[12]|iPv[12]|pac|state|stateExceptionFlag|currentState|inverterTemperature|eToday|batteryCapacitySoc|batteryPower|pSum|psum|familyLoadPower|totalLoadPower|gridPurchasedTodayEnergy|gridSellTodayEnergy|[a-zA-Z]*[Ll]imit[a-zA-Z]*)(Str|Pec)?$/;
+
+/** Pure: keep only the fields the solar model needs from one record. */
+function solis5Trim_(r) {
+  var o = {};
+  Object.keys(r || {}).forEach(function (k) { var v = r[k]; if (SOLIS5_KEEP.test(k) && v !== null && v !== undefined && typeof v !== 'object') o[k] = v; });
+  return o;
+}
+
+/** Pure: which day to copy next. st = { last, back, backDone }. Returns { date, dir } or null. */
+function solis5Next_(st, today, yday, first, afterHalfOne) {
+  function next(d) { return localDate_(dayStartMs_(d) + 36 * 3600e3); }
+  function prev(d) { return localDate_(dayStartMs_(d) - 12 * 3600e3); }
+  if (!st.last) return afterHalfOne ? { date: yday, dir: 'first' } : null;
+  if (st.last < yday && afterHalfOne) return { date: next(st.last), dir: 'fwd' };
+  if (!st.backDone) { var p = prev(st.back || st.last); return p >= first ? { date: p, dir: 'back' } : { date: null, dir: 'done' }; }
+  return null;
+}
+
+function solis5ArchiveIfDue_(now) {
+  if (!ghConfigured_()) return 0;
+  var sn = prop_('SOLIS_INVERTER_SN'); if (!sn) return 0;
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime(), today = localDate_(ms);
+  if (ms - Number(props.getProperty('SOLIS5_TRY') || 0) < SOLIS5_GAP_MS) return 0;
+  var bud = parseJson_(props.getProperty('SOLIS5_BUDGET'), { date: today, n: 0 }); if (bud.date !== today) bud = { date: today, n: 0 };
+  if (bud.n >= SOLIS5_DAILY_CAP) return 0;
+  var st = parseJson_(props.getProperty('SOLIS5_STATE'), {}), first = prop_('ARCHIVE_FIRST', '2026-10-29');
+  var yday = localDate_(dayStartMs_(today) - 12 * 3600e3), job = solis5Next_(st, today, yday, first, ms - dayStartMs_(today) > 90 * 60e3);
+  if (!job) return 0;
+  if (job.dir === 'done') { st.backDone = true; props.setProperty('SOLIS5_STATE', JSON.stringify(st)); log_('INFO', 'Solis 5-minute copy: history complete back to ' + first); return 0; }
+  props.setProperty('SOLIS5_TRY', String(ms)); bud.n++; props.setProperty('SOLIS5_BUDGET', JSON.stringify(bud));
+  var recs = histRecords_(solisPost_('/v1/api/inverterDay', { sn: sn, money: 'GBP', time: job.date, timeZone: tzHours_(job.date) }));
+  if (!recs.length) {
+    if (job.dir === 'back') { st.backDone = true; props.setProperty('SOLIS5_STATE', JSON.stringify(st)); log_('INFO', 'Solis 5-minute copy: no records for ' + job.date + ', history copy stopped there'); }
+    else log_('WARN', 'Solis 5-minute copy: no records yet for ' + job.date + ', will try again');
+    return 0;
+  }
+  var rows = recs.map(solis5Trim_).filter(function (r) { var t = histTimeMs_(r); return t !== null; });
+  rows.sort(function (a, b) { return histTimeMs_(a) - histTimeMs_(b); });
+  var out = { date: job.date, made: ms, source: 'SolisCloud /v1/api/inverterDay', tzHours: tzHours_(job.date), count: rows.length, fieldsSeen: Object.keys(recs[0]).sort(), records: rows };
+  ghWriteJson_('archive/solis5/' + job.date + '.json', out, 'Solis 5-min ' + job.date, true);
+  if (job.dir === 'first') { st.last = job.date; st.back = job.date; }
+  else if (job.dir === 'fwd') st.last = job.date;
+  else st.back = job.date;
+  props.setProperty('SOLIS5_STATE', JSON.stringify(st));
+  return 1;
+}
+
+
+// ======== PvNow.gs ========
+/**
+ * PvNow.gs - shares the last two hours of panel readings (both strings, battery, held-back guess) as live/pv-now.json, at most every
+ * 20 minutes and only in daylight, for the separate solar model's next-hours correction. Uses readings this app already took:
+ * no extra Solis calls. Holds no keys or personal details.
+ */
+var PVNOW_GAP_MS = 20 * 60e3;
+
+function pvNowShareIfDue_(now) {
+  if (!ghConfigured_()) return false;
+  var props = PropertiesService.getScriptProperties(), ms = now.getTime();
+  if (ms - Number(props.getProperty('PVNOW_SHARED') || 0) < PVNOW_GAP_MS) return false;
+  var rows = lastRows_('PVDetail', 17, ms - 2 * 3600e3).reverse();
+  var lit = rows.some(function (r) { return Number(r[1]) + Number(r[2]) > 0.02; });
+  if (!lit) return false;                                   // night, or no readings yet: nothing worth sharing
+  props.setProperty('PVNOW_SHARED', String(ms));
+  var out = { made: ms, string1: 'west', string2: 'east', cols: ['time', 'string1_kw', 'string2_kw', 'soc_pct', 'limited_guess'],
+    rows: rows.map(function (r) { return [new Date(r[0]).toISOString(), Number(r[1]), Number(r[2]), Number(r[10]), Number(r[14])]; }) };
+  ghWriteJson_('live/pv-now.json', out, 'Panel readings', true);
+  return true;
+}
 
 
 // ======== Day.gs ========
@@ -4990,12 +5160,21 @@ function fitLosses_(days, capNominal) {
   var cap = nCap >= 4 && sxx > 0 ? sxy / sxx : capNominal, capFrom = nCap >= 4 ? 'measured' : 'nominal';
   if (!(cap >= 8 && cap <= 20)) { cap = capNominal; capFrom = 'nominal'; }
   var rows = days.map(function (x) { return { date: x.date, loss: x.imp + x.pv - x.exp - x.load - (x.chg - x.dis), thr: x.chg + x.dis }; });
-  // The whole loss is put down to moving energy through the inverter and battery (a share of everything charged and discharged), so a run that charges more always costs more.
-  // No flat standby draw is modelled.
-  var s22 = 0, t2 = 0, a = 0, b;
+  // The loss is split into a flat standby draw (the inverter and battery running, about the same every day) and a share of everything moved through the
+  // battery. Without the standby part, its daily loss is put down to cycling and the battery looks less efficient than it is, so Helm cycles too little
+  // (5 Dec 2026, 9 days: 20 W standby and 6.1% per kWh moved, against 7.3% with no standby). The standby is only fitted from 10 days on, and only kept
+  // when it comes out between 0 and 1.5 kWh a day; otherwise everything is put down to throughput as before. Only the efficiency reaches the plan:
+  // the standby costs every way of running the battery the same, so it changes no decision and is not added to the money shown.
+  var s22 = 0, t2 = 0, a = 0, b, n = rows.length;
   rows.forEach(function (r) { s22 += r.thr * r.thr; t2 += r.thr * r.loss; });
   b = s22 > 0 ? Math.max(0, t2 / s22) : 0.05;
-  var se = 0, tot = 0; rows.forEach(function (r) { var e = r.loss - b * r.thr; se += e * e; tot += r.loss; });
+  if (n >= 10) {
+    var mt = 0, ml = 0; rows.forEach(function (r) { mt += r.thr / n; ml += r.loss / n; });
+    var sxx2 = 0, sxy2 = 0; rows.forEach(function (r) { sxx2 += (r.thr - mt) * (r.thr - mt); sxy2 += (r.thr - mt) * (r.loss - ml); });
+    var b2 = sxx2 > 1e-9 ? sxy2 / sxx2 : null, a2 = b2 === null ? null : ml - b2 * mt;
+    if (b2 !== null && b2 > 0.01 && a2 >= 0 && a2 <= 1.5) { a = a2 / 24; b = b2; }
+  }
+  var se = 0, tot = 0; rows.forEach(function (r) { var e = r.loss - a * 24 - b * r.thr; se += e * e; tot += r.loss; });
   var eta = Math.max(0.8, Math.min(0.99, 1 - b));
   return { days: rows.length, capKwh: Math.round(cap * 100) / 100, capFrom: capFrom, standbyKw: Math.round(a * 1000) / 1000, eta: Math.round(eta * 1000) / 1000, lossPerKwh: Math.round(b * 1000) / 1000,
     avgLossKwhDay: Math.round(tot / rows.length * 100) / 100, residKwhDay: Math.round(Math.sqrt(se / rows.length) * 100) / 100, to: days[days.length - 1].date, from: days[0].date,
@@ -9806,85 +9985,4 @@ function restoreHistoryRun() {
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'restoreHistoryRun') ScriptApp.deleteTrigger(tr); });
   try { rescoreRecent(7); props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), n: 7 })); }
   catch (e) { props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'error', t: t0, msg: String(e.message).slice(0, 160) })); }
-}
-
-
-// ======== SolisDays.gs ========
-/**
- * SolisDays.gs - keeps a full copy of each finished day's SolisCloud 5-minute records in archive/solis5/<date>.json, for the separate
- * solar model (Solar-Model repo). That model reads this archive and makes no Solis calls of its own.
- * READ-ONLY: one history read (inverterDay) per day. Yesterday is copied each morning after 01:30; older days are filled in back to
- * ARCHIVE_FIRST (default 29 Oct 2026), at most one call every 20 minutes and SOLIS5_DAILY_CAP calls a day.
- * Each record keeps both panel strings (pow1/pow2, volts, amps), AC power, battery, grid, load, inverter state and limits.
- */
-var SOLIS5_DAILY_CAP = 12, SOLIS5_GAP_MS = 20 * 60e3;
-var SOLIS5_KEEP = /^(dataTimestamp|timeStr|dataTimeStr|pow[12]|uPv[12]|iPv[12]|pac|state|stateExceptionFlag|currentState|inverterTemperature|eToday|batteryCapacitySoc|batteryPower|pSum|psum|familyLoadPower|totalLoadPower|gridPurchasedTodayEnergy|gridSellTodayEnergy|[a-zA-Z]*[Ll]imit[a-zA-Z]*)(Str|Pec)?$/;
-
-/** Pure: keep only the fields the solar model needs from one record. */
-function solis5Trim_(r) {
-  var o = {};
-  Object.keys(r || {}).forEach(function (k) { var v = r[k]; if (SOLIS5_KEEP.test(k) && v !== null && v !== undefined && typeof v !== 'object') o[k] = v; });
-  return o;
-}
-
-/** Pure: which day to copy next. st = { last, back, backDone }. Returns { date, dir } or null. */
-function solis5Next_(st, today, yday, first, afterHalfOne) {
-  function next(d) { return localDate_(dayStartMs_(d) + 36 * 3600e3); }
-  function prev(d) { return localDate_(dayStartMs_(d) - 12 * 3600e3); }
-  if (!st.last) return afterHalfOne ? { date: yday, dir: 'first' } : null;
-  if (st.last < yday && afterHalfOne) return { date: next(st.last), dir: 'fwd' };
-  if (!st.backDone) { var p = prev(st.back || st.last); return p >= first ? { date: p, dir: 'back' } : { date: null, dir: 'done' }; }
-  return null;
-}
-
-function solis5ArchiveIfDue_(now) {
-  if (!ghConfigured_()) return 0;
-  var sn = prop_('SOLIS_INVERTER_SN'); if (!sn) return 0;
-  var props = PropertiesService.getScriptProperties(), ms = now.getTime(), today = localDate_(ms);
-  if (ms - Number(props.getProperty('SOLIS5_TRY') || 0) < SOLIS5_GAP_MS) return 0;
-  var bud = parseJson_(props.getProperty('SOLIS5_BUDGET'), { date: today, n: 0 }); if (bud.date !== today) bud = { date: today, n: 0 };
-  if (bud.n >= SOLIS5_DAILY_CAP) return 0;
-  var st = parseJson_(props.getProperty('SOLIS5_STATE'), {}), first = prop_('ARCHIVE_FIRST', '2026-10-29');
-  var yday = localDate_(dayStartMs_(today) - 12 * 3600e3), job = solis5Next_(st, today, yday, first, ms - dayStartMs_(today) > 90 * 60e3);
-  if (!job) return 0;
-  if (job.dir === 'done') { st.backDone = true; props.setProperty('SOLIS5_STATE', JSON.stringify(st)); log_('INFO', 'Solis 5-minute copy: history complete back to ' + first); return 0; }
-  props.setProperty('SOLIS5_TRY', String(ms)); bud.n++; props.setProperty('SOLIS5_BUDGET', JSON.stringify(bud));
-  var recs = histRecords_(solisPost_('/v1/api/inverterDay', { sn: sn, money: 'GBP', time: job.date, timeZone: tzHours_(job.date) }));
-  if (!recs.length) {
-    if (job.dir === 'back') { st.backDone = true; props.setProperty('SOLIS5_STATE', JSON.stringify(st)); log_('INFO', 'Solis 5-minute copy: no records for ' + job.date + ', history copy stopped there'); }
-    else log_('WARN', 'Solis 5-minute copy: no records yet for ' + job.date + ', will try again');
-    return 0;
-  }
-  var rows = recs.map(solis5Trim_).filter(function (r) { var t = histTimeMs_(r); return t !== null; });
-  rows.sort(function (a, b) { return histTimeMs_(a) - histTimeMs_(b); });
-  var out = { date: job.date, made: ms, source: 'SolisCloud /v1/api/inverterDay', tzHours: tzHours_(job.date), count: rows.length, fieldsSeen: Object.keys(recs[0]).sort(), records: rows };
-  ghWriteJson_('archive/solis5/' + job.date + '.json', out, 'Solis 5-min ' + job.date, true);
-  if (job.dir === 'first') { st.last = job.date; st.back = job.date; }
-  else if (job.dir === 'fwd') st.last = job.date;
-  else st.back = job.date;
-  props.setProperty('SOLIS5_STATE', JSON.stringify(st));
-  return 1;
-}
-
-
-// ======== PvNow.gs ========
-/**
- * PvNow.gs - shares the last two hours of panel readings (both strings, battery, held-back guess) as live/pv-now.json, at most every
- * 20 minutes and only in daylight, for the separate solar model's next-hours correction. Uses readings this app already took:
- * no extra Solis calls. Holds no keys or personal details.
- */
-var PVNOW_GAP_MS = 20 * 60e3;
-
-function pvNowShareIfDue_(now) {
-  if (!ghConfigured_()) return false;
-  var props = PropertiesService.getScriptProperties(), ms = now.getTime();
-  if (ms - Number(props.getProperty('PVNOW_SHARED') || 0) < PVNOW_GAP_MS) return false;
-  var rows = lastRows_('PVDetail', 17, ms - 2 * 3600e3).reverse();
-  var lit = rows.some(function (r) { return Number(r[1]) + Number(r[2]) > 0.02; });
-  if (!lit) return false;                                   // night, or no readings yet: nothing worth sharing
-  props.setProperty('PVNOW_SHARED', String(ms));
-  var out = { made: ms, string1: 'west', string2: 'east', cols: ['time', 'string1_kw', 'string2_kw', 'soc_pct', 'limited_guess'],
-    rows: rows.map(function (r) { return [new Date(r[0]).toISOString(), Number(r[1]), Number(r[2]), Number(r[10]), Number(r[14])]; }) };
-  ghWriteJson_('live/pv-now.json', out, 'Panel readings', true);
-  return true;
 }

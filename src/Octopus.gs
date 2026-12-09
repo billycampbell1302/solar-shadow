@@ -1,0 +1,58 @@
+/**
+ * Octopus.gs - public price data (no key needed) for Agile Outgoing.
+ * Prices are logged even before export is approved, so the replay can show
+ * what exports would have earned.
+ */
+
+function agileTariffCode_() {
+  return 'E-1R-' + CONFIG.octopus.agileOutgoingProduct + '-' + CONFIG.octopus.region;
+}
+
+function fetchAgileOutgoing_(fromDate, toDate) {
+  var url = 'https://api.oegb-kraken.energy/v1/products/' + CONFIG.octopus.agileOutgoingProduct +
+    '/electricity-tariffs/' + agileTariffCode_() + '/standard-unit-rates/?page_size=200' +
+    '&period_from=' + fromDate.toISOString() + '&period_to=' + toDate.toISOString();
+  var out = [];
+  while (url && out.length < 1000) {
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Octopus HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+    var j = JSON.parse(res.getContentText());
+    j.results.forEach(function (r) { out.push({ t: new Date(r.valid_from).getTime(), p: r.value_inc_vat }); });
+    url = j.next;
+  }
+  return out; // newest first
+}
+
+/** Store new prices in the Prices sheet (one row per half hour, no duplicates). */
+function refreshPrices_() {
+  var sh = sheet_('Prices'), now = new Date();
+  var have = {}, last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[new Date(r[0]).getTime()] = true; });
+  var from = new Date(now.getTime() - 3 * 3600e3), to = new Date(now.getTime() + 48 * 3600e3);
+  var rows = fetchAgileOutgoing_(from, to).filter(function (r) { return !have[r.t]; })
+    .sort(function (a, b) { return a.t - b.t; }).map(function (r) { return [new Date(r.t), r.p]; });
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+  return rows.length;
+}
+
+/** Map of slotStartMs -> export price p/kWh from the Prices sheet. */
+function priceMap_() {
+  var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) { m[new Date(r[0]).getTime()] = Number(r[1]); });
+  return m;
+}
+
+/** True when we already hold tomorrow's prices (they appear at about 4pm). */
+function haveTomorrowPrices_(pm) {
+  var now = new Date(), end = new Date(now.getTime() + 24 * 3600e3);
+  var target = Utilities.formatDate(end, CONFIG.tz, 'yyyy-MM-dd') + 'T22:30';
+  var tms = Utilities.parseDate(target, CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
+  return pm[tms] !== undefined;
+}
+
+/** Typical export price by half hour of day, from stored history, for hours past the published prices. */
+function typicalExport_(pm) {
+  var sum = {}, cnt = {}, k;
+  for (k in pm) { var s = Math.round(hourOf_(new Date(Number(k))) * 2); sum[s] = (sum[s] || 0) + pm[k]; cnt[s] = (cnt[s] || 0) + 1; }
+  return function (d) { var s = Math.round(hourOf_(d) * 2); return cnt[s] > 3 ? sum[s] / cnt[s] : CONFIG.fallbackExportP; };
+}

@@ -1,0 +1,297 @@
+/**
+ * WebApp.gs - the dashboard. Deploy as a web app: execute as you, access only you.
+ * READ-ONLY: the page only shows readings, plans and scores. It has no buttons that change anything.
+ */
+/**
+ * Access: deploy as "Execute as me" and "Anyone with a Google account".
+ *  - The owner (Billy, recognised by his Google sign-in) sees everything, including the Setup tab.
+ *  - Anyone else needs the private view link (?k=...), which the owner creates in Setup. It shows the dashboard only: no keys, no buttons.
+ *  - Everyone else gets a blank "not available" page.
+ */
+var REQ_OWNER_ = false; // true only for the current request when the phone-site owner key was supplied
+function isOwner_() {
+  if (REQ_OWNER_) return true;
+  try {
+    var a = Session.getActiveUser().getEmail(), e = Session.getEffectiveUser().getEmail();
+    return !!a && a === e;
+  } catch (err) { return false; }
+}
+function keyOk_(key) {
+  var k = prop_('VIEW_KEY'), g = String(key || '');
+  if (!k || g.length !== k.length) return false;
+  var d = 0; for (var i = 0; i < k.length; i++) d |= k.charCodeAt(i) ^ g.charCodeAt(i);
+  return d === 0;
+}
+function canView_(key) { return isOwner_() || keyOk_(key); }
+function requireView_(key) { if (!canView_(key)) throw new Error('Not allowed'); }
+function requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }
+
+function doGet(e) {
+  if (e && e.parameter && e.parameter.presence) return presenceHook_(e.parameter);   // Alexa (URL Switch): someone came into the summerhouse
+  if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
+  var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
+  if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
+  var t = HtmlService.createTemplateFromFile('Index');
+  t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
+  // The two capable tags make "Add to Home Screen" open it full screen like an app (no browser bars). Apps Script allows only these meta tags.
+  return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover').addMetaTag('apple-mobile-web-app-capable', 'yes').addMetaTag('mobile-web-app-capable', 'yes');
+}
+
+// ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
+// Only these functions can be called from outside, and each still checks view/owner access itself.
+var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function ownerKeyOk_(key) {
+  var k = prop_('OWNER_KEY'), g = String(key || '');
+  if (!k || k.length < 32 || g.length !== k.length) return false;
+  var d = 0; for (var i = 0; i < k.length; i++) d |= k.charCodeAt(i) ^ g.charCodeAt(i);
+  return d === 0;
+}
+// Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
+// still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
+var API_CACHE_S_ = { getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getHelm: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
+function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
+/** Build a cached page now (background warming). Same key as a request would use. */
+function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
+function apiCall_(fn, args, ownerKey, noCache) {
+  var out, t0 = new Date().getTime(), hit = false;
+  try {
+    if (API_FUNCS_.indexOf(fn) < 0) throw new Error('Unknown call');
+    REQ_OWNER_ = ownerKey ? ownerKeyOk_(ownerKey) : false;
+    var a = Array.isArray(args) ? args : [], ttl = API_CACHE_S_[fn], r;
+    try { CacheService.getScriptCache().put('seen_' + fn, String(t0), 21600); CacheService.getScriptCache().put('seen_any', String(t0), 21600); } catch (es) { /* only used to decide what to keep ready */ }
+    if (ttl) {
+      requireView_(a[0]);
+      var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);
+      if (c && c.r !== undefined) { r = c.r; hit = true; }
+      else { r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a); try { cachePutBig_(ck, { r: r }, ttl); } catch (ec) { /* too big to keep: fine */ } }
+    } else r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a);
+    out = { ok: true, r: r };
+  } catch (err) { out = { ok: false, e: String(err && err.message ? err.message : err).slice(0, 300) }; }
+  REQ_OWNER_ = false;
+  apiTime_(fn, new Date().getTime() - t0, hit, out.ok);
+  return out;
+}
+/** Keep the last 80 request timings (for the audit; shared in live/state.json as ApiTimes). */
+function apiTime_(fn, ms, hit, ok) {
+  try { var c = CacheService.getScriptCache(), L = parseJson_(c.get('API_TIMES'), []) || []; L.push([new Date().getTime(), fn, ms, hit ? 1 : 0, ok ? 1 : 0]); if (L.length > 80) L = L.slice(-80); c.put('API_TIMES', JSON.stringify(L), 21600); } catch (e) { /* timing is optional */ }
+}
+function apiTimes_() { try { return parseJson_(CacheService.getScriptCache().get('API_TIMES'), []) || []; } catch (e) { return []; } }
+/** POST body is text/plain JSON: {fn, args, o}. o = owner key (optional). View access comes from the key inside args, as on the normal page. */
+function doPost(e) {
+  var b = {};
+  try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
+  return apiJson_(apiCall_(b.fn, b.args, b.o, b.nc === 1));
+}
+/** Script-tag route for browsers that block the normal request: GET ?api=1&fn=getX&a=<json args>&o=<owner key>&cb=<callback>. Read-only functions (get...) only. */
+function apiJsonp_(p) {
+  var cb = String(p.cb || ''); if (!/^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(cb)) return apiJson_({ ok: false, e: 'Bad callback' });
+  var out, args = [];
+  try { args = JSON.parse(p.a || '[]'); } catch (err) { args = null; }
+  if (!args || !/^get[A-Z]/.test(String(p.fn || ''))) out = { ok: false, e: 'Not allowed' }; else out = apiCall_(String(p.fn), args, p.o);
+  return ContentService.createTextOutput(cb + '(' + JSON.stringify(out) + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+}
+/** Run once from the Apps Script editor (Run > makePhoneOwnerLink). Writes the owner link to the Log tab. Re-running replaces the old one. */
+function makePhoneOwnerLink() {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Math.random() + new Date().getTime()), key = '';
+  for (var i = 0; i < bytes.length; i++) key += ((bytes[i] & 255) + 256).toString(16).slice(1);
+  PropertiesService.getScriptProperties().setProperty('OWNER_KEY', key);
+  var base = prop_('APP_URL') || '(set APP_URL first)';
+  var link = base + '?o=' + key;
+  log_('INFO', 'Owner phone link created: ' + link);
+  return link;
+}
+
+/** Owner only: create (or replace) the private view-only link to share with Dad. Replacing it cancels the old link. */
+function createViewLink() {
+  requireOwner_();
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(Math.random()) + new Date().getTime() + String(Math.random()));
+  var key = ''; for (var i = 0; i < bytes.length; i++) key += ((bytes[i] & 255) + 256).toString(16).slice(1);
+  key += Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('VIEW_KEY', key);
+  log_('INFO', 'View link created');
+  return { url: (prop_('APP_URL') || ScriptApp.getService().getUrl()) + '?k=' + key };
+}
+function removeViewLink() {
+  requireOwner_();
+  PropertiesService.getScriptProperties().deleteProperty('VIEW_KEY'); log_('INFO', 'View link removed'); return true;
+}
+
+/** Small helpers to keep a big result in the script cache (each cache value is limited to about 100 KB, so it is stored in pieces). Never required: any problem just means no cache. */
+function cachePutBig_(name, obj, ttlSec) {
+  try {
+    if (typeof CacheService === 'undefined') return;
+    var str = JSON.stringify(obj), n = Math.ceil(str.length / 40000), m = {};
+    if (n > 20) return;
+    for (var i = 0; i < n; i++) m[name + '_' + i] = str.slice(i * 40000, (i + 1) * 40000);
+    m[name + '_n'] = String(n);
+    CacheService.getScriptCache().putAll(m, ttlSec);
+  } catch (e) {}
+}
+function cacheGetBig_(name) {
+  try {
+    if (typeof CacheService === 'undefined') return null;
+    var c = CacheService.getScriptCache(), n = Number(c.get(name + '_n') || 0); if (!n) return null;
+    var keys = []; for (var i = 0; i < n; i++) keys.push(name + '_' + i);
+    var got = c.getAll(keys), str = ''; for (var j = 0; j < n; j++) { if (got[keys[j]] === undefined || got[keys[j]] === null) return null; str += got[keys[j]]; }
+    return JSON.parse(str);
+  } catch (e) { return null; }
+}
+
+function cacheDropBig_(name) {
+  try {
+    if (typeof CacheService === 'undefined') return;
+    var c = CacheService.getScriptCache(), n = Number(c.get(name + '_n') || 0), keys = [name + '_n'];
+    for (var i = 0; i < n; i++) keys.push(name + '_' + i);
+    c.removeAll(keys);
+  } catch (e) {}
+}
+
+function parseJson_(s, fallback) { try { return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; } }
+function msOf_(v) { return v instanceof Date ? v.getTime() : (typeof v === 'number' ? v : new Date(v).getTime()); }
+
+/** Kept for the earlier phone page and the tests. */
+function getStatus(key) {
+  requireView_(key);
+  var s = parseJson_(PropertiesService.getScriptProperties().getProperty('STATUS'), {});
+  var sh = sheet_('PlanLatest'), n = Math.min(Math.max(sh.getLastRow() - 1, 0), 24), plan = [];
+  if (n > 0) plan = sh.getRange(2, 1, n, 9).getValues().map(function (r) {
+    return { t: Utilities.formatDate(new Date(r[0]), CONFIG.tz, 'EEE HH:mm'), action: r[1], batt: r[2], grid: r[3], soc: r[4], imp: r[7], exp: r[8] };
+  });
+  s.plan = plan;
+  s.fails = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0);
+  return s;
+}
+
+/** Everything the dashboard shows, in one call. Plain numbers and strings only (no Date objects). */
+function getDashboard(key) {
+  requireView_(key);
+  var hit = cacheGetBig_('dash'); if (hit) return hit; // same numbers for every viewer; the background run keeps it fresh, otherwise rebuilt here
+  var out = dashboardBuild_();
+  cachePutBig_('dash', out, 420);
+  return out;
+}
+function dashboardBuild_() {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  var status = parseJson_(props.getProperty('STATUS'), {}), last = parseJson_(props.getProperty('LAST_READING'), null);
+  // after an update, rebuild today's scoreboard once straight away rather than wait for the next half hour, so new figures appear at once
+  if (props.getProperty('TODAY_BUILD') !== String(BUILD_NO)) { props.setProperty('TODAY_BUILD', String(BUILD_NO)); try { scoreTodayBody_(); } catch (eT) { log_('WARN', 'scoreboard rebuild: ' + eT.message); } }
+  var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
+  var out = { generated: now, tz: CONFIG.tz, mode: 'READ-ONLY', sample: false };
+
+  out.live = last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
+    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh, loadTodayKwh: last.m.loadTodayKwh, chargeTodayKwh: last.m.chargeTodayKwh, dischargeTodayKwh: last.m.dischargeTodayKwh } : null;
+  if (out.live && (out.live.loadTodayKwh === null || out.live.chargeTodayKwh === null || out.live.dischargeTodayKwh === null || out.live.loadTodayKwh === undefined)) {
+    try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
+  }
+  out.rateNowP = importRate_(new Date(now));
+  try { out.meter = meterScale_(); } catch (emk) { out.meter = { k: 1, days: 0 }; }
+  try { var zw = zappiWeek_(new Date(now)), zd = localDate_(now), zt = ((zw && zw.ledger) || []).filter(function (d) { return d.date === zd; })[0]; out.carToday = zt ? { car: zw.car, kwh: zt.kwh, p: zt.p, parts: zt.parts } : (zw ? { car: zw.car, kwh: 0, p: 0, parts: [] } : null); } catch (ez) { out.carToday = null; }
+  try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
+  try { out.axle = axleView_(); } catch (eax) { out.axle = { err: String(eax.message).slice(0, 80) }; }
+  out.tariff = currentTariff_().name;
+  out.capKwh = plannerOverrides_().capKwh;
+  out.exportEnabled = !!status.exportEnabled;
+  out.sell = status.sell || null;   // best times to sell over the next day if export were on
+
+  // our plan for the next 24 hours (what it would do if it were in charge)
+  var ps = sheet_('PlanLatest'), n = Math.min(Math.max(ps.getLastRow() - 1, 0), 48), plan = [];
+  if (n > 0) plan = ps.getRange(2, 1, n, 9).getValues().map(function (r) {
+    return { t: msOf_(r[0]), action: r[1], battKw: r[2], gridKw: r[3], socKwh: r[4], loadKw: r[5], pvKw: r[6], impP: r[7], expP: r[8] };
+  });
+  out.plan = plan;
+  out.planNow = status.time ? { time: msOf_(status.time), action: status.action, battKw: status.battKw, gridKw: status.gridKw, costP: status.costP } : null;
+
+  out.today = today;
+  var pl = parseJson_(props.getProperty('PREDBAT_LIVE'), null);
+  if (today && !today.error && pl && pl.date === today.date) today.predbat = pl;
+
+  // finished days
+  var ds = sheet_('Daily'), dl = ds.getLastRow(), daily = [];
+  if (dl > 1) {
+    var from = Math.max(2, dl - 119);
+    ds.getRange(from, 1, dl - from + 1, DAILY_HEAD.length).getValues().forEach(function (r) {
+      var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; });
+      o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+      daily.push(o);
+    });
+  }
+  // Daily log: every finished day we hold (our own scored days, plus any loaded from SolisCloud history), costed as a real bill
+  var logDays = {}, hist = lastRows_('SolisHistory', HIST_HEAD.length, 0);
+  hist.forEach(function (r) {
+    var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+    logDays[ds] = { date: ds, status: 'history', pv_kwh: r[1], load_kwh: r[2], import_kwh: r[3], import_cheap_kwh: r[4], export_kwh: r[5], notes: 'Loaded from SolisCloud history' };
+  });
+  daily.forEach(function (o) { logDays[o.date] = o; });
+  var oct = {};
+  lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  var octx = octopusExportDays_();
+  var pr = {};
+  lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
+  function plusSt_(v, st) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? null : n + st; }
+  var logRows = Object.keys(logDays).sort().map(function (k) {
+    var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
+    (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
+    st = standingAt_(o.date);
+    var om = oct[o.date], src = om ? 'meter' : 'inverter';
+    var imp = om ? Number(om[1]) : Number(o.import_kwh), ch = om ? Number(om[2]) : Number(o.import_cheap_kwh), load = Number(o.load_kwh);
+    var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
+    var ns = Number(o.nosolar_cost_p), fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
+    return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
+      fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
+      ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
+      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)), exp_src: octx[o.date] ? 'meter' : 'inverter', inv_export_kwh: o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh),
+      export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
+  });
+  daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
+  out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
+  out.predbatEnabled = ghConfigured_();
+  out.predbatDays = Object.keys(pr).length;
+  var cmp = lastRows_('ForecastCompare', COMPARE_HEAD.length, 0).slice(0, 14).map(function (r) {
+    var o = {}; COMPARE_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); return o; }).reverse();
+  out.forecast = { enabled: solcastConfigured_(), days: cmp };
+  out.daily = daily;
+  out.log = logRows;
+  out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
+
+  // data quality and learning
+  var cov = today && !today.error ? today.coverage : null, fcov = today && !today.error ? today.forecastCoverage : null;
+  var pc = lastRows_('PVCheck', 3, now - 7 * 86400e3), sf = 0, sa = 0;
+  pc.forEach(function (r) { var f = Number(r[1]), a = Number(r[2]); if (f > 0.1 && !isNaN(a)) { sf += f; sa += a; } });
+  var cal = Number(status.pvCal || 1);
+  out.quality = {
+    fails: Number(props.getProperty('FAILS') || 0), readEveryMin: CONFIG.readEveryMin,
+    coverageToday: cov, forecastCoverageToday: fcov,
+    solarBiasPct: sf >= 3 && sa > 0 && cal > 0 ? Math.round((sa / (sf * cal) - 1) * 1000) / 10 : null,
+    pvCal: status.pvCal === undefined ? null : Math.round(Number(status.pvCal) * 1000) / 1000,
+    hedge: status.hedge === undefined ? learnedHedge_() : status.hedge,
+    rates: parseJson_(props.getProperty('RATES_CHECK'), null),
+    reconcile: parseJson_(props.getProperty('RECON_STATUS'), null)
+  };
+  var tl = sheet_('Tuning'), tn = tl.getLastRow(), tuning = [];
+  if (tn > 1) tl.getRange(Math.max(2, tn - 4), 1, Math.min(5, tn - 1), 5).getValues().forEach(function (r) {
+    tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
+  });
+  out.tuning = tuning.reverse();
+  return out;
+}
+
+/** Today's house use and battery charge/discharge worked out from the saved readings, for when the inverter does not report them under a name we know.
+ *  Integrates the power readings (gaps over 25 minutes are not bridged). The battery's sign convention is not assumed: it is chosen so the net matches
+ *  house use - solar - bought + sold from the inverter's own energy counters. Returns null when there is too little to go on. */
+function dayFlowTotals_(nowMs) {
+  var start = dayStartMs_(localDate_(nowMs)), rows = readingObjs_(start).filter(function (r) { return r.t >= start && r.t <= nowMs; }).sort(function (a, b) { return a.t - b.t; });
+  if (rows.length < 3) return null;
+  var load = 0, pos = 0, neg = 0, i;
+  for (i = 1; i < rows.length; i++) {
+    var a = rows[i - 1], b = rows[i], h = (b.t - a.t) / 3600e3;
+    if (h <= 0 || h > 25 / 60) continue;
+    if (a.loadKw !== null && b.loadKw !== null && a.loadKw !== '' && b.loadKw !== '') load += (Number(a.loadKw) + Number(b.loadKw)) / 2 * h;
+    if (a.battKw !== null && b.battKw !== null && a.battKw !== '' && b.battKw !== '') { var x = (Number(a.battKw) + Number(b.battKw)) / 2; if (x > 0) pos += x * h; else neg += -x * h; }
+  }
+  var last = rows[rows.length - 1], net = null;
+  if ([last.pvToday, last.importToday, last.exportToday].every(function (v) { return v !== null && v !== '' && !isNaN(Number(v)); })) net = load - Number(last.pvToday) - Number(last.importToday) + Number(last.exportToday);
+  var sign = net === null || Math.abs((pos - neg) - net) <= Math.abs((neg - pos) - net) ? 1 : -1;
+  return { loadTodayKwh: round_(load, 1), dischargeTodayKwh: round_(sign > 0 ? pos : neg, 1), chargeTodayKwh: round_(sign > 0 ? neg : pos, 1) };
+}
