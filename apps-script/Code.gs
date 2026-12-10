@@ -782,6 +782,19 @@ function calibrateEta_(slots, socPct, over, targetP) {
 }
 
 /**
+ * The three extra Helm replays behind "where Helm lost money": the same Helm given the real solar, the real house use, or both, over the rest of the
+ * day it can see. Grid money only, pence. About a minute each, so a finished day's score no longer runs them (10 Dec 2026): helmGapsFillOne_ adds them
+ * later, one day at a time.
+ */
+function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
+  var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
+  var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal });
+  var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  return { solarKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
+    bothKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows) };
+}
+
+/**
  * Score one window. `act` comes from buildActualSlots_, `forecastAt(k)` from makeForecastAt_().at.
  * over: planner parameters (include robust:{} to use the two-stage planner exactly as the live one does).
  */
@@ -828,10 +841,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // over the rest of the day it can see. What each fix saves is what that forecast cost it; what is left with both known is the planning itself.
   var gaps = null;
   if (SCORE_GAPS_ && !(rest && rest.length)) {
-    var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
-    var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal });
-    var gS = cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), gL = cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows), gB = cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows);
-    gaps = { helm: cashModel(ours.rows), solarKnown: gS, useKnown: gL, bothKnown: gB };
+    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); gaps.helm = cashModel(ours.rows);
   }
 
   // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
@@ -2078,7 +2088,7 @@ function scoreTodayBody_() {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { predbatSendOne_(now); return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) helmGapsFillOne_(now); return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -2118,7 +2128,7 @@ function dailyRow_(date, res) {
 var UNLOCK_OURS_ = false;   // true only while the one-off move to money-only costs rewrites finished days (the replay is deterministic and uses only the forecasts saved at the time)
 function scoreDay_(dateStr) {
   var start = dayStartMs_(dateStr), end = nextDayStartMs_(start), res;
-  SCORE_GAPS_ = !REPLAY_NO_GAPS_; try { res = scoreRange_(start, end); } finally { SCORE_GAPS_ = false; }
+  res = scoreRange_(start, end);   // 10 Dec 2026: without the three gap replays (they pushed a day's score to Google's 6-minute limit); helmGapsFillOne_ adds them later
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   try { if (res.gaps) helmGapSave_(dateStr, res); } catch (eg) { /* the breakdown is optional */ }
   try { if (res.carBatt) carBattSave_(dateStr, res.carBatt); } catch (ecb) { /* only for Billy's charging bill */ }
@@ -2160,7 +2170,7 @@ function dailyChecks() { return jobRun_('dailyChecks', dailyChecksBody_); }
 function scoreMissingDays_() {
   var sh = sheet_('Daily'), last = sh.getLastRow(), have = {}, todayStart = dayStartMs_(localDate_(new Date().getTime())), done = 0;
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
-  for (var i = 1; i <= 5 && done < 2; i++) {
+  for (var i = 1; i <= 5 && done < 1; i++) {   // one day a run (10 Dec 2026): two could reach Google's 6-minute limit; the hourly retry picks up the next
     var ds = localDate_(todayStart - (i * 24 - 12) * 3600e3);
     if (have[ds]) continue;
     try { if (scoreDay_(ds)) { done++; log_('INFO', 'Scored missing day ' + ds); } } catch (e) { log_('WARN', 'missing day ' + ds + ': ' + String(e.message).slice(0, 120)); }
@@ -2249,8 +2259,45 @@ function predbatSendOne_(now) {
     var p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('PRED_SEND_DAY'), {});
     if (st.none && now.getTime() - (st.at || 0) < 3 * 3600e3) return;   // nothing left to send: look again in 3 hours
     var r = pushPredbatInputs(1); p.setProperty('PRED_SEND_DAY', JSON.stringify({ at: now.getTime(), none: /^sent 0/.test(r), last: r }));
-    if (!/^sent 0/.test(r)) log_('INFO', 'Predbat: ' + r);
+    if (!/^sent 0/.test(r)) { log_('INFO', 'Predbat: ' + r); return true; }
   } catch (e) { log_('WARN', 'Predbat send: ' + String(e.message).slice(0, 120)); }
+  return false;
+}
+
+/** Pure: the newest scored day (status ok, within maxDays of today) that has no gap breakdown yet, or null. daily = [[date, status, ...]], have = { date: true }. */
+function helmGapsNext_(daily, have, today, maxDays) {
+  var lo = localDate_(dayStartMs_(today) - maxDays * 86400e3), best = null;
+  (daily || []).forEach(function (r) {
+    var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+    if (r[1] !== 'ok' || d >= today || d < lo || have[d]) return;
+    if (!best || d > best) best = d;
+  });
+  return best;
+}
+
+/**
+ * Works out where Helm lost money on one finished day (the three gap replays), from the spare half-hour scoreboard run when Predbat has nothing to
+ * send, 09:00 to 21:00. Helm's own cost, hindsight and Solis come from that day's Daily row, so only the three replays run here (about 3 minutes).
+ */
+function helmGapsFillOne_(now) {
+  try {
+    var h = Number(Utilities.formatDate(now, CONFIG.tz, 'H')); if (h < 9 || h >= 21) return false;
+    var have = {}, gs = sheet_('HelmGaps'), gl = gs.getLastRow();
+    if (gl > 1) gs.getRange(2, 1, gl - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
+    var dsh = sheet_('Daily'), dl = dsh.getLastRow(); if (dl < 2) return false;
+    var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, localDate_(now.getTime()), 3);
+    if (!d) return false;
+    var row = daily.filter(function (r) { return (r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)) === d; })[0];
+    var start = dayStartMs_(d), inp = dayInputs_(start, nextDayStartMs_(start)), fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx), over = plannerOverrides_(), p = plannerParams_(over);
+    var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
+    var cash = 0; slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
+    var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
+    var etaCal = calibrateEta_(simSlots, inp.act.socPct, over, cash), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
+    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); g.helm = Number(row[12]);
+    helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
+    log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
+    return true;
+  } catch (e) { log_('WARN', 'Helm gap breakdown: ' + String(e.message).slice(0, 120)); return false; }
 }
 
 
@@ -2752,9 +2799,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '458';
-var BUILD_ID = '08d01eb301';
-var BUILD_TIME = '2026-12-10 21:10 UTC';
+var BUILD_NO = '459';
+var BUILD_ID = '498311d4b8';
+var BUILD_TIME = '2026-12-10 21:31 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

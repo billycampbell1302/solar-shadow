@@ -38,6 +38,7 @@ function mkSheet(name) {
       setValues: v => { v.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((x, j) => rows[r - 1 + i][c - 1 + j] = x); }); return rg; },
       getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = rows[r - 1 + i] || []; out.push(Array.from({ length: nc }, (_, j) => row[c - 1 + j] === undefined ? '' : row[c - 1 + j])); } return out; },
       clearContent: () => { for (let i = 0; i < nr; i++) if (rows[r - 1 + i]) for (let j = 0; j < nc; j++) rows[r - 1 + i][c - 1 + j] = undefined; },
+      setValue: v => { rows[r - 1] = rows[r - 1] || []; rows[r - 1][c - 1] = v; return rg; }, getValue: () => (rows[r - 1] || [])[c - 1], setNumberFormat: () => rg,
       setFontWeight: () => rg }; return rg; },
     appendRow: row => { rows.push(row); }, deleteRows: (r, n) => { rows.splice(r - 1, n); }, setFrozenRows() {} };
 }
@@ -260,6 +261,23 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   assert.ok(g('perfect_cost_p') <= Math.min(g('solis_cost_p'), g('ours_cost_p'), g('plain_cost_p')) + 3, 'perfect is the benchmark');
   assert.ok(g('soc_cheap_end_solis') > 90, 'plain fill ends the cheap window nearly full');
   run('closeDay()'); assert.strictEqual(sheets.Daily.rows.length, 2, 'running again replaces the row, no duplicate');
+  // 10 Dec 2026: the day's score no longer runs the three Helm gap replays (they pushed it to Google's 6-minute limit); a spare daytime run adds them
+  {
+    const hg0 = sheets.HelmGaps ? sheets.HelmGaps.rows.length : 0; assert.ok(hg0 <= 1, 'closeDay leaves the gap breakdown for later');
+    let tq = Date.now(); run("(function(){ var s = dayStartMs_('2026-11-23'); return scoreRange_(s, nextDayStartMs_(s)).slots; })()"); const tQuick = Date.now() - tq; tq = Date.now();
+    const ref = run("(function(){ SCORE_GAPS_ = true; try { var s = dayStartMs_('2026-11-23'); return scoreRange_(s, nextDayStartMs_(s)).gaps; } finally { SCORE_GAPS_ = false; } })()");
+    console.log('    day score ' + tQuick + ' ms without the gap replays, ' + (Date.now() - tq) + ' ms with');
+    assert.strictEqual(run("helmGapsFillOne_(new Date('2026-11-24T07:00:00Z'))"), false, 'not before 09:00');
+    assert.strictEqual(run("helmGapsFillOne_(new Date('2026-11-24T10:00:00Z'))"), true, 'fills yesterday');
+    const hg = sheets.HelmGaps.rows, r = hg[hg.length - 1], HH = run('HELMGAP_HEAD'), gv = n => Number(r[HH.indexOf(n)]);
+    assert.strictEqual(String(r[0]).slice(0, 10), '2026-11-23');
+    assert.ok(Math.abs(gv('solar_known_p') - ref.solarKnown) < 0.06 && Math.abs(gv('use_known_p') - ref.useKnown) < 0.06 && Math.abs(gv('both_known_p') - ref.bothKnown) < 0.06, 'same numbers as when scored together');
+    assert.ok(Math.abs(gv('helm_p') - ref.helm) < 0.06, 'Helm cost from the Daily row: ' + gv('helm_p') + ' vs ' + ref.helm);
+    assert.strictEqual(run("helmGapsFillOne_(new Date('2026-11-24T10:30:00Z'))"), false, 'nothing left to do');
+    assert.strictEqual(run("helmGapsNext_([['2026-11-20','ok'],['2026-11-22','partial'],['2026-11-21','ok'],['2026-11-24','ok']], {'2026-11-21':true}, '2026-11-24', 3)"), null, 'old, partial, done and today are skipped');
+    assert.strictEqual(run("helmGapsNext_([['2026-11-22','ok'],['2026-11-23','ok']], {}, '2026-11-24', 3)"), '2026-11-23', 'newest first');
+    console.log('ok  Helm gap breakdown worked out later, one day at a time, same numbers');
+  }
 
   // today so far: only one reading exists, so it must say "not reliable" rather than guess
   run('scoreToday()');

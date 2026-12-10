@@ -213,6 +213,19 @@ function calibrateEta_(slots, socPct, over, targetP) {
 }
 
 /**
+ * The three extra Helm replays behind "where Helm lost money": the same Helm given the real solar, the real house use, or both, over the rest of the
+ * day it can see. Grid money only, pence. About a minute each, so a finished day's score no longer runs them (10 Dec 2026): helmGapsFillOne_ adds them
+ * later, one day at a time.
+ */
+function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
+  var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
+  var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal });
+  var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  return { solarKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
+    bothKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows) };
+}
+
+/**
  * Score one window. `act` comes from buildActualSlots_, `forecastAt(k)` from makeForecastAt_().at.
  * over: planner parameters (include robust:{} to use the two-stage planner exactly as the live one does).
  */
@@ -259,10 +272,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // over the rest of the day it can see. What each fix saves is what that forecast cost it; what is left with both known is the planning itself.
   var gaps = null;
   if (SCORE_GAPS_ && !(rest && rest.length)) {
-    var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
-    var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal });
-    var gS = cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), gL = cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows), gB = cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows);
-    gaps = { helm: cashModel(ours.rows), solarKnown: gS, useKnown: gL, bothKnown: gB };
+    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); gaps.helm = cashModel(ours.rows);
   }
 
   // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
