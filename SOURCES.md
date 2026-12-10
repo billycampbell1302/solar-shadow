@@ -38,3 +38,5 @@ Rule: a figure is worked out in ONE place. Everything else reads or sums it. If 
 - Solis 5-minute day copies (SolisDays.gs `solis5ArchiveIfDue_`): one read-only inverterDay call per finished day, saved to `archive/solis5/<date>.json` (both strings, AC power, battery, grid, load, state, limits). Yesterday after 01:30, then back to ARCHIVE_FIRST; max one call every 20 min and 12 a day. Read by the separate Solar-Model engine, which makes no Solis calls itself.
 
 - Panel readings share (PvNow.gs `pvNowShareIfDue_`): last 2 hours of PVDetail rows to `live/pv-now.json`, at most every 20 min, daylight only. No extra Solis calls. Read by Solar-Model for its next-hours correction.
+
+- Solar-Model link (SolarModel.gs `solarModelIfDue_`): with SOLAR_MODEL_TOKEN set, starts the separate engine's GitHub runs (forecast every 30 min 05:00-21:59 UTC, nightly learning 02:15-05:00 UTC) and emails its daily summary (forecast/daily_email.txt on its data branch) from 07:50 UK time to DIGEST_EMAIL, else ALERT_EMAIL, else this Google account.
