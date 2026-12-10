@@ -179,7 +179,7 @@ vm.createContext(ctx);
 // pin "now" for the run
 const RealDate = Date;
 ctx.Date = class extends RealDate { constructor(...a) { if (a.length === 0) super(NOW.getTime()); else super(...a); } static now() { return NOW.getTime(); } };
-['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
+['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
 
 vm.runInContext('setup()', ctx);

@@ -198,6 +198,7 @@ function tickBody_() {
     try { prof_('archive', function () { archiveBackfillIfDue_(new Date()); }); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
     try { prof_('solis5', function () { solis5ArchiveIfDue_(new Date()); }); } catch (e5) { log_('WARN', 'Solis 5-minute copy: ' + String(e5.message).slice(0, 120)); }
     try { prof_('pvNow', function () { pvNowShareIfDue_(new Date()); }); } catch (ep) { log_('WARN', 'panel readings share: ' + String(ep.message).slice(0, 120)); }
+    try { prof_('solarModel', function () { solarModelIfDue_(new Date()); }); } catch (em2) { log_('WARN', 'solar model: ' + String(em2.message).slice(0, 160)); }
   } finally { lock.releaseLock(); }
 }
 
