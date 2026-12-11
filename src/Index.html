@@ -1507,7 +1507,7 @@
   }
   function chApply() { CHSW.cards.forEach(function (c, i) { c.hidden = i !== CHSW.act; CHSW.btns[i].setAttribute('aria-selected', String(i === CHSW.act)); }); }
   // ---- appliances (Tapo plugs), read only ----
-  var APC = { 'Summerhouse Heater': 'var(--ours)', 'Dish Washer': 'var(--solis)', 'Kettle': 'var(--perfect)', 'Airfryer': 'var(--predbat)' }, APD = null, APT = 0;
+  var APC = { 'Summerhouse Heater': 'var(--ours)', 'Dish Washer': 'var(--solis)', 'Washing machine': 'var(--predbat)', 'Kettle': 'var(--perfect)', 'Airfryer': 'var(--predbat)' }, APD = null, APT = 0;
   function apCol(n) { return APC[n] || 'var(--warn)'; }
   function apName(n) { return n === 'Dish Washer' ? 'Dishwasher' : n === 'Summerhouse Heater' ? 'Summerhouse heater' : n; }
   function loadAppl(force) { if (!force && Date.now() - APT < 4 * 60e3 && APD) return; APT = Date.now(); window.__quiet = true; try { gs('getAppliances', [(window.__ACCESS__ || {}).key || '', 8], function (A) { APD = A; renderAppl(A); applFresh(); }, function () { /* the card stays hidden */ }); } finally { window.__quiet = false; } }
@@ -1536,6 +1536,9 @@
     [['today', 'Today'], ['yest', 'Yesterday'], ['week', '7 days']].forEach(function (o) { var b = el('button', { role: 'tab', 'aria-selected': String(sel === o[0]) }, o[1]); b.onclick = function () { try { localStorage.setItem('apsel', o[0]); } catch (e) {} renderAppl(APD); }; sg.appendChild(b); });
     hd.appendChild(sg); c.appendChild(hd);
     var tot = {}, house = 0, houseN = 0; days.forEach(function (dd) { if (dd.houseKwh !== null) { house += dd.houseKwh; houseN++; } dd.plugs.forEach(function (p) { var t = tot[p.name] = tot[p.name] || { kwh: 0, valueP: 0, cheapKwh: 0 }; t.kwh += p.kwh; t.valueP += p.valueP; t.cheapKwh += p.cheapKwh; }); });
+    // the washing machine has no plug: its washes come from the Candy app, with Candy's energy for the wash temperature (an estimate)
+    var wsel = {}, wEst = false; days.forEach(function (dd) { wsel[dd.date] = 1; });
+    ((A.washer && A.washer.runs) || []).forEach(function (r) { if (r.running || !wsel[r.date]) return; var t = tot['Washing machine'] = tot['Washing machine'] || { kwh: 0, valueP: 0, cheapKwh: 0, est: true }; t.kwh += r.kwh; t.valueP += r.costP; if (r.costP <= r.atNightP + 1) t.cheapKwh += r.kwh; wEst = true; });
     var names = Object.keys(tot).sort(function (a, b) { return tot[b].kwh - tot[a].kwh; }), all = names.reduce(function (a, n) { return a + tot[n].kwh; }, 0), allP = names.reduce(function (a, n) { return a + tot[n].valueP; }, 0);
     var big = el('div', { class: 'big' }), bn = el('span'); big.appendChild(bn); big.appendChild(el('small', null, 'kWh')); c.appendChild(big); shCount(bn, all, function (v) { return fmt(v, 1); }, 700);
     c.appendChild(el('div', { class: 'sub' }, !days.length ? 'No plug readings for this yet.' : 'Worth ' + gbp(allP) + ' at the rate when each ran' + (houseN === days.length && house > 0.5 ? '; ' + Math.round(all / house * 100) + '% of the ' + fmt(house, 1) + ' kWh the house used.' : '.')));
@@ -1543,11 +1546,11 @@
     names.forEach(function (n, i) {
       var t = tot[n], row = el('div', { class: 'appl' }), nm = el('div'), sw = el('span', { class: 'sw' }); sw.style.background = apCol(n); nm.appendChild(sw); nm.appendChild(document.createTextNode(apName(n)));
       var bw = el('div'), bar = el('div', { class: 'bar' }); bar.style.background = apCol(n); bw.appendChild(bar);
-      var v = el('div', { class: 'v' }, fmt(t.kwh, t.kwh < 1 ? 2 : 1) + ' kWh'); v.appendChild(el('span', { class: 'n' }, gbp(t.valueP) + (t.kwh > 0.05 ? ' · ' + Math.round(t.cheapKwh / t.kwh * 100) + '% cheap rate' : '')));
+      var v = el('div', { class: 'v' }, (t.est ? 'about ' : '') + fmt(t.kwh, t.kwh < 1 ? 2 : 1) + ' kWh'); v.appendChild(el('span', { class: 'n' }, gbp(t.valueP) + (t.kwh > 0.05 ? ' · ' + Math.round(t.cheapKwh / t.kwh * 100) + '% cheap rate' : '')));
       row.appendChild(nm); row.appendChild(bw); row.appendChild(v); c.appendChild(row);
       setTimeout(function () { bar.style.width = Math.max(2, t.kwh / mx * 100) + '%'; }, 60 + i * 70);
     });
-    c.appendChild(el('div', { class: 'note' }, 'Measured by the Tapo plugs' + (A.readAt ? ', last read at ' + hhmm(A.readAt) + (Date.now() - A.readAt > 20 * 60e3 ? ' (fetching newer readings)' : '') : '') + '. Priced at the import rate in force when each ran (' + fmt(A.nightP, 1) + 'p overnight, ' + fmt(A.dayP, 1) + 'p in the day). Daytime use is often covered by the battery, which was filled at night, so this is a guide to the value rather than the money actually paid.'));
+    c.appendChild(el('div', { class: 'note' }, (wEst ? 'The washing machine is an estimate: each wash from the Candy app, with Candy\'s figure for its temperature (about 0.8 kWh at 40°C). The rest are measured by the Tapo plugs' : 'Measured by the Tapo plugs') + (A.readAt ? ', last read at ' + hhmm(A.readAt) + (Date.now() - A.readAt > 20 * 60e3 ? ' (fetching newer readings)' : '') : '') + '. Priced at the import rate in force when each ran (' + fmt(A.nightP, 1) + 'p overnight, ' + fmt(A.dayP, 1) + 'p in the day). Daytime use is often covered by the battery, which was filled at night, so this is a guide to the value rather than the money actually paid.'));
     box.appendChild(c);
     // 2. the dishwasher
     var D2 = A.dish || {}, runs = (D2.runs || []).slice().sort(function (a, b) { return b.startMs - a.startMs; }), w = el('div', { class: 'card' });
