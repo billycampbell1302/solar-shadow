@@ -244,6 +244,8 @@ function dashboardBuild_() {
       actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)), exp_src: octx[o.date] ? 'meter' : 'inverter', inv_export_kwh: o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh),
       export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
+  // Billy's car and Dad's share of each day, and why a dear day cost more (10 Dec 2026, Billy)
+  try { var car0 = carByLocalDay_(now), hfrom = localDate_(now - 40 * 86400e3); logSplit_(logRows, car0, heaterByDay_(hfrom, localDate_(now)), tariffAt_); out.carOwner = car0 === null ? 'dad' : 'billy'; } catch (eLs) { log_('WARN', 'Results split: ' + String(eLs.message).slice(0, 120)); }
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
   out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
   out.predbatEnabled = ghConfigured_();

@@ -372,3 +372,104 @@ function carBattBackfill_() {
   if (!st.todo.length) { st.done = true; if (st.n) log_('INFO', 'Billy\'s charging: the nights the car took power from Dad\'s battery are now priced at the export price.'); }
   p.setProperty('CARBATT_FILL', JSON.stringify(st));
 }
+
+/**
+ * Billy's car charging by LOCAL day, for the Results tab: { 'yyyy-mm-dd': { kwh, p, gridNightKwh, gridDayKwh, gridP, battKwh, battP, solarKwh, solarP,
+ * expOverP, spans: [[fromMs, toMs]] } }. Priced exactly as the Cars tab prices it (grid at the import rate, battery at the higher of the export and import
+ * price, solar at the export price). expOverP: what the inverter counted as export but the car took (battery and solar), at the export price.
+ * Null when the car on the charger is Dad's.
+ */
+function carByLocalDay_(nowMs) {
+  if (String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad') return null;
+  var rows = zappiRowsAll_(); if (!rows.length) return {};
+  var ctx = scoreCtx_(), battAt = null; try { battAt = carBattAt_(); } catch (eb) { battAt = null; }
+  var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, nowMs) }; };
+  return carDaysFrom_(rows, priceFn, battAt, function (d) { return tariffAt_(d).night; });
+}
+
+/** Pure: the work of carByLocalDay_. nightOf(date) -> the cheap rate that day, p/kWh. */
+function carDaysFrom_(rows, priceFn, battAt, nightOf) {
+  var out = {};
+  rows.forEach(function (r) {
+    if (!(r.boostKwh + r.divertKwh > 0)) return;
+    var m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), d = localDate_(m), pr = priceFn(m), bs = zappiBattSplit_(r.boostKwh, m, pr.imp, battAt, priceFn);
+    var o = out[d] = out[d] || { kwh: 0, p: 0, gridNightKwh: 0, gridDayKwh: 0, gridP: 0, battKwh: 0, battP: 0, solarKwh: 0, solarP: 0, expOverP: 0, hours: [] };
+    var night = pr.imp <= nightOf(d) + 0.01, e = isFinite(Number(pr.exp)) ? Number(pr.exp) : 0;
+    o.kwh += r.boostKwh + r.divertKwh; if (night) o.gridNightKwh += bs.gridKwh; else o.gridDayKwh += bs.gridKwh;
+    o.gridP += bs.gridKwh * pr.imp; o.battKwh += bs.battKwh; o.battP += bs.battP; o.solarKwh += r.divertKwh; o.solarP += r.divertKwh * e;
+    o.expOverP += (bs.battKwh + r.divertKwh) * e; o.p = o.gridP + o.battP + o.solarP;
+    if (r.boostKwh + r.divertKwh > 0.05) o.hours.push(m);
+  });
+  Object.keys(out).forEach(function (d) {
+    var o = out[d], hs = o.hours.sort(function (a, b) { return a - b; }), spans = [];
+    hs.forEach(function (m) { var s = spans[spans.length - 1]; if (s && m - s[1] < 1) s[1] = m + 3600e3; else spans.push([m, m + 3600e3]); });
+    o.spans = spans; delete o.hours;
+    ['kwh', 'gridNightKwh', 'gridDayKwh', 'battKwh', 'solarKwh'].forEach(function (k) { o[k] = round_(o[k], 2); });
+    ['p', 'gridP', 'battP', 'solarP', 'expOverP'].forEach(function (k) { o[k] = round_(o[k], 1); });
+  });
+  return out;
+}
+
+/**
+ * Pure: splits each Results day into Dad's share and Billy's car, and says why a day of Dad's cost clearly more than usual. rows are the log rows
+ * (actual_bill_p = energy bought + standing charge, export_p = export paid, src 'meter' when the Octopus meter's import is used: that includes the car,
+ * because the zappi is on Dad's meter; 'inverter' when it is not in yet: the inverter does not see the car). car from carByLocalDay_, heater
+ * { date: { kwh, p } } from the summerhouse heater's plug. Adds r.car, r.dad_p (Dad's share after export), r.parts and, on a dear day, r.why.
+ */
+function logSplit_(rows, car, heater, tariffOf) {
+  var r2 = function (v) { return Math.round(v * 10) / 10; };
+  rows.forEach(function (r) {
+    if (r.actual_bill_p === null || r.actual_bill_p === undefined) return;
+    var c = car && car[r.date], meter = r.src === 'meter', t = tariffOf(r.date), net = r.actual_bill_p - (r.export_p || 0);
+    var imp = Number(r.import_kwh), ch = Number(r.import_cheap_kwh), st = standingAt_(r.date);
+    var nightKwh = isFinite(ch) ? ch : null, dayKwh = isFinite(imp) && isFinite(ch) ? imp - ch : null, exportP = r.export_p || 0, creditP = 0;
+    if (c) {
+      if (meter) { if (nightKwh !== null) nightKwh = Math.max(0, nightKwh - c.gridNightKwh); if (dayKwh !== null) dayKwh = Math.max(0, dayKwh - c.gridDayKwh); }
+      else exportP = Math.max(0, exportP - c.expOverP);   // the inverter counted the car's battery and solar power as export, but Octopus never paid for it
+      creditP = c.battP + c.solarP;
+      r.car = { kwh: c.kwh, p: Math.round(c.p), spans: c.spans, gridKwh: round_(c.gridNightKwh + c.gridDayKwh, 1), dayKwh: round_(c.gridDayKwh, 1), battKwh: round_(c.battKwh, 1), solarKwh: round_(c.solarKwh, 1) };
+      r.dad_p = r2(meter ? net - c.p : net + c.expOverP - creditP);
+    } else r.dad_p = r2(net);
+    var h = heater && heater[r.date];
+    r.parts = { nightKwh: nightKwh === null ? null : round_(nightKwh, 1), nightP: nightKwh === null ? null : r2(nightKwh * t.night), dayKwh: dayKwh === null ? null : round_(dayKwh, 1), dayP: dayKwh === null ? null : r2(dayKwh * t.day),
+      standingP: r2(st), exportP: r2(exportP), creditP: r2(creditP), heaterKwh: h ? round_(h.kwh, 1) : null, heaterP: h ? r2(h.p) : null,
+      houseKwh: isFinite(Number(r.load_kwh)) && r.load_kwh !== '' ? round_(Number(r.load_kwh) - (h ? h.kwh : 0), 1) : null, pvKwh: isFinite(Number(r.pv_kwh)) && r.pv_kwh !== '' ? round_(Number(r.pv_kwh), 1) : null };
+  });
+  // a dear day: Dad's share well above the usual (the middle value of the 14 days before it, at least 3 of them; an average would be pulled about by
+  // the odd day of big night selling)
+  var good = rows.filter(function (r) { return (r.status === 'ok' || r.status === 'history') && r.dad_p !== undefined && r.parts; });
+  good.forEach(function (r, i) {
+    var base = good.slice(Math.max(0, i - 14), i); if (base.length < 3) return;
+    var med = function (v) { v = v.slice().sort(function (a, b) { return a - b; }); var n = v.length; return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2; };
+    var avg = function (k) { var v = base.filter(function (b) { return b.parts[k] !== null && b.parts[k] !== undefined; }).map(function (b) { return b.parts[k]; }); return v.length >= 3 ? med(v) : null; };
+    var avgDad = med(base.map(function (b) { return b.dad_p; })), over = r.dad_p - avgDad;
+    if (!(over > Math.max(30, 0.2 * Math.abs(avgDad)))) return;
+    var P = r.parts, drivers = [], ctx = [];
+    function drv(label, p, detail) { if (p !== null && p > 5) drivers.push({ label: label, p: Math.round(p), detail: detail }); }
+    var aD = avg('dayP'), aN = avg('nightP'), aE = avg('exportP'), aC = avg('creditP'), aDk = avg('dayKwh'), aNk = avg('nightKwh');
+    if (aD !== null && P.dayP !== null) drv('Bought at the day rate', P.dayP - aD, round_(P.dayKwh, 1) + ' kWh, usually ' + round_(aDk, 1));
+    if (aN !== null && P.nightP !== null) drv('Bought at the night rate', P.nightP - aN, round_(P.nightKwh, 1) + ' kWh, usually ' + round_(aNk, 1));
+    if (aE !== null) drv('Less paid for export', aE - P.exportP, Math.round(P.exportP) + 'p, usually ' + Math.round(aE) + 'p');
+    if (aC !== null) drv('Less paid by Billy for battery and solar power', aC - P.creditP, Math.round(P.creditP) + 'p, usually ' + Math.round(aC) + 'p');
+    drivers.sort(function (a, b) { return b.p - a.p; });
+    var rest = over - drivers.reduce(function (a, x) { return a + x.p; }, 0);
+    if (rest > 15) drivers.push({ label: 'Other, smaller differences', p: Math.round(rest), detail: 'export, standing charge and a usual day being a mix of days' });
+    var aH = avg('heaterKwh'), aHp = avg('heaterP'), aL = avg('houseKwh'), aPv = avg('pvKwh');
+    if (P.heaterKwh !== null && aH !== null && (P.heaterKwh - aH > 0.5 || P.heaterP - aHp > 10)) ctx.push({ label: 'Summerhouse heater', text: round_(P.heaterKwh, 1) + ' kWh (' + Math.round(P.heaterP) + 'p), usually ' + round_(aH, 1) + ' kWh (' + Math.round(aHp) + 'p)' });
+    if (P.houseKwh !== null && aL !== null && P.houseKwh - aL > 1) ctx.push({ label: 'Rest of the house', text: round_(P.houseKwh, 1) + ' kWh, usually ' + round_(aL, 1) });
+    if (P.pvKwh !== null && aPv !== null && aPv - P.pvKwh > 1) ctx.push({ label: 'Solar', text: round_(P.pvKwh, 1) + ' kWh, usually ' + round_(aPv, 1) });
+    r.why = { avgP: Math.round(avgDad), overP: Math.round(over), days: base.length, drivers: drivers, context: ctx };
+  });
+  return rows;
+}
+
+/** The summerhouse heater's use and cost by day, from its plug: { date: { kwh, p } }. */
+function heaterByDay_(from, to) {
+  var H = plugHoursRange_(from, to), out = {};
+  Object.keys(H).forEach(function (d) {
+    var name = Object.keys(H[d]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
+    var v = plugValue_(H[d][name], dayStartMs_(d), function (ms) { return importRate_(new Date(ms)); }, tariffAt_(d).night, null);
+    out[d] = { kwh: v.kwh, p: v.valueP };
+  });
+  return out;
+}

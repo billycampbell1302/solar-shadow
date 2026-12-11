@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'ee2fa33236', u = new URL(location.href);
+    var id = '843a9e183d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -699,6 +699,15 @@
   #viewSetup section > h2 { margin-top:22px; }
   #viewSetup details.setgrp { animation:shfade .4s ease both; }
   /* Results tab */
+  .carline { margin-top: 4px; font-size: 13px; color: var(--ink2); }
+  .carline b { color: var(--ink); font-weight: 650; }
+  .tag.hot { color: var(--crit); border-color: var(--crit); margin-left: 6px; }
+  details.why { margin-top: 6px; font-size: 13px; }
+  details.why summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+  details.why ul { margin: 6px 0 4px; padding-left: 18px; }
+  details.why li { margin: 2px 0; color: var(--muted); }
+  details.why li b { color: var(--ink); font-weight: 600; }
+  details.why li.whyhd { list-style: none; margin-left: -18px; margin-top: 6px; color: var(--ink2); }
   #viewLog .big.neg { color:var(--crit); }
   #viewLog .cmpbars { margin-top:14px; display:grid; gap:8px; }
   #viewLog .cb { display:grid; grid-template-columns:72px 1fr 58px; gap:8px; align-items:center; font-size:13px; }
@@ -2054,7 +2063,8 @@
       { key: 'nosolar', f: 'nosolar_bill_p', name: 'Same tariff, no solar or battery', short: 'No solar', phrase: 'the same tariff with no solar or battery', note: 'the house\'s own use at the same tariff that day, with no solar and no battery. Only days our own readings cover' }];
     var rows = (D.log || []).filter(function (r) { return r.actual_bill_p !== null; });
     // Each day's total = what was bought (energy + standing charge) minus what Octopus paid for export. Comparisons use the total.
-    rows.forEach(function (r) { if (r.cost_bill_p === undefined) { r.cost_bill_p = r.actual_bill_p; r.actual_bill_p = r.actual_bill_p - (r.export_p || 0); } });
+    rows.forEach(function (r) { if (r.cost_bill_p === undefined) { r.cost_bill_p = r.actual_bill_p; r.actual_bill_p = r.actual_bill_p - (r.export_p || 0); r.total_p = r.actual_bill_p; if (r.dad_p !== undefined && r.dad_p !== null) r.actual_bill_p = r.dad_p; } });
+    var carRows = rows.filter(function (r) { return r.car && (r.status === 'ok' || r.status === 'history'); }), carP = carRows.reduce(function (a, r) { return a + r.car.p; }, 0);
     var off = logBench === 'off', cur = BENCH.filter(function (b) { return b.key === logBench; })[0] || BENCH[0];
     function counted(r, b) { return (r.status === 'ok' || r.status === 'history') && r.actual_bill_p !== null && r[b.f] !== null && r[b.f] !== undefined; }
     var sa = 0, sc = 0, ss = 0, xs = [], vs = [], good = 0, best = null;
@@ -2065,7 +2075,7 @@
     h.appendChild(el('div', { class: 'k' }, off ? 'Cost so far' : 'Saved so far'));
     var big = el('div', { class: 'big' + (!off && ss < 0 ? ' neg' : '') }); h.appendChild(big);
     shCount(big, good ? (off ? sa : ss) : null, function (v) { return v === null || v === undefined ? '–' : gbp(v, !off); }, 800);
-    h.appendChild(el('div', { class: 'sub' }, good ? (off ? 'Energy bought plus the standing charge, less export paid, over ' + good + (good === 1 ? ' day.' : ' days.') : 'Against ' + cur.phrase + ', over ' + good + (good === 1 ? ' complete day.' : ' complete days.')) : (cur.key === 'fixed' && !D.fixedLabel ? 'No fixed rate set yet. Add one in Setup.' : 'No complete days yet.')));
+    h.appendChild(el('div', { class: 'sub' }, good ? (off ? 'Dad\'s share: energy bought plus the standing charge, less export paid, without Billy\'s car, over ' + good + (good === 1 ? ' day.' : ' days.') : 'Against ' + cur.phrase + ', over ' + good + (good === 1 ? ' complete day.' : ' complete days.')) : (cur.key === 'fixed' && !D.fixedLabel ? 'No fixed rate set yet. Add one in Setup.' : 'No complete days yet.')));
     if (good) {
       var pills = el('div', { class: 'pills' });
       function pill(cls, t) { var p = el('span', { class: 'pill ' + cls }); p.appendChild(el('span', { class: 'dot' })); p.appendChild(el('span', null, t)); pills.appendChild(p); }
@@ -2073,6 +2083,7 @@
       pill('', gbp(sa / good) + ' a day actual');
       var tc = 0, te = 0; rows.forEach(function (r) { if (r.status === 'ok' || r.status === 'history') { tc += r.cost_bill_p; te += r.export_p || 0; } });
       if (te > 0) { pill('', 'Cost ' + gbp(tc)); pill('on', 'Export +' + gbp(te)); }
+      if (carRows.length) pill('', 'Billy\'s car ' + gbp(carP) + ' (not in Dad\'s figures)');
       h.appendChild(pills);
       if (!off) {
         var mx = Math.max(sa, sc) || 1, cmpb = el('div', { class: 'cmpbars' });
@@ -2109,12 +2120,29 @@
       var d = el('div', { class: 'day' + (ok ? '' : ' partial') });
       var l = el('div', { class: 'dl' }), t = el('div', { class: 'dt' }); t.appendChild(el('b', null, dayLabel(r.date)));
       if (r.status !== 'ok') t.appendChild(el('span', { class: 'tag', title: r.notes || '' }, r.status === 'history' ? 'Solis history' : 'partial'));
+      if (r.why) t.appendChild(el('span', { class: 'tag hot', style: 'margin-left:6px' }, 'Higher than usual'));
       l.appendChild(t);
       l.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, 'Solar ' + fmt(r.pv_kwh, 1) + ' · House ' + fmt(r.load_kwh, 1) + ' · Grid ' + fmt(r.import_kwh, 1) + ' kWh' + (r.src === 'meter' ? ' (meter)' : '') + (r.export_kwh !== null && r.export_kwh !== undefined ? ' · Export ' + fmt(r.export_kwh, 1) + (r.exp_src === 'meter' ? ' (meter)' : '') : '')));
-      l.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, 'Cost ' + gbp(r.cost_bill_p) + (r.export_p ? ' · Export +' + gbp(r.export_p) : r.export_p === 0 ? ' · Export £0.00' : '') + ' · Total ' + (r.actual_bill_p < 0 ? gbp(-r.actual_bill_p) + ' credit' : gbp(r.actual_bill_p))));
+      l.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, 'Cost ' + gbp(r.cost_bill_p) + (r.export_p ? ' · Export +' + gbp(r.export_p) : r.export_p === 0 ? ' · Export £0.00' : '') + ' · Total ' + (r.total_p < 0 ? gbp(-r.total_p) + ' credit' : gbp(r.total_p))));
+      if (r.car) {
+        var cr = el('div', { class: 'carline' }), sp = (r.car.spans || []).map(function (x) { return hhmm(x[0]) + '–' + hhmm(x[1]); }).join(', ');
+        cr.appendChild(el('b', null, 'Billy\'s car ' + gbp(r.car.p)));
+        cr.appendChild(el('span', null, ' · charged ' + (sp || 'that day') + ' · ' + fmt(r.car.kwh, 1) + ' kWh' + (r.car.battKwh > 0.05 ? ' (' + fmt(r.car.battKwh, 1) + ' from Dad\'s battery)' : '') + (r.car.solarKwh > 0.05 ? ' (' + fmt(r.car.solarKwh, 1) + ' spare solar)' : '') + (r.car.dayKwh > 0.05 ? ' · ' + fmt(r.car.dayKwh, 1) + ' kWh at the day rate' : '')));
+        l.appendChild(cr);
+        l.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, 'Split: Dad ' + (r.actual_bill_p < 0 ? gbp(-r.actual_bill_p) + ' credit' : gbp(r.actual_bill_p)) + ' · Billy ' + gbp(r.car.p) + (r.src === 'meter' ? '' : ' (the car is not in the inverter\'s figures; the Octopus meter adds it in a day or two)')));
+      }
+      if (r.why) {
+        var W = r.why, dt = el('details', { class: 'why' }), sm = el('summary', null, 'Why Dad\'s share was ' + gbp(W.overP) + ' above usual (' + gbp(W.avgP) + ')');
+        dt.appendChild(sm); var ul2 = el('ul');
+        (W.drivers || []).forEach(function (x) { var li = el('li'); li.appendChild(el('b', null, x.label + ' +' + gbp(x.p))); li.appendChild(el('span', null, ' · ' + x.detail)); ul2.appendChild(li); });
+        if (W.context && W.context.length) { var li0 = el('li', { class: 'whyhd' }, 'What used it:'); ul2.appendChild(li0); W.context.forEach(function (x) { var li = el('li'); li.appendChild(el('b', null, x.label)); li.appendChild(el('span', null, ' · ' + x.text)); ul2.appendChild(li); }); }
+        dt.appendChild(ul2);
+        dt.appendChild(el('div', { class: 'note' }, 'Against the ' + W.days + ' days before it. Billy\'s car is left out of all of this.'));
+        l.appendChild(dt);
+      }
       if (r.night) { var N = r.night; l.appendChild(el('div', { class: 'note', style: 'margin-top:2px' }, 'Night selling: ' + fmt(N.soldKwh, 1) + ' kWh at ' + fmt(N.avgP, 1) + 'p, ' + gbp(N.gainP, true) + ' after rebuying' + (N.endPct !== null ? '; battery ' + N.endPct + '% at 05:30' : '') + (N.lostP > 0.5 ? '; ran out later, ' + gbp(-N.lostP, true) + ' at the day rate, net ' + gbp(N.netP, true) : ''))); }
       d.appendChild(l);
-      var v = el('div', { class: 'dv' }); v.appendChild(el('b', null, r.actual_bill_p < 0 ? gbp(-r.actual_bill_p) + ' credit' : gbp(r.actual_bill_p)));
+      var v = el('div', { class: 'dv' }); v.appendChild(el('b', null, r.actual_bill_p < 0 ? gbp(-r.actual_bill_p) + ' credit' : gbp(r.actual_bill_p))); if (r.car) v.appendChild(el('span', { class: 'note' }, 'Dad'));
       if (have) { var s = el('span', { class: 'sv ' + (sv >= 0 ? 'pos' : 'neg') }); var bar = el('i'); bar.style.width = Math.max(3, Math.round(Math.abs(sv) / mxs * 44)) + 'px'; bar.style.animationDelay = Math.min(i, 12) * 0.03 + 's'; s.appendChild(bar); s.appendChild(document.createTextNode(gbp(sv, true))); v.appendChild(s); }
       else if (!off) v.appendChild(el('span', { class: 'note' }, 'not compared'));
       d.appendChild(v); list.appendChild(d);
@@ -2123,7 +2151,7 @@
     if (NT.length) box.appendChild(el('div', { class: 'note', style: 'margin:10px 0 0' }, 'Solis AI sold from the battery inside the cheap window on ' + NT.length + ' day' + (NT.length > 1 ? 's' : '') + ': net ' + gbp(ntSum, true) + ' after rebuying at the night rate and any day-rate buying when the battery ran out later. Battery wear not included.'));
     box.appendChild(list);
     if (rows.length > LOGN) { var more = el('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px' }, 'Show all ' + rows.length + ' days'); more.onclick = function () { window.__logAll = true; renderLog(); }; box.appendChild(more); }
-    $('logNote').textContent = 'Each day: Cost is the energy bought at Dad\'s Octopus rates plus the standing charge; Export is what Octopus pays for energy sold (Agile Outgoing); Total is Cost minus Export, and the comparisons use the Total (battery wear is not included). Grid kWh come from the Octopus smart meter once it has delivered a day (marked "meter"), otherwise from the inverter. Days marked "Solis history" were loaded from SolisCloud; "partial" days have gaps in our readings and are not counted.';
+    $('logNote').textContent = 'Each day: the big figure is Dad\'s share, without Billy\'s car (what the car took is priced as on the Cars tab and shown on its own line). Cost is the energy bought at Dad\'s Octopus rates plus the standing charge; Export is what Octopus pays for energy sold (Agile Outgoing); Total is Cost minus Export, and the comparisons use the Total (battery wear is not included). Grid kWh come from the Octopus smart meter once it has delivered a day (marked "meter"), otherwise from the inverter. Days marked "Solis history" were loaded from SolisCloud; "partial" days have gaps in our readings and are not counted.';
   }
   function renderQuality() {
     var Q = D.quality || {}, ul = $('quality'); clear(ul);

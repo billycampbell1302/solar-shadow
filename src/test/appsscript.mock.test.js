@@ -1230,6 +1230,29 @@ if (process.env.PERF) (function () {
     assert.strictEqual(run('washerKwh_(60)'), 1.6); assert.strictEqual(run("washerKwh_('')"), 0.8); assert.strictEqual(run('washerKwh_(35)'), 0.6);
   }
   console.log('ok  washer: read-only lock, status summary and washes for the Overview');
+  { // Results: Billy's car apart from Dad's share, and why a dear day cost more (11 Dec 2026)
+    const rows = [{ date: '2026-12-09', hr: 0, boostKwh: 2.3, divertKwh: 0 }, { date: '2026-12-09', hr: 1, boostKwh: 7, divertKwh: 0 }, { date: '2026-12-09', hr: 2, boostKwh: 7, divertKwh: 0 },
+      { date: '2026-12-09', hr: 13, boostKwh: 2, divertKwh: 1 }, { date: '2026-12-09', hr: 14, boostKwh: 0, divertKwh: 0 }];
+    const car = run('carDaysFrom_(' + JSON.stringify(rows) + ', function (m) { var h = new Date(m).getUTCHours(); return { imp: h < 6 ? 9.4 : 34.7, exp: 15 }; }, function (hourMs) { return new Date(hourMs).getUTCHours() === 13 ? [{ ms: hourMs, kwh: 0.5 }] : []; }, function () { return 9.4; })');
+    const c = car['2026-12-09'];
+    assert.strictEqual(c.kwh, 19.3); assert.strictEqual(c.gridNightKwh, 16.3); assert.strictEqual(c.gridDayKwh, 1.5); assert.strictEqual(c.battKwh, 0.5); assert.strictEqual(c.solarKwh, 1);
+    assert.strictEqual(c.p, Math.round((16.3 * 9.4 + 1.5 * 34.7 + 0.5 * 34.7 + 15) * 10) / 10, 'grid at import, battery at the higher price, solar at export');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(c.spans.map(s => [new Date(s[0]).getUTCHours(), new Date(s[1]).getUTCHours()]))), [[0, 3], [13, 14]], 'charging times, hour by hour: ' + JSON.stringify(c.spans));
+    const day = (d, extra) => Object.assign({ date: d, status: 'ok', src: 'meter', import_kwh: 22, import_cheap_kwh: 19, actual_bill_p: 19 * 9.4 + 3 * 34.7 + 50, export_p: 0, load_kwh: 20, pv_kwh: 3 }, extra || {});
+    const L = ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].map(d => day(d));
+    L.push(day('2026-12-09', { import_kwh: 22 + 17.8 + 4, import_cheap_kwh: 19 + 16.3, actual_bill_p: (19 + 16.3) * 9.4 + (3 + 1.5 + 4) * 34.7 + 50, load_kwh: 28 }));
+    L.push(day('2026-12-10', { src: 'inverter', export_p: 40 }));
+    const out = run('logSplit_(' + JSON.stringify(L) + ', ' + JSON.stringify(Object.assign({}, car, { '2026-12-10': Object.assign({}, c) })) + ', { "2026-12-09": { kwh: 5, p: 47 } }, function () { return { night: 9.4, day: 34.7 }; })');
+    const d9 = out[5], d10 = out[6], usual = 19 * 9.4 + 3 * 34.7 + 50;
+    assert.ok(Math.abs(d9.dad_p - (d9.actual_bill_p - c.p)) < 0.1, 'meter day: Dad = the bill less what Billy pays');
+    assert.ok(Math.abs(d9.parts.nightKwh - 19) < 0.01 && Math.abs(d9.parts.dayKwh - 7) < 0.01, 'the car\'s grid kWh taken out of Dad\'s');
+    assert.ok(d9.why && d9.why.drivers[0].label === 'Bought at the day rate' && Math.abs(d9.why.drivers[0].p - Math.round(4 * 34.7)) <= 1, 'the extra 4 kWh at the day rate: ' + JSON.stringify(d9.why));
+    assert.ok(Math.abs(d9.why.avgP - Math.round(usual)) <= 1, 'usual day');
+    assert.ok(d9.why.context.some(x => x.label === 'Rest of the house'), 'what used it');
+    assert.ok(Math.abs(d10.dad_p - (usual - (40 - c.expOverP) - (c.battP + c.solarP))) < 0.2, 'inverter day: the car is not in the import, and the export it took is taken back out');
+    assert.ok(!out[2].why && !out[2].car, 'an ordinary day');
+  }
+  console.log('ok  Results: Billy\'s car apart from Dad\'s share, and why a dear day cost more');
   { // plugs put to work (read only)
     assert.strictEqual(run("plugDayOk_([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0])"), false, 'an all-zero day is a plug that was not reporting');
     const S0 = Date.UTC(2026, 10, 30);
