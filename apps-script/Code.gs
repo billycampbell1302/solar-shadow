@@ -2834,9 +2834,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '481';
-var BUILD_ID = 'ad6f16bef7';
-var BUILD_TIME = '2026-12-11 16:20 UTC';
+var BUILD_NO = '482';
+var BUILD_ID = 'b35a6c12d5';
+var BUILD_TIME = '2026-12-11 17:27 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9978,7 +9978,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
-  var t = HtmlService.createTemplateFromFile(e && e.parameter && e.parameter.ui === 'new' ? 'App' : 'Index');   // 11 Dec 2026: the new app, alongside the old one until the switch
+  var t = HtmlService.createTemplateFromFile(e && e.parameter && e.parameter.ui === 'classic' ? 'Index' : 'App');   // 11 Dec 2026: the new app; the old page at ?ui=classic
   t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
   // The two capable tags make "Add to Home Screen" open it full screen like an app (no browser bars). Apps Script allows only these meta tags.
   return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover').addMetaTag('apple-mobile-web-app-capable', 'yes').addMetaTag('mobile-web-app-capable', 'yes');

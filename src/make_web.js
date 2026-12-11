@@ -44,32 +44,35 @@ const updater = `<script>
 })();
 </script>`;
 h = h.replace('<meta name="viewport"', updater + '\n<meta name="viewport"');
-const pageId = require('crypto').createHash('sha1').update(h).digest('hex').slice(0, 10);
-h = h.replace('__PAGE_ID__', pageId);
-fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ id: pageId }));
-fs.writeFileSync(path.join(out, 'index.html'), h);
-fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({ name: 'Solar shadow run', short_name: 'Solar', start_url: './', scope: './', display: 'standalone', background_color: '#0b0b0c', theme_color: '#0b0b0c',
-  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] }, null, 2));
+
+// 11 Dec 2026: the new app (App.html) is the phone site; the old page lives on at classic/ for what only it has (settings, the full tariff scan,
+// solar model detail, summerhouse days off). Keys are kept in this browser's storage, shared by both (and the Home Screen app keeps its own, already set).
+const write = (dir, html, manifest) => {
+  fs.mkdirSync(dir, { recursive: true });
+  const id = require('crypto').createHash('sha1').update(html).digest('hex').slice(0, 10);
+  html = html.replace('__PAGE_ID__', id);
+  fs.writeFileSync(path.join(dir, 'version.json'), JSON.stringify({ id: id }));
+  fs.writeFileSync(path.join(dir, 'index.html'), html);
+  if (manifest) fs.writeFileSync(path.join(dir, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
+  console.log('page id', id, '- built', path.relative(__dirname, path.join(dir, 'index.html')), fs.statSync(path.join(dir, 'index.html')).size, 'bytes');
+};
+const up = x => x.replace(/href="icon-/g, 'href="../icon-').replace(/src="icon-/g, 'src="../icon-').replace('<script src="config.js"></script>', '<script src="../config.js"></script>');
+// the old page, one folder down
+write(path.join(out, 'classic'), up(h), { name: 'Solar (classic)', short_name: 'Solar', start_url: './', scope: './', display: 'standalone', background_color: '#0b0b0c', theme_color: '#0b0b0c',
+  icons: [{ src: '../icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '../icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] });
+// the new app at the top
+let a = fs.readFileSync(path.join(__dirname, 'App.html'), 'utf8');
+if (!a.includes('<?!= access ?>')) throw new Error('make_web: App.html has no access tag');
+const headA = head.replace('<meta name="theme-color" content="#0b0b0c">', '<meta name="theme-color" content="#EDF1F4" media="(prefers-color-scheme: light)">\n<meta name="theme-color" content="#0B1421" media="(prefers-color-scheme: dark)">').replace('content="Solar"', 'content="Home energy"') + '\n<link rel="manifest" href="manifest.webmanifest">';
+a = a.replace('<base target="_top">\n', '').replace('<meta name="viewport" content="width=device-width, initial-scale=1">', headA);
+a = a.replace('<script>window.__ACCESS__ = <?!= access ?>;</script>', boot);
+if (/<\?!?=/.test(a)) throw new Error('make_web: template tag left in App.html');
+a = a.replace('<meta name="viewport"', updater + '\n<meta name="viewport"');
+write(out, a, { name: 'Home energy', short_name: 'Energy', start_url: './', scope: './', display: 'standalone', background_color: '#EDF1F4', theme_color: '#EDF1F4',
+  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] });
+// next/ was the test address on 11 Dec: send it to the top, keeping the key in the link
+fs.mkdirSync(path.join(out, 'next'), { recursive: true });
+fs.writeFileSync(path.join(out, 'next', 'index.html'), '<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Home energy</title><script>location.replace("../" + location.search + location.hash);</script><a href="../">Open the app</a>\n');
+fs.writeFileSync(path.join(out, 'next', 'version.json'), JSON.stringify({ id: 'moved' }));
 if (!fs.existsSync(path.join(out, 'config.js'))) fs.writeFileSync(path.join(out, 'config.js'), "// The address of the Apps Script web app (ends in /exec). Not secret on its own: every call still needs a key.\nwindow.APP_CONFIG = { execUrl: '' };\n");
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
-console.log('page id', pageId, '- built web/index.html', fs.statSync(path.join(out, 'index.html')).size, 'bytes');
-
-// The new app (App.html, 11 Dec 2026), built alongside the old one at next/ until Billy switches over. Same keys (this browser's storage is shared
-// with the old page, so the link that opens the old app opens this one too), same config.js one folder up.
-{
-  const nd = path.join(out, 'next'); fs.mkdirSync(nd, { recursive: true });
-  let a = fs.readFileSync(path.join(__dirname, 'App.html'), 'utf8');
-  if (!a.includes('<?!= access ?>')) throw new Error('make_web: App.html has no access tag');
-  const headN = head.replace(/href="icon-/g, 'href="../icon-').replace('<meta name="theme-color" content="#0b0b0c">', '<meta name="theme-color" content="#EDF1F4" media="(prefers-color-scheme: light)">\n<meta name="theme-color" content="#0B1421" media="(prefers-color-scheme: dark)">').replace('content="Solar"', 'content="Home energy"') + '\n<link rel="manifest" href="manifest.webmanifest">';
-  a = a.replace('<base target="_top">\n', '').replace('<meta name="viewport" content="width=device-width, initial-scale=1">', headN);
-  a = a.replace('<script>window.__ACCESS__ = <?!= access ?>;</script>', boot.replace('<script src="config.js"></script>', '<script src="../config.js"></script>'));
-  if (/<\?!?=/.test(a)) throw new Error('make_web: template tag left in App.html');
-  a = a.replace('<meta name="viewport"', updater + '\n<meta name="viewport"');
-  const id2 = require('crypto').createHash('sha1').update(a).digest('hex').slice(0, 10);
-  a = a.replace('__PAGE_ID__', id2);
-  fs.writeFileSync(path.join(nd, 'version.json'), JSON.stringify({ id: id2 }));
-  fs.writeFileSync(path.join(nd, 'index.html'), a);
-  fs.writeFileSync(path.join(nd, 'manifest.webmanifest'), JSON.stringify({ name: 'Home energy', short_name: 'Energy', start_url: './', scope: './', display: 'standalone', background_color: '#EDF1F4', theme_color: '#EDF1F4',
-    icons: [{ src: '../icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '../icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] }, null, 2));
-  console.log('page id', id2, '- built web/next/index.html', fs.statSync(path.join(nd, 'index.html')).size, 'bytes');
-}

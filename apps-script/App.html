@@ -812,8 +812,8 @@
     // the rest
     var more = el('section', { class: 'sect' }, el('h2', null, 'More'));
     var mp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' });
-    var classic = window.__STATIC__ ? '../' : '?' + (key() ? 'k=' + encodeURIComponent(key()) : '');
-    mp.appendChild(el('a', { href: classic, class: 'row', style: 'text-decoration:none;color:inherit' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'The old app'), el('div', { class: 'd' }, 'Everything that was there before, including settings and the full tariff comparison.')), el('div', { class: 'v' }, '›')));
+    var classic = window.__STATIC__ ? 'classic/' : '?ui=classic' + (key() ? '&k=' + encodeURIComponent(key()) : '');
+    mp.appendChild(el('a', { href: classic, class: 'row', style: 'text-decoration:none;color:inherit' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Classic app and settings'), el('div', { class: 'd' }, 'The previous app: settings and setup, the full tariff comparison, solar model detail and summerhouse days off.')), el('div', { class: 'v' }, '›')));
     more.appendChild(mp);
     body.appendChild(more);
   }

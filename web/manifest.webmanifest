@@ -1,11 +1,11 @@
 {
-  "name": "Solar shadow run",
-  "short_name": "Solar",
+  "name": "Home energy",
+  "short_name": "Energy",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0b0c",
-  "theme_color": "#0b0b0c",
+  "background_color": "#EDF1F4",
+  "theme_color": "#EDF1F4",
   "icons": [
     {
       "src": "icon-192.png",

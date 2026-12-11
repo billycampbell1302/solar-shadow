@@ -1,11 +1,11 @@
 {
-  "name": "Home energy",
-  "short_name": "Energy",
+  "name": "Solar (classic)",
+  "short_name": "Solar",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#EDF1F4",
-  "theme_color": "#EDF1F4",
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
   "icons": [
     {
       "src": "../icon-192.png",
