@@ -2830,9 +2830,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '475';
-var BUILD_ID = '89a7f01173';
-var BUILD_TIME = '2026-12-11 14:48 UTC';
+var BUILD_NO = '477';
+var BUILD_ID = '581af33164';
+var BUILD_TIME = '2026-12-11 15:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5075,8 +5075,10 @@ function getDay(key, dateStr) {
 /** A day's picture with the Tapo plugs' hour-by-hour use beside it (for the 'What used power' chart). */
 function dayWithPlugs_(p) {
   var ax = []; try { if (p && p.startMs) ax = axleBetween_(p.startMs, p.startMs + 25 * 3600e3); } catch (ea) { ax = []; }   // Axle events, for the shaded band
-  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph, axle: ax }); } } catch (e) { /* plugs are optional */ }
-  return p && p.date ? Object.assign({}, p, { axle: ax }) : p;
+  // the Solar-Model engine's east and west roof forecasts, the Overview's solar forecast lines (11 Dec 2026, Billy: in place of the app's old forecast)
+  var eng = null; try { if (p && p.startMs) { var e0 = smEngineDay_(p.startMs); if (e0 && ((e0.east || []).some(function (v) { return v !== null && v !== undefined; }))) eng = { east: e0.east, west: e0.west, src: e0.src || null }; } } catch (ee) { eng = null; }
+  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph, axle: ax, eng: eng }); } } catch (e) { /* plugs are optional */ }
+  return p && p.date ? Object.assign({}, p, { axle: ax, eng: eng }) : p;
 }
 
 /** Owner only: throw away the saved picture of one day and rebuild it from the readings we hold now. Reads our own sheets only. */
