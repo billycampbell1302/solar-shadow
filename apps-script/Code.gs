@@ -2799,9 +2799,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '467';
-var BUILD_ID = 'e67cd83e55';
-var BUILD_TIME = '2026-12-11 10:00 UTC';
+var BUILD_NO = '468';
+var BUILD_ID = 'b0d8a9c2a6';
+var BUILD_TIME = '2026-12-11 10:40 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4798,6 +4798,41 @@ function smEmailMessage_(to, subject, body, charts) {
   var msg = { to: to, subject: subject, body: body, htmlBody: html };
   if (charts.today || charts.yesterday) msg.inlineImages = charts;
   return msg;
+}
+
+
+/** The engine's app feed (forecast/app_feed.json on its data branch), kept for 15 minutes. null if not set up or not readable. */
+function smFeed_() {
+  if (!prop_('SOLAR_MODEL_TOKEN')) return null;
+  var cache = CacheService.getScriptCache(), hit = cache.get('SM_FEED');
+  if (hit) return JSON.parse(hit);
+  var r = smFetch_('get', '/contents/forecast/app_feed.json?ref=data', null, true);
+  if (r.getResponseCode() !== 200) return null;
+  var text = r.getContentText();
+  try { if (text.length < 95000) cache.put('SM_FEED', text, 900); } catch (e) { /* too big to cache: read again next time */ }
+  return JSON.parse(text);
+}
+
+/** The engine's lines for the local day starting at startMs: { east:[48], west:[48], src }. */
+function smEngineDay_(startMs) {
+  var f = smFeed_(); if (!f || !f.days) return null;
+  return f.days[Utilities.formatDate(new Date(startMs), CONFIG.tz, 'yyyy-MM-dd')] || null;
+}
+
+/** Pure: the engine's half-hour totals (East + West) as { slotStartMs: kW } for slots from fromMs, or null if the feed is older than maxAgeMs. */
+function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
+  if (!feed || !feed.days || !feed.made) return null;
+  if (nowMs - new Date(feed.made).getTime() > maxAgeMs) return null;
+  var out = {}, n = 0;
+  Object.keys(feed.days).forEach(function (d) {
+    var day = feed.days[d], st = dayStartMs_(d);
+    for (var i = 0; i < 48; i++) {
+      var s = st + i * 1800e3, e = (day.east || [])[i], w = (day.west || [])[i];
+      if (s < fromMs || s >= fromMs + nSlots * 1800e3 || e === null || e === undefined || w === null || w === undefined) continue;
+      out[s] = Math.max(0, e + w); n++;
+    }
+  });
+  return n ? out : null;
 }
 
 
@@ -7266,7 +7301,17 @@ function blendLearnRoofs_(blastRow, prior, now) {
  * Slots with no Solcast or weather-model figure keep our own forecast. The per-roof figures (__roofU, __roofF) are passed through unchanged.
  */
 function planPv_(pv, nowMs) {
-  if (String(prop_('PV_SOURCE', 'blend')).toLowerCase() === 'ours') return pv;
+  var src = String(prop_('PV_SOURCE', 'blend')).toLowerCase();
+  if (src === 'ours') return pv;
+  if (src === 'engine') {          // the separate Solar-Model engine; if its forecast is missing or over 3 hours old, the blend is used
+    var eng = null; try { eng = smEnginePlanPv_(smFeed_(), slotStart_(new Date(nowMs)), CONFIG.horizonSlots + 4, 3 * 3600e3, nowMs); } catch (e0) { eng = null; }
+    if (eng) {
+      var o2 = {}; Object.keys(pv).forEach(function (k) { o2[k] = pv[k]; });
+      Object.keys(eng).forEach(function (k) { o2[k] = eng[k]; });
+      o2.__src = 'engine';
+      return o2;
+    }
+  }
   var st = blendState_(), ens = null, sc = [], out = {}, n = 0;
   try { ens = blendEns_(nowMs); } catch (e) { ens = null; }
   try { sc = solcastSnapObjs_(nowMs - 2 * 86400e3); } catch (e2) { sc = []; }
@@ -7468,6 +7513,14 @@ function getSolarModel(key, dateStr) {
   var EF = out.day.eastFeeds, WF = out.day.westFeeds;
   out.day.blendFc = sumLine_(EF.blend, WF.blend, out.day.blendFc);
   ['om', 'sc', 'ens'].forEach(function (f) { out.day.feeds[f] = sumLine_(EF[f], WF[f], out.day.feeds[f]); });
+  // the separate Solar-Model engine for this day: past days as it forecast them the day before, today and later its latest forecast
+  try {
+    var eng = smEngineDay_(start);
+    if (eng) {
+      var engSum = (eng.east || []).map(function (v, i) { var w3 = (eng.west || [])[i]; return v === null || v === undefined || w3 === null || w3 === undefined ? null : Math.round((v + w3) * 1000) / 1000; });
+      EF.eng = eng.east; WF.eng = eng.west; out.day.feeds.eng = engSum; out.day.engSrc = eng.src;
+    }
+  } catch (eE) { /* no engine line: the page shows the others */ }
   var bs = sheet_('BlendScores'), bsl = bs.getLastRow(); out.blend = { state: blendState_(), history: bsl >= 2 ? bs.getRange(Math.max(2, bsl - 13), 1, Math.min(14, bsl - 1), 10).getValues().map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), days: r[1], n: r[2], om: r[3], sc: r[4], ens: r[5], blend: r[6], wom: r[7], wsc: r[8], wens: r[9] }; }) : [] };
   // the other weather models, and which has been closest
   var msnaps = [], ml = sheet_('WeatherModels').getLastRow();
@@ -10134,7 +10187,7 @@ var SETTINGS = [
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
-  { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|BLEND|OURS)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only.' },
+  { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },

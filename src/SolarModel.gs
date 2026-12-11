@@ -80,3 +80,38 @@ function smEmailMessage_(to, subject, body, charts) {
   if (charts.today || charts.yesterday) msg.inlineImages = charts;
   return msg;
 }
+
+
+/** The engine's app feed (forecast/app_feed.json on its data branch), kept for 15 minutes. null if not set up or not readable. */
+function smFeed_() {
+  if (!prop_('SOLAR_MODEL_TOKEN')) return null;
+  var cache = CacheService.getScriptCache(), hit = cache.get('SM_FEED');
+  if (hit) return JSON.parse(hit);
+  var r = smFetch_('get', '/contents/forecast/app_feed.json?ref=data', null, true);
+  if (r.getResponseCode() !== 200) return null;
+  var text = r.getContentText();
+  try { if (text.length < 95000) cache.put('SM_FEED', text, 900); } catch (e) { /* too big to cache: read again next time */ }
+  return JSON.parse(text);
+}
+
+/** The engine's lines for the local day starting at startMs: { east:[48], west:[48], src }. */
+function smEngineDay_(startMs) {
+  var f = smFeed_(); if (!f || !f.days) return null;
+  return f.days[Utilities.formatDate(new Date(startMs), CONFIG.tz, 'yyyy-MM-dd')] || null;
+}
+
+/** Pure: the engine's half-hour totals (East + West) as { slotStartMs: kW } for slots from fromMs, or null if the feed is older than maxAgeMs. */
+function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
+  if (!feed || !feed.days || !feed.made) return null;
+  if (nowMs - new Date(feed.made).getTime() > maxAgeMs) return null;
+  var out = {}, n = 0;
+  Object.keys(feed.days).forEach(function (d) {
+    var day = feed.days[d], st = dayStartMs_(d);
+    for (var i = 0; i < 48; i++) {
+      var s = st + i * 1800e3, e = (day.east || [])[i], w = (day.west || [])[i];
+      if (s < fromMs || s >= fromMs + nSlots * 1800e3 || e === null || e === undefined || w === null || w === undefined) continue;
+      out[s] = Math.max(0, e + w); n++;
+    }
+  });
+  return n ? out : null;
+}

@@ -181,6 +181,14 @@ function getSolarModel(key, dateStr) {
   var EF = out.day.eastFeeds, WF = out.day.westFeeds;
   out.day.blendFc = sumLine_(EF.blend, WF.blend, out.day.blendFc);
   ['om', 'sc', 'ens'].forEach(function (f) { out.day.feeds[f] = sumLine_(EF[f], WF[f], out.day.feeds[f]); });
+  // the separate Solar-Model engine for this day: past days as it forecast them the day before, today and later its latest forecast
+  try {
+    var eng = smEngineDay_(start);
+    if (eng) {
+      var engSum = (eng.east || []).map(function (v, i) { var w3 = (eng.west || [])[i]; return v === null || v === undefined || w3 === null || w3 === undefined ? null : Math.round((v + w3) * 1000) / 1000; });
+      EF.eng = eng.east; WF.eng = eng.west; out.day.feeds.eng = engSum; out.day.engSrc = eng.src;
+    }
+  } catch (eE) { /* no engine line: the page shows the others */ }
   var bs = sheet_('BlendScores'), bsl = bs.getLastRow(); out.blend = { state: blendState_(), history: bsl >= 2 ? bs.getRange(Math.max(2, bsl - 13), 1, Math.min(14, bsl - 1), 10).getValues().map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), days: r[1], n: r[2], om: r[3], sc: r[4], ens: r[5], blend: r[6], wom: r[7], wsc: r[8], wens: r[9] }; }) : [] };
   // the other weather models, and which has been closest
   var msnaps = [], ml = sheet_('WeatherModels').getLastRow();

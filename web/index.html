@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a2858e7e5e', u = new URL(location.href);
+    var id = '3910f98947', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1799,7 +1799,7 @@
     box.appendChild(c);
     // 3. the forecasts side by side
     var FD = d.feeds || {}, ST = (r.blend && r.blend.state) || {}, Wt = ST.w || {}, H = (r.blend && r.blend.history) || [], last = H.length ? H[H.length - 1] : null;
-    var list = [['blend', 'Planner\'s forecast (blend)', d.blendFc, 'var(--perfect)', 'mae_blend'], ['om', 'Ours (Open-Meteo, learned)', d.pvFcKw, 'var(--plain)', 'om'], ['sc', 'Solcast', FD.sc, 'var(--solis)', 'sc'], ['ens', 'Weather models', FD.ens, 'var(--predbat)', 'ens']]
+    var list = [['blend', 'Planner\'s forecast (blend)', d.blendFc, 'var(--perfect)', 'mae_blend'], ['om', 'Ours (Open-Meteo, learned)', d.pvFcKw, 'var(--plain)', 'om'], ['sc', 'Solcast', FD.sc, 'var(--solis)', 'sc'], ['ens', 'Weather models', FD.ens, 'var(--predbat)', 'ens'], ['eng', 'Solar-Model engine', FD.eng, '#8e5cf7', 'eng']]
       .filter(function (z) { return (z[2] || []).filter(function (v) { return v !== null && v !== undefined; }).length >= 8; });
     if (list.length >= 2) {
       var f = el('div', { class: 'card shcard', style: 'grid-column:1/-1' });
@@ -1835,6 +1835,7 @@
     if (FALL || !hasB) sAll.push({ name: 'Ours (Open-Meteo, learned)', color: 'var(--plain)', dash: '2 4', values: fc.length ? fc : nul, leg: ['Ours (Open-Meteo, learned)', 'var(--plain)', 1] });
     if (FALL && hasS) sAll.push({ name: 'Solcast', color: 'var(--solis)', dash: '2 4', values: FD.sc, leg: ['Solcast', 'var(--solis)', 1] });
     if (FALL && hasE) sAll.push({ name: 'Weather models', color: 'var(--predbat)', dash: '2 4', values: FD.ens, leg: ['Weather models', 'var(--predbat)', 1] });
+    if ((FD.eng || []).some(function (v) { return v !== null && v !== undefined; })) sAll.push({ name: 'Solar-Model engine', color: '#8e5cf7', dash: '4 2', values: FD.eng, leg: ['Solar-Model engine' + (d.engSrc === 'backtest' ? ' (backtest)' : ''), '#8e5cf7', 1] });
     if (FALL && reAll.some(function (v) { return v !== null; })) sAll.push({ name: 'Rebuilt from earlier days only', color: '#2ecc71', dash: '8 3', values: reAll, leg: ['Rebuilt from earlier days', '#2ecc71', 1] });
     solLegend($('solLegAll'), sAll.map(function (q) { return q.leg; }));
     Array.prototype.forEach.call($('solFSeg').children, function (b) { b.setAttribute('aria-selected', String((b.getAttribute('data-f') === 'all') === FALL)); b.onclick = function () { try { localStorage.setItem('solF', b.getAttribute('data-f')); } catch (e) {} renderSolar(SOLD); }; });

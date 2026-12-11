@@ -219,7 +219,17 @@ function blendLearnRoofs_(blastRow, prior, now) {
  * Slots with no Solcast or weather-model figure keep our own forecast. The per-roof figures (__roofU, __roofF) are passed through unchanged.
  */
 function planPv_(pv, nowMs) {
-  if (String(prop_('PV_SOURCE', 'blend')).toLowerCase() === 'ours') return pv;
+  var src = String(prop_('PV_SOURCE', 'blend')).toLowerCase();
+  if (src === 'ours') return pv;
+  if (src === 'engine') {          // the separate Solar-Model engine; if its forecast is missing or over 3 hours old, the blend is used
+    var eng = null; try { eng = smEnginePlanPv_(smFeed_(), slotStart_(new Date(nowMs)), CONFIG.horizonSlots + 4, 3 * 3600e3, nowMs); } catch (e0) { eng = null; }
+    if (eng) {
+      var o2 = {}; Object.keys(pv).forEach(function (k) { o2[k] = pv[k]; });
+      Object.keys(eng).forEach(function (k) { o2[k] = eng[k]; });
+      o2.__src = 'engine';
+      return o2;
+    }
+  }
   var st = blendState_(), ens = null, sc = [], out = {}, n = 0;
   try { ens = blendEns_(nowMs); } catch (e) { ens = null; }
   try { sc = solcastSnapObjs_(nowMs - 2 * 86400e3); } catch (e2) { sc = []; }
