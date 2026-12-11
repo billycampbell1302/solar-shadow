@@ -183,7 +183,9 @@ function getAppliances(key, days) {
   var runs = out.dish.runs, avgKwh = runs.length ? runs.reduce(function (a, r) { return a + r.kwh; }, 0) / runs.length : 0.7;
   out.dish.avgKwh = Math.round(avgKwh * 100) / 100;
   out.dish.avgH = runs.length ? Math.max(1, Math.round(runs.reduce(function (a, r) { return a + (r.endMs - r.startMs); }, 0) / runs.length / 1800e3) / 2) : 2;
-  try { out.dish.best = plugBestTime_(planSlotsLatest_(), avgKwh, out.dish.avgH, night, now); } catch (e) { out.dish.best = null; }
+  var slots = []; try { slots = planSlotsLatest_(); } catch (es) { slots = []; }
+  try { out.dish.best = plugBestTime_(slots, avgKwh, out.dish.avgH, night, now); } catch (e) { out.dish.best = null; }
+  try { var wa = washerForApp_(from, rateAt, night, now); if (wa) { try { wa.best = plugBestTime_(slots, wa.avgKwh, wa.avgH, night, now); } catch (ew) { wa.best = null; } out.washer = wa; } } catch (ew2) { /* the washer card stays hidden */ }
   return out;
 }
 

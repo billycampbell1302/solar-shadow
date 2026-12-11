@@ -1213,9 +1213,23 @@ if (process.env.PERF) (function () {
   assert.throws(() => run("candyGet_('/api/v1/appliances/x/start.json')"), /Washer lock/);
   assert.throws(() => run("candyWeb_({}, 'https://evil.example.com/login')"), /Washer lock/);
   var cw = run("candySummary_({ current_status_parameters: { MachMd: '2', PrPh: '3', RemTime: '42', Temp: '40', SpinSp: '12', WiFiStatus: '1' } })");
-  assert.strictEqual(cw.state, 'Running'); assert.strictEqual(cw.phase, 'Rinse'); assert.strictEqual(cw.remainingMin, 42); assert.strictEqual(cw.spin, 1200); assert.strictEqual(cw.running, true);
+  assert.strictEqual(cw.state, 'Running'); assert.strictEqual(cw.phase, 'Rinse'); assert.strictEqual(cw.remainingSec, 42); assert.strictEqual(cw.remainingMin, 1, 'RemTime is seconds'); assert.strictEqual(cw.spin, 1200); assert.strictEqual(cw.running, true);
   assert.ok(/^No simply-Fi login saved yet/.test(run('washerTest()')), 'washer test without a login runs the readiness check');
-  console.log('ok  washer: read-only lock and status summary');
+  { // washes from the Washer sheet: rows as Dad's machine sent them on 10-11 Dec 2026
+    const T0 = Date.UTC(2026, 11, 10, 16, 41), m = n => T0 + n * 60e3;
+    const rows = [[m(-60), 'Finished', 'Stopped', 60, 40, 1600, 2, 0], [m(0), 'Running', 'Wash', 3540, 40, 1600, 2, 0], [m(11), 'Running', 'Wash', 2940, 40, 1600, 2, 0], [m(40), 'Running', 'Rinse', 960, 40, 1600, 2, 0],
+      [m(55), 'Running', 'Spin', 240, 40, 1600, 2, 0], [m(60), 'Running', 'Spin', 60, 40, 1600, 2, 0], [m(70), 'Finished', 'Stopped', 60, 40, 1600, 2, 0], [m(270), 'Delayed start set', 'Stopped', 3540, 40, 1600, 2, 0],
+      [m(550), 'Running', 'Wash', 3540, 30, 1200, 2, 0], [m(560), 'Running', 'Wash', 2880, 30, 1200, 2, 0]];
+    const wr = run('washerRuns_(' + JSON.stringify(rows) + ', ' + m(565) + ')');
+    assert.strictEqual(wr.length, 2, 'two washes; the delayed start is not one');
+    assert.strictEqual(wr[0].startMs, m(0)); assert.strictEqual(wr[0].endMs, m(61), 'ends when the machine said 1 minute was left, before the Finished row');
+    assert.strictEqual(wr[0].kwh, 0.8); assert.strictEqual(wr[0].spin, 1600); assert.ok(!wr[0].running);
+    assert.ok(wr[1].running, 'still going'); assert.strictEqual(wr[1].kwh, 0.5, '30°C'); assert.strictEqual(wr[1].endMs, m(560) + 2880e3, 'expected end from the time left');
+    const stale = run('washerRuns_(' + JSON.stringify(rows.slice(0, 4)) + ', ' + m(600) + ')');
+    assert.strictEqual(stale.length, 1); assert.ok(!stale[0].running && stale[0].endMs <= m(40) + 15 * 60e3, 'a wash that went quiet is closed, not left running');
+    assert.strictEqual(run('washerKwh_(60)'), 1.3); assert.strictEqual(run("washerKwh_('')"), 0.8); assert.strictEqual(run('washerKwh_(35)'), 0.65);
+  }
+  console.log('ok  washer: read-only lock, status summary and washes for the Overview');
   { // plugs put to work (read only)
     assert.strictEqual(run("plugDayOk_([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0])"), false, 'an all-zero day is a plug that was not reporting');
     const S0 = Date.UTC(2026, 10, 30);

@@ -2799,9 +2799,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '459';
-var BUILD_ID = '498311d4b8';
-var BUILD_TIME = '2026-12-10 21:31 UTC';
+var BUILD_NO = '460';
+var BUILD_ID = '33b38e6cf9';
+var BUILD_TIME = '2026-12-11 08:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -8280,7 +8280,8 @@ function candySummary_(a) {
   var p = (a && (a.current_status_parameters || a.currentStatusParameters)) || {};
   function n(k) { var v = p[k]; return v === undefined || v === null || v === '' || isNaN(Number(v)) ? null : Number(v); }
   var md = n('MachMd'), ph = n('PrPh'), sp = n('SpinSp');
-  return { state: md === null ? null : (CANDY_STATE[md] || 'Code ' + md), running: md === 2 || md === 3, phase: ph === null ? null : (CANDY_PHASE[ph] || null), remainingMin: n('RemTime'),
+  return { state: md === null ? null : (CANDY_STATE[md] || 'Code ' + md), running: md === 2 || md === 3, phase: ph === null ? null : (CANDY_PHASE[ph] || null), remainingSec: n('RemTime'), remainingMin: n('RemTime') === null ? null : Math.round(n('RemTime') / 60),   // RemTime is in seconds (11 Dec 2026: a 70-minute wash starts at 3540)
+    
     tempC: n('Temp'), spin: sp === null ? null : (sp < 100 ? sp * 100 : sp), program: n('Pr') !== null ? n('Pr') : n('PrNm'), wifi: p.WiFiStatus === undefined ? null : String(p.WiFiStatus) === '1',
     delayed: md === 5, updated: (a && (a.updated_at || a.last_update)) || null };
 }
@@ -8331,10 +8332,11 @@ function washerTest() {
 }
 
 function washerSave_(w, nowMs, force) {
-  var props = PropertiesService.getScriptProperties(), last = parseJson_(props.getProperty('CANDY_LAST'), {}), key = [w.state, w.phase, w.remainingMin].join('|');
+  var props = PropertiesService.getScriptProperties(), last = parseJson_(props.getProperty('CANDY_LAST'), {}), key = [w.state, w.phase, w.remainingSec].join('|');
   if (!force && !w.running && key === last.k && nowMs - (last.t || 0) < 3600e3) return;   // idle and unchanged: one row an hour is enough
-  var sh = sheet_('Washer'); if (sh.getLastRow() === 0) sh.appendRow(['time', 'state', 'phase', 'remaining_min', 'temp_c', 'spin_rpm', 'program', 'wifi']);
-  sh.appendRow([new Date(nowMs), w.state || '', w.phase || '', w.remainingMin === null ? '' : w.remainingMin, w.tempC === null ? '' : w.tempC, w.spin === null ? '' : w.spin, w.program === null ? '' : w.program, w.wifi === null ? '' : (w.wifi ? 1 : 0)]);
+  var sh = sheet_('Washer'); if (sh.getLastRow() === 0) sh.appendRow(WASHER_HEAD);
+  try { var hc = sh.getRange(1, 4, 1, 1); if (String(hc.getValue()) === 'remaining_min') hc.setValue('remaining_s'); } catch (eh) { /* only the heading */ }
+  sh.appendRow([new Date(nowMs), w.state || '', w.phase || '', w.remainingSec === null || w.remainingSec === undefined ? '' : w.remainingSec, w.tempC === null ? '' : w.tempC, w.spin === null ? '' : w.spin, w.program === null ? '' : w.program, w.wifi === null ? '' : (w.wifi ? 1 : 0)]);
   props.setProperty('CANDY_LAST', JSON.stringify({ k: key, t: nowMs, w: w }));
 }
 
@@ -8346,6 +8348,61 @@ function washerCaptureSafe_() {
     if (now - Number(props.getProperty('CANDY_FAIL_AT') || 0) < 30 * 60e3) return;
     washerSave_(candyRead_(), now, false);
   } catch (e) { PropertiesService.getScriptProperties().setProperty('CANDY_FAIL_AT', String(new Date().getTime())); log_('WARN', 'Washer: ' + String(e.message).slice(0, 140)); }
+}
+
+var WASHER_HEAD = ['time', 'state', 'phase', 'remaining_s', 'temp_c', 'spin_rpm', 'program', 'wifi'];   // remaining_s: seconds, as the machine reports it (the column was called remaining_min before 11 Dec 2026; it always held seconds)
+
+/**
+ * Pure: a washing machine run's energy, kWh, from its wash temperature. No plug measures the washer, and the house meter is too busy to pick a
+ * wash out of (tried on 9 runs, 5 to 11 Dec 2026: 0.03 to 2.2 kWh for the same 40 °C programme), so this is a typical figure for a modern machine:
+ * nearly all of it is heating the water.
+ */
+function washerKwh_(tempC) {
+  var t = Number(tempC); if (!isFinite(t) || tempC === '' || tempC === null) return 0.8;
+  var T = [[0, 0.25], [20, 0.3], [30, 0.5], [40, 0.8], [50, 1.0], [60, 1.3], [90, 2.0]];
+  for (var i = 1; i < T.length; i++) if (t <= T[i][0]) { var a = T[i - 1], b = T[i]; return Math.round((a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])) * 100) / 100; }
+  return 2.0;
+}
+
+/**
+ * Pure: washing machine runs from the Washer sheet's rows [[time, state, phase, remaining_s, temp_c, spin_rpm, program, wifi]], oldest first.
+ * A run starts at its first Running (or Paused) row and ends when the machine says how long is left on its last running row, but never after
+ * the row that says it stopped. Rows are about 10 minutes apart, so a start can be up to 10 minutes late. Returns [{ startMs, endMs, tempC, spin, kwh, running }].
+ */
+function washerRuns_(rows, nowMs) {
+  var runs = [], cur = null;
+  function ms(v) { return v instanceof Date ? v.getTime() : typeof v === 'number' ? v : new Date(v).getTime(); }
+  function close(t) { if (!cur) return; if (t !== null && t < cur.endMs) cur.endMs = Math.max(cur.lastMs, t); delete cur.lastMs; cur.kwh = washerKwh_(cur.tempC); runs.push(cur); cur = null; }
+  (rows || []).forEach(function (r) {
+    var t = ms(r[0]); if (!isFinite(t)) return;
+    var on = r[1] === 'Running' || r[1] === 'Paused', rem = Number(r[3]);
+    if (on) {
+      if (cur && t - cur.lastMs > 3 * 3600e3) close(null);   // nothing heard for hours: a new wash
+      if (!cur) cur = { startMs: t, endMs: t, lastMs: t, tempC: null, spin: null };
+      cur.lastMs = t; cur.endMs = Math.max(t, t + (r[3] !== '' && isFinite(rem) ? rem * 1000 : 0));
+      if (r[4] !== '' && r[4] !== null && isFinite(Number(r[4]))) cur.tempC = Number(r[4]);
+      if (r[5] !== '' && r[5] !== null && isFinite(Number(r[5]))) cur.spin = Number(r[5]);
+    } else close(t);
+  });
+  if (cur) { cur.running = nowMs !== undefined && nowMs - cur.lastMs < 30 * 60e3; if (!cur.running) cur.endMs = Math.max(cur.lastMs, Math.min(cur.endMs, cur.lastMs + 15 * 60e3)); close(null); }
+  return runs;
+}
+
+/** For the Overview: washer runs over the last nd days with what each cost, and the latest status. Null when the washer is not set up. */
+function washerForApp_(from, rateAt, night, nowMs) {
+  if (PropertiesService.getScriptProperties().getProperty('CANDY_OK') !== '1') return null;
+  var sh = sheet_('Washer'), last = sh.getLastRow(); if (last < 2) return null;
+  var n = Math.min(last - 1, 900), fromMs = dayStartMs_(from) - 6 * 3600e3;
+  var rows = sh.getRange(last - n + 1, 1, n, 8).getValues().filter(function (r) { var t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(); return t >= fromMs; });
+  var runs = washerRuns_(rows, nowMs).filter(function (r) { return localDate_(r.startMs) >= from; });
+  runs.forEach(function (r) {
+    var v = 0, k = 0; for (var t = r.startMs; t < Math.max(r.endMs, r.startMs + 1); t += 1800e3) { v += rateAt(t); k++; }
+    var avg = k ? v / k : night; r.date = localDate_(r.startMs); r.costP = Math.round(r.kwh * avg * 10) / 10; r.atNightP = Math.round(r.kwh * night * 10) / 10;
+  });
+  var done = runs.filter(function (r) { return !r.running; }), L = washerLatest_();
+  return { runs: runs, avgKwh: done.length ? Math.round(done.reduce(function (a, r) { return a + r.kwh; }, 0) / done.length * 100) / 100 : 0.8,
+    avgH: done.length ? Math.max(0.5, Math.round(done.reduce(function (a, r) { return a + (r.endMs - r.startMs); }, 0) / done.length / 1800e3) / 2) : 1.5,
+    now: L ? { t: L.t, state: L.w.state, phase: L.w.phase, running: !!L.w.running, delayed: !!L.w.delayed, leftMin: L.w.remainingSec !== undefined && L.w.remainingSec !== null ? Math.round(L.w.remainingSec / 60) : null } : null };
 }
 
 /** For the app: the latest washer status (from the last saved reading). */
@@ -8538,7 +8595,9 @@ function getAppliances(key, days) {
   var runs = out.dish.runs, avgKwh = runs.length ? runs.reduce(function (a, r) { return a + r.kwh; }, 0) / runs.length : 0.7;
   out.dish.avgKwh = Math.round(avgKwh * 100) / 100;
   out.dish.avgH = runs.length ? Math.max(1, Math.round(runs.reduce(function (a, r) { return a + (r.endMs - r.startMs); }, 0) / runs.length / 1800e3) / 2) : 2;
-  try { out.dish.best = plugBestTime_(planSlotsLatest_(), avgKwh, out.dish.avgH, night, now); } catch (e) { out.dish.best = null; }
+  var slots = []; try { slots = planSlotsLatest_(); } catch (es) { slots = []; }
+  try { out.dish.best = plugBestTime_(slots, avgKwh, out.dish.avgH, night, now); } catch (e) { out.dish.best = null; }
+  try { var wa = washerForApp_(from, rateAt, night, now); if (wa) { try { wa.best = plugBestTime_(slots, wa.avgKwh, wa.avgH, night, now); } catch (ew) { wa.best = null; } out.washer = wa; } } catch (ew2) { /* the washer card stays hidden */ }
   return out;
 }
 

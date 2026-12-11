@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '4faf95ab11', u = new URL(location.href);
+    var id = 'b65a3641db', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1593,6 +1593,32 @@
     }
     w.appendChild(el('div', { class: 'note' }, 'From the latest plan: the cheap rate, spare solar, or battery power that would otherwise run out before the next cheap rate. Read only: nothing here switches the plug.'));
     box.appendChild(w);
+    // 3. the washing machine (Candy simply-Fi, read only; no plug on it, so its energy is estimated from the wash temperature)
+    var WA = A.washer; if (!WA) return;
+    var wr = (WA.runs || []).slice().sort(function (a, b) { return b.startMs - a.startMs; }), wm = el('div', { class: 'card' });
+    wm.appendChild(el('div', { class: 'k' }, 'Washing machine'));
+    var N2 = WA.now;
+    if (N2 && N2.running) wm.appendChild(el('div', { class: 'dtip' }, 'On now: ' + (N2.phase || 'washing').toLowerCase() + (N2.leftMin ? ', about ' + N2.leftMin + ' min left (finishes about ' + hhmm((N2.t || Date.now()) + N2.leftMin * 60e3) + ')' : '') + '.'));
+    else if (N2 && N2.delayed) wm.appendChild(el('div', { class: 'dtip' }, 'Delayed start set (as of ' + hhmm(N2.t) + ').'));
+    var wdone = wr.filter(function (r) { return !r.running; }), wl = wdone[0], wdesc = function (r) { return (r.tempC !== null && r.tempC !== undefined ? r.tempC + '°C' : '') + (r.spin ? ', ' + r.spin + ' rpm' : ''); };
+    if (wl) {
+      var wcheap = wl.costP <= wl.atNightP + 1;
+      var big3 = el('div', { class: 'big' }), bn3 = el('span'); big3.appendChild(bn3); wm.appendChild(big3); shCount(bn3, wl.costP, function (v3) { return Math.round(v3) + 'p'; }, 700);
+      wm.appendChild(el('div', { class: 'sub' }, 'Last wash: ' + dayLabel(wl.date) + ', ' + hhmm(wl.startMs) + '–' + hhmm(wl.endMs) + (wdesc(wl) ? ', ' + wdesc(wl) : '') + (wcheap ? ', on the cheap rate (estimated).' : ' (estimated). At the cheap rate it would have been about ' + Math.round(wl.atNightP) + 'p.')));
+      var wk3 = wdone.filter(function (r) { return r.date > new Date(Date.parse(A.today + 'T12:00:00Z') - 7 * 86400e3).toISOString().slice(0, 10); }), wc3 = wk3.reduce(function (a, r) { return a + r.costP; }, 0), wn3 = wk3.reduce(function (a, r) { return a + r.atNightP; }, 0);
+      shRows(wm, [['Last 7 days', wk3.length + ' wash' + (wk3.length === 1 ? '' : 'es') + ' · about ' + gbp(wc3), wk3.filter(function (r) { return r.costP <= r.atNightP + 1; }).length + ' on the cheap rate'], wc3 - wn3 > 2 ? ['Could have saved', 'about ' + gbp(wc3 - wn3), 'by running them all on the cheap rate'] : null, ['A typical wash', 'about ' + fmt(WA.avgKwh, 1) + ' kWh', 'about ' + fmt(WA.avgH, 1) + ' hours']]);
+    } else wm.appendChild(el('div', { class: 'sub', style: 'margin-top:6px' }, 'No washes recorded yet. Each one is picked up from the simply-Fi app.'));
+    var B3 = WA.best;
+    if (B3) {
+      var tip3 = el('div', { class: 'dtip' + (B3.why === 'battery' ? ' warn' : '') }), sday3 = localDateOf(B3.startMs) === A.today ? 'tonight' : localDateOf(B3.startMs) === new Date(Date.parse(A.today + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10) ? (Number(hhmm(B3.startMs).slice(0, 2)) < 6 ? 'tonight' : 'tomorrow') : dayLabel(localDateOf(B3.startMs));
+      tip3.appendChild(el('b', null, 'Best time to run it next: ' + hhmm(B3.startMs) + ' ' + sday3));
+      tip3.appendChild(el('div', null, (B3.why === 'night' ? 'The cheap rate' : B3.why === 'solar' ? 'Spare solar the plan expects to sell' : 'Battery power') + ', about ' + Math.round(B3.costP) + 'p a wash (' + fmt(B3.pPerKwh, 1) + 'p a kWh).'));
+      var dl3 = Math.ceil((B3.startMs - Date.now()) / 3600e3);
+      if (dl3 >= 1 && dl3 <= 24) tip3.appendChild(el('div', { class: 'note', style: 'margin-top:4px' }, 'Using delay start: if you press start now (' + hhmm(Date.now()) + '), set the delay to ' + dl3 + ' hour' + (dl3 === 1 ? '' : 's') + ' so it starts at about ' + hhmm(Date.now() + dl3 * 3600e3) + '. If the delay counts to the end of the wash, add ' + fmt(WA.avgH, 1) + ' hours.'));
+      wm.appendChild(tip3);
+    }
+    wm.appendChild(el('div', { class: 'note' }, 'Washes come from the Candy simply-Fi app, checked every 10 minutes, so start times can be up to 10 minutes late. No plug measures the washer, so its energy is a typical figure for the wash temperature (about 0.8 kWh at 40°C) and the costs are estimates. Read only: the app can\'t start or stop it.'));
+    box.appendChild(wm);
   }
   function drawUse(P) {
     var host = $('chDayUse'), leg = $('useLeg'), note = $('useNote'); if (!host) return; clear(host); clear(leg); note.textContent = '';
