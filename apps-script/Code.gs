@@ -1270,9 +1270,10 @@ function loadModel_() {
     if (r[4] === '' || isNaN(kw)) return;
     if (heaterOut) {
       var tt = new Date(r[0]).getTime(), dw = dowOf_(new Date(tt)), hh = hourOf_(new Date(tt));
-      // a working-day half hour (05:00-17:00) from before the heater was measured holds an unknown amount of heater: it would count the heater twice
-      // (once here, once in the heating plan), so the house's own use is not learned from it
-      if (hAt.known && !hAt.known(tt) && dw >= 1 && dw <= 5 && hh >= 5 && hh < 17) return;
+      // a working-day half hour (00:30-17:00: the overnight soak on the cheap rate, then the working day) from before the heater was measured
+      // holds an unknown amount of heater: it would count the heater twice (once here, once in the heating plan), so the house's own use is not
+      // learned from it. (Until 11 Dec 2026 this started at 05:00, so the overnight soak was learned as house use; found by the house-use engine.)
+      if (hAt.known && !hAt.known(tt) && dw >= 1 && dw <= 5 && hh >= 0.5 && hh < 17) return;
       kw = Math.max(0, kw - hAt(tt));
     }
     var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.round(hourOf_(t) * 2) % 48;
@@ -2834,9 +2835,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '482';
-var BUILD_ID = 'b35a6c12d5';
-var BUILD_TIME = '2026-12-11 17:27 UTC';
+var BUILD_NO = '483';
+var BUILD_ID = 'ccb767e777';
+var BUILD_TIME = '2026-12-11 17:29 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
