@@ -31,7 +31,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
-  var t = HtmlService.createTemplateFromFile('Index');
+  var t = HtmlService.createTemplateFromFile(e && e.parameter && e.parameter.ui === 'new' ? 'App' : 'Index');   // 11 Dec 2026: the new app, alongside the old one until the switch
   t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
   // The two capable tags make "Add to Home Screen" open it full screen like an app (no browser bars). Apps Script allows only these meta tags.
   return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover').addMetaTag('apple-mobile-web-app-capable', 'yes').addMetaTag('mobile-web-app-capable', 'yes');

@@ -708,7 +708,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
     store.CAR_ADVISOR = 'off'; assert.strictEqual(run('getCars("")').enabled, false, 'advisor switched off'); delete store.CAR_ADVISOR; delete store.CAR_DAD; delete store.CAR_DAD_KWH; delete store.CAR_DAD_MODEL;
   }
   if (process.env.QA_DUMP) { // dump sample API answers so the page can be screenshotted offline (qa/)
-    const out = {}; ['getDashboard("")', 'getActivity("")', 'getBrain("")', 'getHelm("")', 'getCars("")', 'getSummerhouse("")', 'getBigLoads("")', 'getTariffs("")', 'getSetup()', 'getDays("")'].forEach(c => { try { out[c.split('(')[0]] = JSON.parse(JSON.stringify(run(c))); } catch (e) { out[c.split('(')[0]] = { __error: String(e.message || e).slice(0, 120) }; } });
+    const out = {}; ['getBoot("")', 'getDashboard("")', 'getActivity("")', 'getBrain("")', 'getHelm("")', 'getCars("")', 'getSummerhouse("")', 'getBigLoads("")', 'getTariffs("")', 'getSetup()', 'getDays("")', 'getAppliances("", 8)', 'getHealth("")'].forEach(c => { try { out[c.split('(')[0]] = JSON.parse(JSON.stringify(run(c))); } catch (e) { out[c.split('(')[0]] = { __error: String(e.message || e).slice(0, 120) }; } });
     require('fs').mkdirSync(__dirname + '/../qa', { recursive: true }); require('fs').writeFileSync(__dirname + '/../qa/data.json', JSON.stringify(out));
   }
   { // a month typed into the sheet comes back as a date: the price outlook must still be read

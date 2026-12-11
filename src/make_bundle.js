@@ -10,5 +10,5 @@ const bnFile = path.join(__dirname, 'build_no.json'); let bn = { id: '', n: 0 };
 if (bn.id !== buildId) { bn = { id: buildId, n: (bn.n || 0) + 1 }; fs.writeFileSync(bnFile, JSON.stringify(bn)); }
 code = code.replace('__BUILD_NO__', String(bn.n)).replace('__BUILD_ID__', buildId).replace('__BUILD_TIME__', new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
 fs.writeFileSync(path.join(__dirname, 'paste', 'Code.gs'), code);
-['Index.html', 'appsscript.json'].forEach(f => fs.copyFileSync(path.join(__dirname, f), path.join(__dirname, 'paste', f)));
+['Index.html', 'App.html', 'appsscript.json'].forEach(f => fs.copyFileSync(path.join(__dirname, f), path.join(__dirname, 'paste', f)));
 console.log('build', bn.n, buildId); console.log('built paste/: Code.gs', fs.statSync(path.join(__dirname, 'paste', 'Code.gs')).size, 'bytes');

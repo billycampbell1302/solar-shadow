@@ -28,6 +28,7 @@ jobs:
             exit 1
           fi
           cmp -s apps-script/Index.html src/Index.html || { echo "::error::apps-script/Index.html differs from src/Index.html"; exit 1; }
+          cmp -s apps-script/App.html src/App.html || { echo "::error::apps-script/App.html differs from src/App.html"; exit 1; }
       - name: Unit tests
         run: |
           for t in planner api cache learn; do node src/test/$t.test.js > /tmp/$t.txt 2>&1 || { tail -30 /tmp/$t.txt; echo "::error::$t tests failed"; exit 1; }; done
