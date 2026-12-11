@@ -1265,6 +1265,15 @@ if (process.env.PERF) (function () {
     const po = run('plannerOverrides_()');
     assert.ok(po.maxChargeKw >= 7.5 - 1e-9 && po.maxDischargeKw >= 7.5 - 1e-9 && po.batteryChargeA >= 157, 'Solis AI\'s momentary current limits no longer cap Helm');
   }
+  { // a charge slot during the car's charge fits under the import limit instead of being refused
+    const T0 = Date.UTC(2026, 11, 10, 0, 30), rows = [0, 1, 2, 3].map(i => ({ t: T0 + i * 1800e3, a: 'GRID_CHARGE', b: 7.5, soc: 3 + i * 3, load: 0.4, pv: 0, imp: 9.4, exp: 15 }));
+    ctx.__carAt = t => (t >= T0 + 1800e3 ? 7.2 : 0);
+    const c = run('helmCommands_(' + JSON.stringify(rows) + ', 14.4, { importMaxKw: 13.8, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, nowMs: ' + T0 + ' })');
+    const w = c.send[0], tot = w.kw + 0.4 + 7.2;
+    assert.ok(w.capped && tot <= 13.8 + 1e-9, 'battery + house + car under 60 A: ' + JSON.stringify(w));
+    const iss = run('helmCheckCommands_(' + JSON.stringify(c.send) + ', { importMaxKw: 13.8, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, socMinPct: 11, socMaxPct: 100 })');
+    assert.strictEqual(iss.filter(x => x.level === 'refuse').length, 0, 'nothing refused: ' + JSON.stringify(iss));
+  }
   console.log('ok  Helm: holds by day when the evening export pays; the battery\'s real current limit');
   { // plugs put to work (read only)
     assert.strictEqual(run("plugDayOk_([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0])"), false, 'an all-zero day is a plug that was not reporting');

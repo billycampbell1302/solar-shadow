@@ -2830,9 +2830,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '477';
-var BUILD_ID = '581af33164';
-var BUILD_TIME = '2026-12-11 15:01 UTC';
+var BUILD_NO = '478';
+var BUILD_ID = '80f3806224';
+var BUILD_TIME = '2026-12-11 15:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4157,6 +4157,13 @@ function helmCommands_(rows, capKwh, L) {
   var wins = helmWindows_(t0 === null ? rows : rows.filter(function (r) { return r.t >= t0 && r.t < t0 + 86400e3; }), capKwh, 999);
   wins.forEach(function (w) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
+    // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
+    // by the safety check, 31 times 4-9 Dec: one slot spanning car and no-car hours took the full rate from the plan's busiest half hour)
+    if (w.kind === 'charge' && L && L.importMaxKw && L.carKwAt) {
+      var car = 0; for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
+      var room = L.importMaxKw - (L.houseKw || 0) - car;
+      if (w.kw > room + 0.05) { w.kw = Math.max(0.5, Math.floor(room * 10) / 10); w.amps = Math.round(w.kw * 1000 / V); w.capped = true; }
+    }
   });
   [true, false].forEach(function (isExp) {
     var mine = wins.filter(function (w) { return (w.kind === 'export') === isExp; });
