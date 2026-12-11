@@ -1630,7 +1630,14 @@ if (process.env.PERF) (function () {
     assert.ok(byCid[5917] === '0' && byCid[5949] === '00:00-00:00', 'unused slot 2 off and cleared');
     assert.ok(b.settings.findIndex(x => !x.clear) > b.settings.filter(x => x.clear).length - 1, 'clears first');
     const ch = ctx.solisChanges_(b.settings, byCid); assert.strictEqual(ch.changes.length, 0, 'nothing changed: nothing to write');
-    const ch2 = ctx.solisChanges_(ctx.solisSettingsFor_([wins[0]], 11, hm).settings, byCid); assert.ok(ch2.changes.length === 2 && ch2.requests === 6, 'the sell slot dropped: switched off and its time cleared, 6 requests: ' + JSON.stringify(ch2.changes));
+    const ch2 = ctx.solisChanges_(ctx.solisSettingsFor_([wins[0]], 11, hm).settings, byCid); assert.ok(ch2.changes.length === 2 && ch2.requests === 4, 'the sell slot dropped: switched off and its time cleared, 4 requests (old values known): ' + JSON.stringify(ch2.changes));
+    // 11 Dec 2026: when an earlier slot ends, the ones still to come keep their places (they used to move up one and all be rewritten)
+    const w3 = [{ kind: 'export', from: T0 + 1 * S, to: T0 + 2 * S, amps: 100, socToPct: 60 }, { kind: 'export', from: T0 + 33 * S, to: T0 + 38 * S, amps: 125, socToPct: 20 }, { kind: 'charge', from: T0 + 3 * S, to: T0 + 11 * S, amps: 140, socToPct: 100 }];
+    const on3 = {}; ctx.solisSettingsFor_(w3, 11, hm).settings.forEach(x => { on3[x.cid] = x.value; });
+    assert.strictEqual(on3[5964], '00:30-01:00'); assert.strictEqual(on3[5968], '16:30-19:00', 'evening sale in discharge slot 2');
+    const later = ctx.solisSettingsFor_(w3.slice(1), 11, hm, on3), ch3 = ctx.solisChanges_(later.settings, on3);
+    assert.strictEqual(later.settings.find(x => x.cid === 5968).value, '16:30-19:00', 'the evening sale stays in slot 2');
+    assert.strictEqual(ch3.changes.length, 2, 'only slot 1 switched off and cleared: ' + JSON.stringify(ch3.changes.map(c => c.what)));
     assert.strictEqual(ctx.solisHandBack_().filter(x => x.value === '1').length, 0, 'hand-back switches every slot off');
     console.log('ok  control rehearsal: SolisCloud settings built, cleared first, only changes'); }
   { // the heater unplugged at the Tapo plug during a heating part of the day: Smart Life says 2001, the app asks for the heater plug ON (never off)

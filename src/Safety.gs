@@ -172,7 +172,10 @@ function helmSafetyRun_(nowMs, m, plan) {
     var onInv = (parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || [], mm = helmMismatchStep_(parseJson_(p.getProperty('HELM_MISMATCH'), null), onInv, m, nowMs);
     p.setProperty('HELM_MISMATCH', JSON.stringify(mm));
     var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: m ? m.socPct : null, socMinPct: L.socMinPct, importKw: imp, importMaxKw: L.importMaxKw, importOverMin: ov ? (nowMs - ov.since) / 60e3 : 0, mismatchCount: mm.n });
-    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan/.test(x.what)) x.level = 'watch'; });
+    // While Solis AI runs the battery (control off), what the battery does is Solis AI's doing, not Helm's: a battery against the plan, or the supply
+    // over the import limit (10 Dec 2026: Solis AI charged the battery at full rate while the car charged, 14 kW, 61-63 A, for two hours) is recorded
+    // as 'watch', never as a hand-back. With control on, Helm keeps battery + car + house under the limit, and these hand back.
+    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan|over the .* A limit/.test(x.what)) { x.level = 'watch'; if (/A limit/.test(x.what)) x.what += ' (Solis AI is running the battery)'; } });
     var rec = { at: nowMs, windows: wins.length, refuse: issues.filter(function (x) { return x.level === 'refuse'; }), warn: issues.filter(function (x) { return x.level === 'warn'; }), watchdog: wd, changesToday: ch.n, limits: { chargeA: L.chargeA, dischargeA: L.dischargeA, exportMaxKw: L.exportMaxKw, importMaxA: po.importMaxA || null, socMinPct: L.socMinPct } };
     p.setProperty('HELM_SAFETY', JSON.stringify(rec));
     // a running record: one row per plan that had anything to say
@@ -190,7 +193,8 @@ function helmSafetyRun_(nowMs, m, plan) {
 /** For the Helm page: the latest check and the last 7 days' record. */
 function helmSafetyView_(nowMs) {
   var p = PropertiesService.getScriptProperties(), rec = parseJson_(p.getProperty('HELM_SAFETY'), null), days = {}, from = nowMs - 7 * 86400e3;
-  try { var sh = sheet_('HelmSafety'), n = sh.getLastRow(); if (n > 1) sh.getRange(Math.max(2, n - 400), 1, Math.min(401, n - 1), 4).getValues().forEach(function (r) { var t = msOf_(r[0]); if (t < from) return; var d = localDate_(t); days[d] = days[d] || { refused: 0, warn: 0, watchdog: 0 }; if (r[1]) days[d].refused++; if (r[2]) days[d].warn++; if (r[3]) days[d].watchdog++; }); } catch (e) { days = {}; }
+  var off = String(prop_('HELM_CONTROL', 'off')) !== 'on';   // only real hand-backs count: with Solis AI running the battery, its own doings are 'watch' (11 Dec 2026)
+  try { var sh = sheet_('HelmSafety'), n = sh.getLastRow(); if (n > 1) sh.getRange(Math.max(2, n - 400), 1, Math.min(401, n - 1), 4).getValues().forEach(function (r) { var t = msOf_(r[0]); if (t < from) return; var d = localDate_(t); days[d] = days[d] || { refused: 0, warn: 0, watchdog: 0 }; if (r[1]) days[d].refused++; if (r[2]) days[d].warn++; if (String(r[3]).split(' | ').some(function (x) { return /^handback:/.test(x) && !(off && /opposite of the plan|over the .* A limit/.test(x)); })) days[d].watchdog++; }); } catch (e) { days = {}; }
   return { latest: rec, days: days, control: String(prop_('HELM_CONTROL', 'off')) };
 }
 

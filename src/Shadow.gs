@@ -355,8 +355,13 @@ function helmGapsFillOne_(now) {
     var have = {}, gs = sheet_('HelmGaps'), gl = gs.getLastRow();
     if (gl > 1) gs.getRange(2, 1, gl - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
     var dsh = sheet_('Daily'), dl = dsh.getLastRow(); if (dl < 2) return false;
-    var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, localDate_(now.getTime()), 3);
+    // days the one-off replay re-scored (HELMGAP_REDO) are worked out again, at most 3 a day (each takes about 2 minutes of Google's 90)
+    var redo = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_REDO'), []), cnt = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_DAYN'), {}), today0 = localDate_(now.getTime());
+    if (cnt.d === today0 && cnt.n >= 3) return false;
+    redo.forEach(function (x) { delete have[x]; });
+    var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, today0, redo.length ? 21 : 3);
     if (!d) return false;
+    PropertiesService.getScriptProperties().setProperty('HELMGAP_DAYN', JSON.stringify({ d: today0, n: (cnt.d === today0 ? cnt.n : 0) + 1 }));
     var row = daily.filter(function (r) { return (r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)) === d; })[0];
     var start = dayStartMs_(d), inp = dayInputs_(start, nextDayStartMs_(start)), fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx), over = plannerOverrides_(), p = plannerParams_(over);
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
@@ -366,6 +371,7 @@ function helmGapsFillOne_(now) {
     var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
+    if (redo.indexOf(d) >= 0) PropertiesService.getScriptProperties().setProperty('HELMGAP_REDO', JSON.stringify(redo.filter(function (x) { return x !== d; })));
     return true;
   } catch (e) { log_('WARN', 'Helm gap breakdown: ' + String(e.message).slice(0, 120)); return false; }
 }

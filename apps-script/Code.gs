@@ -1786,7 +1786,7 @@ function dayPicsCarOnce_() {
   for (; t <= today; t = nextDayStartMs_(t)) dayCacheDrop_(localDate_(t + 12 * 3600e3));
 }
 
-var HELMFIX_KEY = 'HELMFIX5';   // 3 Dec 2026: replayed again with the 5p trade margin (gap split kept from the first pass, so each day stays well inside Google's 6 minutes)
+var HELMFIX_KEY = 'HELMFIX6';   // 11 Dec 2026: replayed again with holds by day when the evening export pays and the battery's real current limit (HELMFIX5, 3 Dec: the 5p trade margin)
 function carFixOnce_() {
   var p = PropertiesService.getScriptProperties(), st = p.getProperty(HELMFIX_KEY);
   if (st === 'done') return;
@@ -1804,10 +1804,10 @@ function carFixOnce_() {
   var S = parseJson_(st, { left: [], total: 0 }), left = S.left || [], lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
   p.setProperty('HELMFIX_NIGHT', JSON.stringify({ night: nightKey, n: (nt.night === nightKey ? nt.n : 0) + 1 }));
   UNLOCK_OURS_ = true; REPLAY_NO_GAPS_ = true;   // how every run is priced has changed, so our own result is re-run too (same saved forecasts, nothing learned later)
-  try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
+  try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); var rd = parseJson_(p.getProperty('HELMGAP_REDO'), []); if (rd.indexOf(d) < 0) rd.push(d); p.setProperty('HELMGAP_REDO', JSON.stringify(rd)); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
   finally { UNLOCK_OURS_ = false; REPLAY_NO_GAPS_ = false; lock.releaseLock(); }
   p.setProperty(HELMFIX_KEY, left.length ? JSON.stringify({ left: left, total: S.total }) : 'done');
-  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (car taken out of export, inverter windows only, 5p trade margin).'); }
+  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (holds by day when the evening export pays, the battery\'s real current limit).'); }
 }
 
 /** Time one step of a reading (ms), so the slow ones can be found. Kept for the last 12 readings in TICK_PROFILE and shared in the state copy. */
@@ -2310,8 +2310,13 @@ function helmGapsFillOne_(now) {
     var have = {}, gs = sheet_('HelmGaps'), gl = gs.getLastRow();
     if (gl > 1) gs.getRange(2, 1, gl - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = true; });
     var dsh = sheet_('Daily'), dl = dsh.getLastRow(); if (dl < 2) return false;
-    var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, localDate_(now.getTime()), 3);
+    // days the one-off replay re-scored (HELMGAP_REDO) are worked out again, at most 3 a day (each takes about 2 minutes of Google's 90)
+    var redo = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_REDO'), []), cnt = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_DAYN'), {}), today0 = localDate_(now.getTime());
+    if (cnt.d === today0 && cnt.n >= 3) return false;
+    redo.forEach(function (x) { delete have[x]; });
+    var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, today0, redo.length ? 21 : 3);
     if (!d) return false;
+    PropertiesService.getScriptProperties().setProperty('HELMGAP_DAYN', JSON.stringify({ d: today0, n: (cnt.d === today0 ? cnt.n : 0) + 1 }));
     var row = daily.filter(function (r) { return (r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)) === d; })[0];
     var start = dayStartMs_(d), inp = dayInputs_(start, nextDayStartMs_(start)), fc = makeForecastAt_(inp.snaps, inp.act.slots, inp.ctx), over = plannerOverrides_(), p = plannerParams_(over);
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
@@ -2321,6 +2326,7 @@ function helmGapsFillOne_(now) {
     var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
+    if (redo.indexOf(d) >= 0) PropertiesService.getScriptProperties().setProperty('HELMGAP_REDO', JSON.stringify(redo.filter(function (x) { return x !== d; })));
     return true;
   } catch (e) { log_('WARN', 'Helm gap breakdown: ' + String(e.message).slice(0, 120)); return false; }
 }
@@ -2824,9 +2830,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '473';
-var BUILD_ID = 'dff831a122';
-var BUILD_TIME = '2026-12-11 14:14 UTC';
+var BUILD_NO = '475';
+var BUILD_ID = '89a7f01173';
+var BUILD_TIME = '2026-12-11 14:48 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4350,7 +4356,10 @@ function helmSafetyRun_(nowMs, m, plan) {
     var onInv = (parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || [], mm = helmMismatchStep_(parseJson_(p.getProperty('HELM_MISMATCH'), null), onInv, m, nowMs);
     p.setProperty('HELM_MISMATCH', JSON.stringify(mm));
     var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: m ? m.socPct : null, socMinPct: L.socMinPct, importKw: imp, importMaxKw: L.importMaxKw, importOverMin: ov ? (nowMs - ov.since) / 60e3 : 0, mismatchCount: mm.n });
-    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan/.test(x.what)) x.level = 'watch'; });
+    // While Solis AI runs the battery (control off), what the battery does is Solis AI's doing, not Helm's: a battery against the plan, or the supply
+    // over the import limit (10 Dec 2026: Solis AI charged the battery at full rate while the car charged, 14 kW, 61-63 A, for two hours) is recorded
+    // as 'watch', never as a hand-back. With control on, Helm keeps battery + car + house under the limit, and these hand back.
+    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan|over the .* A limit/.test(x.what)) { x.level = 'watch'; if (/A limit/.test(x.what)) x.what += ' (Solis AI is running the battery)'; } });
     var rec = { at: nowMs, windows: wins.length, refuse: issues.filter(function (x) { return x.level === 'refuse'; }), warn: issues.filter(function (x) { return x.level === 'warn'; }), watchdog: wd, changesToday: ch.n, limits: { chargeA: L.chargeA, dischargeA: L.dischargeA, exportMaxKw: L.exportMaxKw, importMaxA: po.importMaxA || null, socMinPct: L.socMinPct } };
     p.setProperty('HELM_SAFETY', JSON.stringify(rec));
     // a running record: one row per plan that had anything to say
@@ -4368,7 +4377,8 @@ function helmSafetyRun_(nowMs, m, plan) {
 /** For the Helm page: the latest check and the last 7 days' record. */
 function helmSafetyView_(nowMs) {
   var p = PropertiesService.getScriptProperties(), rec = parseJson_(p.getProperty('HELM_SAFETY'), null), days = {}, from = nowMs - 7 * 86400e3;
-  try { var sh = sheet_('HelmSafety'), n = sh.getLastRow(); if (n > 1) sh.getRange(Math.max(2, n - 400), 1, Math.min(401, n - 1), 4).getValues().forEach(function (r) { var t = msOf_(r[0]); if (t < from) return; var d = localDate_(t); days[d] = days[d] || { refused: 0, warn: 0, watchdog: 0 }; if (r[1]) days[d].refused++; if (r[2]) days[d].warn++; if (r[3]) days[d].watchdog++; }); } catch (e) { days = {}; }
+  var off = String(prop_('HELM_CONTROL', 'off')) !== 'on';   // only real hand-backs count: with Solis AI running the battery, its own doings are 'watch' (11 Dec 2026)
+  try { var sh = sheet_('HelmSafety'), n = sh.getLastRow(); if (n > 1) sh.getRange(Math.max(2, n - 400), 1, Math.min(401, n - 1), 4).getValues().forEach(function (r) { var t = msOf_(r[0]); if (t < from) return; var d = localDate_(t); days[d] = days[d] || { refused: 0, warn: 0, watchdog: 0 }; if (r[1]) days[d].refused++; if (r[2]) days[d].warn++; if (String(r[3]).split(' | ').some(function (x) { return /^handback:/.test(x) && !(off && /opposite of the plan|over the .* A limit/.test(x)); })) days[d].watchdog++; }); } catch (e) { days = {}; }
   return { latest: rec, days: days, control: String(prop_('HELM_CONTROL', 'off')) };
 }
 
@@ -4425,10 +4435,23 @@ function ctlHm_(ms) { var d = new Date(ms); return typeof Utilities !== 'undefin
  * Returns { settings: [{cid, value, what}], unusedFirst: [cids], dropped: n }. Times are local HH:MM-HH:MM (the inverter repeats them daily),
  * so windows are taken in time order from now and at most 6 of each kind are used.
  */
-function solisSettingsFor_(wins, reservePct, hmFn) {
+function solisSettingsFor_(wins, reservePct, hmFn, onInv) {
   var hm = hmFn || ctlHm_, ch = [], dc = [];
   (wins || []).slice().sort(function (a, b) { return a.from - b.from; }).forEach(function (w) { (w.kind === 'export' ? dc : ch).push(w); });
   var dropped = Math.max(0, ch.length - 6) + Math.max(0, dc.length - 6); ch = ch.slice(0, 6); dc = dc.slice(0, 6);
+  // 11 Dec 2026: a slot already on the inverter with the same times stays in its place. Before, slots were numbered from now, so when the first
+  // one ended every other slot moved up one and all of them were rewritten (about 348 requests a day against SolisCloud's 200).
+  var place = function (list, enCid, timeCids) {
+    var out = [null, null, null, null, null, null], rest = [];
+    list.forEach(function (w) {
+      var t = hm(w.from) + '-' + hm(w.to), at = -1;
+      if (onInv) for (var j = 0; j < 6; j++) if (out[j] === null && String(onInv[enCid + j]) === '1' && String(onInv[timeCids[j]]) === t) { at = j; break; }
+      if (at >= 0) out[at] = w; else rest.push(w);
+    });
+    rest.forEach(function (w) { for (var j = 0; j < 6; j++) if (out[j] === null) { out[j] = w; break; } });
+    return out;
+  };
+  ch = place(ch, SOLIS_CID.chargeEnable, SOLIS_CID.chargeTime); dc = place(dc, SOLIS_CID.dischargeEnable, SOLIS_CID.dischargeTime);
   var S = [], first = [];
   for (var i = 0; i < 6; i++) {
     var c = ch[i], d = dc[i];
@@ -4458,11 +4481,12 @@ function solisSettingsFor_(wins, reservePct, hmFn) {
   return { settings: S, unusedFirst: first, dropped: dropped };
 }
 
-/** Pure: only the settings that differ from what is (or would be) on the inverter. onInv = { cid: value }. Each changed setting costs 3 requests:
- *  read it, write it (SolisCloud wants the old value with the new one), read it back to confirm. */
+/** Pure: only the settings that differ from what is (or would be) on the inverter. onInv = { cid: value }. Each changed setting costs 2 requests
+ *  when its old value is already known from the last write (write it - SolisCloud wants the old value with the new one - and read it back to
+ *  confirm), 3 when it is not (read it first). */
 function solisChanges_(settings, onInv) {
   var ch = settings.filter(function (s) { return !onInv || String(onInv[s.cid]) !== String(s.value); });
-  return { changes: ch, requests: ch.length * 3 };
+  return { changes: ch, requests: ch.reduce(function (a, s) { return a + (onInv && onInv[s.cid] !== undefined ? 2 : 3); }, 0) };
 }
 
 /** Pure: the hand-back. Every slot off and cleared, so the inverter runs plain self-use until Solis AI is switched back on in the Solis app. */
@@ -4472,7 +4496,7 @@ function solisHandBack_() { return solisSettingsFor_([], 0).settings; }
 function controlRehearse_(nowMs, sentWins, sentChanged) {
   try {
     var p = PropertiesService.getScriptProperties(), po = plannerOverrides_(), reserve = Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100);
-    var built = solisSettingsFor_(sentWins || [], reserve), onInv = parseJson_(p.getProperty('CTL_ON_INV'), null);
+    var onInv = parseJson_(p.getProperty('CTL_ON_INV'), null), built = solisSettingsFor_(sentWins || [], reserve, null, onInv);
     var diff = solisChanges_(built.settings, onInv), ds = localDate_(nowMs), day = parseJson_(p.getProperty('CTL_DAY'), { date: ds, writes: 0, requests: 0 });
     if (day.date !== ds) day = { date: ds, writes: 0, requests: 0 };
     if (sentChanged && diff.changes.length) {
@@ -7053,6 +7077,7 @@ function stateShareBuild_(now) {
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
+  try { o.HelmSafety = tailRows_('HelmSafety', 4, 300); } catch (e6) { o.HelmSafety = []; }   // Helm's safety findings, to see why plans were refused (11 Dec 2026)
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
   try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterShadow: parseJson_(PS.getProperty('SH_SHADOW'), null), heaterMode: parseJson_(PS.getProperty('SH_MODE_SEEN'), null), heaterModeWrite: PS.getProperty('SH_MODE_WRITE') || null, heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }

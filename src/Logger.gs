@@ -123,7 +123,7 @@ function dayPicsCarOnce_() {
   for (; t <= today; t = nextDayStartMs_(t)) dayCacheDrop_(localDate_(t + 12 * 3600e3));
 }
 
-var HELMFIX_KEY = 'HELMFIX5';   // 3 Dec 2026: replayed again with the 5p trade margin (gap split kept from the first pass, so each day stays well inside Google's 6 minutes)
+var HELMFIX_KEY = 'HELMFIX6';   // 11 Dec 2026: replayed again with holds by day when the evening export pays and the battery's real current limit (HELMFIX5, 3 Dec: the 5p trade margin)
 function carFixOnce_() {
   var p = PropertiesService.getScriptProperties(), st = p.getProperty(HELMFIX_KEY);
   if (st === 'done') return;
@@ -141,10 +141,10 @@ function carFixOnce_() {
   var S = parseJson_(st, { left: [], total: 0 }), left = S.left || [], lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
   p.setProperty('HELMFIX_NIGHT', JSON.stringify({ night: nightKey, n: (nt.night === nightKey ? nt.n : 0) + 1 }));
   UNLOCK_OURS_ = true; REPLAY_NO_GAPS_ = true;   // how every run is priced has changed, so our own result is re-run too (same saved forecasts, nothing learned later)
-  try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
+  try { for (var k = 0; k < 1 && left.length; k++) { var d = left.shift(); try { scoreDay_(d); dayCacheDrop_(d); var rd = parseJson_(p.getProperty('HELMGAP_REDO'), []); if (rd.indexOf(d) < 0) rd.push(d); p.setProperty('HELMGAP_REDO', JSON.stringify(rd)); } catch (e) { log_('WARN', 'Replay ' + d + ': ' + String(e.message).slice(0, 100)); } } }
   finally { UNLOCK_OURS_ = false; REPLAY_NO_GAPS_ = false; lock.releaseLock(); }
   p.setProperty(HELMFIX_KEY, left.length ? JSON.stringify({ left: left, total: S.total }) : 'done');
-  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (car taken out of export, inverter windows only, 5p trade margin).'); }
+  if (!left.length) { try { cacheDropBig_('log'); } catch (e2) { /* none */ } log_('INFO', 'Replayed ' + S.total + ' past days for Helm (holds by day when the evening export pays, the battery\'s real current limit).'); }
 }
 
 /** Time one step of a reading (ms), so the slow ones can be found. Kept for the last 12 readings in TICK_PROFILE and shared in the state copy. */

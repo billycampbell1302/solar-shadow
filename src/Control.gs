@@ -29,10 +29,23 @@ function ctlHm_(ms) { var d = new Date(ms); return typeof Utilities !== 'undefin
  * Returns { settings: [{cid, value, what}], unusedFirst: [cids], dropped: n }. Times are local HH:MM-HH:MM (the inverter repeats them daily),
  * so windows are taken in time order from now and at most 6 of each kind are used.
  */
-function solisSettingsFor_(wins, reservePct, hmFn) {
+function solisSettingsFor_(wins, reservePct, hmFn, onInv) {
   var hm = hmFn || ctlHm_, ch = [], dc = [];
   (wins || []).slice().sort(function (a, b) { return a.from - b.from; }).forEach(function (w) { (w.kind === 'export' ? dc : ch).push(w); });
   var dropped = Math.max(0, ch.length - 6) + Math.max(0, dc.length - 6); ch = ch.slice(0, 6); dc = dc.slice(0, 6);
+  // 11 Dec 2026: a slot already on the inverter with the same times stays in its place. Before, slots were numbered from now, so when the first
+  // one ended every other slot moved up one and all of them were rewritten (about 348 requests a day against SolisCloud's 200).
+  var place = function (list, enCid, timeCids) {
+    var out = [null, null, null, null, null, null], rest = [];
+    list.forEach(function (w) {
+      var t = hm(w.from) + '-' + hm(w.to), at = -1;
+      if (onInv) for (var j = 0; j < 6; j++) if (out[j] === null && String(onInv[enCid + j]) === '1' && String(onInv[timeCids[j]]) === t) { at = j; break; }
+      if (at >= 0) out[at] = w; else rest.push(w);
+    });
+    rest.forEach(function (w) { for (var j = 0; j < 6; j++) if (out[j] === null) { out[j] = w; break; } });
+    return out;
+  };
+  ch = place(ch, SOLIS_CID.chargeEnable, SOLIS_CID.chargeTime); dc = place(dc, SOLIS_CID.dischargeEnable, SOLIS_CID.dischargeTime);
   var S = [], first = [];
   for (var i = 0; i < 6; i++) {
     var c = ch[i], d = dc[i];
@@ -62,11 +75,12 @@ function solisSettingsFor_(wins, reservePct, hmFn) {
   return { settings: S, unusedFirst: first, dropped: dropped };
 }
 
-/** Pure: only the settings that differ from what is (or would be) on the inverter. onInv = { cid: value }. Each changed setting costs 3 requests:
- *  read it, write it (SolisCloud wants the old value with the new one), read it back to confirm. */
+/** Pure: only the settings that differ from what is (or would be) on the inverter. onInv = { cid: value }. Each changed setting costs 2 requests
+ *  when its old value is already known from the last write (write it - SolisCloud wants the old value with the new one - and read it back to
+ *  confirm), 3 when it is not (read it first). */
 function solisChanges_(settings, onInv) {
   var ch = settings.filter(function (s) { return !onInv || String(onInv[s.cid]) !== String(s.value); });
-  return { changes: ch, requests: ch.length * 3 };
+  return { changes: ch, requests: ch.reduce(function (a, s) { return a + (onInv && onInv[s.cid] !== undefined ? 2 : 3); }, 0) };
 }
 
 /** Pure: the hand-back. Every slot off and cleared, so the inverter runs plain self-use until Solis AI is switched back on in the Solis app. */
@@ -76,7 +90,7 @@ function solisHandBack_() { return solisSettingsFor_([], 0).settings; }
 function controlRehearse_(nowMs, sentWins, sentChanged) {
   try {
     var p = PropertiesService.getScriptProperties(), po = plannerOverrides_(), reserve = Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100);
-    var built = solisSettingsFor_(sentWins || [], reserve), onInv = parseJson_(p.getProperty('CTL_ON_INV'), null);
+    var onInv = parseJson_(p.getProperty('CTL_ON_INV'), null), built = solisSettingsFor_(sentWins || [], reserve, null, onInv);
     var diff = solisChanges_(built.settings, onInv), ds = localDate_(nowMs), day = parseJson_(p.getProperty('CTL_DAY'), { date: ds, writes: 0, requests: 0 });
     if (day.date !== ds) day = { date: ds, writes: 0, requests: 0 };
     if (sentChanged && diff.changes.length) {
