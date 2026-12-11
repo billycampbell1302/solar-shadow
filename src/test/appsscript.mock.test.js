@@ -1776,3 +1776,12 @@ if (process.env.PERF) (function () {
   assert.strictEqual(ctx.roofFit_(pts.slice(0, 5)).east.best, null);
   console.log('ok  roof direction estimate: recovers known directions');
 })();
+
+// ---- smart-meter history for the house-use engine ----
+(function () {
+  const by = ctx.smMeterByYear_([{ t: Date.UTC(2025, 11, 31, 23, 30), kwh: 0.2 }, { t: Date.UTC(2026, 0, 1, 0, 0), kwh: 0.31234 }, { t: Date.UTC(2025, 11, 31, 23, 0), kwh: 0.1 }, { t: Date.UTC(2026, 0, 1, 0, 30), kwh: null }]);
+  assert.strictEqual(JSON.stringify(Object.keys(by).sort()), '["2025","2026"]');
+  assert.strictEqual(JSON.stringify(by['2025'].map(r => r[1])), '[0.1,0.2]', 'sorted by time');
+  assert.strictEqual(JSON.stringify(by['2026']), JSON.stringify([[Date.UTC(2026, 0, 1) / 1000, 0.312]]), 'rounded, missing readings dropped');
+  console.log('ok  smart-meter history grouped by year');
+})();

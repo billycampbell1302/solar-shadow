@@ -30,7 +30,38 @@ function smEmailDue_(ms, sentDay) {
   return hm >= '07:50' && sentDay !== day ? day : null;
 }
 
+/** Pure: the half-hourly rows grouped by calendar year (UTC) for archive/meter_history_<year>.json. rows [{t, kwh}] -> { year: [[t/1000, kwh]] }. */
+function smMeterByYear_(rows) {
+  var out = {}; (rows || []).forEach(function (r) { if (r.kwh === null || r.kwh === undefined || !(Number(r.kwh) >= 0)) return; var y = new Date(r.t).getUTCFullYear(); (out[y] = out[y] || []).push([Math.round(r.t / 1000), Math.round(r.kwh * 1000) / 1000]); });
+  Object.keys(out).forEach(function (y) { out[y].sort(function (a, b) { return a[0] - b[0]; }); });
+  return out;
+}
+
+/**
+ * Once: Dad's smart-meter import, half-hourly, from as far back as Octopus holds it up to the day the solar went in (29 Oct 2026).
+ * Before the panels and battery, everything imported was the house's own use, so this is the house-use engine's long history
+ * (seasons, cold spells, Christmas). Written to archive/meter_history_<year>.json. Read-only; retried at most every 6 hours until done.
+ */
+var SM_METER_END = '2026-10-29T00:00:00Z';
+function smMeterHistoryIfDue_(nowMs) {
+  if (!ghConfigured_() || !prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) return;
+  var props = PropertiesService.getScriptProperties(), st = parseJson_(props.getProperty('SM_METER_HIST'), {});
+  if (st.done || (st.tried && nowMs - st.tried < 6 * 3600e3)) return;
+  st.tried = nowMs; props.setProperty('SM_METER_HIST', JSON.stringify(st));
+  var end = Date.parse(SM_METER_END), rows = [], chunk = 240 * 86400e3;
+  for (var k = 0; k < 7; k++) {                                   // up to about 4.6 years back; stops at the first empty stretch
+    var to = end - k * chunk, from = to - chunk, part = octopusRange_(from, to);
+    if (!part.length) break;
+    rows = rows.concat(part);
+  }
+  var by = smMeterByYear_(rows), years = Object.keys(by);
+  years.forEach(function (y) { ghWriteJson_('archive/meter_history_' + y + '.json', { source: 'Octopus smart meter, import kWh per half hour (time = start, Unix seconds); before the solar went in, so it is the house use', made: nowMs, rows: by[y] }, 'Meter history ' + y, true); });
+  st.done = true; st.rows = rows.length; st.years = years; props.setProperty('SM_METER_HIST', JSON.stringify(st));
+  log_('INFO', 'Smart-meter history saved for the house-use engine: ' + rows.length + ' half hours' + (years.length ? ' (' + years.join(', ') + ')' : ' (Octopus had none before 29 Oct 2026)') + '.');
+}
+
 function solarModelIfDue_(now) {
+  try { smMeterHistoryIfDue_(now.getTime()); } catch (emh) { log_('WARN', 'meter history: ' + String(emh.message).slice(0, 160)); }
   if (!prop_('SOLAR_MODEL_TOKEN')) return;
   var props = PropertiesService.getScriptProperties(), ms = now.getTime();
   var st = parseJson_(props.getProperty('SM_STATE'), {}), job = smDue_(ms, st);
