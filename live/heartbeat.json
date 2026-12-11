@@ -1,1 +1,1 @@
-{"t":1797001993548,"at":"2026-12-11T15:13:13.548Z","build":"477","fails":0,"lastReading":"2026-12-11T15:10:51.359Z","readingAgeMin":4,"alertEmailSet":true,"heater":{"block":"Afternoon (heater only tops up)","want":16,"state":"holding"}}
+{"t":1797003734018,"at":"2026-12-11T15:42:14.018Z","build":"478","fails":0,"lastReading":"2026-12-11T15:40:49.111Z","readingAgeMin":3,"alertEmailSet":true,"heater":{"block":"Afternoon (heater only tops up)","want":16,"state":"holding"}}
