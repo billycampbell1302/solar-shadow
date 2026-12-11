@@ -2799,9 +2799,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '466';
-var BUILD_ID = '3053e9859a';
-var BUILD_TIME = '2026-12-11 09:55 UTC';
+var BUILD_NO = '467';
+var BUILD_ID = 'e67cd83e55';
+var BUILD_TIME = '2026-12-11 10:00 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4766,9 +4766,38 @@ function solarModelIfDue_(now) {
     var text = r.getContentText(), cut = text.indexOf('\n'), subject = cut > 0 ? text.slice(0, cut) : 'Solar forecast', body = cut > 0 ? text.slice(cut + 1) : text;
     var to = prop_('DIGEST_EMAIL') || prop_('ALERT_EMAIL') || Session.getEffectiveUser().getEmail();
     body += '\nFull forecast, half-hour by half-hour: Solar-Model repo on GitHub, data branch, forecast/latest.md\n';
-    MailApp.sendEmail(to, subject, body);
+    MailApp.sendEmail(smEmailMessage_(to, subject, body, smCharts_()));
     props.setProperty('SM_EMAIL_DAY', day);
   }
+}
+
+
+/** The engine's two charts (today, yesterday) as image blobs; any that cannot be read are left out. */
+function smCharts_() {
+  var out = {};
+  ['today', 'yesterday'].forEach(function (k) {
+    try {
+      var r = smFetch_('get', '/contents/forecast/' + k + '.png?ref=data', null, true);
+      if (r.getResponseCode() === 200) out[k] = r.getBlob().setName(k + '.png').setContentType('image/png');
+    } catch (e) { /* the email still goes without that chart */ }
+  });
+  return out;
+}
+
+/** Pure: the email, with the charts shown in the message (HTML) and the plain text kept for mail apps that want it. */
+function smEmailMessage_(to, subject, body, charts) {
+  var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var parts = body.split('\n\n'), first = parts.shift(), html = '<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.45;color:#191919">';
+  html += '<p style="white-space:pre-wrap">' + esc(first) + '</p>';
+  if (charts.today) html += '<img src="cid:today" alt="Today: forecast, likely range and actual so far" style="width:100%;max-width:700px">';
+  parts.forEach(function (p, i) {
+    html += '<p style="white-space:pre-wrap">' + esc(p) + '</p>';
+    if (i === 0 && charts.yesterday) html += '<img src="cid:yesterday" alt="Yesterday: forecast against actual" style="width:100%;max-width:700px">';
+  });
+  html += '</div>';
+  var msg = { to: to, subject: subject, body: body, htmlBody: html };
+  if (charts.today || charts.yesterday) msg.inlineImages = charts;
+  return msg;
 }
 
 
