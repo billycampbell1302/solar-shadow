@@ -118,6 +118,7 @@ function exportLiveMs_() {
 
 /** The battery's nominal voltage: amps on the battery side x this = power (16 kWh LFP pack). */
 var BATTERY_V = 51.2;
+var BATTERY_MAX_A = 157;   // the highest charge and discharge current Solis AI set, 1-10 Dec 2026 (about 8 kW at 51.2 V)
 
 function plannerOverrides_() {
   var o = {}, k;
@@ -129,7 +130,9 @@ function plannerOverrides_() {
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
-    var cs = parseJson_(PropertiesService.getScriptProperties().getProperty('CAP_SETTINGS'), null), ca = cs ? Number(cs.batteryCMaxiSet) : NaN, da = cs ? Number(cs.batteryDMaxiSet) : NaN;
+    // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay
+    // (4 Dec: about 5 kW instead of 7.5). Helm would set its own currents, so only the highest Solis AI has set counts: the battery's real limit.
+    var mx = parseJson_(PropertiesService.getScriptProperties().getProperty('BATT_MAX_A'), null) || {}, ca = Math.max(Number(mx.c) || 0, BATTERY_MAX_A), da = Math.max(Number(mx.d) || 0, BATTERY_MAX_A);
     if (ca > 20 && ca < 400) { o.maxChargeKw = Math.min(o.maxChargeKw, ca * BATTERY_V / 1000); o.batteryChargeA = ca; }
     if (da > 20 && da < 400) { o.maxDischargeKw = Math.min(o.maxDischargeKw, da * BATTERY_V / 1000); o.batteryDischargeA = da; }
   } catch (ecs) { /* the configured rates stand */ }

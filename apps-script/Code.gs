@@ -119,6 +119,7 @@ function exportLiveMs_() {
 
 /** The battery's nominal voltage: amps on the battery side x this = power (16 kWh LFP pack). */
 var BATTERY_V = 51.2;
+var BATTERY_MAX_A = 157;   // the highest charge and discharge current Solis AI set, 1-10 Dec 2026 (about 8 kW at 51.2 V)
 
 function plannerOverrides_() {
   var o = {}, k;
@@ -130,7 +131,9 @@ function plannerOverrides_() {
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
-    var cs = parseJson_(PropertiesService.getScriptProperties().getProperty('CAP_SETTINGS'), null), ca = cs ? Number(cs.batteryCMaxiSet) : NaN, da = cs ? Number(cs.batteryDMaxiSet) : NaN;
+    // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay
+    // (4 Dec: about 5 kW instead of 7.5). Helm would set its own currents, so only the highest Solis AI has set counts: the battery's real limit.
+    var mx = parseJson_(PropertiesService.getScriptProperties().getProperty('BATT_MAX_A'), null) || {}, ca = Math.max(Number(mx.c) || 0, BATTERY_MAX_A), da = Math.max(Number(mx.d) || 0, BATTERY_MAX_A);
     if (ca > 20 && ca < 400) { o.maxChargeKw = Math.min(o.maxChargeKw, ca * BATTERY_V / 1000); o.batteryChargeA = ca; }
     if (da > 20 && da < 400) { o.maxDischargeKw = Math.min(o.maxDischargeKw, da * BATTERY_V / 1000); o.batteryDischargeA = da; }
   } catch (ecs) { /* the configured rates stand */ }
@@ -381,6 +384,28 @@ function planRobust(slots, soc0, over) {
   return out;
 }
 
+/** Pure: the same rule as the replay's, for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, or by day when a later export price pays for it; otherwise it is self-use. */
+function helmHoldRule_(rows, p) {
+  var minImp = rows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9), after = [], best = 0;
+  for (var i = rows.length - 1; i >= 0; i--) { after[i] = best; if (Number(rows[i].exp) > best) best = Number(rows[i].exp); }
+  rows.forEach(function (r, i) {
+    if (r.a !== 'HOLD') return;
+    var cheap = r.imp <= minImp * 1.02 && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
+    if (!(cheap || day)) r.a = 'SELF_USE';
+  });
+  return rows;
+}
+
+/**
+ * Pure: is keeping the battery for later worth buying the house's power now at price impNow? Only when a later export price in the plan, after the
+ * battery's losses and wear, beats it by the trade margin (4 Dec 2026: Agile paid 47-50p from 16:00 while the day rate was 34.7p, and Helm let the
+ * battery run the house all day instead).
+ */
+function dayHoldPays_(horizon, impNow, p) {
+  var best = 0; for (var i = 1; i < horizon.length; i++) if (horizon[i].exp > best) best = horizon[i].exp;
+  return best * p.etaDischarge - p.wearPencePerKwh > impNow + (p.tradeMarginPencePerKwh || 0);
+}
+
 /** Plain-words label for a planned slot (used for the report and, later, slots). */
 function classify(slot, planned) {
   var net = slot.load - slot.pv;
@@ -446,8 +471,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
       b = first.b; // old behaviour: obey every instruction, including "hold"
     } else if (lab === 'GRID_CHARGE' || lab === 'EXPORT') {
       b = first.b; kind = lab === 'EXPORT' ? 'discharge' : 'charge'; // the only things we really set on the inverter: a charge window and an export window
-    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && f.imp <= cheapImp_(horizon) * 1.02) {
-      b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house (same price as the cheap-rate battery, without the losses and wear)
+    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (f.imp <= cheapImp_(horizon) * 1.02 || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
+      b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house, on the cheap rate (same price as the battery, without the losses and wear) or, from 11 Dec 2026, by day when a later export price pays for it (replay of 1-10 Dec: never dearer, 14p and 21p cheaper on 3 and 4 Dec)
     } else {
       // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
       b = selfUse();
@@ -2799,9 +2824,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '468';
-var BUILD_ID = 'b0d8a9c2a6';
-var BUILD_TIME = '2026-12-11 10:40 UTC';
+var BUILD_NO = '471';
+var BUILD_ID = '55fa3c945b';
+var BUILD_TIME = '2026-12-11 11:50 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4023,7 +4048,7 @@ function getHelm(key) {
   try { var bl = sheet_('BlendForecasts'), bn = bl.getLastRow(), w = bn >= 2 ? parseJson_(bl.getRange(bn, 7).getValue(), null) : null; if (w) cal.push({ state: 'ok', head: 'Forecast blend', text: 'Open-Meteo weight ' + Math.round((w.om || 0) * 100) + '%' + (w.sc ? ', Solcast ' + Math.round(w.sc * 100) + '%' : '') + (w.ens ? ', ensemble ' + Math.round(w.ens * 100) + '%' : '') + '; Open-Meteo scaled x' + (Math.round((w.calOm || 1) * 100) / 100) + ' from how it has done.' }); } catch (e2) { /* optional */ }
   try { cal.push({ state: 'ok', head: 'Solar caution', text: 'Plans on ' + Math.round(learnedHedge_() * 100) + '% of the forecast sun (checked weekly against real days).' }); } catch (e3) { /* optional */ }
   try { var lf = lossFit_(); cal.push({ state: lf ? 'ok' : 'wait', head: 'Battery and inverter losses', text: lf ? 'Each way ' + Math.round(lf.eta * 100) + '%, usable ' + (Math.round(lf.capKwh * 10) / 10) + ' kWh, standby ' + Math.round(lf.standbyKw * 1000) + ' W, from ' + lf.days + ' days.' : 'Needs 5 clean days.' }); } catch (e4) { /* optional */ }
-  try { var po = plannerOverrides_(); cal.push({ state: po.batteryChargeA ? 'ok' : 'wait', head: 'Battery charge and discharge limits', text: po.batteryChargeA ? 'From the inverter\'s own settings: charge ' + Math.round(po.batteryChargeA) + ' A (about ' + (Math.round(po.maxChargeKw * 10) / 10) + ' kW), discharge ' + Math.round(po.batteryDischargeA || 0) + ' A (about ' + (Math.round(po.maxDischargeKw * 10) / 10) + ' kW), battery-side amps at ' + BATTERY_V + ' V. Solis AI changes these, so they are read at every reading.' : 'Not read from the inverter yet; using ' + po.maxChargeKw + ' kW.' });
+  try { var po = plannerOverrides_(); cal.push({ state: po.batteryChargeA ? 'ok' : 'wait', head: 'Battery charge and discharge limits', text: po.batteryChargeA ? 'The highest Solis AI has set: charge ' + Math.round(po.batteryChargeA) + ' A (about ' + (Math.round(po.maxChargeKw * 10) / 10) + ' kW), discharge ' + Math.round(po.batteryDischargeA || 0) + ' A (about ' + (Math.round(po.maxDischargeKw * 10) / 10) + ' kW), battery-side amps at ' + BATTERY_V + ' V. Solis AI turns these down and up all day, so Helm uses the highest it has set: the battery\'s real limit.' : 'Not read from the inverter yet; using ' + po.maxChargeKw + ' kW.' });
     cal.push({ state: po.importMaxA ? 'ok' : 'warn', head: 'Grid import limit', text: po.importMaxA ? po.importMaxA + ' A (about ' + (Math.round(po.importMaxKw * 10) / 10) + ' kW): battery charging plus the car plus the house are kept under it.' : 'Not set. Enter the limit the installer sets for the 80 A supply in Settings (Plan assumptions, "Grid import limit").' }); } catch (epo) { /* optional */ }
   try { var es = shEstScale_(); cal.push({ state: es.n >= 2 ? 'ok' : 'wait', head: 'Summerhouse heater estimate', text: es.n ? 'Night x' + (Math.round(es.night * 100) / 100) + ', day x' + (Math.round(es.day * 100) / 100) + ' from ' + es.n + ' measured days.' : 'Learning from 1 December.' }); } catch (e5) { /* optional */ }
   var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
@@ -4049,8 +4074,7 @@ function getHelm(key) {
   try {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
-    var minImp = prows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9);
-    prows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });   // as in the replay: a hold is only set while the house is on the cheap rate
+    helmHoldRule_(prows, plannerParams_(plannerOverrides_()));   // as in the replay: a hold on the cheap rate, or by day when a later export pays for it
     var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge }), wins = cmd1.send;
     var sentR = parseJson_(props.getProperty('HELM_SENT'), null), chR = parseJson_(props.getProperty('HELM_CHANGES'), {});
     if (sentR && sentR.windows) wins = sentR.windows.filter(function (w) { return w.to > now; });   // what would be on the inverter: only rewritten at the point of difference
@@ -4295,9 +4319,8 @@ function helmReadingAgeMin_(last, nowMs) {
 function helmSafetyRun_(nowMs, m, plan) {
   try {
     var p = PropertiesService.getScriptProperties(), po = plannerOverrides_(), cap = po.capKwh || CONFIG.planner.capKwh;
-    var rows = plan.map(function (r) { return { t: r.t, a: r.a, b: r.b, soc: r.soc, load: r.load, pv: r.pv, imp: r.imp }; });
-    var minImp = rows.reduce(function (x, r) { return Math.min(x, r.imp); }, 1e9);
-    rows.forEach(function (r) { if (r.a === 'HOLD' && !(r.imp <= minImp * 1.02 && r.load > r.pv)) r.a = 'SELF_USE'; });
+    var rows = plan.map(function (r) { return { t: r.t, a: r.a, b: r.b, g: r.g, soc: r.soc, load: r.load, pv: r.pv, imp: r.imp, exp: r.exp }; });
+    helmHoldRule_(rows, plannerParams_(po));
     var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
     var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0,
       socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, nowMs: nowMs };
@@ -6912,6 +6935,11 @@ function captureSettings_(now, d) {
   var sh = sheet_('InverterSettings'); if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, SETTINGS_HEAD.length).setValues([SETTINGS_HEAD]).setFontWeight('bold');
   sh.getRange(sh.getLastRow() + 1, 1, ch.length, 4).setValues(ch.map(function (c) { return [now, c.field, c.old, c.new]; }));
   var js = JSON.stringify(cur); if (js.length < 8500) props.setProperty('CAP_SETTINGS', js);
+  try {   // the highest battery currents ever set: the battery's real limit, for Helm (plannerOverrides_)
+    var mx = parseJson_(props.getProperty('BATT_MAX_A'), null) || {}, c = Number(cur.batteryCMaxiSet), d2 = Number(cur.batteryDMaxiSet), upd = false;
+    if (c > (Number(mx.c) || 0) && c < 400) { mx.c = c; upd = true; } if (d2 > (Number(mx.d) || 0) && d2 < 400) { mx.d = d2; upd = true; }
+    if (upd) props.setProperty('BATT_MAX_A', JSON.stringify(mx));
+  } catch (emx) { /* optional */ }
 }
 
 /** Pure: pick the rows of a sheet dump whose first column falls in [fromMs, toMs). */

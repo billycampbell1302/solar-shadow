@@ -1253,6 +1253,19 @@ if (process.env.PERF) (function () {
     assert.ok(!out[2].why && !out[2].car, 'an ordinary day');
   }
   console.log('ok  Results: Billy\'s car apart from Dad\'s share, and why a dear day cost more');
+  { // 11 Dec 2026: Helm keeps the battery by day when a later export pays for it (4 Dec: Agile 47-50p from 16:00 against 34.7p by day)
+    const p = run('plannerParams_({})');
+    const mk = (a, imp, exp, g) => ({ a: a, imp: imp, exp: exp, g: g, load: 1, pv: 0 });
+    const rows = run('helmHoldRule_(' + JSON.stringify([mk('HOLD', 34.7, 30, 1), mk('HOLD', 34.7, 32, 1), mk('EXPORT', 34.7, 50, -5), mk('HOLD', 9.4, 20, 1), mk('HOLD', 34.7, 20, 1)]) + ', ' + JSON.stringify(p) + ')');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(rows.map(r => r.a))), ['HOLD', 'HOLD', 'EXPORT', 'HOLD', 'SELF_USE'], 'kept for the 50p export; the cheap-rate hold stays; nothing worth keeping for at the end');
+    const r2 = run('helmHoldRule_(' + JSON.stringify([mk('HOLD', 34.7, 30, 1), mk('EXPORT', 34.7, 40, -5), mk('GRID_CHARGE', 9.4, 20, 5)]) + ', ' + JSON.stringify(p) + ')');
+    assert.strictEqual(r2[0].a, 'SELF_USE', '40p export does not pay for 34.7p bought now, after losses, wear and the margin');
+    assert.strictEqual(run('dayHoldPays_([{exp:0},{exp:50.65}], 34.71, ' + JSON.stringify(p) + ')'), true);
+    assert.strictEqual(run('dayHoldPays_([{exp:0},{exp:40}], 34.71, ' + JSON.stringify(p) + ')'), false);
+    const po = run('plannerOverrides_()');
+    assert.ok(po.maxChargeKw >= 7.5 - 1e-9 && po.maxDischargeKw >= 7.5 - 1e-9 && po.batteryChargeA >= 157, 'Solis AI\'s momentary current limits no longer cap Helm');
+  }
+  console.log('ok  Helm: holds by day when the evening export pays; the battery\'s real current limit');
   { // plugs put to work (read only)
     assert.strictEqual(run("plugDayOk_([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0])"), false, 'an all-zero day is a plug that was not reporting');
     const S0 = Date.UTC(2026, 10, 30);

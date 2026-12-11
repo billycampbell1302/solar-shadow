@@ -172,6 +172,11 @@ function captureSettings_(now, d) {
   var sh = sheet_('InverterSettings'); if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, SETTINGS_HEAD.length).setValues([SETTINGS_HEAD]).setFontWeight('bold');
   sh.getRange(sh.getLastRow() + 1, 1, ch.length, 4).setValues(ch.map(function (c) { return [now, c.field, c.old, c.new]; }));
   var js = JSON.stringify(cur); if (js.length < 8500) props.setProperty('CAP_SETTINGS', js);
+  try {   // the highest battery currents ever set: the battery's real limit, for Helm (plannerOverrides_)
+    var mx = parseJson_(props.getProperty('BATT_MAX_A'), null) || {}, c = Number(cur.batteryCMaxiSet), d2 = Number(cur.batteryDMaxiSet), upd = false;
+    if (c > (Number(mx.c) || 0) && c < 400) { mx.c = c; upd = true; } if (d2 > (Number(mx.d) || 0) && d2 < 400) { mx.d = d2; upd = true; }
+    if (upd) props.setProperty('BATT_MAX_A', JSON.stringify(mx));
+  } catch (emx) { /* optional */ }
 }
 
 /** Pure: pick the rows of a sheet dump whose first column falls in [fromMs, toMs). */

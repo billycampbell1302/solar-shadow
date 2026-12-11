@@ -191,6 +191,28 @@ function planRobust(slots, soc0, over) {
   return out;
 }
 
+/** Pure: the same rule as the replay's, for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, or by day when a later export price pays for it; otherwise it is self-use. */
+function helmHoldRule_(rows, p) {
+  var minImp = rows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9), after = [], best = 0;
+  for (var i = rows.length - 1; i >= 0; i--) { after[i] = best; if (Number(rows[i].exp) > best) best = Number(rows[i].exp); }
+  rows.forEach(function (r, i) {
+    if (r.a !== 'HOLD') return;
+    var cheap = r.imp <= minImp * 1.02 && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
+    if (!(cheap || day)) r.a = 'SELF_USE';
+  });
+  return rows;
+}
+
+/**
+ * Pure: is keeping the battery for later worth buying the house's power now at price impNow? Only when a later export price in the plan, after the
+ * battery's losses and wear, beats it by the trade margin (4 Dec 2026: Agile paid 47-50p from 16:00 while the day rate was 34.7p, and Helm let the
+ * battery run the house all day instead).
+ */
+function dayHoldPays_(horizon, impNow, p) {
+  var best = 0; for (var i = 1; i < horizon.length; i++) if (horizon[i].exp > best) best = horizon[i].exp;
+  return best * p.etaDischarge - p.wearPencePerKwh > impNow + (p.tradeMarginPencePerKwh || 0);
+}
+
 /** Plain-words label for a planned slot (used for the report and, later, slots). */
 function classify(slot, planned) {
   var net = slot.load - slot.pv;
@@ -256,8 +278,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
       b = first.b; // old behaviour: obey every instruction, including "hold"
     } else if (lab === 'GRID_CHARGE' || lab === 'EXPORT') {
       b = first.b; kind = lab === 'EXPORT' ? 'discharge' : 'charge'; // the only things we really set on the inverter: a charge window and an export window
-    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && f.imp <= cheapImp_(horizon) * 1.02) {
-      b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house (same price as the cheap-rate battery, without the losses and wear)
+    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (f.imp <= cheapImp_(horizon) * 1.02 || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
+      b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house, on the cheap rate (same price as the battery, without the losses and wear) or, from 11 Dec 2026, by day when a later export price pays for it (replay of 1-10 Dec: never dearer, 14p and 21p cheaper on 3 and 4 Dec)
     } else {
       // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
       b = selfUse();
