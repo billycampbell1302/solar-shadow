@@ -114,6 +114,27 @@ function smEmailMessage_(to, subject, body, charts) {
 
 
 /** The engine's app feed (forecast/app_feed.json on its data branch), kept for 15 minutes. null if not set up or not readable. */
+/** The house-use engine's published forecast (forecast/house_feed.json on the data branch): { made, method, days: { 'yyyy-MM-dd': [48 kW] } }.
+ *  The house's own use, without the car and without the summerhouse heater (Helm adds its own heating plan). Cached 30 minutes. */
+function smHouseFeed_() {
+  if (!prop_('SOLAR_MODEL_TOKEN')) return null;
+  var cache = CacheService.getScriptCache(), hit = cache.get('SM_HOUSE');
+  if (hit) return JSON.parse(hit);
+  var r = smFetch_('get', '/contents/forecast/house_feed.json?ref=data', null, true);
+  if (r.getResponseCode() !== 200) return null;
+  var text = r.getContentText();
+  try { if (text.length < 95000) cache.put('SM_HOUSE', text, 1800); } catch (e) { /* read again next time */ }
+  return JSON.parse(text);
+}
+
+/** Pure: the engine's house use (kW) for the half hour starting at ms; null if the feed is missing, older than maxAgeMs, or lacks that half hour. */
+function smHouseAt_(feed, ms, nowMs, maxAgeMs) {
+  if (!feed || !feed.days || !feed.made || nowMs - Date.parse(feed.made) > maxAgeMs) return null;
+  var ds = localDate_(ms), arr = feed.days[ds]; if (!arr) return null;
+  var v = arr[Math.round((ms - dayStartMs_(ds)) / SLOT_MS)];
+  return v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
+}
+
 function smFeed_() {
   if (!prop_('SOLAR_MODEL_TOKEN')) return null;
   var cache = CacheService.getScriptCache(), hit = cache.get('SM_FEED');

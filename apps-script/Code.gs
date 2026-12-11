@@ -1281,8 +1281,12 @@ function loadModel_() {
     allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;
   });
   var plannedAt = heaterOut ? heaterPlanFn_(now) : null;
+  // LOAD_SOURCE = engine: the house-use engine's forecast replaces the learned base below (Helm's heating plan is still added). Only while
+  // the app runs the heater (the engine's forecast leaves the heater out); any half hour the engine does not cover keeps Helm's own method.
+  var eng = null; try { if (heaterOut && String(prop_('LOAD_SOURCE', 'helm')).toLowerCase() === 'engine') eng = smHouseFeed_(); } catch (ee) { eng = null; }
   var eveBias = 1; try { var lb = parseJson_(PropertiesService.getScriptProperties().getProperty('LOAD_BIAS'), null); if (lb && lb.r > 0) eveBias = lb.r; } catch (elb) { eveBias = 1; }
   return function (d) {
+    if (eng) { var ev = smHouseAt_(eng, d.getTime(), now, 36 * 3600e3); if (ev !== null) return ev + plannedAt(d.getTime()); }
     var slot = Math.round(hourOf_(d) * 2) % 48, key = dowOf_(d) + ':' + slot, prior = fallbackLoad_(d) - (heaterOut ? heaterKw_(d) : 0);
     var allMean = ((allSum[slot] || 0) + K_ALL * prior) / ((allW[slot] || 0) + K_ALL);
     var base = ((dowSum[key] || 0) + K_DOW * allMean) / ((dowW[key] || 0) + K_DOW);
@@ -2830,9 +2834,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '480';
-var BUILD_ID = '5103b20536';
-var BUILD_TIME = '2026-12-11 16:04 UTC';
+var BUILD_NO = '481';
+var BUILD_ID = 'ad6f16bef7';
+var BUILD_TIME = '2026-12-11 16:20 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4887,6 +4891,27 @@ function smEmailMessage_(to, subject, body, charts) {
 
 
 /** The engine's app feed (forecast/app_feed.json on its data branch), kept for 15 minutes. null if not set up or not readable. */
+/** The house-use engine's published forecast (forecast/house_feed.json on the data branch): { made, method, days: { 'yyyy-MM-dd': [48 kW] } }.
+ *  The house's own use, without the car and without the summerhouse heater (Helm adds its own heating plan). Cached 30 minutes. */
+function smHouseFeed_() {
+  if (!prop_('SOLAR_MODEL_TOKEN')) return null;
+  var cache = CacheService.getScriptCache(), hit = cache.get('SM_HOUSE');
+  if (hit) return JSON.parse(hit);
+  var r = smFetch_('get', '/contents/forecast/house_feed.json?ref=data', null, true);
+  if (r.getResponseCode() !== 200) return null;
+  var text = r.getContentText();
+  try { if (text.length < 95000) cache.put('SM_HOUSE', text, 1800); } catch (e) { /* read again next time */ }
+  return JSON.parse(text);
+}
+
+/** Pure: the engine's house use (kW) for the half hour starting at ms; null if the feed is missing, older than maxAgeMs, or lacks that half hour. */
+function smHouseAt_(feed, ms, nowMs, maxAgeMs) {
+  if (!feed || !feed.days || !feed.made || nowMs - Date.parse(feed.made) > maxAgeMs) return null;
+  var ds = localDate_(ms), arr = feed.days[ds]; if (!arr) return null;
+  var v = arr[Math.round((ms - dayStartMs_(ds)) / SLOT_MS)];
+  return v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
+}
+
 function smFeed_() {
   if (!prop_('SOLAR_MODEL_TOKEN')) return null;
   var cache = CacheService.getScriptCache(), hit = cache.get('SM_FEED');
@@ -10292,6 +10317,7 @@ var SETTINGS = [
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old).' },
+  { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },

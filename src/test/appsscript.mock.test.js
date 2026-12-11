@@ -1785,3 +1785,12 @@ if (process.env.PERF) (function () {
   assert.strictEqual(JSON.stringify(by['2026']), JSON.stringify([[Date.UTC(2026, 0, 1) / 1000, 0.312]]), 'rounded, missing readings dropped');
   console.log('ok  smart-meter history grouped by year');
 })();
+
+// ---- house-use engine feed ----
+(function () {
+  const d0 = Date.UTC(2026, 11, 12), feed = { made: new Date(d0 - 3600e3).toISOString(), days: { '2026-12-12': Array.from({ length: 48 }, (_, i) => i / 10) } };
+  assert.strictEqual(ctx.smHouseAt_(feed, d0 + 3 * 1800e3, d0, 36 * 3600e3), 0.3, 'value for the half hour');
+  assert.strictEqual(ctx.smHouseAt_(feed, d0 + 86400e3, d0, 36 * 3600e3), null, 'day not in the feed');
+  assert.strictEqual(ctx.smHouseAt_(feed, d0, d0 + 40 * 3600e3, 36 * 3600e3), null, 'stale feed is not used');
+  console.log('ok  house-use engine feed: right half hour, stale or missing falls back');
+})();
