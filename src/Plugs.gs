@@ -16,23 +16,30 @@ var PLUG_ORDER = ['Summerhouse Heater', 'Dish Washer', 'Kettle', 'Airfryer'];
 function plugDayOk_(wh) { return Array.isArray(wh) && wh.length === 24 && wh.some(function (v) { return v !== null && v !== undefined && Number(v) > 0; }); }
 
 /** Store a new GitHub copy's history in PlugHours and PlugPower (one row per date and plug, replaced when newer). */
-function plugIngest_(copy) {
+function plugIngest_(copy, sinceMs) {
   if (!copy) return 0;
-  var n = 0;
+  // 11 Dec 2026: GitHub's copy carries weeks of days and every one was re-written at every copy (40 to 165 s a reading, most of Google's daily
+  // allowance). Days before the last copy's day, less a day's margin, are already saved; and each sheet's keys are read once, not per row.
+  var n = 0, lo = sinceMs ? localDate_(sinceMs - 86400e3) : '', idx = {};
   function upsert(name, head, key, row) {
-    var sh = sheet_(name); if (sh.getLastRow() === 0) sh.appendRow(head);
-    var last = sh.getLastRow(), keys = last >= 2 ? sh.getRange(Math.max(2, last - 400), 1, Math.min(401, last - 1), 2).getValues() : [], base = Math.max(2, last - 400), at = -1;
-    keys.forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]).replace(/^'/, ''); if (d === key[0] && String(k[1]) === key[1]) at = base + i; });
-    if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+    var I = idx[name];
+    if (!I) {
+      var sh0 = sheet_(name); if (sh0.getLastRow() === 0) sh0.appendRow(head);
+      var last = sh0.getLastRow(), base = Math.max(2, last - 400), map = {};
+      if (last >= 2) sh0.getRange(base, 1, last - base + 1, 2).getValues().forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]).replace(/^'/, ''); map[d + '|' + k[1]] = base + i; });
+      I = idx[name] = { sh: sh0, map: map };
+    }
+    var at = I.map[key[0] + '|' + key[1]];
+    if (at) I.sh.getRange(at, 1, 1, row.length).setValues([row]); else { I.sh.appendRow(row); I.map[key[0] + '|' + key[1]] = I.sh.getLastRow(); }
     n++;
   }
   Object.keys(copy.hours || {}).forEach(function (plug) {
     var H = copy.hours[plug] || {};
-    Object.keys(H).forEach(function (ds) { if (/^\d{4}-\d{2}-\d{2}$/.test(ds) && plugDayOk_(H[ds])) upsert('PlugHours', ['date', 'plug', 'wh_json', 'kwh'], [ds, plug], ["'" + ds, plug, JSON.stringify(H[ds]), Math.round(H[ds].reduce(function (a, b) { return a + (Number(b) || 0); }, 0)) / 1000]); });
+    Object.keys(H).forEach(function (ds) { if (/^\d{4}-\d{2}-\d{2}$/.test(ds) && ds >= lo && plugDayOk_(H[ds])) upsert('PlugHours', ['date', 'plug', 'wh_json', 'kwh'], [ds, plug], ["'" + ds, plug, JSON.stringify(H[ds]), Math.round(H[ds].reduce(function (a, b) { return a + (Number(b) || 0); }, 0)) / 1000]); });
   });
   Object.keys(copy.power || {}).forEach(function (plug) {
     var P = copy.power[plug] || {}, byDay = {};
-    Object.keys(P).forEach(function (t) { var ms = Number(t), ds = localDate_(ms); (byDay[ds] = byDay[ds] || {})[t] = P[t]; });
+    Object.keys(P).forEach(function (t) { var ms = Number(t), ds = localDate_(ms); if (ds >= lo) (byDay[ds] = byDay[ds] || {})[t] = P[t]; });
     Object.keys(byDay).forEach(function (ds) {
       var start = dayStartMs_(ds), old = plugPowerRow_(ds, plug) || [], w = []; for (var i = 0; i < 288; i++) w.push(old[i] === undefined ? null : old[i]);
       Object.keys(byDay[ds]).forEach(function (t) { var i = Math.round((Number(t) - start) / 300000); if (i >= 0 && i < 288) w[i] = Number(byDay[ds][t]); });

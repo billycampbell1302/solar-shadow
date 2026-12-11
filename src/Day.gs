@@ -228,7 +228,7 @@ function warmCaches_() {
   var t0 = new Date().getTime(), C = CacheService.getScriptCache();
   // Keep pages ready only while someone is using the app (opened in the last 2 hours): warming every 10 minutes all day cost about
   // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
-  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 45 * 60e3; };   // 3 Dec: opened in the last 45 minutes (was 2 hours)
+  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 15 * 60e3; };   // 11 Dec: opened in the last 15 minutes (was 45; warming took 35-300 s a reading while the app was in use, and a page opened later builds itself outside the trigger allowance)
   if (!seen('seen_any')) return;
   try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
   if (new Date().getTime() - t0 > 60e3) return;

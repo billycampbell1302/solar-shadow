@@ -58,7 +58,7 @@ function tapoCaptureSafe_() {
     if (!ghConfigured_() || (!waiting && now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 15 * 60e3)) return;
     p.setProperty('TAPO_CHECK_AT', String(now));
     var lastMade = Number(p.getProperty('TAPO_LAST_MADE') || 0), copy = ghReadJson_(TAPO_COPY), rows = tapoRows_(copy, lastMade);
-    if (copy && copy.made > lastMade) { try { plugIngest_(copy); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
+    if (copy && copy.made > lastMade) { try { plugIngest_(copy, lastMade); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
     if (copy && copy.made) p.setProperty('TAPO_LAST_MADE', String(copy.made));
     if (copy && copy.made) { var stx = { made: copy.made, plugs: {}, control: (copy.control || []).slice(-12) }; (copy.plugs || []).forEach(function (q) { if (q.ok) stx.plugs[q.name] = { on: q.on === undefined ? null : q.on, w: q.w }; }); p.setProperty('TAPO_STATE', JSON.stringify(stx)); }
     if (!rows.length) { p.setProperty('TAPO_CAPTURE_LAST', JSON.stringify({ t: now, made: copy && copy.made, rows: 0 })); return; }

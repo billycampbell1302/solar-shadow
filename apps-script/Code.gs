@@ -2824,9 +2824,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '472';
-var BUILD_ID = '5f36f789d8';
-var BUILD_TIME = '2026-12-11 13:51 UTC';
+var BUILD_NO = '473';
+var BUILD_ID = 'dff831a122';
+var BUILD_TIME = '2026-12-11 14:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5090,7 +5090,7 @@ function warmCaches_() {
   var t0 = new Date().getTime(), C = CacheService.getScriptCache();
   // Keep pages ready only while someone is using the app (opened in the last 2 hours): warming every 10 minutes all day cost about
   // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
-  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 45 * 60e3; };   // 3 Dec: opened in the last 45 minutes (was 2 hours)
+  var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 15 * 60e3; };   // 11 Dec: opened in the last 15 minutes (was 45; warming took 35-300 s a reading while the app was in use, and a page opened later builds itself outside the trigger allowance)
   if (!seen('seen_any')) return;
   try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
   if (new Date().getTime() - t0 > 60e3) return;
@@ -8346,7 +8346,7 @@ function tapoCaptureSafe_() {
     if (!ghConfigured_() || (!waiting && now - Number(p.getProperty('TAPO_CHECK_AT') || 0) < 15 * 60e3)) return;
     p.setProperty('TAPO_CHECK_AT', String(now));
     var lastMade = Number(p.getProperty('TAPO_LAST_MADE') || 0), copy = ghReadJson_(TAPO_COPY), rows = tapoRows_(copy, lastMade);
-    if (copy && copy.made > lastMade) { try { plugIngest_(copy); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
+    if (copy && copy.made > lastMade) { try { plugIngest_(copy, lastMade); } catch (ei) { log_('WARN', 'Plug history: ' + String(ei.message).slice(0, 120)); } }
     if (copy && copy.made) p.setProperty('TAPO_LAST_MADE', String(copy.made));
     if (copy && copy.made) { var stx = { made: copy.made, plugs: {}, control: (copy.control || []).slice(-12) }; (copy.plugs || []).forEach(function (q) { if (q.ok) stx.plugs[q.name] = { on: q.on === undefined ? null : q.on, w: q.w }; }); p.setProperty('TAPO_STATE', JSON.stringify(stx)); }
     if (!rows.length) { p.setProperty('TAPO_CAPTURE_LAST', JSON.stringify({ t: now, made: copy && copy.made, rows: 0 })); return; }
@@ -8644,23 +8644,30 @@ var PLUG_ORDER = ['Summerhouse Heater', 'Dish Washer', 'Kettle', 'Airfryer'];
 function plugDayOk_(wh) { return Array.isArray(wh) && wh.length === 24 && wh.some(function (v) { return v !== null && v !== undefined && Number(v) > 0; }); }
 
 /** Store a new GitHub copy's history in PlugHours and PlugPower (one row per date and plug, replaced when newer). */
-function plugIngest_(copy) {
+function plugIngest_(copy, sinceMs) {
   if (!copy) return 0;
-  var n = 0;
+  // 11 Dec 2026: GitHub's copy carries weeks of days and every one was re-written at every copy (40 to 165 s a reading, most of Google's daily
+  // allowance). Days before the last copy's day, less a day's margin, are already saved; and each sheet's keys are read once, not per row.
+  var n = 0, lo = sinceMs ? localDate_(sinceMs - 86400e3) : '', idx = {};
   function upsert(name, head, key, row) {
-    var sh = sheet_(name); if (sh.getLastRow() === 0) sh.appendRow(head);
-    var last = sh.getLastRow(), keys = last >= 2 ? sh.getRange(Math.max(2, last - 400), 1, Math.min(401, last - 1), 2).getValues() : [], base = Math.max(2, last - 400), at = -1;
-    keys.forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]).replace(/^'/, ''); if (d === key[0] && String(k[1]) === key[1]) at = base + i; });
-    if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+    var I = idx[name];
+    if (!I) {
+      var sh0 = sheet_(name); if (sh0.getLastRow() === 0) sh0.appendRow(head);
+      var last = sh0.getLastRow(), base = Math.max(2, last - 400), map = {};
+      if (last >= 2) sh0.getRange(base, 1, last - base + 1, 2).getValues().forEach(function (k, i) { var d = k[0] instanceof Date ? localDate_(k[0].getTime()) : String(k[0]).replace(/^'/, ''); map[d + '|' + k[1]] = base + i; });
+      I = idx[name] = { sh: sh0, map: map };
+    }
+    var at = I.map[key[0] + '|' + key[1]];
+    if (at) I.sh.getRange(at, 1, 1, row.length).setValues([row]); else { I.sh.appendRow(row); I.map[key[0] + '|' + key[1]] = I.sh.getLastRow(); }
     n++;
   }
   Object.keys(copy.hours || {}).forEach(function (plug) {
     var H = copy.hours[plug] || {};
-    Object.keys(H).forEach(function (ds) { if (/^\d{4}-\d{2}-\d{2}$/.test(ds) && plugDayOk_(H[ds])) upsert('PlugHours', ['date', 'plug', 'wh_json', 'kwh'], [ds, plug], ["'" + ds, plug, JSON.stringify(H[ds]), Math.round(H[ds].reduce(function (a, b) { return a + (Number(b) || 0); }, 0)) / 1000]); });
+    Object.keys(H).forEach(function (ds) { if (/^\d{4}-\d{2}-\d{2}$/.test(ds) && ds >= lo && plugDayOk_(H[ds])) upsert('PlugHours', ['date', 'plug', 'wh_json', 'kwh'], [ds, plug], ["'" + ds, plug, JSON.stringify(H[ds]), Math.round(H[ds].reduce(function (a, b) { return a + (Number(b) || 0); }, 0)) / 1000]); });
   });
   Object.keys(copy.power || {}).forEach(function (plug) {
     var P = copy.power[plug] || {}, byDay = {};
-    Object.keys(P).forEach(function (t) { var ms = Number(t), ds = localDate_(ms); (byDay[ds] = byDay[ds] || {})[t] = P[t]; });
+    Object.keys(P).forEach(function (t) { var ms = Number(t), ds = localDate_(ms); if (ds >= lo) (byDay[ds] = byDay[ds] || {})[t] = P[t]; });
     Object.keys(byDay).forEach(function (ds) {
       var start = dayStartMs_(ds), old = plugPowerRow_(ds, plug) || [], w = []; for (var i = 0; i < 288; i++) w.push(old[i] === undefined ? null : old[i]);
       Object.keys(byDay[ds]).forEach(function (t) { var i = Math.round((Number(t) - start) / 300000); if (i >= 0 && i < 288) w[i] = Number(byDay[ds][t]); });
