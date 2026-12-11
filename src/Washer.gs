@@ -183,12 +183,13 @@ var WASHER_HEAD = ['time', 'state', 'phase', 'remaining_s', 'temp_c', 'spin_rpm'
 
 /**
  * Pure: a washing machine run's energy, kWh, from its wash temperature. No plug measures the washer, and the house meter is too busy to pick a
- * wash out of (tried on 9 runs, 5 to 11 Dec 2026: 0.03 to 2.2 kWh for the same 40 °C programme), so this is a typical figure for a modern machine:
- * nearly all of it is heating the water.
+ * wash out of (tried on 9 runs, 5 to 11 Dec 2026: 0.03 to 2.2 kWh for the same 40 °C programme), so these are Candy's own figures for Dad's machine's family
+ * (RO16104DWMCE-80, 10 kg, 51 kWh per 100 eco cycles; the 10 kg sister model's programme table: 20 °C 0.12-0.32, Rapid 30' 30 °C 0.25,
+ * cotton 40 °C 0.78, cotton 60 °C 2.09 at full load). Nearly all of it is heating the water.
  */
 function washerKwh_(tempC) {
   var t = Number(tempC); if (!isFinite(t) || tempC === '' || tempC === null) return 0.8;
-  var T = [[0, 0.25], [20, 0.3], [30, 0.5], [40, 0.8], [50, 1.0], [60, 1.3], [90, 2.0]];
+  var T = [[0, 0.15], [20, 0.25], [30, 0.4], [40, 0.8], [50, 1.2], [60, 1.6], [90, 2.5]];
   for (var i = 1; i < T.length; i++) if (t <= T[i][0]) { var a = T[i - 1], b = T[i]; return Math.round((a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])) * 100) / 100; }
   return 2.0;
 }

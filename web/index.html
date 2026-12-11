@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'b65a3641db', u = new URL(location.href);
+    var id = 'ee2fa33236', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1617,7 +1617,7 @@
       if (dl3 >= 1 && dl3 <= 24) tip3.appendChild(el('div', { class: 'note', style: 'margin-top:4px' }, 'Using delay start: if you press start now (' + hhmm(Date.now()) + '), set the delay to ' + dl3 + ' hour' + (dl3 === 1 ? '' : 's') + ' so it starts at about ' + hhmm(Date.now() + dl3 * 3600e3) + '. If the delay counts to the end of the wash, add ' + fmt(WA.avgH, 1) + ' hours.'));
       wm.appendChild(tip3);
     }
-    wm.appendChild(el('div', { class: 'note' }, 'Washes come from the Candy simply-Fi app, checked every 10 minutes, so start times can be up to 10 minutes late. No plug measures the washer, so its energy is a typical figure for the wash temperature (about 0.8 kWh at 40°C) and the costs are estimates. Read only: the app can\'t start or stop it.'));
+    wm.appendChild(el('div', { class: 'note' }, 'Washes come from the Candy simply-Fi app, checked every 10 minutes, so start times can be up to 10 minutes late. No plug measures the washer, so its energy comes from Candy\'s figures for this machine at the wash temperature (about 0.8 kWh at 40°C) and the costs are estimates. Read only: the app can\'t start or stop it.'));
     box.appendChild(wm);
   }
   function drawUse(P) {

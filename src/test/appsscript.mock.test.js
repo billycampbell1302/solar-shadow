@@ -1224,10 +1224,10 @@ if (process.env.PERF) (function () {
     assert.strictEqual(wr.length, 2, 'two washes; the delayed start is not one');
     assert.strictEqual(wr[0].startMs, m(0)); assert.strictEqual(wr[0].endMs, m(61), 'ends when the machine said 1 minute was left, before the Finished row');
     assert.strictEqual(wr[0].kwh, 0.8); assert.strictEqual(wr[0].spin, 1600); assert.ok(!wr[0].running);
-    assert.ok(wr[1].running, 'still going'); assert.strictEqual(wr[1].kwh, 0.5, '30°C'); assert.strictEqual(wr[1].endMs, m(560) + 2880e3, 'expected end from the time left');
+    assert.ok(wr[1].running, 'still going'); assert.strictEqual(wr[1].kwh, 0.4, '30°C'); assert.strictEqual(wr[1].endMs, m(560) + 2880e3, 'expected end from the time left');
     const stale = run('washerRuns_(' + JSON.stringify(rows.slice(0, 4)) + ', ' + m(600) + ')');
     assert.strictEqual(stale.length, 1); assert.ok(!stale[0].running && stale[0].endMs <= m(40) + 15 * 60e3, 'a wash that went quiet is closed, not left running');
-    assert.strictEqual(run('washerKwh_(60)'), 1.3); assert.strictEqual(run("washerKwh_('')"), 0.8); assert.strictEqual(run('washerKwh_(35)'), 0.65);
+    assert.strictEqual(run('washerKwh_(60)'), 1.6); assert.strictEqual(run("washerKwh_('')"), 0.8); assert.strictEqual(run('washerKwh_(35)'), 0.6);
   }
   console.log('ok  washer: read-only lock, status summary and washes for the Overview');
   { // plugs put to work (read only)
