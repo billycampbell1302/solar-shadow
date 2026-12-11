@@ -2824,9 +2824,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '471';
-var BUILD_ID = '55fa3c945b';
-var BUILD_TIME = '2026-12-11 11:50 UTC';
+var BUILD_NO = '472';
+var BUILD_ID = '5f36f789d8';
+var BUILD_TIME = '2026-12-11 13:51 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7547,6 +7547,10 @@ function getSolarModel(key, dateStr) {
     if (eng) {
       var engSum = (eng.east || []).map(function (v, i) { var w3 = (eng.west || [])[i]; return v === null || v === undefined || w3 === null || w3 === undefined ? null : Math.round((v + w3) * 1000) / 1000; });
       EF.eng = eng.east; WF.eng = eng.west; out.day.feeds.eng = engSum; out.day.engSrc = eng.src;
+      // the engine is THE forecast shown on this page whenever it covers the day (the others are still saved, for accuracy checks only)
+      if (engSum.some(function (v) { return v !== null && v !== undefined; })) {
+        out.day.eastFc = (eng.east || []).slice(); out.day.westFc = (eng.west || []).slice(); out.day.pvFcKw = engSum; out.day.fcSrc = 'engine';
+      }
     }
   } catch (eE) { /* no engine line: the page shows the others */ }
   var bs = sheet_('BlendScores'), bsl = bs.getLastRow(); out.blend = { state: blendState_(), history: bsl >= 2 ? bs.getRange(Math.max(2, bsl - 13), 1, Math.min(14, bsl - 1), 10).getValues().map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), days: r[1], n: r[2], om: r[3], sc: r[4], ens: r[5], blend: r[6], wom: r[7], wsc: r[8], wens: r[9] }; }) : [] };
