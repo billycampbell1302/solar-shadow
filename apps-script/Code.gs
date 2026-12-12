@@ -2835,9 +2835,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '483';
-var BUILD_ID = 'ccb767e777';
-var BUILD_TIME = '2026-12-11 17:29 UTC';
+var BUILD_NO = '485';
+var BUILD_ID = 'b219daf807';
+var BUILD_TIME = '2026-12-12 19:32 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -10133,8 +10133,14 @@ function dashboardBuild_() {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
   out.rateNowP = importRate_(new Date(now));
-  try { out.meter = meterScale_(); } catch (emk) { out.meter = { k: 1, days: 0 }; }
-  try { var zw = zappiWeek_(new Date(now)), zd = localDate_(now), zt = ((zw && zw.ledger) || []).filter(function (d) { return d.date === zd; })[0]; out.carToday = zt ? { car: zw.car, kwh: zt.kwh, p: zt.p, parts: zt.parts } : (zw ? { car: zw.car, kwh: 0, p: 0, parts: [] } : null); } catch (ez) { out.carToday = null; }
+  try {   // the car's charging today: the zappi's hours only change hourly, so kept for 20 minutes (11 Dec 2026)
+    var ctc = typeof CacheService !== 'undefined' ? CacheService.getScriptCache().get('carToday') : null;
+    if (ctc) out.carToday = JSON.parse(ctc);
+    else {
+      var zw = zappiWeek_(new Date(now)), zd = localDate_(now), zt = ((zw && zw.ledger) || []).filter(function (d) { return d.date === zd; })[0]; out.carToday = zt ? { car: zw.car, kwh: zt.kwh, p: zt.p, parts: zt.parts } : (zw ? { car: zw.car, kwh: 0, p: 0, parts: [] } : null);
+      try { CacheService.getScriptCache().put('carToday', JSON.stringify(out.carToday), 1200); } catch (ecp) { /* optional */ }
+    }
+  } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   try { out.axle = axleView_(); } catch (eax) { out.axle = { err: String(eax.message).slice(0, 80) }; }
   out.tariff = currentTariff_().name;
@@ -10154,6 +10160,42 @@ function dashboardBuild_() {
   var pl = parseJson_(props.getProperty('PREDBAT_LIVE'), null);
   if (today && !today.error && pl && pl.date === today.date) today.predbat = pl;
 
+  // finished days, the daily log and the rest that only change a few times a day: kept ready for 3 hours (11 Dec 2026, Billy: "everything takes a
+  // very long time to load" - built fresh, these 15 or so sheet reads took most of a minute whenever the 7-minute copy had run out)
+  var H = dashHist_(now);
+  ['daily', 'log', 'carOwner', 'setupDone', 'predbatEnabled', 'predbatDays', 'forecast', 'meter', 'tuning', 'solarBias'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
+
+  // data quality and learning
+  var cov = today && !today.error ? today.coverage : null, fcov = today && !today.error ? today.forecastCoverage : null;
+  var cal = Number(status.pvCal || 1);
+  out.quality = {
+    fails: Number(props.getProperty('FAILS') || 0), readEveryMin: CONFIG.readEveryMin,
+    coverageToday: cov, forecastCoverageToday: fcov,
+    solarBiasPct: H.solarBias && H.solarBias.sf >= 3 && H.solarBias.sa > 0 && cal > 0 ? Math.round((H.solarBias.sa / (H.solarBias.sf * cal) - 1) * 1000) / 10 : null,
+    pvCal: status.pvCal === undefined ? null : Math.round(Number(status.pvCal) * 1000) / 1000,
+    hedge: status.hedge === undefined ? learnedHedge_() : status.hedge,
+    rates: parseJson_(props.getProperty('RATES_CHECK'), null),
+    reconcile: parseJson_(props.getProperty('RECON_STATUS'), null)
+  };
+  return out;
+}
+
+/** The slow, mostly-daily part of the dashboard (finished days, the daily log with Billy's car split, Predbat, forecasts, meter scale, tuning),
+ *  kept in the cache for 3 hours and rebuilt after an update, a new day, or a change in the Daily, Octopus or Predbat sheets' length. */
+function dashHist_(now) {
+  var key = [BUILD_NO, localDate_(now), Math.floor(Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) / 3)];
+  try { ['Daily', 'OctopusDays', 'Predbat'].forEach(function (n) { key.push(sheet_(n).getLastRow()); }); } catch (ek) { key.push('x'); }
+  key = key.join('|');
+  var hit = cacheGetBig_('dashHist'); if (hit && hit.key === key) return hit;
+  var H = dashHistBuild_(now); H.key = key;
+  cachePutBig_('dashHist', H, 10800);
+  return H;
+}
+
+function dashHistBuild_(now) {
+  var H = {};
+  try { H.meter = meterScale_(); } catch (emk) { H.meter = { k: 1, days: 0 }; }
   // finished days
   var ds = sheet_('Daily'), dl = ds.getLastRow(), daily = [];
   if (dl > 1) {
@@ -10193,38 +10235,25 @@ function dashboardBuild_() {
       export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
   // Billy's car and Dad's share of each day, and why a dear day cost more (10 Dec 2026, Billy)
-  try { var car0 = carByLocalDay_(now), hfrom = localDate_(now - 40 * 86400e3); logSplit_(logRows, car0, heaterByDay_(hfrom, localDate_(now)), tariffAt_); out.carOwner = car0 === null ? 'dad' : 'billy'; } catch (eLs) { log_('WARN', 'Results split: ' + String(eLs.message).slice(0, 120)); }
+  try { var car0 = carByLocalDay_(now), hfrom = localDate_(now - 40 * 86400e3); logSplit_(logRows, car0, heaterByDay_(hfrom, localDate_(now)), tariffAt_); H.carOwner = car0 === null ? 'dad' : 'billy'; } catch (eLs) { log_('WARN', 'Results split: ' + String(eLs.message).slice(0, 120)); }
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
-  out.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
-  out.predbatEnabled = ghConfigured_();
-  out.predbatDays = Object.keys(pr).length;
+  H.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
+  H.predbatEnabled = ghConfigured_();
+  H.predbatDays = Object.keys(pr).length;
   var cmp = lastRows_('ForecastCompare', COMPARE_HEAD.length, 0).slice(0, 14).map(function (r) {
     var o = {}; COMPARE_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); return o; }).reverse();
-  out.forecast = { enabled: solcastConfigured_(), days: cmp };
-  out.daily = daily;
-  out.log = logRows;
-  out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
-
-  // data quality and learning
-  var cov = today && !today.error ? today.coverage : null, fcov = today && !today.error ? today.forecastCoverage : null;
+  H.forecast = { enabled: solcastConfigured_(), days: cmp };
+  H.daily = daily;
+  H.log = logRows;
   var pc = lastRows_('PVCheck', 3, now - 7 * 86400e3), sf = 0, sa = 0;
   pc.forEach(function (r) { var f = Number(r[1]), a = Number(r[2]); if (f > 0.1 && !isNaN(a)) { sf += f; sa += a; } });
-  var cal = Number(status.pvCal || 1);
-  out.quality = {
-    fails: Number(props.getProperty('FAILS') || 0), readEveryMin: CONFIG.readEveryMin,
-    coverageToday: cov, forecastCoverageToday: fcov,
-    solarBiasPct: sf >= 3 && sa > 0 && cal > 0 ? Math.round((sa / (sf * cal) - 1) * 1000) / 10 : null,
-    pvCal: status.pvCal === undefined ? null : Math.round(Number(status.pvCal) * 1000) / 1000,
-    hedge: status.hedge === undefined ? learnedHedge_() : status.hedge,
-    rates: parseJson_(props.getProperty('RATES_CHECK'), null),
-    reconcile: parseJson_(props.getProperty('RECON_STATUS'), null)
-  };
+  H.solarBias = { sf: sf, sa: sa };
   var tl = sheet_('Tuning'), tn = tl.getLastRow(), tuning = [];
   if (tn > 1) tl.getRange(Math.max(2, tn - 4), 1, Math.min(5, tn - 1), 5).getValues().forEach(function (r) {
     tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
   });
-  out.tuning = tuning.reverse();
-  return out;
+  H.tuning = tuning.reverse();
+  return H;
 }
 
 /** Today's house use and battery charge/discharge worked out from the saved readings, for when the inverter does not report them under a name we know.
