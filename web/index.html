@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '37690db39b', u = new URL(location.href);
+    var id = '123b34e31a', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -198,16 +198,12 @@
   nav.tabs button svg { width: 24px; height: 24px; }
   nav.tabs button[aria-current="page"] { color: var(--ink); }
   nav.tabs button[aria-current="page"] svg { color: var(--sun); }
-  /* iPad and wider (11 Dec 2026): use the width - two columns, tabs along the top */
+  /* iPad and wider (11 Dec 2026): use the width - two columns; tabs at the bottom as on the phone */
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 24px; align-items: start; }
   @media (min-width: 760px) {
     .wrap { max-width: 1120px; padding: 0 28px; }
-    body { padding-bottom: 28px; padding-top: 62px; }
-    nav.tabs { top: 0; bottom: auto; border-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 0; padding-top: env(safe-area-inset-top); }
-    nav.tabs .in { max-width: 1120px; height: 58px; grid-template-columns: repeat(5, auto); justify-content: start; gap: 6px; padding: 0 20px; }
-    nav.tabs button { flex-direction: row; font-size: 15px; gap: 8px; padding: 0 14px; border-radius: 10px; margin: 8px 0; }
-    nav.tabs button[aria-current="page"] { background: var(--sunk); }
-    nav.tabs button svg { width: 20px; height: 20px; }
+    nav.tabs .in { max-width: 720px; }   /* tabs stay at the bottom on the iPad too (Billy, 12 Dec 2026), centred */
+    nav.tabs button { font-size: 12.5px; }
     header.top { padding-top: 22px; }
     .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -310,6 +306,7 @@
     var today = localDate(Date.now()); if (ds === today) return 'Today'; if (ds === addDays(today, -1)) return 'Yesterday'; if (ds === addDays(today, 1)) return 'Tomorrow';
     var d = new Date(ds + 'T12:00:00Z'); return d.toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   }
+  function dayIn(ds) { var n = dayName(ds); return /^(Today|Yesterday|Tomorrow)$/.test(n) ? n.toLowerCase() : 'on ' + n; }
   function ago(ms) { var m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) === 1 ? 'a day ago' : Math.round(m / 1440) + ' days ago'; }
   function key() { return (window.__ACCESS__ || {}).key || ''; }
   function owner() { return !!(window.__ACCESS__ || {}).owner; }
@@ -513,7 +510,7 @@
     var z = S.cars && S.cars.zappiStatus && S.cars.zappiStatus.now, Z = S.cars && S.cars.zappi;
     g.appendChild(devCard('Car', z ? (carKwNow() > 0.3 ? 'Charging' : /^[BC]/.test(z.plug || '') ? 'Plugged in' : 'Unplugged') : '…', Z ? (Z.owedP > 0 ? 'Billy owes ' + gbp(Z.owedP, true) : 'All paid up') : '', 'devices'));
     var A = S.appl, w = A && A.washer && A.washer.now, last = A && A.dish && A.dish.runs && A.dish.runs.slice(-1)[0];
-    g.appendChild(devCard('Appliances', w && w.running ? 'Washing' : 'Idle', w && w.running && w.leftMin ? w.leftMin + ' min left' : last ? 'Dishwasher ran ' + dayName(last.date || localDate(last.startMs || Date.now())).toLowerCase() : '', 'devices'));
+    g.appendChild(devCard('Appliances', w && w.running ? 'Washing' : 'Idle', w && w.running && w.leftMin ? w.leftMin + ' min left' : last ? 'Dishwasher ran ' + dayIn(last.date || localDate(last.startMs || Date.now())) : '', 'devices'));
   }
   function devCard(n, v, s, go) { return el('button', { class: 'devcard', type: 'button', onclick: function () { show(go); } }, el('div', { class: 'n' }, n), el('div', { class: 'v' }, v), el('div', { class: 's' }, s || ' ')); }
 
@@ -802,7 +799,7 @@
     function appl(name, X, est) {
       if (!X) return;
       var runs = (X.runs || []).filter(function (r) { return !r.running; }), last = runs.slice().sort(function (a, b) { return (b.startMs || 0) - (a.startMs || 0); })[0], b = X.best;
-      var d = last ? 'Last ran ' + dayName(last.date || localDate(last.startMs)).toLowerCase() + (last.startMs ? ' at ' + hhmm(last.startMs) : '') + (num(last.costP) ? ', about ' + gbp(last.costP, true) : '') : 'No runs recorded yet';
+      var d = last ? 'Last ran ' + dayIn(last.date || localDate(last.startMs)) + (last.startMs ? ' at ' + hhmm(last.startMs) : '') + (num(last.costP) ? ', about ' + gbp(last.costP, true) : '') : 'No runs recorded yet';
       var now = X.now && X.now.running ? 'On now' + (X.now.leftMin ? ', ' + X.now.leftMin + ' min left' : '') : null;
       p.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, name, now ? el('span', { class: 'badge good' }, now) : null), el('div', { class: 'd' }, d), b ? el('div', { class: 'd', style: 'color:var(--ink)' }, 'Best next start: ' + hhmm(b.startMs) + (localDate(b.startMs) !== localDate(Date.now()) ? ' tomorrow' : '') + ' (' + (b.why === 'night' ? 'cheap rate' : b.why === 'solar' ? 'spare solar' : 'battery') + ', about ' + gbp(b.costP, true) + ')') : null), el('div', { class: 'v' }, num(X.avgKwh) ? fmt(X.avgKwh, 1) + ' kWh' : '', el('small', null, est ? 'a wash, estimated' : 'a run'))));
     }
