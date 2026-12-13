@@ -170,17 +170,21 @@ function plugHouseHours_(ds) {
 function getAppliances(key, days) {
   requireView_(key);
   var now = new Date().getTime(), today = localDate_(now), nd = Math.max(1, Math.min(14, Number(days) || 8)), from = localDate_(now - (nd - 1) * 86400e3);
-  var H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { return importRate_(new Date(ms)); }, PW = {};
+  // 13 Dec 2026: this took 60-105 s. The house's use came from a whole day picture per day (plugHouseHours_, 8 day pictures) and every price
+  // lookup formatted dates afresh. Now the house's day totals come from the Daily sheet (today's from the latest reading) and prices are remembered.
+  var rc = {}, H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { var k = Math.floor(ms / 1800e3); if (!(k in rc)) rc[k] = importRate_(new Date(k * 1800e3)); return rc[k]; }, PW = {};
+  var houseDay = {}; try { var dsh = sheet_('Daily'), dl = dsh.getLastRow(), li = DAILY_HEAD.indexOf('load_kwh'); if (dl >= 2) dsh.getRange(Math.max(2, dl - 20), 1, Math.min(21, dl - 1), li + 1).getValues().forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); if (r[li] !== '' && isFinite(Number(r[li]))) houseDay[d] = Number(r[li]); }); } catch (eh) { houseDay = {}; }
+  try { var lr = parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), null); if (lr && lr.m && isFinite(Number(lr.m.loadTodayKwh)) && lr.m.loadTodayKwh !== null) houseDay[today] = Number(lr.m.loadTodayKwh); } catch (el) { /* optional */ }
   try { PW = plugPowerRange_(from, today); } catch (ep) { PW = {}; }
   var out = { now: now, today: today, nightP: night, dayP: tariffAt_(today).day, readAt: Number(PropertiesService.getScriptProperties().getProperty('TAPO_LAST_MADE') || 0) || null, days: [], dish: { runs: [] } };
   Object.keys(H).sort().reverse().forEach(function (ds) {
-    var start = dayStartMs_(ds), house = plugHouseHours_(ds), hk = house ? house.reduce(function (a, b) { return a + (b || 0); }, 0) : null, plugs = [];
+    var start = dayStartMs_(ds), hk = houseDay[ds] !== undefined ? houseDay[ds] : null, plugs = [];
     Object.keys(H[ds]).forEach(function (name) { var v = plugValue_(H[ds][name], start, rateAt, night, (PW[ds] || {})[name] || null); v.name = name; v.hours = H[ds][name]; plugs.push(v); });
     plugs.sort(function (a, b) { var ia = PLUG_ORDER.indexOf(a.name), ib = PLUG_ORDER.indexOf(b.name); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib); });
     out.days.push({ date: ds, houseKwh: hk === null ? null : Math.round(hk * 10) / 10, plugs: plugs });
     var dn = Object.keys(H[ds]).filter(function (n) { return PLUG_DISH.test(n); })[0];
     if (dn) {
-      var pw = (plugPowerDay_(ds) || {})[dn];
+      var pw = (PW[ds] || {})[dn];
       plugRuns_(pw, H[ds][dn], start, 50, 0.05).forEach(function (r) {
         var v = 0, frac = 0; for (var t = r.startMs; t < r.endMs; t += 1800e3) { v += rateAt(t); frac++; }
         var avg = frac ? v / frac : night; r.costP = Math.round(r.kwh * avg * 10) / 10; r.atNightP = Math.round(r.kwh * night * 10) / 10; r.date = ds; out.dish.runs.push(r);

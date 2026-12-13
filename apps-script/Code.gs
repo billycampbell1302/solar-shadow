@@ -2835,9 +2835,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '486';
-var BUILD_ID = '6a912ff370';
-var BUILD_TIME = '2026-12-13 14:49 UTC';
+var BUILD_NO = '487';
+var BUILD_ID = 'e5129d4eba';
+var BUILD_TIME = '2026-12-13 14:57 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5228,9 +5228,14 @@ function getDays(key, dates) {
 /** First load in one request: the dashboard and today's picture together. */
 function getBoot(key, fresh, force) {
   requireView_(key);
+  // 13 Dec 2026: the first call (not fresh) answers from the last copy when the ready one has run out, with the latest reading put in: a second or
+  // two instead of 35-70 s. The app then makes the fresh call, which builds what is out of date.
+  if (!fresh) { var bs = cacheGetBig_('bootStale'); if (bs && bs.day && bs.day.date === localDate_(new Date().getTime())) { var d0 = cacheGetBig_('dash'); return { dash: d0 || dashLivePatch_(bs.dash), day: bs.day, live: '', stale: !d0 }; } }
   var live = '';
   if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
-  return { dash: getDashboard(key), day: dayWithPlugs_(dayGetCore_(null)), live: live };
+  var out = { dash: getDashboard(key), day: dayWithPlugs_(dayGetCore_(null)), live: live };
+  try { cachePutBig_('bootStale', { dash: out.dash, day: out.day }, 21600); } catch (e) { /* optional */ }
+  return out;
 }
 
 /** Run at the end of each background reading: keep the fast copies of the dashboard, today and the last few days ready, within a time budget. */
@@ -5241,9 +5246,9 @@ function warmCaches_() {
   // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
   var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 15 * 60e3; };   // 11 Dec: opened in the last 15 minutes (was 45; warming took 35-300 s a reading while the app was in use, and a page opened later builds itself outside the trigger allowance)
   if (!seen('seen_any')) return;
-  try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
+  var dw = null; try { dw = dashboardBuild_(); cachePutBig_('dash', dw, 420); cachePutBig_('dashStale', dw, 21600); } catch (e) {}
   if (new Date().getTime() - t0 > 60e3) return;
-  try { dayGetCore_(null); } catch (e) {}
+  try { var dy = dayWithPlugs_(dayGetCore_(null)); if (dw && dy && dy.date) cachePutBig_('bootStale', { dash: dw, day: dy }, 21600); } catch (e) {}
   var now = new Date().getTime(), built = 0;
   for (var k = 1; k <= 7 && built < 1 && new Date().getTime() - t0 < 30e3; k++) {   // 3 Dec: one older day at most, and only if quick (Google's daily allowance)
     var d = localDate_(now - k * 86400e3);
@@ -8948,17 +8953,21 @@ function plugHouseHours_(ds) {
 function getAppliances(key, days) {
   requireView_(key);
   var now = new Date().getTime(), today = localDate_(now), nd = Math.max(1, Math.min(14, Number(days) || 8)), from = localDate_(now - (nd - 1) * 86400e3);
-  var H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { return importRate_(new Date(ms)); }, PW = {};
+  // 13 Dec 2026: this took 60-105 s. The house's use came from a whole day picture per day (plugHouseHours_, 8 day pictures) and every price
+  // lookup formatted dates afresh. Now the house's day totals come from the Daily sheet (today's from the latest reading) and prices are remembered.
+  var rc = {}, H = plugHoursRange_(from, today), night = tariffAt_(today).night, rateAt = function (ms) { var k = Math.floor(ms / 1800e3); if (!(k in rc)) rc[k] = importRate_(new Date(k * 1800e3)); return rc[k]; }, PW = {};
+  var houseDay = {}; try { var dsh = sheet_('Daily'), dl = dsh.getLastRow(), li = DAILY_HEAD.indexOf('load_kwh'); if (dl >= 2) dsh.getRange(Math.max(2, dl - 20), 1, Math.min(21, dl - 1), li + 1).getValues().forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); if (r[li] !== '' && isFinite(Number(r[li]))) houseDay[d] = Number(r[li]); }); } catch (eh) { houseDay = {}; }
+  try { var lr = parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), null); if (lr && lr.m && isFinite(Number(lr.m.loadTodayKwh)) && lr.m.loadTodayKwh !== null) houseDay[today] = Number(lr.m.loadTodayKwh); } catch (el) { /* optional */ }
   try { PW = plugPowerRange_(from, today); } catch (ep) { PW = {}; }
   var out = { now: now, today: today, nightP: night, dayP: tariffAt_(today).day, readAt: Number(PropertiesService.getScriptProperties().getProperty('TAPO_LAST_MADE') || 0) || null, days: [], dish: { runs: [] } };
   Object.keys(H).sort().reverse().forEach(function (ds) {
-    var start = dayStartMs_(ds), house = plugHouseHours_(ds), hk = house ? house.reduce(function (a, b) { return a + (b || 0); }, 0) : null, plugs = [];
+    var start = dayStartMs_(ds), hk = houseDay[ds] !== undefined ? houseDay[ds] : null, plugs = [];
     Object.keys(H[ds]).forEach(function (name) { var v = plugValue_(H[ds][name], start, rateAt, night, (PW[ds] || {})[name] || null); v.name = name; v.hours = H[ds][name]; plugs.push(v); });
     plugs.sort(function (a, b) { var ia = PLUG_ORDER.indexOf(a.name), ib = PLUG_ORDER.indexOf(b.name); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib); });
     out.days.push({ date: ds, houseKwh: hk === null ? null : Math.round(hk * 10) / 10, plugs: plugs });
     var dn = Object.keys(H[ds]).filter(function (n) { return PLUG_DISH.test(n); })[0];
     if (dn) {
-      var pw = (plugPowerDay_(ds) || {})[dn];
+      var pw = (PW[ds] || {})[dn];
       plugRuns_(pw, H[ds][dn], start, 50, 0.05).forEach(function (r) {
         var v = 0, frac = 0; for (var t = r.startMs; t < r.endMs; t += 1800e3) { v += rateAt(t); frac++; }
         var avg = frac ? v / frac : night; r.costP = Math.round(r.kwh * avg * 10) / 10; r.atNightP = Math.round(r.kwh * night * 10) / 10; r.date = ds; out.dish.runs.push(r);
@@ -10056,8 +10065,8 @@ function ownerKeyOk_(key) {
 }
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
-var API_CACHE_S_ = { getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getHelm: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
-function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
+var API_CACHE_S_ = { getCars: 600, getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getHelm: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
+function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
 function apiCall_(fn, args, ownerKey, noCache) {
@@ -10171,12 +10180,27 @@ function getStatus(key) {
 }
 
 /** Everything the dashboard shows, in one call. Plain numbers and strings only (no Date objects). */
-function getDashboard(key) {
+function getDashboard(key, allowStale) {
   requireView_(key);
   var hit = cacheGetBig_('dash'); if (hit) return hit; // same numbers for every viewer; the background run keeps it fresh, otherwise rebuilt here
+  // 13 Dec 2026: the app's first call takes the last copy (up to 6 hours old) with the latest reading put in, so it shows at once; its second
+  // call builds the fresh one (that took 35-70 s cold, 13 Dec)
+  if (allowStale) { var st = cacheGetBig_('dashStale'); if (st) return dashLivePatch_(st); }
   var out = dashboardBuild_();
-  cachePutBig_('dash', out, 420);
+  cachePutBig_('dash', out, 420); cachePutBig_('dashStale', out, 21600);
   return out;
+}
+/** The live reading, the price now and the plan's current half hour put into an older dashboard copy (cheap: properties only). */
+function dashLivePatch_(d) {
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
+  var L = dashLiveOf_(last, now); if (L) { if (d.live) ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if ((L[k] === null || L[k] === undefined) && d.live[k] !== undefined) L[k] = d.live[k]; }); d.live = L; }
+  try { d.rateNowP = importRate_(new Date(now)); } catch (e) { /* keep */ }
+  if (d.plan && d.plan.length) { d.plan = d.plan.filter(function (r) { return r.t + 1800e3 > now; }); var pn = d.plan[0]; if (pn && pn.expP !== undefined) d.expNowP = pn.expP; }
+  d.stale = true; return d;
+}
+function dashLiveOf_(last, now) {
+  return last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
+    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh, loadTodayKwh: last.m.loadTodayKwh, chargeTodayKwh: last.m.chargeTodayKwh, dischargeTodayKwh: last.m.dischargeTodayKwh } : null;
 }
 function dashboardBuild_() {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
@@ -10186,8 +10210,7 @@ function dashboardBuild_() {
   var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
   var out = { generated: now, tz: CONFIG.tz, mode: 'READ-ONLY', sample: false };
 
-  out.live = last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
-    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh, loadTodayKwh: last.m.loadTodayKwh, chargeTodayKwh: last.m.chargeTodayKwh, dischargeTodayKwh: last.m.dischargeTodayKwh } : null;
+  out.live = dashLiveOf_(last, now);
   if (out.live && (out.live.loadTodayKwh === null || out.live.chargeTodayKwh === null || out.live.dischargeTodayKwh === null || out.live.loadTodayKwh === undefined)) {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }

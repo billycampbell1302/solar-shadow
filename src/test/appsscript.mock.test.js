@@ -34,7 +34,7 @@ const sheets = {};
 function mkSheet(name) {
   const rows = [];
   return { name, rows,
-    getLastRow: () => rows.length, getRange(r, c, nr, nc) { const rg = {
+    getLastRow: () => rows.length, getRange(r, c, nr, nc) { if (global.__PROF) { global.__PROF.reads[name] = (global.__PROF.reads[name] || 0) + 1; } const rg = {
       setValues: v => { v.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((x, j) => rows[r - 1 + i][c - 1 + j] = x); }); return rg; },
       getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = rows[r - 1 + i] || []; out.push(Array.from({ length: nc }, (_, j) => row[c - 1 + j] === undefined ? '' : row[c - 1 + j])); } return out; },
       clearContent: () => { for (let i = 0; i < nr; i++) if (rows[r - 1 + i]) for (let j = 0; j < nc; j++) rows[r - 1 + i][c - 1 + j] = undefined; },
@@ -706,6 +706,17 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
     assert.ok(c.dadOn && c.cars.length === 2 && c.plan.every(r => r.cars.filter(x => x.charge).length <= 1), 'two cars, one charger: at most one charges a night');
     assert.ok(c.plan.every(r => r.cars.every(x => x.endPct >= 0)) && c.plan[0].cars.some(x => x.charge), 'both low: one goes on tonight');
     store.CAR_ADVISOR = 'off'; assert.strictEqual(run('getCars("")').enabled, false, 'advisor switched off'); delete store.CAR_ADVISOR; delete store.CAR_DAD; delete store.CAR_DAD_KWH; delete store.CAR_DAD_MODEL;
+  }
+  if (process.env.API_PROF) { // where each page call goes: sheet ranges touched and outside calls made
+    const keep = ctx.UrlFetchApp.fetch;
+    ['getBoot("")', 'getBoot("", true)', 'getCars("")', 'getSummerhouse("")', 'getAppliances("", 8)', 'getDay("", "")'].forEach(x => {
+      global.__PROF = { reads: {}, fetch: [] }; ctx.CacheService && ctx.CacheService.getScriptCache && (() => { try { const c = ctx.CacheService.getScriptCache(); c.removeAll && c.removeAll(Object.keys(c.__store || {})); } catch (e) {} })();
+      ctx.UrlFetchApp.fetch = (u, o) => { global.__PROF.fetch.push(String(u).replace(/\?.*/, '').slice(0, 70)); return keep(u, o); };
+      try { run(x); } catch (e) { console.log('   ', x, 'error', e.message); }
+      const P = global.__PROF; const tot = Object.values(P.reads).reduce((a, b) => a + b, 0);
+      console.log('PROF', x, 'ranges', tot, JSON.stringify(P.reads), 'fetch', P.fetch.length, JSON.stringify(P.fetch));
+    });
+    ctx.UrlFetchApp.fetch = keep; global.__PROF = null;
   }
   if (process.env.QA_DUMP) { // dump sample API answers so the page can be screenshotted offline (qa/)
     const out = {}; ['getBoot("")', 'getDashboard("")', 'getActivity("")', 'getBrain("")', 'getHelm("")', 'getCars("")', 'getSummerhouse("")', 'getBigLoads("")', 'getTariffs("")', 'getSetup()', 'getDays("")', 'getAppliances("", 8)', 'getHealth("")'].forEach(c => { try { out[c.split('(')[0]] = JSON.parse(JSON.stringify(run(c))); } catch (e) { out[c.split('(')[0]] = { __error: String(e.message || e).slice(0, 120) }; } });

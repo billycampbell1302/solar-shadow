@@ -219,9 +219,14 @@ function getDays(key, dates) {
 /** First load in one request: the dashboard and today's picture together. */
 function getBoot(key, fresh, force) {
   requireView_(key);
+  // 13 Dec 2026: the first call (not fresh) answers from the last copy when the ready one has run out, with the latest reading put in: a second or
+  // two instead of 35-70 s. The app then makes the fresh call, which builds what is out of date.
+  if (!fresh) { var bs = cacheGetBig_('bootStale'); if (bs && bs.day && bs.day.date === localDate_(new Date().getTime())) { var d0 = cacheGetBig_('dash'); return { dash: d0 || dashLivePatch_(bs.dash), day: bs.day, live: '', stale: !d0 }; } }
   var live = '';
   if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
-  return { dash: getDashboard(key), day: dayWithPlugs_(dayGetCore_(null)), live: live };
+  var out = { dash: getDashboard(key), day: dayWithPlugs_(dayGetCore_(null)), live: live };
+  try { cachePutBig_('bootStale', { dash: out.dash, day: out.day }, 21600); } catch (e) { /* optional */ }
+  return out;
 }
 
 /** Run at the end of each background reading: keep the fast copies of the dashboard, today and the last few days ready, within a time budget. */
@@ -232,9 +237,9 @@ function warmCaches_() {
   // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
   var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 15 * 60e3; };   // 11 Dec: opened in the last 15 minutes (was 45; warming took 35-300 s a reading while the app was in use, and a page opened later builds itself outside the trigger allowance)
   if (!seen('seen_any')) return;
-  try { cachePutBig_('dash', dashboardBuild_(), 420); } catch (e) {}
+  var dw = null; try { dw = dashboardBuild_(); cachePutBig_('dash', dw, 420); cachePutBig_('dashStale', dw, 21600); } catch (e) {}
   if (new Date().getTime() - t0 > 60e3) return;
-  try { dayGetCore_(null); } catch (e) {}
+  try { var dy = dayWithPlugs_(dayGetCore_(null)); if (dw && dy && dy.date) cachePutBig_('bootStale', { dash: dw, day: dy }, 21600); } catch (e) {}
   var now = new Date().getTime(), built = 0;
   for (var k = 1; k <= 7 && built < 1 && new Date().getTime() - t0 < 30e3; k++) {   // 3 Dec: one older day at most, and only if quick (Google's daily allowance)
     var d = localDate_(now - k * 86400e3);
