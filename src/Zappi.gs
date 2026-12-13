@@ -112,6 +112,48 @@ function zappiRowsAll_() {
   return rows;
 }
 
+/**
+ * Pure: which car a charging session went into, from the cars' battery readings (Tessie or typed, CarLog rows {t, car, soc}).
+ * The car whose battery rose most across the session (last reading up to 24 h before its start, first reading up to 12 h after its
+ * end), if it rose by 2 % or more; otherwise null (not known). With one charger only one car charges at a time.
+ */
+function zappiCarOfSession_(startMs, endMs, carRows) {
+  var best = null, bestRise = 2 - 1e-9, byCar = {};
+  (carRows || []).forEach(function (r) { (byCar[r.car] = byCar[r.car] || []).push(r); });
+  Object.keys(byCar).forEach(function (car) {
+    var rs = byCar[car], before = null, after = null;
+    rs.forEach(function (r) {
+      if (r.t <= startMs && r.t >= startMs - 24 * 3600e3 && (!before || r.t > before.t)) before = r;
+      if (r.t >= endMs && r.t <= endMs + 12 * 3600e3 && (!after || r.t < after.t)) after = r;
+    });
+    if (before && after && after.soc - before.soc > bestRise) { bestRise = after.soc - before.soc; best = car; }
+  });
+  return best;
+}
+
+/**
+ * Pure: each zappi hour row gets .car ('billy' or 'dad'). Hours with charging that follow each other (gaps under 2 hours) make one
+ * session, attributed by zappiCarOfSession_. twoCars false (Dad's car not on yet): every hour is dflt. Unknown sessions: dflt.
+ */
+function zappiRowsByCar_(rows, carRows, dflt, twoCars) {
+  var out = rows.map(function (r) { return Object.assign({}, r, { car: dflt }); });
+  if (!twoCars) return out;
+  var idx = out.map(function (r, i) { return { i: i, m: Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), on: r.boostKwh + r.divertKwh > 0.05 }; })
+    .filter(function (x) { return x.on; }).sort(function (a, b) { return a.m - b.m; });
+  var sessions = [];
+  idx.forEach(function (x) { var s = sessions[sessions.length - 1]; if (s && x.m - s.end < 2 * 3600e3) { s.end = x.m + 3600e3; s.rows.push(x.i); } else sessions.push({ start: x.m, end: x.m + 3600e3, rows: [x.i] }); });
+  sessions.forEach(function (s) { var c = zappiCarOfSession_(s.start, s.end, carRows) || dflt; s.rows.forEach(function (i) { out[i].car = c; }); });
+  return out;
+}
+
+/** The zappi hours that went into Billy's car (Billy pays Dad for these). All of them until Dad's car is on. */
+function zappiBillyRows_(rows) {
+  var dflt = String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', two = String(prop_('CAR_DAD', 'off')).toLowerCase() === 'on';
+  if (!two) return dflt === 'billy' ? rows : [];
+  var cr = []; try { cr = carLogRows_(); } catch (e) { cr = []; }
+  return zappiRowsByCar_(rows, cr, dflt, true).filter(function (r) { return r.car === 'billy'; });
+}
+
 /** What has been paid so far: {date: {kwh, p, t}} summed over the ZappiPaid sheet. */
 function zappiPaidMap_() {
   var sh = sheet_('ZappiPaid'), last = sh.getLastRow(), out = {};
@@ -163,7 +205,7 @@ function zappiPartsTotal_(ledger) {
 
 /** The charging for the Cars tab: last 7 days, plus every stored day with what is paid and what is owed. null when nothing is stored. */
 function zappiWeek_(now) {
-  var all = zappiRowsAll_(); if (!all.length) return null;
+  var all = zappiBillyRows_(zappiRowsAll_()); if (!all.length) return null;
   var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_();
   // The Zappi reports whole hours. An hour that crosses the start or end of a cheap window (00:30 on Go) is priced at the cheaper half, because the charger runs inside the window.
   var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, ms) }; };
@@ -377,11 +419,11 @@ function carBattBackfill_() {
  * Billy's car charging by LOCAL day, for the Results tab: { 'yyyy-mm-dd': { kwh, p, gridNightKwh, gridDayKwh, gridP, battKwh, battP, solarKwh, solarP,
  * expOverP, spans: [[fromMs, toMs]] } }. Priced exactly as the Cars tab prices it (grid at the import rate, battery at the higher of the export and import
  * price, solar at the export price). expOverP: what the inverter counted as export but the car took (battery and solar), at the export price.
- * Null when the car on the charger is Dad's.
+ * Only Billy's car's sessions (with Dad's car on, each session goes to the car whose battery rose: zappiRowsByCar_). Null when the only car on the charger is Dad's.
  */
 function carByLocalDay_(nowMs) {
-  if (String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad') return null;
-  var rows = zappiRowsAll_(); if (!rows.length) return {};
+  var rows = zappiBillyRows_(zappiRowsAll_());
+  if (!rows.length) return String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' && String(prop_('CAR_DAD', 'off')).toLowerCase() !== 'on' ? null : {};
   var ctx = scoreCtx_(), battAt = null; try { battAt = carBattAt_(); } catch (eb) { battAt = null; }
   var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, nowMs) }; };
   return carDaysFrom_(rows, priceFn, battAt, function (d) { return tariffAt_(d).night; });

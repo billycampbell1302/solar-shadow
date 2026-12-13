@@ -1818,3 +1818,17 @@ if (process.env.PERF) (function () {
   assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 +0000'), Date.UTC(2027, 2, 1));
   console.log('ok  engine health: stale runs, failed nightly, token expiry, stale feeds');
 })();
+
+// ---- two cars on one charger: which car each session went into ----
+(function () {
+  const h = (d, hr) => Date.UTC(2027, 1, d, hr);
+  const car = [{ t: h(1, 20), car: 'billy', soc: 40 }, { t: h(2, 8), car: 'billy', soc: 41 }, { t: h(1, 21), car: 'dad', soc: 35 }, { t: h(2, 7), car: 'dad', soc: 80 },
+    { t: h(2, 20), car: 'billy', soc: 38 }, { t: h(3, 7), car: 'billy', soc: 90 }, { t: h(2, 21), car: 'dad', soc: 70 }, { t: h(3, 8), car: 'dad', soc: 69 }];
+  assert.strictEqual(ctx.zappiCarOfSession_(h(2, 0), h(2, 5), car), 'dad');
+  assert.strictEqual(ctx.zappiCarOfSession_(h(3, 0), h(3, 5), car), 'billy');
+  assert.strictEqual(ctx.zappiCarOfSession_(h(5, 0), h(5, 5), car), null, 'no readings: unknown');
+  const rows = [{ date: '2027-02-02', hr: 1, boostKwh: 7, divertKwh: 0 }, { date: '2027-02-02', hr: 2, boostKwh: 7, divertKwh: 0 }, { date: '2027-02-03', hr: 1, boostKwh: 7, divertKwh: 0 }];
+  assert.strictEqual(ctx.zappiRowsByCar_(rows, car, 'billy', true).map(r => r.car).join(), 'dad,dad,billy');
+  assert.strictEqual(ctx.zappiRowsByCar_(rows, car, 'billy', false).map(r => r.car).join(), 'billy,billy,billy', 'one car: unchanged');
+  console.log('ok  two cars: each charging session goes to the car whose battery rose');
+})();
