@@ -5,11 +5,7 @@
 <script>
 (function () {
   try {
-<<<<<<< HEAD
-    var id = 'feb3e5d274', u = new URL(location.href);
-=======
-    var id = 'ed59f3aafa', u = new URL(location.href);
->>>>>>> 9974fec (Corrections audit: corrections only fine-tune, one source for each figure)
+    var id = '5143e96f94', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
