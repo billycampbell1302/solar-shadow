@@ -175,3 +175,21 @@ rows.forEach(r => {
   console.log('ok  day-rate buying needs a 5p margin');
 }
 
+
+// 13 Dec 2026: the cautious planner's solar cases come from the engine's own range for the day when there is one
+{
+  const dateOf = ms => new Date(ms).toISOString().slice(0, 10);
+  assert.strictEqual(P.robustRangeScen_({}, 0), null, 'no ranges: fixed cases');
+  const D = Date.UTC(2026, 5, 10), cfg = { ranges: { '2026-06-10': { lo: 0.5, hi: 1.6 } }, dateOf };
+  const sc = P.robustRangeScen_(cfg, D + 8 * 3600e3);
+  assert.deepStrictEqual(sc.map(x => x.m), [0.5, 1, 1.6], 'p10, p50, p90');
+  assert.ok(Math.abs(sc.reduce((a, x) => a + x.w, 0) - 1) < 1e-9, 'weights add to 1');
+  assert.strictEqual(P.robustRangeScen_({ ranges: { '2026-06-10': { lo: 1.2, hi: 1.6 } }, dateOf }, D), null, 'a nonsense range is ignored');
+  // a sure forecast (narrow range) charges less overnight than an unsure one when the sun is expected to fill the battery
+  const slots = []; for (let i = 0; i < 48; i++) { const h = i / 2, night = h >= 0.5 && h < 5.5; slots.push({ t: D + i * 1800e3, load: 0.5, pv: h > 7 && h < 17 ? 3.5 * Math.sin(Math.PI * (h - 7) / 10) : 0, imp: night ? 9.4 : 34.71, exp: 0 }); }
+  const sure = P.planRobust(slots, 2, { robust: { ranges: { '2026-06-10': { lo: 0.95, hi: 1.05 } }, dateOf } });
+  const unsure = P.planRobust(slots, 2, { robust: { ranges: { '2026-06-10': { lo: 0.2, hi: 1.3 } }, dateOf } });
+  const at = r => r.slots[10].soc;
+  assert.ok(at(unsure) >= at(sure) - 1e-6, 'unsure day charges at least as much: ' + at(sure).toFixed(1) + ' vs ' + at(unsure).toFixed(1));
+  console.log('ok  solar cases from the engine range');
+}

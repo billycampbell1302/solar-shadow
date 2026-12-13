@@ -151,6 +151,17 @@ var ROBUST_DEFAULTS = {
 };
 
 /**
+ * Pure: the solar cases from the engine's own likely range for the day after the cheap window (13 Dec 2026), in place of the fixed 40-125%.
+ * cfg.ranges = { 'YYYY-MM-DD': { lo, hi } } (p10 and p90 of the day's total as fractions of the middle forecast), cfg.dateOf(ms) -> that date.
+ * Three cases weighted 0.3 / 0.4 / 0.3 (Swanson's rule for p10 / p50 / p90). Null when there is no range for that day.
+ */
+function robustRangeScen_(cfg, tMs) {
+  if (!cfg || !cfg.ranges || typeof cfg.dateOf !== 'function' || tMs === null || tMs === undefined) return null;
+  var r = cfg.ranges[cfg.dateOf(tMs)]; if (!r || !(r.lo >= 0 && r.lo <= 1 && r.hi >= 1 && r.hi <= 4)) return null;
+  return [{ m: r.lo, w: 0.3 }, { m: 1, w: 0.4 }, { m: r.hi, w: 0.3 }];
+}
+
+/**
  * Two-stage plan. Stage 1: pick how full the battery should be when the cheap
  * window ends. Stage 2: play out the following hours under several solar
  * outcomes (cautious, expected, optimistic). The target with the lowest
@@ -161,6 +172,7 @@ var ROBUST_DEFAULTS = {
 function planRobust(slots, soc0, over) {
   var p = plannerParams_(over), cfg = over && over.robust ? over.robust : ROBUST_DEFAULTS;
   var scen = cfg.pvScenarios || ROBUST_DEFAULTS.pvScenarios, targets = (cfg.targets || ROBUST_DEFAULTS.targets).slice();
+  var idx0 = cheapWindowEnd_(slots), rs = robustRangeScen_(cfg, idx0 > 0 && idx0 < slots.length ? slots[idx0].t : null); if (rs) scen = rs;
   var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
   var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
   var idx = cheapWindowEnd_(slots);
@@ -359,7 +371,7 @@ function endValueP(socKwh, over) {
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
     applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
-    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect };
+    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
 }
 
 /**

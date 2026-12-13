@@ -134,6 +134,11 @@ function plannerOverrides_() {
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
   if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
+  // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
+  // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
+  // day, likely because each case's follow-on plan knows its solar exactly and so needs the extra caution. The ranges are still kept every run, so
+  // real days can be replayed both ways before PV_RANGE_CASES = on is tried.
+  try { var rg = prop_('PV_RANGE_CASES', 'off') === 'on' ? pvRangesMap_() : null; if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; } } catch (erg) { /* the fixed cases stand */ }
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
     // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay
@@ -349,6 +354,17 @@ var ROBUST_DEFAULTS = {
 };
 
 /**
+ * Pure: the solar cases from the engine's own likely range for the day after the cheap window (13 Dec 2026), in place of the fixed 40-125%.
+ * cfg.ranges = { 'YYYY-MM-DD': { lo, hi } } (p10 and p90 of the day's total as fractions of the middle forecast), cfg.dateOf(ms) -> that date.
+ * Three cases weighted 0.3 / 0.4 / 0.3 (Swanson's rule for p10 / p50 / p90). Null when there is no range for that day.
+ */
+function robustRangeScen_(cfg, tMs) {
+  if (!cfg || !cfg.ranges || typeof cfg.dateOf !== 'function' || tMs === null || tMs === undefined) return null;
+  var r = cfg.ranges[cfg.dateOf(tMs)]; if (!r || !(r.lo >= 0 && r.lo <= 1 && r.hi >= 1 && r.hi <= 4)) return null;
+  return [{ m: r.lo, w: 0.3 }, { m: 1, w: 0.4 }, { m: r.hi, w: 0.3 }];
+}
+
+/**
  * Two-stage plan. Stage 1: pick how full the battery should be when the cheap
  * window ends. Stage 2: play out the following hours under several solar
  * outcomes (cautious, expected, optimistic). The target with the lowest
@@ -359,6 +375,7 @@ var ROBUST_DEFAULTS = {
 function planRobust(slots, soc0, over) {
   var p = plannerParams_(over), cfg = over && over.robust ? over.robust : ROBUST_DEFAULTS;
   var scen = cfg.pvScenarios || ROBUST_DEFAULTS.pvScenarios, targets = (cfg.targets || ROBUST_DEFAULTS.targets).slice();
+  var idx0 = cheapWindowEnd_(slots), rs = robustRangeScen_(cfg, idx0 > 0 && idx0 < slots.length ? slots[idx0].t : null); if (rs) scen = rs;
   var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
   var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
   var idx = cheapWindowEnd_(slots);
@@ -557,7 +574,7 @@ function endValueP(socKwh, over) {
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
     applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
-    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect };
+    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
 }
 
 /**
@@ -1913,6 +1930,7 @@ function maybeRefreshPrices_(now) {
 }
 
 function runPlan_(now, m, raw) {
+  try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
   var p = plannerOverrides_();
   var socKwh = m.socPct / 100 * (p.capKwh || CONFIG.planner.capKwh);
   var pv = solarForecast_(); logPvCheck_(now, pv, m);
@@ -2855,9 +2873,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '491';
-var BUILD_ID = '336da5cac1';
-var BUILD_TIME = '2026-12-13 15:54 UTC';
+var BUILD_NO = '493';
+var BUILD_ID = '201c7d194c';
+var BUILD_TIME = '2026-12-13 16:17 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3742,19 +3760,30 @@ function summerhouseRows_(now) {
 function getSummerhouse(key) {
   requireView_(key);
   if (!summerhouseConfigured_()) return { configured: false };
-  var now = new Date().getTime(), rows = summerhouseRows_(now);
-  var last = rows.length ? rows[rows.length - 1] : null, fit = thermalFit_(rows);
+  // 13 Dec 2026: 8-13 s cold. Each part's time is kept (SH_PROF, in the state copy) so the slow part can be found from real runs; the
+  // warming-up fit over 60 days changes slowly and is kept for an hour.
+  var prof = {}, tp = new Date().getTime(), lap = function (k) { var t = new Date().getTime(); prof[k] = t - tp; tp = t; };
+  var now = new Date().getTime(), rows = summerhouseRows_(now); lap('rows');
+  var last = rows.length ? rows[rows.length - 1] : null, fc0 = null, fit = null;
+  try { fc0 = CacheService.getScriptCache(); fit = parseJson_(fc0.get('shFit|' + BUILD_NO), null); } catch (ecf) { fc0 = null; }
+  if (!fit) { fit = thermalFit_(rows); try { if (fc0) fc0.put('shFit|' + BUILD_NO, JSON.stringify(fit), 3600); } catch (ecp) { /* too big: work it out each time */ } }
+  lap('fit');
   var since = now - 48 * 3600e3, pm = {}; try { pm = heaterPowerMap_(since - 3600e3); } catch (epm) { pm = {}; }
   // heating bars from the heater plug's own 5-minute power where it was read (over 0.2 kW = heating), else the estimate from the room temperature
   function plugHeat(t) { var s0 = Math.floor(t / 300000) * 300000, a = pm[s0], b = pm[s0 - 300000]; if (a === undefined && b === undefined) return null; return Math.max(a || 0, b || 0) > 0.2; }
   var series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { var ph = plugHeat(r.t), ht = ph === null ? r.heat : ph; return [r.t, r.temp, r.out, ht ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
   var cache = weatherCache_(), fc = [];
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
+  lap('series');
   var plugCtl = null; try { plugCtl = plugCtlView_(); } catch (epc) { plugCtl = null; }
-  return { plugCtl: plugCtl, configured: true, heaterKw: heaterRatedKw_(), now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
+  lap('plugs');
+  var res = { plugCtl: plugCtl, configured: true, heaterKw: heaterRatedKw_(), now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
-    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: heaterRatedKw_(), nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+    actual: (lap('plan'), function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: heaterRatedKw_(), nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+  lap('actual');
+  try { PropertiesService.getScriptProperties().setProperty('SH_PROF', JSON.stringify({ t: now, ms: prof, rows: rows.length })); } catch (esp) { /* optional */ }
+  return res;
 }
 
 
@@ -4990,6 +5019,28 @@ function smHouseAt_(feed, ms, nowMs, maxAgeMs) {
   var ds = localDate_(ms), arr = feed.days[ds]; if (!arr) return null;
   var v = arr[Math.round((ms - dayStartMs_(ds)) / SLOT_MS)];
   return v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
+}
+
+/** The engine's daily ranges kept by date: { date: { lo, hi } }. Read once per run. */
+var PV_RANGES_MEM_ = undefined;
+function pvRangesMap_() {
+  if (PV_RANGES_MEM_ !== undefined) return PV_RANGES_MEM_;
+  PV_RANGES_MEM_ = parseJson_(PropertiesService.getScriptProperties().getProperty('PV_RANGES'), null); return PV_RANGES_MEM_;
+}
+/** Pure: merge a feed's ranges into the store. A date is only taken while it is still to come (so a replay sees what was known before the day
+ *  began) and anything over 40 days old is dropped. Returns the new store, or null if nothing changed. */
+function pvRangesMerge_(store, ranges, todayStr) {
+  var out = {}, changed = false, k, cut = null;
+  for (k in (store || {})) out[k] = store[k];
+  for (k in (ranges || {})) { var r = ranges[k]; if (k > todayStr && r && isFinite(r.lo) && isFinite(r.hi) && (!out[k] || out[k].lo !== r.lo || out[k].hi !== r.hi)) { out[k] = { lo: Number(r.lo), hi: Number(r.hi) }; changed = true; } }
+  var keys = Object.keys(out).sort(); if (keys.length > 40) { keys.slice(0, keys.length - 40).forEach(function (x) { delete out[x]; }); changed = true; }
+  return changed ? out : null;
+}
+/** Each plan run: keep the engine's latest ranges (one cached read of the feed). */
+function pvRangesUpdate_(nowMs) {
+  var f = null; try { f = smFeed_(); } catch (e) { f = null; } if (!f || !f.ranges) return;
+  var P = PropertiesService.getScriptProperties(), m = pvRangesMerge_(parseJson_(P.getProperty('PV_RANGES'), {}), f.ranges, localDate_(nowMs));
+  if (m) { P.setProperty('PV_RANGES', JSON.stringify(m)); PV_RANGES_MEM_ = m; }
 }
 
 function smFeed_() {
@@ -7239,7 +7290,7 @@ function stateShareBuild_(now) {
     o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), hedge: learnedHedge_(),
       roofs: rc ? { east: roof(rc.east), west: roof(rc.west) } : null, blend: (function () { try { var b = blendState_(); return { w: b.w, calOm: b.calOm, calSc: b.calSc, omRatio: b.omRatio }; } catch (eb) { return null; } })(),
       meter: (function () { try { return meterScale_(); } catch (em) { return null; } })(), shEst: parseJson_(LP.getProperty('SH_EST_SCALE'), null),
-      battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null) };
+      battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null), pvRanges: parseJson_(LP.getProperty('PV_RANGES'), null), shProf: parseJson_(LP.getProperty('SH_PROF'), null) };
   } catch (e7) { o.Learned = null; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
   try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterShadow: parseJson_(PS.getProperty('SH_SHADOW'), null), heaterMode: parseJson_(PS.getProperty('SH_MODE_SEEN'), null), heaterModeWrite: PS.getProperty('SH_MODE_WRITE') || null, heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
@@ -8184,7 +8235,9 @@ function zappiLedger_(rows, priceFn, paid, battAt) {
   var days = {};
   function add(d, k, rate, kwh, pence) { if (kwh <= 0) return; var key = k === 'battery' ? k : k + '|' + (Math.round(rate * 10) / 10), o = d.parts[key] = d.parts[key] || { k: k, rate: Math.round(rate * 10) / 10, kwh: 0, p: 0 }; o.kwh += kwh; o.p += pence === undefined ? kwh * rate : pence; if (k === 'battery') o.rate = Math.round(o.p / o.kwh * 10) / 10; }
   rows.forEach(function (r) {
-    var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0, parts: {} }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), pr = priceFn(m);
+    // the zappi's hours are UTC; each is filed under its UK day (13 Dec 2026: before this, from 29 March the 00:00-01:00 UK hour would land on the day before)
+    var m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), dk = typeof localDate_ === 'function' ? localDate_(m) : r.date;
+    var d = days[dk] = days[dk] || { date: dk, kwh: 0, p: 0, parts: {} }, pr = priceFn(m);
     var bs = zappiBattSplit_(r.boostKwh, m, pr.imp, battAt, priceFn);
     d.kwh += r.boostKwh + r.divertKwh; d.p += bs.gridKwh * pr.imp + bs.battP + r.divertKwh * pr.exp; add(d, 'grid', pr.imp, bs.gridKwh); add(d, 'battery', 0, bs.battKwh, bs.battP); add(d, 'solar', pr.exp, r.divertKwh);
   });
@@ -8206,10 +8259,10 @@ function zappiPartsTotal_(ledger) {
 /** The charging for the Cars tab: last 7 days, plus every stored day with what is paid and what is owed. null when nothing is stored. */
 function zappiWeek_(now) {
   var all = zappiBillyRows_(zappiRowsAll_()); if (!all.length) return null;
-  var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_();
+  var ms = now.getTime(), from = localDate_(ms - 6 * 86400e3), ctx = scoreCtx_();   // UK days (a UTC row from late on the day before is kept by the filter below and filed by the ledger)
   // The Zappi reports whole hours. An hour that crosses the start or end of a cheap window (00:30 on Go) is priced at the cheaper half, because the charger runs inside the window.
   var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, ms) }; };
-  var rows = all.filter(function (r) { return r.date >= from; }); if (!rows.length) rows = all.slice(-24);
+  var rows = all.filter(function (r) { return localDate_(Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr)) >= from; }); if (!rows.length) rows = all.slice(-24);
   var battAt = null; try { battAt = carBattAt_(); } catch (eb) { battAt = null; }
   var t = zappiCost_(rows, priceFn, battAt), ledger = zappiLedger_(all, priceFn, zappiPaidMap_(), battAt), owedP = 0, owedKwh = 0, paidP = 0, paidKwh = 0;
   ledger.forEach(function (d) { owedP += d.owedP; owedKwh += d.owedKwh; paidP += d.paidP; paidKwh += Math.min(d.paidKwh, d.kwh); });
@@ -10588,6 +10641,7 @@ var SETTINGS = [
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old).' },
+  { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },

@@ -133,6 +133,11 @@ function plannerOverrides_() {
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
   if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
+  // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
+  // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
+  // day, likely because each case's follow-on plan knows its solar exactly and so needs the extra caution. The ranges are still kept every run, so
+  // real days can be replayed both ways before PV_RANGE_CASES = on is tried.
+  try { var rg = prop_('PV_RANGE_CASES', 'off') === 'on' ? pvRangesMap_() : null; if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; } } catch (erg) { /* the fixed cases stand */ }
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
     // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay

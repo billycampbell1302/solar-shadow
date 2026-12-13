@@ -226,6 +226,7 @@ function maybeRefreshPrices_(now) {
 }
 
 function runPlan_(now, m, raw) {
+  try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
   var p = plannerOverrides_();
   var socKwh = m.socPct / 100 * (p.capKwh || CONFIG.planner.capKwh);
   var pv = solarForecast_(); logPvCheck_(now, pv, m);

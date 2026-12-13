@@ -184,7 +184,9 @@ function zappiLedger_(rows, priceFn, paid, battAt) {
   var days = {};
   function add(d, k, rate, kwh, pence) { if (kwh <= 0) return; var key = k === 'battery' ? k : k + '|' + (Math.round(rate * 10) / 10), o = d.parts[key] = d.parts[key] || { k: k, rate: Math.round(rate * 10) / 10, kwh: 0, p: 0 }; o.kwh += kwh; o.p += pence === undefined ? kwh * rate : pence; if (k === 'battery') o.rate = Math.round(o.p / o.kwh * 10) / 10; }
   rows.forEach(function (r) {
-    var d = days[r.date] = days[r.date] || { date: r.date, kwh: 0, p: 0, parts: {} }, m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), pr = priceFn(m);
+    // the zappi's hours are UTC; each is filed under its UK day (13 Dec 2026: before this, from 29 March the 00:00-01:00 UK hour would land on the day before)
+    var m = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr), dk = typeof localDate_ === 'function' ? localDate_(m) : r.date;
+    var d = days[dk] = days[dk] || { date: dk, kwh: 0, p: 0, parts: {} }, pr = priceFn(m);
     var bs = zappiBattSplit_(r.boostKwh, m, pr.imp, battAt, priceFn);
     d.kwh += r.boostKwh + r.divertKwh; d.p += bs.gridKwh * pr.imp + bs.battP + r.divertKwh * pr.exp; add(d, 'grid', pr.imp, bs.gridKwh); add(d, 'battery', 0, bs.battKwh, bs.battP); add(d, 'solar', pr.exp, r.divertKwh);
   });
@@ -206,10 +208,10 @@ function zappiPartsTotal_(ledger) {
 /** The charging for the Cars tab: last 7 days, plus every stored day with what is paid and what is owed. null when nothing is stored. */
 function zappiWeek_(now) {
   var all = zappiBillyRows_(zappiRowsAll_()); if (!all.length) return null;
-  var ms = now.getTime(), from = zappiDateUtc_(ms - 6 * 86400e3).replace(/-(\d)(?=-|$)/g, '-0$1'), ctx = scoreCtx_();
+  var ms = now.getTime(), from = localDate_(ms - 6 * 86400e3), ctx = scoreCtx_();   // UK days (a UTC row from late on the day before is kept by the filter below and filed by the ledger)
   // The Zappi reports whole hours. An hour that crosses the start or end of a cheap window (00:30 on Go) is priced at the cheaper half, because the charger runs inside the window.
   var priceFn = function (m) { return { imp: Math.min(ctx.rateAt(m), ctx.rateAt(m + 1800e3)), exp: ctx.expAt(m, ms) }; };
-  var rows = all.filter(function (r) { return r.date >= from; }); if (!rows.length) rows = all.slice(-24);
+  var rows = all.filter(function (r) { return localDate_(Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr)) >= from; }); if (!rows.length) rows = all.slice(-24);
   var battAt = null; try { battAt = carBattAt_(); } catch (eb) { battAt = null; }
   var t = zappiCost_(rows, priceFn, battAt), ledger = zappiLedger_(all, priceFn, zappiPaidMap_(), battAt), owedP = 0, owedKwh = 0, paidP = 0, paidKwh = 0;
   ledger.forEach(function (d) { owedP += d.owedP; owedKwh += d.owedKwh; paidP += d.paidP; paidKwh += Math.min(d.paidKwh, d.kwh); });

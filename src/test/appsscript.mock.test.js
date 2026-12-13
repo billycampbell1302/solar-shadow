@@ -1842,3 +1842,17 @@ if (process.env.PERF) (function () {
   assert.strictEqual(ctx.askText_({ content: [{ type: 'text', text: ' Hello ' }, { type: 'tool_use' }] }), 'Hello');
   console.log('ok  Ask Helm: snapshot rows, request body, answer text');
 })();
+
+// ---- the engine's daily solar ranges, kept only for days still to come (13 Dec 2026) ----
+(function () {
+  const J = x => JSON.parse(JSON.stringify(x));
+  let s = ctx.pvRangesMerge_({}, { '2026-12-13': { lo: 0.5, hi: 1.5 }, '2026-12-14': { lo: 0.55, hi: 1.58 } }, '2026-12-13');
+  assert.deepStrictEqual(J(s), { '2026-12-14': { lo: 0.55, hi: 1.58 } }, 'today has already begun: not taken');
+  assert.strictEqual(ctx.pvRangesMerge_(s, { '2026-12-14': { lo: 0.55, hi: 1.58 } }, '2026-12-13'), null, 'no change, no write');
+  const later = ctx.pvRangesMerge_(s, { '2026-12-14': { lo: 0.1, hi: 3 } }, '2026-12-14');
+  assert.strictEqual(later, null, 'once a day has begun its range is fixed (no hindsight in replays)');
+  // a zappi hour is filed under its UK day: 23:00 UTC on 30 June is 00:00 on 1 July in the UK
+  const led = ctx.zappiLedger_([{ date: '2027-06-30', hr: 23, boostKwh: 7, divertKwh: 0 }], () => ({ imp: 9.4, exp: 5 }), null, null);
+  assert.strictEqual(led[0].date, '2027-07-01', 'summer midnight hour goes to the UK day');
+  console.log('ok  solar ranges kept before each day; zappi hours on UK days');
+})();

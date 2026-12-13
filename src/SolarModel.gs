@@ -194,6 +194,28 @@ function smHouseAt_(feed, ms, nowMs, maxAgeMs) {
   return v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
 }
 
+/** The engine's daily ranges kept by date: { date: { lo, hi } }. Read once per run. */
+var PV_RANGES_MEM_ = undefined;
+function pvRangesMap_() {
+  if (PV_RANGES_MEM_ !== undefined) return PV_RANGES_MEM_;
+  PV_RANGES_MEM_ = parseJson_(PropertiesService.getScriptProperties().getProperty('PV_RANGES'), null); return PV_RANGES_MEM_;
+}
+/** Pure: merge a feed's ranges into the store. A date is only taken while it is still to come (so a replay sees what was known before the day
+ *  began) and anything over 40 days old is dropped. Returns the new store, or null if nothing changed. */
+function pvRangesMerge_(store, ranges, todayStr) {
+  var out = {}, changed = false, k, cut = null;
+  for (k in (store || {})) out[k] = store[k];
+  for (k in (ranges || {})) { var r = ranges[k]; if (k > todayStr && r && isFinite(r.lo) && isFinite(r.hi) && (!out[k] || out[k].lo !== r.lo || out[k].hi !== r.hi)) { out[k] = { lo: Number(r.lo), hi: Number(r.hi) }; changed = true; } }
+  var keys = Object.keys(out).sort(); if (keys.length > 40) { keys.slice(0, keys.length - 40).forEach(function (x) { delete out[x]; }); changed = true; }
+  return changed ? out : null;
+}
+/** Each plan run: keep the engine's latest ranges (one cached read of the feed). */
+function pvRangesUpdate_(nowMs) {
+  var f = null; try { f = smFeed_(); } catch (e) { f = null; } if (!f || !f.ranges) return;
+  var P = PropertiesService.getScriptProperties(), m = pvRangesMerge_(parseJson_(P.getProperty('PV_RANGES'), {}), f.ranges, localDate_(nowMs));
+  if (m) { P.setProperty('PV_RANGES', JSON.stringify(m)); PV_RANGES_MEM_ = m; }
+}
+
 function smFeed_() {
   if (!prop_('SOLAR_MODEL_TOKEN')) return null;
   var cache = CacheService.getScriptCache(), hit = cache.get('SM_FEED');

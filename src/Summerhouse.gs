@@ -562,19 +562,30 @@ function summerhouseRows_(now) {
 function getSummerhouse(key) {
   requireView_(key);
   if (!summerhouseConfigured_()) return { configured: false };
-  var now = new Date().getTime(), rows = summerhouseRows_(now);
-  var last = rows.length ? rows[rows.length - 1] : null, fit = thermalFit_(rows);
+  // 13 Dec 2026: 8-13 s cold. Each part's time is kept (SH_PROF, in the state copy) so the slow part can be found from real runs; the
+  // warming-up fit over 60 days changes slowly and is kept for an hour.
+  var prof = {}, tp = new Date().getTime(), lap = function (k) { var t = new Date().getTime(); prof[k] = t - tp; tp = t; };
+  var now = new Date().getTime(), rows = summerhouseRows_(now); lap('rows');
+  var last = rows.length ? rows[rows.length - 1] : null, fc0 = null, fit = null;
+  try { fc0 = CacheService.getScriptCache(); fit = parseJson_(fc0.get('shFit|' + BUILD_NO), null); } catch (ecf) { fc0 = null; }
+  if (!fit) { fit = thermalFit_(rows); try { if (fc0) fc0.put('shFit|' + BUILD_NO, JSON.stringify(fit), 3600); } catch (ecp) { /* too big: work it out each time */ } }
+  lap('fit');
   var since = now - 48 * 3600e3, pm = {}; try { pm = heaterPowerMap_(since - 3600e3); } catch (epm) { pm = {}; }
   // heating bars from the heater plug's own 5-minute power where it was read (over 0.2 kW = heating), else the estimate from the room temperature
   function plugHeat(t) { var s0 = Math.floor(t / 300000) * 300000, a = pm[s0], b = pm[s0 - 300000]; if (a === undefined && b === undefined) return null; return Math.max(a || 0, b || 0) > 0.2; }
   var series = rows.filter(function (r) { return r.t >= since; }).map(function (r) { var ph = plugHeat(r.t), ht = ph === null ? r.heat : ph; return [r.t, r.temp, r.out, ht ? 1 : 0, r.wind, r.sun, r.dir, r.rain]; });
   var cache = weatherCache_(), fc = [];
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
+  lap('series');
   var plugCtl = null; try { plugCtl = plugCtlView_(); } catch (epc) { plugCtl = null; }
-  return { plugCtl: plugCtl, configured: true, heaterKw: heaterRatedKw_(), now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
+  lap('plugs');
+  var res = { plugCtl: plugCtl, configured: true, heaterKw: heaterRatedKw_(), now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
-    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: heaterRatedKw_(), nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+    actual: (lap('plan'), function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: heaterRatedKw_(), nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+  lap('actual');
+  try { PropertiesService.getScriptProperties().setProperty('SH_PROF', JSON.stringify({ t: now, ms: prof, rows: rows.length })); } catch (esp) { /* optional */ }
+  return res;
 }
 
 
