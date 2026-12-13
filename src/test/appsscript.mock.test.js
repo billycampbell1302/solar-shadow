@@ -1794,3 +1794,16 @@ if (process.env.PERF) (function () {
   assert.strictEqual(ctx.smHouseAt_(feed, d0, d0 + 40 * 3600e3, 36 * 3600e3), null, 'stale feed is not used');
   console.log('ok  house-use engine feed: right half hour, stale or missing falls back');
 })();
+
+// ---- engine health checks ----
+(function () {
+  const now = Date.UTC(2026, 11, 13, 12, 0), iso = ms => new Date(ms).toISOString();
+  const runs = [{ status: 'completed', conclusion: 'success', created_at: iso(now - 20 * 60e3) }, { status: 'completed', conclusion: 'success', created_at: iso(Date.UTC(2026, 11, 13, 2, 20)) }];
+  assert.strictEqual(ctx.smHealthIssues_(now, runs, {}, { solar: iso(now - 30 * 60e3), house: iso(now - 10 * 3600e3) }).length, 0, 'all well');
+  const keys = ctx.smHealthIssues_(now, runs.slice(1), { engine: now + 5 * 86400e3 }, { solar: iso(now - 5 * 3600e3) }).map(x => x.key).sort();
+  assert.strictEqual(JSON.stringify(keys), '["feed","runs","token_engine"]', 'stale runs and feed, token soon');
+  assert.ok(ctx.smHealthIssues_(now, runs.slice(0, 1), {}, {}).some(x => x.key === 'nightly'), 'no nightly success');
+  assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 UTC'), Date.UTC(2027, 2, 1));
+  assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 +0000'), Date.UTC(2027, 2, 1));
+  console.log('ok  engine health: stale runs, failed nightly, token expiry, stale feeds');
+})();

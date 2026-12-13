@@ -2835,9 +2835,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '485';
-var BUILD_ID = 'b219daf807';
-var BUILD_TIME = '2026-12-12 19:43 UTC';
+var BUILD_NO = '486';
+var BUILD_ID = '6a912ff370';
+var BUILD_TIME = '2026-12-13 14:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4838,10 +4838,67 @@ function smMeterHistoryIfDue_(nowMs) {
   log_('INFO', 'Smart-meter history saved for the house-use engine: ' + rows.length + ' half hours' + (years.length ? ' (' + years.join(', ') + ')' : ' (Octopus had none before 29 Oct 2026)') + '.');
 }
 
+/** Pure: GitHub's token-expiry header ("2027-03-01 00:00:00 UTC" or "... +0000") -> ms, or null. */
+function smTokenExpiry_(h) {
+  if (!h) return null;
+  var t = Date.parse(String(h).trim().replace(' UTC', 'Z').replace(' +0000', 'Z').replace(' ', 'T'));
+  return isNaN(t) ? null : t;
+}
+
+/**
+ * Pure: what needs attention in the engine link. runs: GitHub Actions runs [{status, conclusion, created_at}] newest first;
+ * exp: { engine, archive } token expiry (ms or null); feeds: { solar, house } made (ISO or null). Returns [{key, what}].
+ */
+function smHealthIssues_(nowMs, runs, exp, feeds) {
+  var out = [], d = new Date(nowMs), h = d.getUTCHours(), dayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  var done = (runs || []).filter(function (r) { return r.status === 'completed'; });
+  var ok = done.filter(function (r) { return r.conclusion === 'success'; }).map(function (r) { return Date.parse(r.created_at); });
+  var lastOk = ok.length ? Math.max.apply(null, ok) : 0;
+  var recentFail = done.filter(function (r) { return r.conclusion !== 'success' && nowMs - Date.parse(r.created_at) < 6 * 3600e3; }).length;
+  if (h >= 6 && h <= 22 && nowMs - lastOk > 2 * 3600e3) out.push({ key: 'runs', what: 'The solar engine has not finished a run successfully for ' + Math.round((nowMs - lastOk) / 3600e3) + ' hours.' });
+  else if (recentFail >= 3) out.push({ key: 'fails', what: recentFail + ' engine runs failed in the last 6 hours.' });
+  if (h >= 6 && !ok.some(function (t) { return t >= dayStart + 2.25 * 3600e3 && t < dayStart + 5 * 3600e3; })) out.push({ key: 'nightly', what: 'The engine\'s nightly learning run did not succeed last night.' });
+  ['engine', 'archive'].forEach(function (k) {
+    var t = exp && exp[k]; if (!t) return;
+    var days = Math.floor((t - nowMs) / 86400e3);
+    if (days < 14) out.push({ key: 'token_' + k, what: 'The GitHub token for the ' + (k === 'engine' ? 'solar engine (SOLAR_MODEL_TOKEN)' : 'app archive (GITHUB_TOKEN)') + (days < 0 ? ' has expired.' : ' expires in ' + days + ' day' + (days === 1 ? '' : 's') + '.') });
+  });
+  if (feeds && feeds.solar && nowMs - Date.parse(feeds.solar) > 3 * 3600e3 && h >= 6 && h <= 22) out.push({ key: 'feed', what: 'The solar engine\'s forecast is over 3 hours old, so Helm is using its fallback forecast.' });
+  if (feeds && feeds.house && nowMs - Date.parse(feeds.house) > 36 * 3600e3) out.push({ key: 'house', what: 'The house-use engine\'s forecast is over 36 hours old.' });
+  return out;
+}
+
+/** Hourly: checks the engine link and logs anything wrong once a day per problem; the morning email lists them at the top. */
+function smHealthIfDue_(nowMs) {
+  var props = PropertiesService.getScriptProperties();
+  if (nowMs - Number(props.getProperty('SM_HEALTH_AT') || 0) < 3600e3) return;
+  props.setProperty('SM_HEALTH_AT', String(nowMs));
+  var runs = [], exp = {}, feeds = {};
+  var r = smFetch_('get', '/actions/runs?per_page=30', null, false);
+  if (r.getResponseCode() === 200) runs = JSON.parse(r.getContentText()).workflow_runs || [];
+  var hd = r.getHeaders(), key = Object.keys(hd).filter(function (k) { return k.toLowerCase() === 'github-authentication-token-expiration'; })[0];
+  exp.engine = key ? smTokenExpiry_(hd[key]) : null;
+  try {
+    if (ghConfigured_()) {
+      var g = UrlFetchApp.fetch('https://api.github.com/repos/' + prop_('GITHUB_REPO'), { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop_('GITHUB_TOKEN'), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+      var gh = g.getHeaders(), gk = Object.keys(gh).filter(function (k) { return k.toLowerCase() === 'github-authentication-token-expiration'; })[0];
+      exp.archive = gk ? smTokenExpiry_(gh[gk]) : null;
+    }
+  } catch (eg) { /* archive token checked next hour */ }
+  try { var f = smFeed_(); feeds.solar = f && f.made; } catch (ef) { /* missing feed shows as stale runs */ }
+  try { var hf = smHouseFeed_(); feeds.house = hf && hf.made; } catch (eh) { /* as above */ }
+  var issues = smHealthIssues_(nowMs, runs, exp, feeds), today = new Date(nowMs).toISOString().slice(0, 10);
+  var logged = parseJson_(props.getProperty('SM_HEALTH_LOGGED'), {});
+  issues.forEach(function (x) { if (logged[x.key] !== today) { log_('WARN', 'Engine check: ' + x.what); logged[x.key] = today; } });
+  props.setProperty('SM_HEALTH_LOGGED', JSON.stringify(logged));
+  props.setProperty('SM_HEALTH', JSON.stringify({ at: nowMs, issues: issues, tokenExpiry: exp }));
+}
+
 function solarModelIfDue_(now) {
   try { smMeterHistoryIfDue_(now.getTime()); } catch (emh) { log_('WARN', 'meter history: ' + String(emh.message).slice(0, 160)); }
   if (!prop_('SOLAR_MODEL_TOKEN')) return;
   var props = PropertiesService.getScriptProperties(), ms = now.getTime();
+  try { smHealthIfDue_(ms); } catch (ehc) { log_('WARN', 'engine check: ' + String(ehc.message).slice(0, 160)); }
   var st = parseJson_(props.getProperty('SM_STATE'), {}), job = smDue_(ms, st);
   if (job) {
     if (job.mode === 'forecast') { st.lastSlot = job.slot; props.setProperty('SM_STATE', JSON.stringify(st)); }   // one try per half-hour
@@ -4856,6 +4913,8 @@ function solarModelIfDue_(now) {
     var text = r.getContentText(), cut = text.indexOf('\n'), subject = cut > 0 ? text.slice(0, cut) : 'Solar forecast', body = cut > 0 ? text.slice(cut + 1) : text;
     var to = prop_('DIGEST_EMAIL') || prop_('ALERT_EMAIL') || Session.getEffectiveUser().getEmail();
     body += '\nFull forecast, half-hour by half-hour: Solar-Model repo on GitHub, data branch, forecast/latest.md\n';
+    var hz = parseJson_(props.getProperty('SM_HEALTH'), {}), iss = (hz.issues || []);
+    if (iss.length) { var cut2 = body.indexOf('\n\n'); body = (cut2 > 0 ? body.slice(0, cut2) : body) + '\n\nNEEDS ATTENTION\n' + iss.map(function (x) { return '- ' + x.what; }).join('\n') + (cut2 > 0 ? body.slice(cut2) : ''); }
     MailApp.sendEmail(smEmailMessage_(to, subject, body, smCharts_()));
     props.setProperty('SM_EMAIL_DAY', day);
   }
