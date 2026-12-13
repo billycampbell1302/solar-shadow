@@ -180,7 +180,7 @@ vm.createContext(ctx);
 // pin "now" for the run
 const RealDate = Date;
 ctx.Date = class extends RealDate { constructor(...a) { if (a.length === 0) super(NOW.getTime()); else super(...a); } static now() { return NOW.getTime(); } };
-['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
+['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'AskHelm.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
 
 vm.runInContext('setup()', ctx);
@@ -1831,4 +1831,14 @@ if (process.env.PERF) (function () {
   assert.strictEqual(ctx.zappiRowsByCar_(rows, car, 'billy', true).map(r => r.car).join(), 'dad,dad,billy');
   assert.strictEqual(ctx.zappiRowsByCar_(rows, car, 'billy', false).map(r => r.car).join(), 'billy,billy,billy', 'one car: unchanged');
   console.log('ok  two cars: each charging session goes to the car whose battery rose');
+})();
+
+// ---- Ask Helm (advice only) ----
+(function () {
+  const rows = ctx.askRows_([['time', 'level', 'msg'], ['a', 'INFO', 'x'], ['b', 'WARN', ''], ['c', 'ERROR', 'y']], 2);
+  assert.strictEqual(JSON.stringify(rows), '[{"time":"b","level":"WARN"},{"time":"c","level":"ERROR","msg":"y"}]', 'last rows, empty cells dropped');
+  const body = ctx.askBody_('claude-sonnet-5-5', 'Why?', '{"a":1}');
+  assert.ok(body.system.indexOf('cannot change anything') > 0 && body.messages[0].content.indexOf('Question: Why?') > 0 && body.max_tokens > 0);
+  assert.strictEqual(ctx.askText_({ content: [{ type: 'text', text: ' Hello ' }, { type: 'tool_use' }] }), 'Hello');
+  console.log('ok  Ask Helm: snapshot rows, request body, answer text');
 })();
