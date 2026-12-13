@@ -30,7 +30,9 @@ var CONFIG = {
   // shading falls, so forecast output per unit of sunlight rises. Multiplier by month (Jan..Dec), 1.0 = winter level.
   shadeRecovery: [1.00, 1.02, 1.06, 1.10, 1.12, 1.12, 1.12, 1.10, 1.06, 1.02, 1.00, 1.00],
   learn: { windowDays: 21, halfLifeDays: 4, priorWeight: 0.5, minCal: 0.3, maxCal: 3.0, skipSocPct: 98 },
-  pvHedge: 0.8,          // plan on 80% of forecast solar; tests show a cautious forecast helps
+  // Plan on the forecast as it is (was 0.8 until 13 Dec 2026). The cautious planner (planRobust) already plans across 40-125% of the forecast,
+  // so the extra 0.8 made it plan on about two-thirds; a year sample showed 0.8 and 1.0 within 14p over 28 days. The weekly tuner may still move it by 0.1.
+  pvHedge: 1.0,
 
   solisBase: 'https://www.soliscloud.com:13333',
   readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
@@ -116,6 +118,9 @@ function exportLiveMs_() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = '2026-11-28';
   return Utilities.parseDate(d + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
 }
+
+/** The summerhouse heater's rated power (kW): the one figure every heater calculation uses. */
+function heaterRatedKw_() { return (typeof CONFIG !== 'undefined' && CONFIG.heater && CONFIG.heater.kw) || 1.85; }
 
 /** The battery's nominal voltage: amps on the battery side x this = power (16 kWh LFP pack). */
 var BATTERY_V = 51.2;
@@ -806,6 +811,13 @@ function calibrateEta_(slots, socPct, over, targetP) {
   return (lo + hi) / 2;
 }
 
+/** The efficiency a day is scored on: the one fitted to the real bill, unless the fit hit its limits (then it measured something else),
+ *  in which case the efficiency measured over many days (the loss fit, already in `over`). Pure. */
+function scoreEta_(etaFit, over) {
+  var meas = plannerParams_(over).etaCharge;
+  return etaFit > 0.995 || etaFit < 0.605 ? meas : etaFit;
+}
+
 /**
  * The three extra Helm replays behind "where Helm lost money": the same Helm given the real solar, the real house use, or both, over the rest of the
  * day it can see. Grid money only, pence. About a minute each, so a finished day's score no longer runs them (10 Dec 2026): helmGapsFillOne_ adds them
@@ -846,11 +858,17 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // The model must be as lossy as the real machine before anything is compared. Solis's real bill is known, and so is its battery level every half hour, so the round-trip
   // efficiency is found that makes the model, following Solis's own battery levels, cost exactly that bill. Ours, Predbat and plain fill then run on that same machine.
   // Only the machine's efficiency is learned this way; every decision is still made from the forecasts saved at the time.
-  var etaCal = calibrateEta_(simSlots, act.socPct, over, cash);
+  var etaFit = calibrateEta_(simSlots, act.socPct, over, cash), etaCal = scoreEta_(etaFit, over);
   var solisModel = solisPathCost_(simSlots, act.socPct, over, etaCal, null), solisModelKwh0 = 0;
+  // 13 Dec 2026: on about a third of days the fit ran into its limit (1.0: even a lossless machine costs more than the real bill), so it was
+  // absorbing other gaps (meter, standby, the car's share) rather than measuring the battery. Then the measured efficiency is used instead, and
+  // whatever the model still gets wrong for Solis's own path (resid) is added to every other run too: a common error cancels instead of being
+  // charged to Helm. When the fit is inside its range resid is 0 and nothing changes.
+  var resid = cash - solisModel;
   solisPathCost_(simSlots, act.socPct, over, etaCal, function (kwh) { solisModelKwh0 += kwh; });
   var overCal = Object.assign({}, over || {}, { etaCharge: etaCal, etaDischarge: etaCal });
-  var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  var cashModel = function (rows) { return cashModel0(rows) + resid; };
   var ours = replayMPC(simSlots, soc0, Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal }), forecastAt);   // only plans the inverter can carry out
   var perfect = hindsightCeiling(simSlots, soc0, overCal);
   var plain = simulateSelfUse(simSlots, soc0, overCal, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
@@ -866,13 +884,13 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // over the rest of the day it can see. What each fix saves is what that forecast cost it; what is left with both known is the planning itself.
   var gaps = null;
   if (SCORE_GAPS_ && !(rest && rest.length)) {
-    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); gaps.helm = cashModel(ours.rows);
+    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); Object.keys(gaps).forEach(function (k) { gaps[k] += resid; }); gaps.helm = cashModel(ours.rows);
   }
 
   // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
   var gridPlain = { solis: cash, ours: cashModel(ours.rows), plain: cashModel(plain.rows) };
   gridPlain.perfect = Math.min(cash, cashModel(best.rows));
-  gridPlain.solisModelP = solisModel;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
+  gridPlain.solisModelP = solisModel; gridPlain.residP = resid; gridPlain.etaFit = etaFit;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
   var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = solisModelKwh0;
   var workings = { modelP: { solis: solisModel, ours: cashModel(ours.rows), plain: cashModel(plain.rows) }, modelKwh: { solis: solisModelKwh, ours: kwhOf(ours.rows), plain: kwhOf(plain.rows) }, realKwh: impKwh };
 
@@ -918,7 +936,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
-    calibrateEta_: calibrateEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }
@@ -1299,7 +1317,7 @@ function loadModel_() {
 /** The summerhouse heater's power at a moment in the past (kW): the Tapo plug's 5-minute reading where there is one, else the heater's own
  *  heating flag times its measured kW. */
 function heaterKwAtFn_(fromMs) {
-  var pm = {}, flags = [], kw = (CONFIG.heater && CONFIG.heater.kw) || 1.85;
+  var pm = {}, flags = [], kw = heaterRatedKw_();
   try { pm = heaterPowerMap_(fromMs); } catch (e) { pm = {}; }
   try { flags = summerhouseRows_(new Date().getTime()).filter(function (r) { return r.t >= fromMs && r.heat !== null; }); } catch (e2) { flags = []; }
   function near(t) {
@@ -1371,11 +1389,12 @@ function heaterKw_(d) {
 /**
  * House use from 16:00 to midnight was forecast too high on 8 of 9 days up to 2 Dec 2026 (by about 1 kWh, 15%). Once a day, the evening forecast is
  * nudged by how the last three finished evenings went against what was forecast for them (the heater is off then, so this is the house itself).
- * Multiplicative and damped, so it settles rather than swings: r = r * (actual / forecast)^0.5, kept between 0.7 and 1.15.
+ * Multiplicative and damped, so it settles rather than swings: r = r * (actual / forecast)^0.5, kept between 0.85 and 1.15 (0.7 until 13 Dec 2026:
+ * a correction is only for fine adjustment; anything bigger means the house model itself needs fixing).
  */
 function loadBiasStep_(rPrev, actualKwh, forecastKwh) {
   if (!(forecastKwh > 1) || !(actualKwh >= 0)) return rPrev;
-  return Math.round(Math.max(0.7, Math.min(1.15, rPrev * Math.pow(actualKwh / forecastKwh, 0.5))) * 1000) / 1000;
+  return Math.round(Math.max(0.85, Math.min(1.15, rPrev * Math.pow(actualKwh / forecastKwh, 0.5))) * 1000) / 1000;
 }
 function loadBiasUpdate_() {
   var p = PropertiesService.getScriptProperties(), prev = parseJson_(p.getProperty('LOAD_BIAS'), { r: 1 }), today = localDate_(new Date().getTime());
@@ -2327,8 +2346,9 @@ function helmGapsFillOne_(now) {
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
     var cash = 0; slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
     var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
-    var etaCal = calibrateEta_(simSlots, inp.act.socPct, over, cash), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
-    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); g.helm = Number(row[12]);
+    var etaCal = scoreEta_(calibrateEta_(simSlots, inp.act.socPct, over, cash), over), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
+    var resid = cash - solisPathCost_(simSlots, inp.act.socPct, over, etaCal, null);   // as in scoreWindow_: Solis's own path is the real bill
+    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
     if (redo.indexOf(d) >= 0) PropertiesService.getScriptProperties().setProperty('HELMGAP_REDO', JSON.stringify(redo.filter(function (x) { return x !== d; })));
@@ -2397,7 +2417,7 @@ function chooseHedge_(cur, res, rules) {
   return { hedge: cur, changed: false, why: 'best alternative gained ' + (best === cur ? 0 : gain).toFixed(0) + 'p over ' + res.days + ' days, needed ' + need.toFixed(0) + 'p' };
 }
 
-/** Weekly job. Replays up to the last 14 usable days. */
+/** Weekly job. Replays up to the last 7 usable days. */
 function tuneHedge() {
   var cur = learnedHedge_(), cands = [], todayStart = dayStartMs_(localDate_(new Date().getTime()));
   [cur - 0.1, cur, cur + 0.1].forEach(function (c) { c = Math.round(c * 100) / 100; if (c >= 0.5 && c <= 1.0 && cands.indexOf(c) < 0) cands.push(c); });
@@ -2407,7 +2427,7 @@ function tuneHedge() {
     var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
     if (r[1] === 'ok') dates.push(ds);
   });
-  dates = dates.slice(-14);
+  dates = dates.slice(-7);   // 14 days at three settings never finished inside the time limit (Tuning sheet, every week to Dec 2026)
   var days = dates.map(function (ds) { var s = dayStartMs_(ds); return dayInputs_(s, nextDayStartMs_(s)); })
     .filter(function (d) { return d.snaps.length; });   // days whose saved forecasts have been tidied away are skipped
   var over = Object.assign({}, plannerOverrides_(), { levels: CONFIG.shadow.tuneLevels });   // a coarser grid keeps this inside the time limit
@@ -2835,9 +2855,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '490';
-var BUILD_ID = '73119029a4';
-var BUILD_TIME = '2026-12-13 15:28 UTC';
+var BUILD_NO = '491';
+var BUILD_ID = '336da5cac1';
+var BUILD_TIME = '2026-12-13 15:50 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3731,10 +3751,10 @@ function getSummerhouse(key) {
   var cache = weatherCache_(), fc = [];
   for (var q = 0; q < 24; q++) { var tq = Math.floor(now / 3600e3) * 3600e3 + q * 3600e3, w = weatherAt_(tq, cache); if (w.temp !== null) fc.push([tq, w.temp, w.wind, w.sun, w.dir, w.rain, w.hum]); }
   var plugCtl = null; try { plugCtl = plugCtlView_(); } catch (epc) { plugCtl = null; }
-  return { plugCtl: plugCtl, configured: true, heaterKw: (CONFIG.heater && CONFIG.heater.kw) || 2, now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
+  return { plugCtl: plugCtl, configured: true, heaterKw: heaterRatedKw_(), now: now, tz: CONFIG.tz, samples: rows.length, firstT: rows.length ? rows[0].t : null,
     latest: last ? { t: last.t, ageMin: Math.round((now - last.t) / 60000), temp: last.temp, out: last.out, heating: last.heat, power: last.power } : null,
     series: series, forecast: fc, model: fit, plan: (function () { try { return shPlanView_(now); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })(),
-    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: (CONFIG.heater && CONFIG.heater.kw) || 1.85, nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
+    actual: (function () { try { var po = shPlanOpts_(); var pg = {}; try { pg = shPlugDays_(tailRows_('Plugs', 5, 2000), {}); } catch (ep) { pg = {}; } try { var ex = shPlugExactDays_(localDate_(now - 9 * 86400e3), localDate_(now)); Object.keys(ex).forEach(function (k) { pg[k] = ex[k]; }); } catch (ex2) { /* the plug's running totals are used instead */ } return shActualDays_(rows, now, 8, { kw: heaterRatedKw_(), nightP: po.nightP, dayP: po.dayP, usableKwh: po.usableKwh, daysOff: prop_('SH_DAYS_OFF', ''), plug: pg }); } catch (e) { return { error: String(e.message).slice(0, 160) }; } })() };
 }
 
 
@@ -5136,9 +5156,12 @@ function dayPackBuild_(dateStr, now) {
  */
 function dayLive_(out, s, start, full, now) {
   var st = standingAt_(out.date);
+  // The inverter counts import a few % high against the smart meter (meterScale_): today's money is scaled here, once, so every screen shows the
+  // same figure until the meter's own day arrives. (Until 13 Dec 2026 the classic app scaled it on the phone and the new app did not.)
+  var K = 1; if (!out.fullDay) { try { K = meterScale_().k || 1; } catch (emk) { K = 1; } }
   var imp = 0, exp = 0, band = { cheap: 0, other: 0, cheapP: 0, otherP: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
-  var expKwhSum = 0, carP = 0, cost = s.map(function (x) { if (!x.ok) return null; var cr = (x.toCarKwh || 0) * x.imp, c = x.importKwh * x.imp - cr, e = x.exportKwh * x.exp; carP += cr; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) { band.cheap += x.importKwh; band.cheapP += c; } else { band.other += x.importKwh; band.otherP += c; } return c - e; });
-  var live = { standingP: round_(st, 1), toCarP: round_(carP, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), cheapP: round_(band.cheapP, 1), otherP: round_(band.otherP, 1), proj: null };
+  var expKwhSum = 0, carP = 0, cost = s.map(function (x) { if (!x.ok) return null; var ik = x.importKwh * K, cr = (x.toCarKwh || 0) * x.imp, c = ik * x.imp - cr, e = x.exportKwh * x.exp; carP += cr; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) { band.cheap += ik; band.cheapP += c; } else { band.other += ik; band.otherP += c; } return c - e; });
+  var live = { standingP: round_(st, 1), toCarP: round_(carP, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), cheapP: round_(band.cheapP, 1), otherP: round_(band.otherP, 1), meterK: K, proj: null };
   if (!out.fullDay) {
     var packs = [], k;
     for (k = 1; k <= 7; k++) { var c = dayCacheGet_(localDate_(start - k * 86400e3 + 12 * 3600e3)); if (c && c.pack && c.pack.fullDay && c.pack.importKwh && c.pack.exportKwh && c.pack.coverage >= 0.8) packs.push(c.pack); }
@@ -5565,7 +5588,7 @@ function getSystemLosses(key) {
   requireView_(key);
   var fit = fitLosses_(lossDays_(), CONFIG.planner.capKwh);
   var used = lossFit_();
-  return { fit: fit, inUse: !!used && !!fit && used.eta === fit.eta, nominalCapKwh: CONFIG.planner.capKwh, assumedEta: 0.95 };
+  return { fit: fit, inUse: !!used && !!fit && used.eta === fit.eta, nominalCapKwh: CONFIG.planner.capKwh, assumedEta: PLANNER_DEFAULTS.etaCharge };
 }
 
 /** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.
@@ -6564,7 +6587,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   });
   // Battery arbitrage: charge cheaply overnight, sell at the peak. Per kWh sold: the peak export price less the overnight import price grossed up for the
   // round trip, less wear. Fixed prices stay flat for their term; everything else follows the price path. Never negative.
-  var P1 = CONFIG.planner, ETA2 = (lossFit_() ? lossFit_().eta : 0.9), WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
+  var P1 = CONFIG.planner, ETA2 = plannerParams_(plannerOverrides_()).etaCharge, WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
   function arbCum(row, e, key) {
     if (arbMemo[key]) return arbMemo[key];
     var rpath = rowPath(row.known), out = {}, tot = 0, hzs = {}, ti = projTerm_(row), te = projTerm_(e), peak = e.peakP !== null && e.peakP !== undefined ? e.peakP : (e.avgP || 0), cheap = row.cheapP !== null && row.cheapP !== undefined ? row.cheapP : (row.unitP || 0);
@@ -6655,7 +6678,7 @@ function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays
  */
 function projBatterySizes_(model, dayP, cheapP, avgExP, exps) {
   if (!model) return null;
-  var P0 = plannerOverrides_(), reserve = P0.reserveFrac || 0.11, cur = P0.capKwh || 14.4, ETA = (lossFit_() ? lossFit_().eta : 0.9), WEAR = CONFIG.planner.wearPencePerKwh || 3;
+  var P0 = plannerOverrides_(), reserve = P0.reserveFrac || 0.11, cur = P0.capKwh || 14.4, ETA = plannerParams_(P0).etaCharge, WEAR = CONFIG.planner.wearPencePerKwh || 3;
   var cap = CONFIG.planner.exportDailyKwh > 0 ? CONFIG.planner.exportDailyKwh : 1e9;
   var ag = (exps || []).filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0];
   var peak = ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : avgExP, avgEx = ag ? ag.avgP : avgExP;
@@ -7209,6 +7232,15 @@ function stateShareBuild_(now) {
   try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
   try { o.HelmSafety = tailRows_('HelmSafety', 4, 300); } catch (e6) { o.HelmSafety = []; }   // Helm's safety findings, to see why plans were refused (11 Dec 2026)
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
+  // Every learned correction in force, so their sizes can be checked from the repo (13 Dec 2026 audit: a correction should only fine-tune)
+  try {
+    var LP = PropertiesService.getScriptProperties(), rc = null; try { rc = learnedRoofCal_(); } catch (erc) { rc = null; }
+    var roof = function (r) { return r ? { cal: Math.round(r.cal * 1000) / 1000, days: r.days, method: r.method } : null; };
+    o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), hedge: learnedHedge_(),
+      roofs: rc ? { east: roof(rc.east), west: roof(rc.west) } : null, blend: (function () { try { var b = blendState_(); return { w: b.w, calOm: b.calOm, calSc: b.calSc, omRatio: b.omRatio }; } catch (eb) { return null; } })(),
+      meter: (function () { try { return meterScale_(); } catch (em) { return null; } })(), shEst: parseJson_(LP.getProperty('SH_EST_SCALE'), null),
+      battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null) };
+  } catch (e7) { o.Learned = null; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
   try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterShadow: parseJson_(PS.getProperty('SH_SHADOW'), null), heaterMode: parseJson_(PS.getProperty('SH_MODE_SEEN'), null), heaterModeWrite: PS.getProperty('SH_MODE_WRITE') || null, heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
   return o;
@@ -7850,7 +7882,10 @@ function getCars(key) {
   out.log = log.slice(-12).reverse().map(function (r) { return { t: r.t, car: r.car, soc: r.soc, odo: r.odo }; });
   // spare solar for the cars, by month (from the tariff projection model)
   try {
-    var model = projModel_(projDaily_(now), now), need = 0; out.cars.forEach(function (c) { if (c.started || true) need += c.dailyMiles / c.mpk; });
+    // the yearly projection behind this takes 10-20 s and only changes with the day's data: kept for 12 hours (13 Dec 2026)
+    var pc = null; try { pc = CacheService.getScriptCache(); } catch (ecs) { pc = null; }
+    var pk = 'carProj|' + BUILD_NO + '|' + today, model = pc ? parseJson_(pc.get(pk), null) : null, need = 0; if (model && !(model.months && model.months.length >= 12)) model = null;
+    if (!model) { var m0 = projModel_(projDaily_(now), now); model = { cap: m0.cap, months: m0.months.slice(0, 12).map(function (m) { return { ym: m.ym, surDay: m.surDay, expDay: m.expDay }; }) }; if (pc && model.months.length >= 12) try { pc.put(pk, JSON.stringify(model), 43200); } catch (epc) { /* too big: work it out each time */ } } out.cars.forEach(function (c) { if (c.started || true) need += c.dailyMiles / c.mpk; });
     out.needKwhDay = round_(need, 1);
     out.months = model.months.slice(0, 12).map(function (m) { var spare = Math.max(0, m.surDay - m.expDay); return [m.ym, round_(m.surDay, 1), round_(spare, 1), need > 0 ? Math.min(100, Math.round(m.surDay / need * 100)) : 0]; });
     out.exportCap = model.cap;
@@ -8472,12 +8507,10 @@ function logSplit_(rows, car, heater, tariffOf) {
 
 /** The summerhouse heater's use and cost by day, from its plug: { date: { kwh, p } }. */
 function heaterByDay_(from, to) {
-  var H = plugHoursRange_(from, to), out = {};
-  Object.keys(H).forEach(function (d) {
-    var name = Object.keys(H[d]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
-    var v = plugValue_(H[d][name], dayStartMs_(d), function (ms) { return importRate_(new Date(ms)); }, tariffAt_(d).night, null);
-    out[d] = { kwh: v.kwh, p: v.valueP };
-  });
+  // 13 Dec 2026: the same measured days the summerhouse uses (hourly kWh split by the 5-minute power), so the Results tab and the Summerhouse
+  // card can never disagree. Priced at that day's night and day rates.
+  var X = shPlugExactDays_(from, to), out = {};
+  Object.keys(X).forEach(function (d) { var t = tariffAt_(d), x = X[d]; out[d] = { kwh: round_(x.kwh, 2), p: round_(x.nightKwh * t.night + x.dayKwh * t.day, 1) }; });
   return out;
 }
 
@@ -9438,7 +9471,7 @@ function shHeaterDay_(hk, pw, onW) {
       if (e > 0.01) exact = false;
       var nf = h >= 1 && h <= 4 ? 1 : 0;
       if (h === 0 || h === 5) { var sp = plugHalfSplit_(e, ws); nf = e > 0 ? (h === 0 ? sp[1] : sp[0]) / e : 0.5; }   // 00:30 and 05:30 fall mid-hour: split by when it drew power where it was read
-      night += e * nf; day += e * (1 - nf); heatH += e / 1.85;
+      night += e * nf; day += e * (1 - nf); heatH += e / heaterRatedKw_();
     }
   }
   return { kwh: night + day, nightKwh: night, dayKwh: day, heatH: heatH, exact: exact };
@@ -9803,7 +9836,7 @@ function shPlugDays_(prows, opts) {
 }
 
 function shActualDays_(rows, nowMs, days, opts) {
-  var o = opts || {}, kw = o.kw || 1.85, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8, tz = o.tz || CONFIG.tz, out = {}, order = [];
+  var o = opts || {}, kw = o.kw || heaterRatedKw_(), nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8, tz = o.tz || CONFIG.tz, out = {}, order = [];
   var first = dayStartMs_(localDate_(nowMs - (days - 1) * 86400e3));
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i]; if (r.t < first) continue;

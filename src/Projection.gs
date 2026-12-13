@@ -233,7 +233,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   });
   // Battery arbitrage: charge cheaply overnight, sell at the peak. Per kWh sold: the peak export price less the overnight import price grossed up for the
   // round trip, less wear. Fixed prices stay flat for their term; everything else follows the price path. Never negative.
-  var P1 = CONFIG.planner, ETA2 = (lossFit_() ? lossFit_().eta : 0.9), WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
+  var P1 = CONFIG.planner, ETA2 = plannerParams_(plannerOverrides_()).etaCharge, WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
   function arbCum(row, e, key) {
     if (arbMemo[key]) return arbMemo[key];
     var rpath = rowPath(row.known), out = {}, tot = 0, hzs = {}, ti = projTerm_(row), te = projTerm_(e), peak = e.peakP !== null && e.peakP !== undefined ? e.peakP : (e.avgP || 0), cheap = row.cheapP !== null && row.cheapP !== undefined ? row.cheapP : (row.unitP || 0);
@@ -324,7 +324,7 @@ function projApplyAll_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays
  */
 function projBatterySizes_(model, dayP, cheapP, avgExP, exps) {
   if (!model) return null;
-  var P0 = plannerOverrides_(), reserve = P0.reserveFrac || 0.11, cur = P0.capKwh || 14.4, ETA = (lossFit_() ? lossFit_().eta : 0.9), WEAR = CONFIG.planner.wearPencePerKwh || 3;
+  var P0 = plannerOverrides_(), reserve = P0.reserveFrac || 0.11, cur = P0.capKwh || 14.4, ETA = plannerParams_(P0).etaCharge, WEAR = CONFIG.planner.wearPencePerKwh || 3;
   var cap = CONFIG.planner.exportDailyKwh > 0 ? CONFIG.planner.exportDailyKwh : 1e9;
   var ag = (exps || []).filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0];
   var peak = ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : avgExP, avgEx = ag ? ag.avgP : avgExP;

@@ -367,8 +367,9 @@ function helmGapsFillOne_(now) {
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
     var cash = 0; slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
     var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
-    var etaCal = calibrateEta_(simSlots, inp.act.socPct, over, cash), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
-    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); g.helm = Number(row[12]);
+    var etaCal = scoreEta_(calibrateEta_(simSlots, inp.act.socPct, over, cash), over), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
+    var resid = cash - solisPathCost_(simSlots, inp.act.socPct, over, etaCal, null);   // as in scoreWindow_: Solis's own path is the real bill
+    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
     if (redo.indexOf(d) >= 0) PropertiesService.getScriptProperties().setProperty('HELMGAP_REDO', JSON.stringify(redo.filter(function (x) { return x !== d; })));

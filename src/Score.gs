@@ -212,6 +212,13 @@ function calibrateEta_(slots, socPct, over, targetP) {
   return (lo + hi) / 2;
 }
 
+/** The efficiency a day is scored on: the one fitted to the real bill, unless the fit hit its limits (then it measured something else),
+ *  in which case the efficiency measured over many days (the loss fit, already in `over`). Pure. */
+function scoreEta_(etaFit, over) {
+  var meas = plannerParams_(over).etaCharge;
+  return etaFit > 0.995 || etaFit < 0.605 ? meas : etaFit;
+}
+
 /**
  * The three extra Helm replays behind "where Helm lost money": the same Helm given the real solar, the real house use, or both, over the rest of the
  * day it can see. Grid money only, pence. About a minute each, so a finished day's score no longer runs them (10 Dec 2026): helmGapsFillOne_ adds them
@@ -252,11 +259,17 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // The model must be as lossy as the real machine before anything is compared. Solis's real bill is known, and so is its battery level every half hour, so the round-trip
   // efficiency is found that makes the model, following Solis's own battery levels, cost exactly that bill. Ours, Predbat and plain fill then run on that same machine.
   // Only the machine's efficiency is learned this way; every decision is still made from the forecasts saved at the time.
-  var etaCal = calibrateEta_(simSlots, act.socPct, over, cash);
+  var etaFit = calibrateEta_(simSlots, act.socPct, over, cash), etaCal = scoreEta_(etaFit, over);
   var solisModel = solisPathCost_(simSlots, act.socPct, over, etaCal, null), solisModelKwh0 = 0;
+  // 13 Dec 2026: on about a third of days the fit ran into its limit (1.0: even a lossless machine costs more than the real bill), so it was
+  // absorbing other gaps (meter, standby, the car's share) rather than measuring the battery. Then the measured efficiency is used instead, and
+  // whatever the model still gets wrong for Solis's own path (resid) is added to every other run too: a common error cancels instead of being
+  // charged to Helm. When the fit is inside its range resid is 0 and nothing changes.
+  var resid = cash - solisModel;
   solisPathCost_(simSlots, act.socPct, over, etaCal, function (kwh) { solisModelKwh0 += kwh; });
   var overCal = Object.assign({}, over || {}, { etaCharge: etaCal, etaDischarge: etaCal });
-  var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  var cashModel = function (rows) { return cashModel0(rows) + resid; };
   var ours = replayMPC(simSlots, soc0, Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal }), forecastAt);   // only plans the inverter can carry out
   var perfect = hindsightCeiling(simSlots, soc0, overCal);
   var plain = simulateSelfUse(simSlots, soc0, overCal, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
@@ -272,13 +285,13 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // over the rest of the day it can see. What each fix saves is what that forecast cost it; what is left with both known is the planning itself.
   var gaps = null;
   if (SCORE_GAPS_ && !(rest && rest.length)) {
-    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); gaps.helm = cashModel(ours.rows);
+    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); Object.keys(gaps).forEach(function (k) { gaps[k] += resid; }); gaps.helm = cashModel(ours.rows);
   }
 
   // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
   var gridPlain = { solis: cash, ours: cashModel(ours.rows), plain: cashModel(plain.rows) };
   gridPlain.perfect = Math.min(cash, cashModel(best.rows));
-  gridPlain.solisModelP = solisModel;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
+  gridPlain.solisModelP = solisModel; gridPlain.residP = resid; gridPlain.etaFit = etaFit;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
   var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = solisModelKwh0;
   var workings = { modelP: { solis: solisModel, ours: cashModel(ours.rows), plain: cashModel(plain.rows) }, modelKwh: { solis: solisModelKwh, ours: kwhOf(ours.rows), plain: kwhOf(plain.rows) }, realKwh: impKwh };
 
@@ -324,7 +337,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
-    calibrateEta_: calibrateEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }

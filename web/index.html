@@ -5,7 +5,11 @@
 <script>
 (function () {
   try {
+<<<<<<< HEAD
     var id = 'eee0047a96', u = new URL(location.href);
+=======
+    var id = '06228276cf', u = new URL(location.href);
+>>>>>>> 9974fec (Corrections audit: corrections only fine-tune, one source for each figure)
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -439,7 +443,7 @@
     var f = clear($('todayFigs'));
     f.appendChild(fig('Solar made', 'var(--sun)', fmt(num(T.pvKwh) ? T.pvKwh : L.pvTodayKwh, 1), 'kWh', null));
     f.appendChild(fig('House used', 'var(--house)', fmt(num(T.loadKwh) ? T.loadKwh : L.loadTodayKwh, 1), 'kWh', null));
-    var costSoFar = num(LV.totalP) ? LV.totalP - (LV.exportP || 0) : null;
+    var costSoFar = num(LV.totalP) ? LV.totalP : null;   // totalP is already after export (it was taken off twice until 13 Dec 2026)
     f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : 'Bought from the grid plus the standing charge'));
     f.appendChild(fig('Battery', 'var(--batt)', num(soc) ? fmt(soc) : '–', '%', num(T.socStartPct) ? 'Started the day at ' + fmt(T.socStartPct) + '%' : null));
     var hd = $('homeDay'); if (S.day && S.day.pvKw) dayFlow(hd, S.day, { compact: true }); else clear(hd).appendChild(el('div', { class: 'muted small' }, 'Loading today…'));
@@ -722,7 +726,7 @@
     var figs = el('div', { class: 'figs' });
     figs.appendChild(fig('Solar made', 'var(--sun)', fmt(T.pvKwh, 1), 'kWh', null));
     figs.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', null));
-    figs.appendChild(fig('Bought', 'var(--grid)', fmt(T.importKwh, 1), 'kWh', [num(T.importCheapKwh) ? fmt(T.importCheapKwh, 1) + ' kWh of it at the cheap rate' : '', num(T.carKwh) && T.carKwh > 0.1 ? 'plus ' + fmt(T.carKwh, 1) + ' kWh for the car' : ''].filter(Boolean).join(', ') || null));
+    figs.appendChild(fig('Bought', 'var(--grid)', fmt(T.importKwh, 1), 'kWh', [num(T.importCheapKwh) ? fmt(T.importCheapKwh, 1) + ' kWh of it at the cheap rate' : '', num(T.meterImportKwh) && T.meterImportKwh - (T.importKwh || 0) > 0.1 ? 'plus ' + fmt(T.meterImportKwh - (T.importKwh || 0), 1) + ' kWh bought for the car' : ''].filter(Boolean).join(', ') || null));
     figs.appendChild(fig('Sold', 'var(--exp)', fmt(T.exportKwh, 1), 'kWh', num(T.exportP) && T.exportP > 0 ? 'Earned ' + gbp(T.exportP, true) : null));
     body.appendChild(figs);
     var pf = el('div', { class: 'panel', style: 'margin-top:10px' }); body.appendChild(pf); dayFlow(pf, P, {});

@@ -104,7 +104,10 @@ function getCars(key) {
   out.log = log.slice(-12).reverse().map(function (r) { return { t: r.t, car: r.car, soc: r.soc, odo: r.odo }; });
   // spare solar for the cars, by month (from the tariff projection model)
   try {
-    var model = projModel_(projDaily_(now), now), need = 0; out.cars.forEach(function (c) { if (c.started || true) need += c.dailyMiles / c.mpk; });
+    // the yearly projection behind this takes 10-20 s and only changes with the day's data: kept for 12 hours (13 Dec 2026)
+    var pc = null; try { pc = CacheService.getScriptCache(); } catch (ecs) { pc = null; }
+    var pk = 'carProj|' + BUILD_NO + '|' + today, model = pc ? parseJson_(pc.get(pk), null) : null, need = 0; if (model && !(model.months && model.months.length >= 12)) model = null;
+    if (!model) { var m0 = projModel_(projDaily_(now), now); model = { cap: m0.cap, months: m0.months.slice(0, 12).map(function (m) { return { ym: m.ym, surDay: m.surDay, expDay: m.expDay }; }) }; if (pc && model.months.length >= 12) try { pc.put(pk, JSON.stringify(model), 43200); } catch (epc) { /* too big: work it out each time */ } } out.cars.forEach(function (c) { if (c.started || true) need += c.dailyMiles / c.mpk; });
     out.needKwhDay = round_(need, 1);
     out.months = model.months.slice(0, 12).map(function (m) { var spare = Math.max(0, m.surDay - m.expDay); return [m.ym, round_(m.surDay, 1), round_(spare, 1), need > 0 ? Math.min(100, Math.round(m.surDay / need * 100)) : 0]; });
     out.exportCap = model.cap;

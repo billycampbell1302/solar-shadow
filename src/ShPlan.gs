@@ -136,7 +136,7 @@ function shHeaterDay_(hk, pw, onW) {
       if (e > 0.01) exact = false;
       var nf = h >= 1 && h <= 4 ? 1 : 0;
       if (h === 0 || h === 5) { var sp = plugHalfSplit_(e, ws); nf = e > 0 ? (h === 0 ? sp[1] : sp[0]) / e : 0.5; }   // 00:30 and 05:30 fall mid-hour: split by when it drew power where it was read
-      night += e * nf; day += e * (1 - nf); heatH += e / 1.85;
+      night += e * nf; day += e * (1 - nf); heatH += e / heaterRatedKw_();
     }
   }
   return { kwh: night + day, nightKwh: night, dayKwh: day, heatH: heatH, exact: exact };
@@ -501,7 +501,7 @@ function shPlugDays_(prows, opts) {
 }
 
 function shActualDays_(rows, nowMs, days, opts) {
-  var o = opts || {}, kw = o.kw || 1.85, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8, tz = o.tz || CONFIG.tz, out = {}, order = [];
+  var o = opts || {}, kw = o.kw || heaterRatedKw_(), nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8, tz = o.tz || CONFIG.tz, out = {}, order = [];
   var first = dayStartMs_(localDate_(nowMs - (days - 1) * 86400e3));
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i]; if (r.t < first) continue;

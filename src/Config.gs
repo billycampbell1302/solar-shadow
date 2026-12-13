@@ -29,7 +29,9 @@ var CONFIG = {
   // shading falls, so forecast output per unit of sunlight rises. Multiplier by month (Jan..Dec), 1.0 = winter level.
   shadeRecovery: [1.00, 1.02, 1.06, 1.10, 1.12, 1.12, 1.12, 1.10, 1.06, 1.02, 1.00, 1.00],
   learn: { windowDays: 21, halfLifeDays: 4, priorWeight: 0.5, minCal: 0.3, maxCal: 3.0, skipSocPct: 98 },
-  pvHedge: 0.8,          // plan on 80% of forecast solar; tests show a cautious forecast helps
+  // Plan on the forecast as it is (was 0.8 until 13 Dec 2026). The cautious planner (planRobust) already plans across 40-125% of the forecast,
+  // so the extra 0.8 made it plan on about two-thirds; a year sample showed 0.8 and 1.0 within 14p over 28 days. The weekly tuner may still move it by 0.1.
+  pvHedge: 1.0,
 
   solisBase: 'https://www.soliscloud.com:13333',
   readEveryMin: 10,   // how often the inverter is read (5, 10, 15 or 30). Solis's daily request limit is UNCONFIRMED:
@@ -115,6 +117,9 @@ function exportLiveMs_() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = '2026-11-28';
   return Utilities.parseDate(d + 'T00:00', CONFIG.tz, "yyyy-MM-dd'T'HH:mm").getTime();
 }
+
+/** The summerhouse heater's rated power (kW): the one figure every heater calculation uses. */
+function heaterRatedKw_() { return (typeof CONFIG !== 'undefined' && CONFIG.heater && CONFIG.heater.kw) || 1.85; }
 
 /** The battery's nominal voltage: amps on the battery side x this = power (16 kWh LFP pack). */
 var BATTERY_V = 51.2;

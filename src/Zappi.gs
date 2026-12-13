@@ -507,11 +507,9 @@ function logSplit_(rows, car, heater, tariffOf) {
 
 /** The summerhouse heater's use and cost by day, from its plug: { date: { kwh, p } }. */
 function heaterByDay_(from, to) {
-  var H = plugHoursRange_(from, to), out = {};
-  Object.keys(H).forEach(function (d) {
-    var name = Object.keys(H[d]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
-    var v = plugValue_(H[d][name], dayStartMs_(d), function (ms) { return importRate_(new Date(ms)); }, tariffAt_(d).night, null);
-    out[d] = { kwh: v.kwh, p: v.valueP };
-  });
+  // 13 Dec 2026: the same measured days the summerhouse uses (hourly kWh split by the 5-minute power), so the Results tab and the Summerhouse
+  // card can never disagree. Priced at that day's night and day rates.
+  var X = shPlugExactDays_(from, to), out = {};
+  Object.keys(X).forEach(function (d) { var t = tariffAt_(d), x = X[d]; out[d] = { kwh: round_(x.kwh, 2), p: round_(x.nightKwh * t.night + x.dayKwh * t.day, 1) }; });
   return out;
 }

@@ -194,7 +194,7 @@ function loadModel_() {
 /** The summerhouse heater's power at a moment in the past (kW): the Tapo plug's 5-minute reading where there is one, else the heater's own
  *  heating flag times its measured kW. */
 function heaterKwAtFn_(fromMs) {
-  var pm = {}, flags = [], kw = (CONFIG.heater && CONFIG.heater.kw) || 1.85;
+  var pm = {}, flags = [], kw = heaterRatedKw_();
   try { pm = heaterPowerMap_(fromMs); } catch (e) { pm = {}; }
   try { flags = summerhouseRows_(new Date().getTime()).filter(function (r) { return r.t >= fromMs && r.heat !== null; }); } catch (e2) { flags = []; }
   function near(t) {
@@ -266,11 +266,12 @@ function heaterKw_(d) {
 /**
  * House use from 16:00 to midnight was forecast too high on 8 of 9 days up to 2 Dec 2026 (by about 1 kWh, 15%). Once a day, the evening forecast is
  * nudged by how the last three finished evenings went against what was forecast for them (the heater is off then, so this is the house itself).
- * Multiplicative and damped, so it settles rather than swings: r = r * (actual / forecast)^0.5, kept between 0.7 and 1.15.
+ * Multiplicative and damped, so it settles rather than swings: r = r * (actual / forecast)^0.5, kept between 0.85 and 1.15 (0.7 until 13 Dec 2026:
+ * a correction is only for fine adjustment; anything bigger means the house model itself needs fixing).
  */
 function loadBiasStep_(rPrev, actualKwh, forecastKwh) {
   if (!(forecastKwh > 1) || !(actualKwh >= 0)) return rPrev;
-  return Math.round(Math.max(0.7, Math.min(1.15, rPrev * Math.pow(actualKwh / forecastKwh, 0.5))) * 1000) / 1000;
+  return Math.round(Math.max(0.85, Math.min(1.15, rPrev * Math.pow(actualKwh / forecastKwh, 0.5))) * 1000) / 1000;
 }
 function loadBiasUpdate_() {
   var p = PropertiesService.getScriptProperties(), prev = parseJson_(p.getProperty('LOAD_BIAS'), { r: 1 }), today = localDate_(new Date().getTime());

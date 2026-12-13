@@ -252,3 +252,24 @@ console.log('score tests passed');
   near(S.solisPathCost_(slots, path, over, eta), bill, 0.5, 'the calibrated machine reproduces the real bill');
   console.log('calibrated machine ok, efficiency ' + eta.toFixed(3));
 }
+
+// 13 Dec 2026: when the bill-matching efficiency hits its limit, the measured efficiency is used and the model's leftover error is shared by every run
+{
+  assert.strictEqual(S.scoreEta_(0.9, over), 0.9, 'a fit inside its range is used');
+  const meas = S.plannerParams_(over).etaCharge;
+  assert.strictEqual(S.scoreEta_(1.0, over), meas, 'a fit at the top limit falls back to the measured efficiency');
+  assert.strictEqual(S.scoreEta_(0.6, over), meas, 'a fit at the bottom limit falls back too');
+  // a real bill well below what even a lossless machine would pay: Solis stays the real bill, and plain filling (the same path here) costs the same
+  const n = 20, slots0 = [];
+  for (let i = 0; i < n; i++) slots0.push({ t: D0 + i * SLOT, pv: 0, load: 0.8, imp: i < 8 ? 9.4 : 34.71, exp: 8 });
+  const p = S.plannerParams_(over), cheap = i => slots0[i].imp < 10, soc0 = 2.0, run = S.simulateSelfUse(slots0, soc0, over, cheap, 1.0);
+  const slots = slots0.map((x, i) => Object.assign({}, x, { importKwh: Math.max(0, run.rows[i].g) * 0.5 * 0.8, exportKwh: 0, ok: true }));   // the meter read 20% under the model
+  const socPct = [soc0 / p.capKwh * 100].concat(run.rows.map(r => r.soc / p.capKwh * 100));
+  const fc = { at: k => slots0.slice(k).map(x => ({ t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp })) };
+  const r = S.scoreWindow_({ slots, socPct, coverage: 1, startMs: D0, endMs: D0 + n * SLOT }, fc.at, over);
+  let cash = 0; slots.forEach(x => cash += x.importKwh * x.imp);
+  near(r.gridP.solis, cash, 1e-6, 'Solis is the real bill');
+  assert.ok(r.gridP.residP < -5, 'the leftover model error is kept: ' + r.gridP.residP);
+  near(r.gridP.plain, r.gridP.solis, 3, 'the same battery path costs the same, model error and all');
+  console.log('score limit fallback ok');
+}

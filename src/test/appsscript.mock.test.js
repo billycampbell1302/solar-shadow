@@ -288,7 +288,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   (function noDates(o, p) { if (o instanceof Date) assert.fail('Date object at ' + p); if (o && typeof o === 'object') Object.keys(o).forEach(k => noDates(o[k], p + '.' + k)); })(dash, 'dash');
   assert.strictEqual(dash.mode, 'READ-ONLY'); assert.ok(dash.live && dash.live.socPct === 62, 'live reading');
   assert.strictEqual(dash.plan.length, 48, 'next 24 h of plan'); assert.strictEqual(dash.daily.length, 1); assert.strictEqual(dash.daily[0].status, 'ok');
-  assert.ok(dash.quality && dash.quality.hedge === 0.8 && dash.quality.readEveryMin === 10, 'quality block');
+  assert.ok(dash.quality && dash.quality.hedge === 1 && dash.quality.readEveryMin === 10, 'quality block');
   assert.ok(dash.rateNowP === 34.71 || dash.rateNowP === 9.4, 'live rate');
 
   // learning: one day is not enough evidence, so nothing changes - and the old frozen forecast is tidied away
@@ -698,7 +698,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
     const charges = c.plan.filter(r => r.cars.some(x => x.charge));
     assert.ok(charges.length >= 1 && c.plan.every(r => r.cars.every(x => x.endPct >= 0 && (x.charge ? x.kwh > 0 && x.costP > 0 : x.kwh === 0))), 'plan charges before the car runs low, and only charged nights have a cost');
     assert.ok(c.plan.every(r => r.cars.every(x => !x.low)), 'never below the minimum level in the plan: ' + JSON.stringify(c.plan.map(r => r.cars.map(x => x.endPct))));
-    assert.ok(c.months.length === 12 && c.months.every(m => m[2] >= 0 && m[3] >= 0 && m[3] <= 100), 'spare solar months');
+    assert.ok(c.months.length === 12 && c.months.every(m => m[2] >= 0 && m[3] >= 0 && m[3] <= 100), 'spare solar months ' + JSON.stringify(c.monthsError || c.months));
     assert.throws(() => run('carLogAdd("billy", 140, "")'), /between 0 and 100/); assert.throws(() => run('carLogAdd("mum", 50, "")'), /Pick a car/);
     store.CAR_DAD = 'on'; store.CAR_DAD_KWH = '75'; store.CAR_DAD_MODEL = 'Test EV';
     run('carLogAdd("dad", 30, "")'); run('carLogAdd("billy", 30, "")');
@@ -1638,7 +1638,7 @@ if (process.env.PERF) (function () {
     console.log('ok  live plan learns from the last two hours'); }
   { // evening house-use correction: multiplicative, damped, bounded
     assert.strictEqual(ctx.loadBiasStep_(1, 16, 20), Math.round(Math.sqrt(0.8) * 1000) / 1000);
-    assert.strictEqual(ctx.loadBiasStep_(0.72, 5, 20), 0.7, 'never below 0.7');
+    assert.strictEqual(ctx.loadBiasStep_(0.72, 5, 20), 0.85, 'never below 0.85');
     assert.strictEqual(ctx.loadBiasStep_(1, 5, 0.5), 1, 'too little forecast to judge');
     console.log('ok  evening house-use correction'); }
   { // control rehearsal: the exact SolisCloud settings, unused slots cleared first, only changes written

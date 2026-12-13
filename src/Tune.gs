@@ -57,7 +57,7 @@ function chooseHedge_(cur, res, rules) {
   return { hedge: cur, changed: false, why: 'best alternative gained ' + (best === cur ? 0 : gain).toFixed(0) + 'p over ' + res.days + ' days, needed ' + need.toFixed(0) + 'p' };
 }
 
-/** Weekly job. Replays up to the last 14 usable days. */
+/** Weekly job. Replays up to the last 7 usable days. */
 function tuneHedge() {
   var cur = learnedHedge_(), cands = [], todayStart = dayStartMs_(localDate_(new Date().getTime()));
   [cur - 0.1, cur, cur + 0.1].forEach(function (c) { c = Math.round(c * 100) / 100; if (c >= 0.5 && c <= 1.0 && cands.indexOf(c) < 0) cands.push(c); });
@@ -67,7 +67,7 @@ function tuneHedge() {
     var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
     if (r[1] === 'ok') dates.push(ds);
   });
-  dates = dates.slice(-14);
+  dates = dates.slice(-7);   // 14 days at three settings never finished inside the time limit (Tuning sheet, every week to Dec 2026)
   var days = dates.map(function (ds) { var s = dayStartMs_(ds); return dayInputs_(s, nextDayStartMs_(s)); })
     .filter(function (d) { return d.snaps.length; });   // days whose saved forecasts have been tidied away are skipped
   var over = Object.assign({}, plannerOverrides_(), { levels: CONFIG.shadow.tuneLevels });   // a coarser grid keeps this inside the time limit
