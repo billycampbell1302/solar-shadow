@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'fd7680ddb0', u = new URL(location.href);
+    var id = 'e9080a9391', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -675,12 +675,13 @@
   var FLOW_DEF = [
     { k: 'pv', name: 'Solar', color: '--sun', area: true },
     { k: 'load', name: 'House', color: '--house' },
-    { k: 'grid', name: 'Grid (+ buying, − selling)', short: 'Grid', color: '--grid' },
+    { k: 'grid', name: 'Bought from the grid', short: 'Bought', color: '--grid' },
+    { k: 'sold', name: 'Sold to the grid', short: 'Sold', color: '--exp', area: true, fillOp: 0.45 },
     { k: 'batt', name: 'Battery (+ charging, − giving)', short: 'Battery', color: '--batt' },
     { k: 'soc', name: 'Battery %', color: '--batt', dash: '5 3', right: true },
     { k: 'car', name: 'Car', color: '--car' },
     { k: 'heat', name: 'Summerhouse heater', short: 'Heater', color: '--warn' },
-    { k: 'dish', name: 'Dishwasher', color: '--exp' }
+    { k: 'dish', name: 'Dishwasher', color: '--ink2' }
   ];
   function flowOn() { try { return JSON.parse(localStorage.getItem('flowOn') || 'null') || {}; } catch (e) { return {}; } }
   function dayFlow(host, P, o) {
@@ -691,7 +692,9 @@
     var cut = function (arr) { return arr.map(function (v, i) { return i <= last ? v : null; }); };
     var D = {
       pv: cut(pad48(P.pvKw)), load: cut(pad48(P.loadKw)),
-      grid: cut(pad48([]).map(function (_, i) { var a = at(P.importKwh, i), b = at(P.exportKwh, i); return a === null && b === null ? null : ((a || 0) - (b || 0)) * 2 + (at(P.carKw, i) || 0); })),   // + the car: it is outside the inverter's grid clamp
+      // bought and sold are drawn apart (bought above the line, sold as a filled area below it) so selling can't be mistaken for buying
+      grid: cut(pad48([]).map(function (_, i) { var a = at(P.importKwh, i), b = at(P.exportKwh, i); return a === null && b === null ? null : (a || 0) * 2 + (at(P.carKw, i) || 0); })),   // + the car: it is outside the inverter's grid clamp
+      sold: cut(pad48([]).map(function (_, i) { var a = at(P.importKwh, i), b = at(P.exportKwh, i); return a === null && b === null ? null : -(b || 0) * 2; })),
       batt: cut(pad48([]).map(function (_, i) { var a = at(P.chargeKwh, i), b = at(P.dischargeKwh, i); return a === null && b === null ? null : ((a || 0) - (b || 0)) * 2; })),
       car: cut(pad48(P.carKw)), heat: plugKw(/heater/i) && cut(plugKw(/heater/i)), dish: plugKw(/dish/i) && cut(plugKw(/dish/i)),
       soc: (P.paths && P.paths.actual) || []
@@ -712,7 +715,7 @@
     var pbox = el('div', { class: 'chart', style: 'margin-top:6px' }); host.appendChild(pbox);
     host.appendChild(el('div', { class: 'legend' }, el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--batt) 22%, transparent)' }), 'Cheap rate'),
       (P.axle || []).length ? el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--car) 25%, transparent)' }), 'Grid event (Axle)') : null,
-      el('span', null, el('i', { style: 'background:var(--grid)' }), 'Buy price'), el('span', null, el('i', { style: 'background:var(--exp)' }), 'Sell price')));
+      el('span', null, el('i', { style: 'background:var(--grid)' }), 'Buy price'), el('span', null, el('i', { style: 'background:var(--exp)' }), 'Sell price'), el('span', null, el('i', { style: 'background:var(--exp);height:5px' }), 'When we sold')));
     function draw() {
       clear(box); clear(pbox);
       var W = Math.max(320, Math.round(box.clientWidth || 680)), H = o.compact ? 220 : 280, L = 40, R = 36, Tp = 12, B = 22, x = function (i) { return L + (W - L - R) * i / n; };
@@ -736,9 +739,19 @@
         if (!pts.length) return;
         pts.forEach(function (p, j) { path += (j && pts[j - 1][2] === p[2] - 1 ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); });
         if (d.area) { var a = ''; var seg = []; pts.forEach(function (p, j) { if (j && pts[j - 1][2] !== p[2] - 1) { seg.push(a); a = ''; } a += (a ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }); seg.push(a);
-          seg.forEach(function (sg) { if (!sg) return; var xs = sg.match(/M([\d.]+)/)[1], xe = sg.match(/([\d.]+) [\d.]+$/)[1]; svg.appendChild(sv('path', { d: sg + 'L' + xe + ' ' + y(0) + 'L' + xs + ' ' + y(0) + 'Z', fill: col, 'fill-opacity': 0.2 })); }); }
+          seg.forEach(function (sg) { if (!sg) return; var xs = sg.match(/M([\d.]+)/)[1], xe = sg.match(/([\d.]+) [\d.]+$/)[1]; svg.appendChild(sv('path', { d: sg + 'L' + xe + ' ' + y(0) + 'L' + xs + ' ' + y(0) + 'Z', fill: col, 'fill-opacity': d.fillOp || 0.2 })); }); }
         svg.appendChild(sv('path', { d: path, fill: 'none', stroke: col, 'stroke-width': d.k === 'load' ? 1.8 : 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
       });
+      // selling, said in words on the chart: each block of selling gets its kWh and what it earned
+      if (vis('sold') && D.sold) {
+        var blocks = [], cur = null;
+        D.sold.forEach(function (v, i) { if (num(v) && v < -0.1) { if (!cur) { cur = { a: i, b: i, kwh: 0, p: 0, min: 0 }; blocks.push(cur); } cur.b = i; cur.kwh += -v / 2; cur.min = Math.min(cur.min, v); var ep = at(P.expP, i); if (num(ep)) cur.p += -v / 2 * ep; } else cur = null; });
+        blocks.filter(function (b) { return b.kwh >= 0.4; }).sort(function (p, q) { return q.kwh - p.kwh; }).slice(0, 2).forEach(function (b) {
+          var cx = Math.max(L + 40, Math.min(W - R - 40, (x(b.a) + x(b.b + 1)) / 2)), cy = Math.min(H - B - 4, y(b.min) + 13);
+          if (y(b.min) + 13 > H - B - 4) cy = y(0) - 6;
+          svg.appendChild(sv('text', { x: cx, y: cy, class: 'ax', 'text-anchor': 'middle', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold ' + fmt(b.kwh, 1) + ' kWh' + (b.p > 0.5 ? ' · ' + gbp(b.p) : '')]));
+        });
+      }
       // crosshair and the numbers at that half hour
       var cross = sv('line', { y1: Tp, y2: H - B, stroke: css('--ink3'), 'stroke-width': 1, visibility: 'hidden' }); svg.appendChild(cross);
       var hit = sv('rect', { x: L, y: Tp, width: W - L - R, height: H - Tp - B, fill: 'transparent' }); svg.appendChild(hit);
@@ -748,7 +761,8 @@
         clear(tipEl); tipEl.appendChild(el('b', null, hhmm(P.startMs + i * 1800e3) + '–' + hhmm(P.startMs + (i + 1) * 1800e3)));
         var line = function (t) { tipEl.appendChild(el('div', null, t)); };
         if (num(D.pv[i])) line('Solar ' + fmt(D.pv[i], 2) + ' kW'); if (num(D.load[i])) line('House ' + fmt(D.load[i], 2) + ' kW');
-        if (num(D.grid[i])) line((D.grid[i] >= 0 ? 'Buying ' + fmt(D.grid[i], 2) + ' kW' : 'Selling ' + fmt(-D.grid[i], 2) + ' kW') + (num(D.car[i]) && D.car[i] > 0.05 && D.grid[i] >= 0 ? ' (car ' + fmt(D.car[i], 1) + ' of it)' : ''));
+        if (num(D.grid[i]) && D.grid[i] > 0.02) line('Buying ' + fmt(D.grid[i], 2) + ' kW' + (num(D.car[i]) && D.car[i] > 0.05 ? ' (car ' + fmt(D.car[i], 1) + ' of it)' : ''));
+        if (num(D.sold[i]) && D.sold[i] < -0.02) line('Selling ' + fmt(-D.sold[i], 2) + ' kW' + (num(at(P.expP, i)) ? ' at ' + fmt(P.expP[i], 1) + 'p' : ''));
         if (num(D.batt[i])) line((D.batt[i] >= 0 ? 'Battery charging ' : 'Battery giving ') + fmt(Math.abs(D.batt[i]), 2) + ' kW' + (num(D.soc[i + 1]) ? ', ' + fmt(D.soc[i + 1]) + '%' : ''));
         if (num(D.car[i]) && D.car[i] > 0.05) line('Car ' + fmt(D.car[i], 1) + ' kW');
         if (D.heat && num(D.heat[i]) && D.heat[i] > 0.02) line('Heater ' + fmt(D.heat[i], 2) + ' kW');
@@ -767,6 +781,7 @@
         var step = function (arr) { var d = ''; arr.forEach(function (v, i) { if (!num(v)) return; d += (d ? 'L' : 'M') + x(i).toFixed(1) + ' ' + py(v).toFixed(1) + 'L' + x(i + 1).toFixed(1) + ' ' + py(v).toFixed(1); }); return d; };
         ps.appendChild(sv('path', { d: step(P.impP), fill: 'none', stroke: css('--grid'), 'stroke-width': 1.8 }));
         if (P.expP) ps.appendChild(sv('path', { d: step(P.expP), fill: 'none', stroke: css('--exp'), 'stroke-width': 1.8 }));
+        if (P.expP && D.sold) ps.appendChild(sv('path', { d: step(P.expP.map(function (v, i) { return num(D.sold[i]) && D.sold[i] < -0.1 ? v : null; })), fill: 'none', stroke: css('--exp'), 'stroke-width': 5, 'stroke-linecap': 'round' }));
         pbox.appendChild(ps);
       }
     }
