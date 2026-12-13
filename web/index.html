@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '4d9b77f9a0', u = new URL(location.href);
+    var id = '89c1d0ed53', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -410,7 +410,7 @@
   }
   function renderHome() {
     var D = S.dash; if (!D) { $('now').textContent = 'Loading the latest reading…'; return; }
-    var L = D.live || {}, pv = Math.max(0, L.pvKw || 0), load = Math.max(0, L.loadKw || 0), grid = L.gridKw || 0, batt = L.battKw || 0, car = carKwNow(), soc = L.socPct;
+    var L = D.live || {}, pv = Math.max(0, L.pvKw || 0), load = Math.max(0, L.loadKw || 0), batt = L.battKw || 0, car = carKwNow(), grid = (L.gridKw || 0) + car, soc = L.socPct;   // the zappi is outside the inverter's grid clamp: what the car takes comes in on top
     var night = (function () { var h = hourOf(L.time || Date.now()); return pv < 0.05 && (h < 8 || h >= 16); })();
     $('flow').classList.toggle('night', night);
     drawFlow($('flowSvg'), { pv: pv, load: load, grid: grid, batt: batt, car: car, soc: soc, night: night });
@@ -438,7 +438,7 @@
     f.appendChild(fig('Solar made', 'var(--sun)', fmt(num(T.pvKwh) ? T.pvKwh : L.pvTodayKwh, 1), 'kWh', null));
     f.appendChild(fig('House used', 'var(--house)', fmt(num(T.loadKwh) ? T.loadKwh : L.loadTodayKwh, 1), 'kWh', null));
     var costSoFar = num(LV.totalP) ? LV.totalP - (LV.exportP || 0) : null;
-    f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' : 'Bought from the grid plus the standing charge'));
+    f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : 'Bought from the grid plus the standing charge'));
     f.appendChild(fig('Battery', 'var(--batt)', num(soc) ? fmt(soc) : '–', '%', num(T.socStartPct) ? 'Started the day at ' + fmt(T.socStartPct) + '%' : null));
     var hd = $('homeDay'); if (S.day && S.day.pvKw) dayFlow(hd, S.day, { compact: true }); else clear(hd).appendChild(el('div', { class: 'muted small' }, 'Loading today…'));
     renderAhead(D);
@@ -604,7 +604,7 @@
     var cut = function (arr) { return arr.map(function (v, i) { return i <= last ? v : null; }); };
     var D = {
       pv: cut(pad48(P.pvKw)), load: cut(pad48(P.loadKw)),
-      grid: cut(pad48([]).map(function (_, i) { var a = at(P.importKwh, i), b = at(P.exportKwh, i); return a === null && b === null ? null : ((a || 0) - (b || 0)) * 2; })),
+      grid: cut(pad48([]).map(function (_, i) { var a = at(P.importKwh, i), b = at(P.exportKwh, i); return a === null && b === null ? null : ((a || 0) - (b || 0)) * 2 + (at(P.carKw, i) || 0); })),   // + the car: it is outside the inverter's grid clamp
       batt: cut(pad48([]).map(function (_, i) { var a = at(P.chargeKwh, i), b = at(P.dischargeKwh, i); return a === null && b === null ? null : ((a || 0) - (b || 0)) * 2; })),
       car: cut(pad48(P.carKw)), heat: plugKw(/heater/i) && cut(plugKw(/heater/i)), dish: plugKw(/dish/i) && cut(plugKw(/dish/i)),
       soc: (P.paths && P.paths.actual) || []
@@ -661,7 +661,7 @@
         clear(tipEl); tipEl.appendChild(el('b', null, hhmm(P.startMs + i * 1800e3) + '–' + hhmm(P.startMs + (i + 1) * 1800e3)));
         var line = function (t) { tipEl.appendChild(el('div', null, t)); };
         if (num(D.pv[i])) line('Solar ' + fmt(D.pv[i], 2) + ' kW'); if (num(D.load[i])) line('House ' + fmt(D.load[i], 2) + ' kW');
-        if (num(D.grid[i])) line(D.grid[i] >= 0 ? 'Buying ' + fmt(D.grid[i], 2) + ' kW' : 'Selling ' + fmt(-D.grid[i], 2) + ' kW');
+        if (num(D.grid[i])) line((D.grid[i] >= 0 ? 'Buying ' + fmt(D.grid[i], 2) + ' kW' : 'Selling ' + fmt(-D.grid[i], 2) + ' kW') + (num(D.car[i]) && D.car[i] > 0.05 && D.grid[i] >= 0 ? ' (car ' + fmt(D.car[i], 1) + ' of it)' : ''));
         if (num(D.batt[i])) line((D.batt[i] >= 0 ? 'Battery charging ' : 'Battery giving ') + fmt(Math.abs(D.batt[i]), 2) + ' kW' + (num(D.soc[i + 1]) ? ', ' + fmt(D.soc[i + 1]) + '%' : ''));
         if (num(D.car[i]) && D.car[i] > 0.05) line('Car ' + fmt(D.car[i], 1) + ' kW');
         if (D.heat && num(D.heat[i]) && D.heat[i] > 0.02) line('Heater ' + fmt(D.heat[i], 2) + ' kW');
@@ -720,7 +720,7 @@
     var figs = el('div', { class: 'figs' });
     figs.appendChild(fig('Solar made', 'var(--sun)', fmt(T.pvKwh, 1), 'kWh', null));
     figs.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', null));
-    figs.appendChild(fig('Bought', 'var(--grid)', fmt(T.importKwh, 1), 'kWh', num(T.importCheapKwh) ? fmt(T.importCheapKwh, 1) + ' kWh of it at the cheap rate' : null));
+    figs.appendChild(fig('Bought', 'var(--grid)', fmt(T.importKwh, 1), 'kWh', [num(T.importCheapKwh) ? fmt(T.importCheapKwh, 1) + ' kWh of it at the cheap rate' : '', num(T.carKwh) && T.carKwh > 0.1 ? 'plus ' + fmt(T.carKwh, 1) + ' kWh for the car' : ''].filter(Boolean).join(', ') || null));
     figs.appendChild(fig('Sold', 'var(--exp)', fmt(T.exportKwh, 1), 'kWh', num(T.exportP) && T.exportP > 0 ? 'Earned ' + gbp(T.exportP, true) : null));
     body.appendChild(figs);
     var pf = el('div', { class: 'panel', style: 'margin-top:10px' }); body.appendChild(pf); dayFlow(pf, P, {});
