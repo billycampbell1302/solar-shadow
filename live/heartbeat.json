@@ -1,1 +1,1 @@
-{"t":1797165660940,"at":"2026-12-13T12:41:00.940Z","build":"485","fails":0,"lastReading":"2026-12-13T12:40:49.309Z","readingAgeMin":1,"alertEmailSet":true,"heater":{"block":"Day off: frost protection only","want":12,"state":"holding"}}
+{"t":1797167561558,"at":"2026-12-13T13:12:41.558Z","build":"485","fails":0,"lastReading":"2026-12-13T13:10:51.946Z","readingAgeMin":2,"alertEmailSet":true,"heater":{"block":"Day off: frost protection only","want":12,"state":"holding"}}
