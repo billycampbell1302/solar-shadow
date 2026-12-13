@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '9c832fe5a6', u = new URL(location.href);
+    var id = 'a526421a5d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -734,12 +734,13 @@
     });
     host.appendChild(togs);
     var box = el('div', { class: 'chart' }); host.appendChild(box);
+    var sbox = el('div', { class: 'chart', style: 'margin-top:4px' }); host.appendChild(sbox);
     var pbox = el('div', { class: 'chart', style: 'margin-top:6px' }); host.appendChild(pbox);
     host.appendChild(el('div', { class: 'legend' }, el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--batt) 22%, transparent)' }), 'Cheap rate'),
       (P.axle || []).length ? el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--car) 25%, transparent)' }), 'Grid event (Axle)') : null,
       el('span', null, el('i', { style: 'background:var(--grid)' }), 'Buy price'), el('span', null, el('i', { style: 'background:var(--exp)' }), 'Sell price'), el('span', null, el('i', { style: 'background:var(--exp);height:5px' }), 'When we sold')));
     function draw() {
-      clear(box); clear(pbox);
+      clear(box); clear(pbox); clear(sbox);
       var W = Math.max(320, Math.round(box.clientWidth || 680)), H = o.compact ? 220 : 280, L = 40, R = 36, Tp = 12, B = 22, x = function (i) { return L + (W - L - R) * i / n; };
       var vals = []; shown.forEach(function (d) { if (d.right || !vis(d.k)) return; D[d.k].forEach(function (v) { if (num(v)) vals.push(v); }); });
       var ymax = niceMax(Math.max.apply(null, vals.concat([0.5]))), ymin = Math.min.apply(null, vals.concat([0])); ymin = ymin < 0 ? -niceMax(-ymin) : 0;
@@ -764,16 +765,6 @@
           seg.forEach(function (sg) { if (!sg) return; var xs = sg.match(/M([\d.]+)/)[1], xe = sg.match(/([\d.]+) [\d.]+$/)[1]; svg.appendChild(sv('path', { d: sg + 'L' + xe + ' ' + y(0) + 'L' + xs + ' ' + y(0) + 'Z', fill: col, 'fill-opacity': d.fillOp || 0.2 })); }); }
         svg.appendChild(sv('path', { d: path, fill: 'none', stroke: col, 'stroke-width': d.k === 'load' ? 1.8 : 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
       });
-      // selling, said in words on the chart: each block of selling gets its kWh and what it earned
-      if (vis('sold') && D.sold) {
-        var blocks = [], cur = null;
-        D.sold.forEach(function (v, i) { if (num(v) && v < -0.1) { if (!cur) { cur = { a: i, b: i, kwh: 0, p: 0, min: 0 }; blocks.push(cur); } cur.b = i; cur.kwh += -v / 2; cur.min = Math.min(cur.min, v); var ep = at(P.expP, i); if (num(ep)) cur.p += -v / 2 * ep; } else cur = null; });
-        blocks.filter(function (b) { return b.kwh >= 0.4; }).sort(function (p, q) { return q.kwh - p.kwh; }).slice(0, 2).forEach(function (b) {
-          var cx = Math.max(L + 40, Math.min(W - R - 40, (x(b.a) + x(b.b + 1)) / 2)), cy = Math.min(H - B - 4, y(b.min) + 13);
-          if (y(b.min) + 13 > H - B - 4) cy = y(0) - 6;
-          svg.appendChild(sv('text', { x: cx, y: cy, class: 'ax', 'text-anchor': 'middle', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold ' + fmt(b.kwh, 1) + ' kWh' + (b.p > 0.5 ? ' · ' + gbp(b.p) : '')]));
-        });
-      }
       // crosshair and the numbers at that half hour
       var cross = sv('line', { y1: Tp, y2: H - B, stroke: css('--ink3'), 'stroke-width': 1, visibility: 'hidden' }); svg.appendChild(cross);
       var hit = sv('rect', { x: L, y: Tp, width: W - L - R, height: H - Tp - B, fill: 'transparent' }); svg.appendChild(hit);
@@ -795,6 +786,18 @@
       function off() { cross.setAttribute('visibility', 'hidden'); tipEl.style.display = 'none'; }
       hit.addEventListener('mousemove', tip); hit.addEventListener('touchstart', tip, { passive: true }); hit.addEventListener('touchmove', tip, { passive: true }); hit.addEventListener('mouseleave', off); hit.addEventListener('touchend', function () { setTimeout(off, 1500); });
       box.appendChild(svg);
+      // a lane of its own for selling, on its own scale, so even a small sale shows up next to a big car charge
+      clear(sbox); var sold = (D.sold || []).map(function (v) { return num(v) && v < -0.05 ? -v : 0; }), smax = Math.max.apply(null, sold.concat([0]));
+      if (vis('sold') && smax > 0) {
+        var SH = 52, base = SH - 6, top = 18, kwh = 0, pp = 0, first = -1, lastS = -1;
+        var ls = sv('svg', { viewBox: '0 0 ' + W + ' ' + SH, role: 'img', 'aria-label': 'When power was sold to the grid' });
+        ls.appendChild(sv('line', { x1: L, x2: W - R, y1: base, y2: base, class: 'gl' }));
+        sold.forEach(function (v, i) { if (!v) return; kwh += v / 2; var ep = at(P.expP, i); if (num(ep)) pp += v / 2 * ep; if (first < 0) first = i; lastS = i;
+          var h = Math.max(3, (base - top) * v / smax); ls.appendChild(sv('rect', { x: x(i) + 0.5, y: base - h, width: Math.max(1, x(i + 1) - x(i) - 1), height: h, rx: 1.5, fill: css('--exp') })); });
+        ls.appendChild(sv('text', { x: L - 6, y: base - 2, class: 'ax', 'text-anchor': 'end' }, ['Sold']));
+        ls.appendChild(sv('text', { x: L, y: 12, class: 'ax', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold ' + fmt(kwh, 1) + ' kWh' + (pp > 0.5 ? ' for ' + gbp(pp) : '') + ' · ' + hhmm(P.startMs + first * 1800e3) + '–' + hhmm(P.startMs + (lastS + 1) * 1800e3) + ' · up to ' + fmt(smax, 1) + ' kW']));
+        sbox.appendChild(ls);
+      }
       // prices underneath, on the same time axis
       if (P.impP && P.impP.length) {
         var PH = 64, pmax = niceMax(Math.max.apply(null, P.impP.concat(P.expP || []).filter(num).concat([10]))), py = function (v) { return 6 + (PH - 18) * (1 - v / pmax); };
