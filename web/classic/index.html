@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'f9b11e6e08', u = new URL(location.href);
+    var id = 'feb3e5d274', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -75,6 +75,8 @@
   .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
   .legend i.box { height:10px; width:10px; border-radius:2px; }
   .chart { position:relative; width:100%; }
+  /* charts: a long press shows the values, it must not select text or open the iPhone menu */
+  .chart, .chart * { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
   .chart svg { display:block; width:100%; overflow:visible; }
   .tip { position:absolute; pointer-events:none; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 9px; font-size:12.5px; box-shadow:0 2px 10px rgba(0,0,0,.12); z-index:5; display:none; min-width:150px; }
   .tip .t { color:var(--muted); font-size:12px; margin-bottom:2px; }
