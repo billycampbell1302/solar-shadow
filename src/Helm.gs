@@ -171,7 +171,7 @@ function getHelm(key) {
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p) }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
-  return { generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan,
+  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
 }
 

@@ -1856,3 +1856,19 @@ if (process.env.PERF) (function () {
   assert.strictEqual(led[0].date, '2027-07-01', 'summer midnight hour goes to the UK day');
   console.log('ok  solar ranges kept before each day; zappi hours on UK days');
 })();
+
+// ---- Ask Helm: free Gemini or paid Anthropic, hidden with no key (13 Dec 2026) ----
+(function () {
+  const P = o => k => o[k] || '';
+  assert.strictEqual(ctx.askProvider_(P({})), null, 'no key: Ask Helm hidden');
+  assert.strictEqual(ctx.askProvider_(P({ GEMINI_API_KEY: 'g' })), 'gemini');
+  assert.strictEqual(ctx.askProvider_(P({ ANTHROPIC_API_KEY: 'a' })), 'anthropic');
+  assert.strictEqual(ctx.askProvider_(P({ GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a' })), 'gemini', 'free first');
+  assert.strictEqual(ctx.askProvider_(P({ GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a', ASK_PROVIDER: 'anthropic' })), 'anthropic');
+  assert.strictEqual(ctx.askProvider_(P({ GEMINI_API_KEY: 'g', ASK_PROVIDER: 'anthropic' })), 'gemini', 'chosen one has no key: use the other');
+  const b = ctx.askGeminiBody_('Why?', '{"a":1}');
+  assert.ok(b.system_instruction.parts[0].text.indexOf('cannot change anything') > 0 && b.contents[0].parts[0].text.indexOf('Question: Why?') > 0);
+  assert.strictEqual(ctx.askGeminiText_({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: ' Hi ' }] } }] }), 'Hi');
+  assert.strictEqual(ctx.askGeminiText_({}), '');
+  console.log('ok  Ask Helm: provider choice, Gemini body and answer');
+})();

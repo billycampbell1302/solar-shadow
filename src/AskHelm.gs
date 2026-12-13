@@ -32,6 +32,32 @@ function askBody_(model, question, snapshot) {
     messages: [{ role: 'user', content: 'Snapshot of the app\'s data (JSON):\n' + snapshot + '\n\nQuestion: ' + String(question).slice(0, 1000) }] };
 }
 
+/** Pure: the request body for Google's Gemini API (generateContent). */
+function askGeminiBody_(question, snapshot) {
+  return { system_instruction: { parts: [{ text: ASK_SYSTEM }] },
+    contents: [{ role: 'user', parts: [{ text: 'Snapshot of the app\'s data (JSON):\n' + snapshot + '\n\nQuestion: ' + String(question).slice(0, 1000) }] }],
+    generationConfig: { maxOutputTokens: 1200, temperature: 0.3 } };
+}
+
+/** Pure: the answer text from a Gemini reply. */
+function askGeminiText_(j) {
+  var c = j && j.candidates && j.candidates[0], parts = (c && c.content && c.content.parts) || [];
+  return parts.filter(function (x) { return typeof x.text === 'string' && !x.thought; }).map(function (x) { return x.text; }).join('\n').trim();
+}
+
+/**
+ * Which AI answers Ask Helm: ASK_PROVIDER (gemini or anthropic) if that key is saved, otherwise whichever key is saved,
+ * Gemini first (free tier). Null when no key is saved, and then the app hides Ask Helm.
+ */
+function askProvider_(get) {
+  get = get || function (k) { return prop_(k); };
+  var g = !!get('GEMINI_API_KEY'), a = !!get('ANTHROPIC_API_KEY'), want = String(get('ASK_PROVIDER') || '').toLowerCase();
+  if (want === 'anthropic' && a) return 'anthropic';
+  if (want === 'gemini' && g) return 'gemini';
+  return g ? 'gemini' : a ? 'anthropic' : null;
+}
+var ASK_GEMINI_MODEL_DEFAULT = 'gemini-flash-latest';
+
 /** Pure: the answer text from an Anthropic Messages API reply. */
 function askText_(j) {
   return ((j && j.content) || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('\n').trim();
@@ -64,15 +90,24 @@ function askSnapshot_(nowMs) {
 function askHelm(key, question) {
   requireOwner_();
   var q = String(question || '').trim(); if (!q) throw new Error('Type a question');
-  var apiKey = prop_('ANTHROPIC_API_KEY'); if (!apiKey) throw new Error('Ask Helm needs an Anthropic API key: Settings, Ask Helm');
+  var provider = askProvider_(); if (!provider) throw new Error('Ask Helm needs an AI key: Settings, Ask Helm');
   var props = PropertiesService.getScriptProperties(), nowMs = new Date().getTime(), today = localDate_(nowMs);
   var use = parseJson_(props.getProperty('ASK_USE'), { date: today, n: 0 }); if (use.date !== today) use = { date: today, n: 0 };
   var max = Number(prop_('ASK_DAILY_MAX', '30')) || 30; if (use.n >= max) throw new Error('Ask Helm has reached today\'s limit of ' + max + ' questions');
-  var model = prop_('ASK_MODEL', ASK_MODEL_DEFAULT) || ASK_MODEL_DEFAULT;
-  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
-    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(askBody_(model, q, askSnapshot_(nowMs))) });
+  var model, res, snap = askSnapshot_(nowMs);
+  if (provider === 'gemini') {
+    model = prop_('GEMINI_MODEL', ASK_GEMINI_MODEL_DEFAULT) || ASK_GEMINI_MODEL_DEFAULT;
+    res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
+      headers: { 'x-goog-api-key': prop_('GEMINI_API_KEY') }, payload: JSON.stringify(askGeminiBody_(q, snap)) });
+  } else {
+    model = prop_('ASK_MODEL', ASK_MODEL_DEFAULT) || ASK_MODEL_DEFAULT;
+    res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
+      headers: { 'x-api-key': prop_('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(askBody_(model, q, snap)) });
+  }
   use.n++; props.setProperty('ASK_USE', JSON.stringify(use));
   var code = res.getResponseCode(), j = parseJson_(res.getContentText(), {});
+  if (code === 429) throw new Error('The ' + (provider === 'gemini' ? 'free Gemini' : 'Anthropic') + ' limit has been reached for now. Try again in a minute' + (provider === 'gemini' ? ' (or tomorrow if the daily free allowance is used up)' : '') + '.');
   if (code !== 200) throw new Error('Ask Helm could not get an answer (HTTP ' + code + (j && j.error && j.error.message ? ': ' + String(j.error.message).slice(0, 120) : '') + ')');
-  return { answer: askText_(j) || '(no answer)', model: model, usedToday: use.n, max: max };
+  var text = provider === 'gemini' ? askGeminiText_(j) : askText_(j);
+  return { answer: text || '(no answer)', model: model, provider: provider, usedToday: use.n, max: max };
 }

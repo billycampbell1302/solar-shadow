@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'e9080a9391', u = new URL(location.href);
+    var id = '9c832fe5a6', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -152,6 +152,25 @@
   .btn.ghost { background: var(--sunk); color: var(--ink); }
   .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
   .btn:disabled { opacity: .5; cursor: default; }
+  .setsearch { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  details.sg { border-top: 1px solid var(--line); } details.sg:first-child { border-top: 0; }
+  details.sg > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 0; cursor: pointer; font-weight: 600; }
+  details.sg > summary::-webkit-details-marker { display: none; }
+  details.sg > summary .st { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+  details.sg > summary .st.on { color: var(--good); }
+  details.sg > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: 0 4px 4px 2px; transition: transform .15s; flex: none; }
+  details.sg[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
+  details.sg[open] { padding-bottom: 8px; }
+  .fld { padding: 12px 0; border-top: 1px dashed var(--line); }
+  .fld .lb { display: flex; align-items: center; gap: 10px; } .fld .lb b { flex: 1; font-weight: 600; font-size: 14.5px; }
+  .fld .hp { font-size: 12.5px; color: var(--ink2); margin-top: 3px; line-height: 1.4; }
+  .fld .in { display: flex; gap: 8px; margin-top: 8px; }
+  .fld input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); }
+  .fld .ok { font-size: 12.5px; color: var(--good); margin-top: 5px; } .fld .ok:empty { display: none; } .fld .ok.bad { color: var(--bad); }
+  .tag { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--sunk); color: var(--ink2); white-space: nowrap; }
+  .tag.on { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 4px; align-items: center; }
+  pre.out { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: var(--sunk); padding: 10px; border-radius: 10px; margin: 8px 0 0; max-height: 320px; overflow: auto; }
   .switch { position: relative; width: 50px; height: 30px; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; flex: none; transition: background .15s; }
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
   .switch[aria-checked="true"] { background: var(--batt); }
@@ -254,7 +273,8 @@
   <header class="top">
     <h1 id="title">Home energy</h1>
     <div class="stamp"><span id="stampDot" class="dot" aria-hidden="true"></span><span id="stamp">Loading…</span>
-      <button class="iconbtn" id="sysBtn" type="button" aria-label="System health and settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></button>
+      <button class="iconbtn" id="sysBtn" type="button" aria-label="System health"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></button>
+      <button class="iconbtn" id="setBtn" type="button" aria-label="Settings" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button class="iconbtn" id="refresh" type="button" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
   </header>
 
@@ -287,6 +307,7 @@
 
   <!-- SYSTEM -->
   <main id="s-system" class="screen" aria-label="System"><div id="syBody"></div></main>
+  <main id="s-settings" class="screen" aria-label="Settings"><div id="stBody"></div></main>
 
   <!-- HELM -->
   <main id="s-helm" class="screen" aria-label="Helm"><div class="bar" id="hmBar"></div><div id="hmBody"></div></main>
@@ -362,7 +383,7 @@
   // ------------------------------------------------------------ state
   var S = { dash: null, day: null, cars: null, sh: null, appl: null, helm: null, health: null, tariffs: null, dayCache: {}, en: { view: 'day', date: null, off: 0 }, mn: '30', at: 0 };
   var screen = 'home';
-  var SCREENS = ['home', 'energy', 'money', 'helm', 'devices', 'system'];
+  var SCREENS = ['home', 'energy', 'money', 'helm', 'devices', 'system', 'settings'];
 
   // ------------------------------------------------------------ the selected day: one date for Home, Energy's day view and Helm (13 Dec 2026)
   S.sel = null;   // null = today
@@ -396,7 +417,7 @@
     screen = name;
     SCREENS.forEach(function (s) { $('s-' + s).classList.toggle('on', s === name); });
     Array.prototype.forEach.call($('tabs').children, function (b) { if (b.dataset.s === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    $('title').textContent = { home: 'Home energy', energy: 'Energy', money: 'Money', helm: 'Helm', devices: 'Devices', system: 'System' }[name];
+    $('title').textContent = { home: 'Home energy', energy: 'Energy', money: 'Money', helm: 'Helm', devices: 'Devices', system: 'System', settings: 'Settings' }[name];
     if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
     render();
@@ -435,6 +456,7 @@
       else if (screen === 'money') renderMoney();
       else if (screen === 'devices') renderDevices();
       else if (screen === 'system') renderSystem();
+      else if (screen === 'settings') renderSettings();
       else if (screen === 'helm') renderHelm();
     } catch (e) { console.error(e); var s = $('s-' + screen); s.appendChild(el('div', { class: 'msg err' }, 'Something went wrong showing this: ' + (e && e.message ? e.message : e))); }
   }
@@ -1051,8 +1073,9 @@
     // the rest
     var more = el('section', { class: 'sect' }, el('h2', null, 'More'));
     var mp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' });
+    if (owner()) mp.appendChild(el('button', { type: 'button', class: 'row', style: 'width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;cursor:pointer', onclick: function () { show('settings'); } }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Settings'), el('div', { class: 'd' }, 'Keys, connections, plan assumptions, sharing'))));
     var classic = window.__STATIC__ ? 'classic/' : '?ui=classic' + (key() ? '&k=' + encodeURIComponent(key()) : '');
-    mp.appendChild(el('a', { href: classic, class: 'row', style: 'text-decoration:none;color:inherit' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Classic app and settings'), el('div', { class: 'd' }, 'The previous app: settings and setup, the full tariff comparison, solar model detail and summerhouse days off.')), el('div', { class: 'v' }, '›')));
+    mp.appendChild(el('a', { href: classic, class: 'row', style: 'text-decoration:none;color:inherit' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Classic app'), el('div', { class: 'd' }, 'The previous app: settings and setup, the full tariff comparison, solar model detail and summerhouse days off.')), el('div', { class: 'v' }, '›')));
     more.appendChild(mp);
     body.appendChild(more);
   }
@@ -1159,7 +1182,7 @@
     // 5. the detail, folded
     if (M && M.sections) { var fs = el('section', { class: 'sect' }, el('h2', null, 'More about Helm')); helmFolded(fs, M.sections, /^Day by day/); body.appendChild(fs); }
     // 6. Ask Helm (owner only; advice only)
-    if (owner()) {
+    if (owner() && M && M.askReady) {
       var as = el('section', { class: 'sect' }, el('h2', null, 'Ask Helm')), ap = el('div', { class: 'panel' }); as.appendChild(ap);
       var ta = el('textarea', { rows: '2', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line, rgba(127,127,127,.3));background:var(--card);color:var(--ink)', placeholder: 'e.g. Why would Helm sell at 4pm today?' });
       var ans = el('div', { style: 'white-space:pre-wrap;margin-top:10px' }, S.askAns || '');
@@ -1167,15 +1190,153 @@
         var q = ta.value.trim(); if (!q) return; btn.disabled = true; ans.textContent = 'Thinking…';
         gs('askHelm', [key(), q], function (r) { btn.disabled = false; S.askAns = r.answer + '\n\n(' + r.usedToday + ' of ' + r.max + ' questions today)'; ans.textContent = S.askAns; }, function (m) { btn.disabled = false; ans.textContent = m; }, { fresh: true });
       } }, 'Ask');
-      ap.appendChild(el('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Questions about the app\'s own data, answered by Claude. Advice only: it cannot change anything.'));
+      ap.appendChild(el('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Questions about the app\'s own data, answered by AI. Advice only: it cannot change anything.'));
       ap.appendChild(ta); ap.appendChild(btn); ap.appendChild(ans); body.appendChild(as);
     }
+  }
+
+  // ------------------------------------------------------------ SETTINGS (owner only, 13 Dec 2026)
+  // One clean page for every setting, grouped by what it is for; each service's tools sit with its settings.
+  // Secrets are write-only: the server never sends them back, the page only shows "Saved".
+  var SET_CATS = [
+    { t: 'Connections', d: 'The services the app reads from. All of them are read only.', re: /^(Solis|Octopus|Tessie|Zappi|Axle|Solcast|Tapo|Washing)/ },
+    { t: 'Ask Helm (AI)', d: 'Questions about the app\'s data, answered by AI. Advice only: it cannot change anything. Hidden on the Helm tab until a key is saved.', re: /^Ask Helm/ },
+    { t: 'Helm and the plan', d: 'What the plan and the scores assume. None of this changes the inverter.', re: /^(Plan assumptions|Solar forecast engine|Daily log|Tariff)/ },
+    { t: 'Cars', d: 'The charging advisor. It never talks to a car or the charger.', re: /^Electric cars/ },
+    { t: 'Summerhouse', d: 'The heater and the desk and TV plugs.', re: /^Summerhouse/ },
+    { t: 'Emails and backups', d: '', re: /./ }
+  ];
+  var SET_TOOLS = [[/^Solis/, ['testSolis', 'tick', 'solisFields', 'solisHistoryLoad']], [/^Octopus/, ['octopusDaysLoad', 'octopusExportLoad', 'checkRates']], [/^Axle/, ['axleTest']], [/^Tessie/, ['tessieNow']], [/^Zappi/, ['zappiNow']],
+    [/^Solcast/, ['solcastFetch']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
+    [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']]];
+  var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
+  function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }
+  function renderSettings() {
+    var body = clear($('stBody'));
+    if (!owner()) { body.appendChild(el('div', { class: 'panel' }, 'Settings are only on Billy\'s link.')); return; }
+    if (!S.setup) { body.appendChild(el('div', { class: 'msg' }, 'Loading settings…')); gs('getSetup', [], function (r) { S.setup = r; if (screen === 'settings') renderSettings(); }, function (m) { S.setup = null; clear(body).appendChild(el('div', { class: 'msg err' }, 'Could not load the settings: ' + m)); }, { fresh: true }); return; }
+    var st = S.setup, open = S.setOpen = S.setOpen || {}, q = (S.setQ || '').toLowerCase().trim();
+    var search = el('input', { class: 'setsearch', type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', autocomplete: 'off' }); search.value = S.setQ || '';
+    search.addEventListener('input', function () { S.setQ = search.value; var pos = search.selectionStart; renderSettings(); var s2 = $('stBody').querySelector('.setsearch'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (e) {} } });
+    body.appendChild(search);
+    body.appendChild(el('div', { class: 'tiny muted', style: 'margin:8px 2px 0' }, 'The app only reads from the inverter: nothing here can change the battery, its reserve or its limits.'));
+    var groups = {}, order = [];
+    st.items.forEach(function (i) { if (!groups[i.group]) { groups[i.group] = []; order.push(i.group); } groups[i.group].push(i); });
+    var actBy = {}; (st.actions || []).forEach(function (a) { actBy[a.name] = a; });
+    var match = function (i) { return !q || (i.label + ' ' + (i.help || '') + ' ' + i.group).toLowerCase().indexOf(q) >= 0; };
+    var catOf = function (g) { for (var c = 0; c < SET_CATS.length; c++) if (SET_CATS[c].re.test(g)) return c; return SET_CATS.length - 1; };
+    var found = 0;
+    SET_CATS.forEach(function (cat, ci) {
+      var gs2 = order.filter(function (g) { return catOf(g) === ci && groups[g].some(match); }); if (!gs2.length) return;
+      var sec = el('section', { class: 'sect' }, el('h2', null, cat.t)); if (cat.d) sec.appendChild(el('div', { class: 'small muted', style: 'margin:-4px 2px 10px' }, cat.d));
+      var p = el('div', { class: 'panel', style: 'padding-top:2px;padding-bottom:2px' }); sec.appendChild(p);
+      gs2.forEach(function (g) {
+        var items = groups[g].filter(match); found += items.length;
+        var all = groups[g], nOn = all.filter(function (i) { return i.toggle ? i.value === 'true' : i.isSet; }).length;
+        var stTxt = nOn === 0 ? (ci === 0 ? 'Not set up' : 'Defaults') : nOn === all.length ? (ci === 0 ? 'Connected' : 'All set') : nOn + ' of ' + all.length + ' set';
+        if (ci === 1) { var aiOn = all.some(function (i) { return /_API_KEY$/.test(i.name) && i.isSet; }); stTxt = aiOn ? 'On' : 'Off (no key yet)'; nOn = aiOn ? all.length : 0; }
+        var det = el('details', { class: 'sg' }), sm = el('summary', null, el('span', null, setGroupName(g)), el('span', { class: 'st' + (nOn === all.length || (ci === 0 && nOn > 0 && nOn >= Math.min(2, all.length)) ? ' on' : '') }, stTxt));
+        det.appendChild(sm); if (open[g] || q) det.open = true;
+        det.addEventListener('toggle', function () { open[g] = det.open; });
+        items.forEach(function (i) { det.appendChild(setField(i)); });
+        var tl = SET_TOOLS.filter(function (t) { return t[0].test(g); }).map(function (t) { return t[1]; })[0];
+        if (tl && !q) { var acts = tl.map(function (n) { return actBy[n]; }).filter(Boolean); if (acts.length) det.appendChild(setTools(acts, g)); }
+        p.appendChild(det);
+      });
+      body.appendChild(sec);
+    });
+    if (q && !found) body.appendChild(el('div', { class: 'panel', style: 'margin-top:14px' }, 'No setting matches "' + S.setQ + '".'));
+    if (q) return;
+    // sharing: Dad's view-only link
+    var sh = el('section', { class: 'sect' }, el('h2', null, 'Sharing')), sp = el('div', { class: 'panel' }); sh.appendChild(sp);
+    var lo = el('div', { class: 'small', style: 'margin-top:8px' });
+    sp.appendChild(el('div', { class: 'row', style: 'border:0;padding-top:0' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Dad\'s view-only link'), el('div', { class: 'd' }, st.viewLinkSet ? 'A link exists. Anyone with it can see every tab except Settings. Making a new one stops the old one.' : 'No link yet. It lets Dad see the app without Settings.'))));
+    sp.appendChild(el('div', { class: 'tools', style: 'padding-top:0' },
+      el('button', { type: 'button', class: 'btn sm', onclick: function () { lo.textContent = 'Making…'; gs('createViewLink', [], function (r) { S.setup.viewLinkSet = true; clear(lo); lo.appendChild(copyBox(r.url)); }, function (m) { lo.textContent = 'Could not make it: ' + m; }, { fresh: true }); } }, st.viewLinkSet ? 'Make a new link' : 'Make the link'),
+      st.viewLinkSet ? el('button', { type: 'button', class: 'btn sm ghost', onclick: function () { gs('removeViewLink', [], function () { S.setup.viewLinkSet = false; lo.textContent = 'Link removed. Nobody else can open the app now.'; }, function (m) { lo.textContent = 'Could not remove it: ' + m; }, { fresh: true }); } }, 'Remove the link') : null));
+    sp.appendChild(lo); body.appendChild(sh);
+    // maintenance: the schedule, recent problems, tools that are not about one service
+    var mt = el('section', { class: 'sect' }, el('h2', null, 'Maintenance')), mp = el('div', { class: 'panel' }); mt.appendChild(mp);
+    var trOk = st.triggers >= st.triggersExpected;
+    mp.appendChild(status(trOk ? 'ok' : 'warn', 'Schedule', st.triggers + ' of ' + st.triggersExpected + ' timers running' + (trOk ? '' : ': press Start the schedule')));
+    mp.appendChild(status(st.lastReadingMs && Date.now() - st.lastReadingMs < 30 * 60e3 ? 'ok' : 'warn', 'Last reading', st.lastReadingMs ? ago(st.lastReadingMs) : 'none yet'));
+    (st.recent || []).forEach(function (r) { mp.appendChild(status(r.recovered ? 'na' : r.level === 'ERROR' ? 'crit' : 'warn', hhmm(r.time) + (r.recovered ? ' (fixed since)' : ''), r.msg)); });
+    var ma = SET_MAINT.map(function (n) { return actBy[n]; }).filter(Boolean); if (ma.length) mp.appendChild(setTools(ma, '_maint'));
+    body.appendChild(mt);
+    // the fixed facts the app assumes
+    var C = st.config || {}, fx = el('section', { class: 'sect' }, el('h2', null, 'The system as the app knows it')), fp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' }); fx.appendChild(fp);
+    [['Tariff', C.tariff], ['Battery', num(C.capKwh) ? fmt(C.capKwh, 1) + ' kWh usable, charging up to ' + fmt(C.maxChargeKw, 1) + ' kW' : null], ['Export limit', num(C.exportLimitKw) ? fmt(C.exportLimitKw, 1) + ' kW' : null], ['Panels', (C.arrays || []).join(' · ')]]
+      .forEach(function (r) { if (r[1]) fp.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, r[0]), el('div', { class: 'd' }, r[1])))); });
+    fp.appendChild(el('div', { class: 'tiny muted', style: 'padding:8px 0' }, 'These are set in the code (Config), not here.'));
+    body.appendChild(fx);
+    var classic = window.__STATIC__ ? 'classic/' : '?ui=classic' + (key() ? '&k=' + encodeURIComponent(key()) : '');
+    body.appendChild(el('div', { class: 'small', style: 'margin:18px 2px 0' }, el('a', { href: classic }, 'Open the classic app')));
+  }
+  function ago(ms) { var m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+  function copyBox(text) {
+    var w = el('div', { style: 'margin-top:8px' }), inp = el('input', { type: 'text', readonly: 'readonly', class: 'setsearch', 'aria-label': 'Link' }); inp.value = text;
+    var b = el('button', { type: 'button', class: 'btn sm', style: 'margin-top:6px', onclick: function () { var done = function () { b.textContent = 'Copied'; }; if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () { inp.select(); }); else { inp.select(); try { document.execCommand('copy'); done(); } catch (e) {} } } }, 'Copy');
+    w.appendChild(inp); w.appendChild(b); return w;
+  }
+  function setSave(name, value, msgEl) {
+    msgEl.className = 'ok'; msgEl.textContent = 'Saving…';
+    gs('saveSetting', [name, value], function (r) { S.setup = r; (S.setMsg = S.setMsg || {})[name] = value === '' ? 'Removed' : 'Saved'; S.helm = null; renderSettings(); },
+      function (m) { msgEl.className = 'ok bad'; msgEl.textContent = m; }, { fresh: true });
+  }
+  function setField(i) {
+    var f = el('div', { class: 'fld' }), msg = el('div', { class: 'ok', role: 'status' }, (S.setMsg || {})[i.name] || '');
+    if (S.setMsg) delete S.setMsg[i.name];
+    var on = i.toggle ? i.value === 'true' : i.isSet;
+    if (i.toggle) {
+      var sw = el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': i.label, onclick: function () { sw.disabled = true; setSave(i.name, on ? 'false' : 'true', msg); } });
+      f.appendChild(el('div', { class: 'lb' }, el('b', null, i.label), sw));
+      f.appendChild(el('div', { class: 'hp' }, i.help || '')); f.appendChild(msg); return f;
+    }
+    f.appendChild(el('div', { class: 'lb' }, el('b', null, i.label), el('span', { class: 'tag' + (on ? ' on' : '') }, on ? (i.secret ? 'Saved' : 'Set') : 'Not set')));
+    f.appendChild(el('div', { class: 'hp' }, i.help || ''));
+    var inp = el('input', { type: i.secret ? 'password' : 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': i.label, placeholder: i.secret && on ? 'New value' : '' });
+    if (!i.secret) inp.value = i.value || '';
+    var save = el('button', { type: 'button', class: 'btn sm', disabled: 'disabled', onclick: function () { setSave(i.name, inp.value, msg); } }, 'Save');
+    inp.addEventListener('input', function () { save.disabled = inp.value.trim() === (i.secret ? '' : (i.value || '')); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !save.disabled) save.click(); });
+    var row = el('div', { class: 'in' }, inp, save);
+    if (on) row.appendChild(el('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'Remove ' + i.label, onclick: function () { setSave(i.name, '', msg); } }, 'Remove'));
+    f.appendChild(row); f.appendChild(msg); return f;
+  }
+  function setTools(acts, g) {
+    var w = el('div', { class: 'tools' }), out = el('div', { style: 'width:100%' });
+    acts.forEach(function (a) {
+      var b = el('button', { type: 'button', class: 'btn sm ghost', title: a.help, onclick: function () {
+        b.disabled = true; var old = b.textContent; b.textContent = 'Running…'; clear(out);
+        gs('runSetupAction', [a.name], function (r) {
+          b.disabled = false; b.textContent = old; out.appendChild(el('div', { style: 'font-weight:700;margin-top:6px' }, a.label + (r.ok ? ': done' : ': did not work')));
+          if (!r.ok) { out.appendChild(el('pre', { class: 'out' }, r.message)); return; }
+          var res = r.result;
+          if (a.name === 'testSolis' && res && res.inverters) {
+            out.appendChild(el('div', { class: 'small' }, res.inverters.length + ' inverter' + (res.inverters.length === 1 ? '' : 's') + ' found.'));
+            res.inverters.forEach(function (v) { out.appendChild(el('div', { class: 'tools', style: 'padding:4px 0' }, el('span', { class: 'small' }, v.sn + (v.station ? ' (' + v.station + ')' : '')), el('button', { type: 'button', class: 'btn sm', onclick: function () { setSave('SOLIS_INVERTER_SN', v.sn, el('div')); } }, 'Use this one'))); });
+            if (res.mapped) out.appendChild(el('pre', { class: 'out' }, Object.keys(res.mapped).map(function (k) { return k + ': ' + (res.mapped[k] === null || res.mapped[k] === undefined ? '(blank)' : res.mapped[k]); }).join('\n')));
+          } else if (a.name === 'plugPresenceLink' && typeof res === 'string') {
+            res.split('\n').forEach(function (line) { out.appendChild(/^https:\/\//.test(line) ? copyBox(line) : el('div', { class: 'small', style: 'margin-top:6px' }, line)); });
+          } else if (a.name === 'tuyaLoginStart' && typeof res === 'string' && /qrLogin\?token=/.test(res)) {
+            var parts = res.split('\n'), qt = parts[parts.length - 1], qd = el('div', { style: 'background:#fff;padding:12px;display:inline-block;margin-top:8px;border-radius:10px' });
+            out.appendChild(el('div', { class: 'small' }, parts.slice(0, -1).join(' '))); out.appendChild(qd);
+            var draw = function () { try { new QRCode(qd, { text: qt, width: 220, height: 220 }); } catch (e) { qd.remove(); out.appendChild(el('pre', { class: 'out' }, qt)); } };
+            if (window.QRCode) draw(); else { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; sc.onload = draw; sc.onerror = function () { qd.remove(); out.appendChild(el('pre', { class: 'out' }, qt)); }; document.head.appendChild(sc); }
+          } else out.appendChild(el('pre', { class: 'out' }, typeof res === 'string' ? res : JSON.stringify(res, null, 1)));
+          gs('getSetup', [], function (s2) { S.setup = s2; }, function () {}, { fresh: true });
+        }, function (m) { b.disabled = false; b.textContent = old; out.appendChild(el('pre', { class: 'out' }, m)); }, { fresh: true });
+      } }, a.label);
+      w.appendChild(b);
+    });
+    w.appendChild(out); return w;
   }
 
   // ------------------------------------------------------------ go
   window.addEventListener('hashchange', function () { var h = location.hash.slice(1); if (h !== screen && SCREENS.indexOf(h) >= 0) show(h); });
   var start = (location.hash || '').slice(1);
   $('sysBtn').addEventListener('click', function () { show('system'); });
+  if (owner()) { $('setBtn').hidden = false; $('setBtn').addEventListener('click', function () { show('settings'); }); }
   if (SCREENS.indexOf(start) >= 0) show(start); else render();
   boot(false);
   setInterval(function () { if (document.visibilityState === 'visible') boot(false); }, 5 * 60e3);

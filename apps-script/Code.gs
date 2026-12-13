@@ -2873,9 +2873,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '493';
-var BUILD_ID = '201c7d194c';
-var BUILD_TIME = '2026-12-13 16:20 UTC';
+var BUILD_NO = '494';
+var BUILD_ID = '6f028b2ccb';
+var BUILD_TIME = '2026-12-13 16:34 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4165,7 +4165,7 @@ function getHelm(key) {
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p) }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
-  return { generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan,
+  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
 }
 
@@ -10176,6 +10176,32 @@ function askBody_(model, question, snapshot) {
     messages: [{ role: 'user', content: 'Snapshot of the app\'s data (JSON):\n' + snapshot + '\n\nQuestion: ' + String(question).slice(0, 1000) }] };
 }
 
+/** Pure: the request body for Google's Gemini API (generateContent). */
+function askGeminiBody_(question, snapshot) {
+  return { system_instruction: { parts: [{ text: ASK_SYSTEM }] },
+    contents: [{ role: 'user', parts: [{ text: 'Snapshot of the app\'s data (JSON):\n' + snapshot + '\n\nQuestion: ' + String(question).slice(0, 1000) }] }],
+    generationConfig: { maxOutputTokens: 1200, temperature: 0.3 } };
+}
+
+/** Pure: the answer text from a Gemini reply. */
+function askGeminiText_(j) {
+  var c = j && j.candidates && j.candidates[0], parts = (c && c.content && c.content.parts) || [];
+  return parts.filter(function (x) { return typeof x.text === 'string' && !x.thought; }).map(function (x) { return x.text; }).join('\n').trim();
+}
+
+/**
+ * Which AI answers Ask Helm: ASK_PROVIDER (gemini or anthropic) if that key is saved, otherwise whichever key is saved,
+ * Gemini first (free tier). Null when no key is saved, and then the app hides Ask Helm.
+ */
+function askProvider_(get) {
+  get = get || function (k) { return prop_(k); };
+  var g = !!get('GEMINI_API_KEY'), a = !!get('ANTHROPIC_API_KEY'), want = String(get('ASK_PROVIDER') || '').toLowerCase();
+  if (want === 'anthropic' && a) return 'anthropic';
+  if (want === 'gemini' && g) return 'gemini';
+  return g ? 'gemini' : a ? 'anthropic' : null;
+}
+var ASK_GEMINI_MODEL_DEFAULT = 'gemini-flash-latest';
+
 /** Pure: the answer text from an Anthropic Messages API reply. */
 function askText_(j) {
   return ((j && j.content) || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('\n').trim();
@@ -10208,17 +10234,26 @@ function askSnapshot_(nowMs) {
 function askHelm(key, question) {
   requireOwner_();
   var q = String(question || '').trim(); if (!q) throw new Error('Type a question');
-  var apiKey = prop_('ANTHROPIC_API_KEY'); if (!apiKey) throw new Error('Ask Helm needs an Anthropic API key: Settings, Ask Helm');
+  var provider = askProvider_(); if (!provider) throw new Error('Ask Helm needs an AI key: Settings, Ask Helm');
   var props = PropertiesService.getScriptProperties(), nowMs = new Date().getTime(), today = localDate_(nowMs);
   var use = parseJson_(props.getProperty('ASK_USE'), { date: today, n: 0 }); if (use.date !== today) use = { date: today, n: 0 };
   var max = Number(prop_('ASK_DAILY_MAX', '30')) || 30; if (use.n >= max) throw new Error('Ask Helm has reached today\'s limit of ' + max + ' questions');
-  var model = prop_('ASK_MODEL', ASK_MODEL_DEFAULT) || ASK_MODEL_DEFAULT;
-  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
-    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(askBody_(model, q, askSnapshot_(nowMs))) });
+  var model, res, snap = askSnapshot_(nowMs);
+  if (provider === 'gemini') {
+    model = prop_('GEMINI_MODEL', ASK_GEMINI_MODEL_DEFAULT) || ASK_GEMINI_MODEL_DEFAULT;
+    res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
+      headers: { 'x-goog-api-key': prop_('GEMINI_API_KEY') }, payload: JSON.stringify(askGeminiBody_(q, snap)) });
+  } else {
+    model = prop_('ASK_MODEL', ASK_MODEL_DEFAULT) || ASK_MODEL_DEFAULT;
+    res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
+      headers: { 'x-api-key': prop_('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(askBody_(model, q, snap)) });
+  }
   use.n++; props.setProperty('ASK_USE', JSON.stringify(use));
   var code = res.getResponseCode(), j = parseJson_(res.getContentText(), {});
+  if (code === 429) throw new Error('The ' + (provider === 'gemini' ? 'free Gemini' : 'Anthropic') + ' limit has been reached for now. Try again in a minute' + (provider === 'gemini' ? ' (or tomorrow if the daily free allowance is used up)' : '') + '.');
   if (code !== 200) throw new Error('Ask Helm could not get an answer (HTTP ' + code + (j && j.error && j.error.message ? ': ' + String(j.error.message).slice(0, 120) : '') + ')');
-  return { answer: askText_(j) || '(no answer)', model: model, usedToday: use.n, max: max };
+  var text = provider === 'gemini' ? askGeminiText_(j) : askText_(j);
+  return { answer: text || '(no answer)', model: model, provider: provider, usedToday: use.n, max: max };
 }
 
 
@@ -10585,7 +10620,10 @@ var SETTINGS = [
   { name: 'OCTOPUS_EXPORT_MPAN', label: 'Export MPAN (optional)', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: 'Only if the app cannot find the export meter itself. 13 digits, on the Octopus account page under export.' },
   { name: 'OCTOPUS_EXPORT_SERIAL', label: 'Export meter serial (optional)', group: 'Octopus meter check (optional)', help: 'Usually the same as the meter serial above.' },
   { name: 'AXLE_TOKEN', label: 'Axle Energy token', group: 'Axle Energy grid events (optional)', secret: true, help: 'From the Axle portal, the Home Assistant section. The app only reads the event times with it; Axle runs the battery during an event, not this app. Treat it like a password.' },
-  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic API key (Ask Helm)', group: 'Ask Helm (questions about the app\'s data, optional)', secret: true, help: 'From console.anthropic.com, API keys. Billed per question by Anthropic, separately from any Claude subscription. Ask Helm only reads the app\'s data; it cannot change anything.' },
+  { name: 'GEMINI_API_KEY', label: 'Google Gemini API key (free)', group: 'Ask Helm (questions about the app\'s data, optional)', secret: true, help: 'Free: from aistudio.google.com, Get API key (no card needed). The free tier has a daily question allowance, and Google may use free-tier questions and answers to improve its products: the app sends readings, plans and scores, never keys, serials or addresses.' },
+  { name: 'GEMINI_MODEL', label: 'Gemini model', group: 'Ask Helm (questions about the app\'s data, optional)', pattern: '^gemini-[a-z0-9.-]+$', help: 'Default gemini-flash-latest (always the current free Flash model).' },
+  { name: 'ASK_PROVIDER', label: 'Which AI answers', group: 'Ask Helm (questions about the app\'s data, optional)', pattern: '^(gemini|anthropic)$', help: 'gemini or anthropic. Empty = whichever key is saved, Gemini first.' },
+  { name: 'ANTHROPIC_API_KEY', label: 'Anthropic API key (Ask Helm)', group: 'Ask Helm (questions about the app\'s data, optional)', secret: true, help: 'Optional, paid. From console.anthropic.com, API keys. Billed per question by Anthropic, separately from any Claude subscription. Ask Helm only reads the app\'s data; it cannot change anything.' },
   { name: 'ASK_MODEL', label: 'Ask Helm model', group: 'Ask Helm (questions about the app\'s data, optional)', pattern: '^claude-[a-z0-9.-]+$', help: 'Default claude-sonnet-5-5. claude-haiku-5-5 is cheaper, claude-opus-5-5 more thorough.' },
   { name: 'ASK_DAILY_MAX', label: 'Ask Helm questions a day', group: 'Ask Helm (questions about the app\'s data, optional)', pattern: '^[0-9]{1,3}$', help: 'Default 30.' },
   { name: 'TESSIE_TOKEN', label: 'Tessie access token', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'From dash.tessie.com, Settings, API. Reads only. Treat it like a password.' },
