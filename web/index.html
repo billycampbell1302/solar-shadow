@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '3e1c79583a', u = new URL(location.href);
+    var id = 'fd7680ddb0', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -142,6 +142,12 @@
   .stepper button { border: 0; background: var(--card); width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: 18px; line-height: 1; color: var(--ink); }
   .stepper button:disabled { opacity: .35; cursor: default; }
   .stepper .lab { min-width: 118px; text-align: center; font-weight: 700; }
+  .datepick { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 140px; font-weight: 700; }
+  .datepick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .tiles3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile3 { background: var(--sunk); border-radius: 12px; padding: 10px; } .tile3 .k { font-size: 12px; color: var(--ink2); } .tile3 .v { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  .daytbl { width: 100%; border-collapse: collapse; font-size: 14px; } .daytbl td, .daytbl th { padding: 8px 4px; text-align: right; border-bottom: 1px solid var(--line, rgba(127,127,127,.18)); }
+  .daytbl td:first-child, .daytbl th:first-child { text-align: left; } .daytbl tr.sel td { font-weight: 700; } .daytbl tbody tr { cursor: pointer; }
   .btn { border: 0; background: var(--ink); color: var(--card); padding: 10px 16px; border-radius: 11px; font-weight: 700; cursor: pointer; }
   .btn.ghost { background: var(--sunk); color: var(--ink); }
   .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
@@ -218,7 +224,8 @@
     .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .grid2 .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #s-home.on { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: "flow now" "flow today" "chart chart" "ahead glance"; gap: 0 28px; align-items: start; }
+    #s-home.on { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: "bar bar" "flow now" "flow today" "chart chart" "ahead glance"; gap: 0 28px; align-items: start; }
+    .a-bar { grid-area: bar; }
     .a-chart { grid-area: chart; } .a-flow { grid-area: flow; } .a-now { grid-area: now; } .a-today { grid-area: today; } .a-ahead { grid-area: ahead; } .a-glance { grid-area: glance; }
     .a-now .now { margin-top: 4px; font-size: 22px; }
     .a-today .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -247,17 +254,19 @@
   <header class="top">
     <h1 id="title">Home energy</h1>
     <div class="stamp"><span id="stampDot" class="dot" aria-hidden="true"></span><span id="stamp">Loading…</span>
+      <button class="iconbtn" id="sysBtn" type="button" aria-label="System health and settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></button>
       <button class="iconbtn" id="refresh" type="button" aria-label="Refresh"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
   </header>
 
   <!-- HOME -->
   <main id="s-home" class="screen on" aria-label="Home">
+    <div class="bar a-bar" id="homeBar"></div>
     <section class="flow a-flow" id="flow" aria-label="Where power is going now"><div id="flowSvg"></div></section>
     <div class="a-now"><p class="now" id="now" aria-live="polite"></p><div class="chips" id="nowChips"></div></div>
-    <section class="sect a-today"><h2>Today so far</h2><div class="figs" id="todayFigs"></div></section>
-    <section class="sect a-chart"><h2>Today, half hour by half hour</h2><div class="panel"><div id="homeDay"></div></div></section>
-    <section class="sect a-ahead"><h2>The next 24 hours</h2><div class="panel"><div id="ahead"></div></div></section>
-    <section class="sect a-glance"><h2>Around the house</h2><div class="dev" id="glance"></div></section>
+    <section class="sect a-today"><h2 id="hTodayH">Today so far</h2><div class="figs" id="todayFigs"></div></section>
+    <section class="sect a-chart"><h2 id="hChartH">Today, half hour by half hour</h2><div class="panel"><div id="homeDay"></div></div></section>
+    <section class="sect a-ahead"><h2 id="hAheadH">The next 24 hours</h2><div class="panel"><div id="ahead"></div></div></section>
+    <section class="sect a-glance"><h2 id="hGlanceH">Around the house</h2><div class="dev" id="glance"></div></section>
   </main>
 
   <!-- ENERGY -->
@@ -278,6 +287,9 @@
 
   <!-- SYSTEM -->
   <main id="s-system" class="screen" aria-label="System"><div id="syBody"></div></main>
+
+  <!-- HELM -->
+  <main id="s-helm" class="screen" aria-label="Helm"><div class="bar" id="hmBar"></div><div id="hmBody"></div></main>
 </div>
 
 <div class="tip" id="tip"></div>
@@ -287,7 +299,7 @@
   <button type="button" data-s="energy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Energy</button>
   <button type="button" data-s="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7.5A4 4 0 0 0 9 10v9M6 14h7M6 19h12"/></svg>Money</button>
   <button type="button" data-s="devices"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Devices</button>
-  <button type="button" data-s="system"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>System</button>
+  <button type="button" data-s="helm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.9 2.9M16.2 16.2l2.9 2.9M4.9 19.1l2.9-2.9M16.2 7.8l2.9-2.9"/></svg>Helm</button>
 </div></nav>
 
 <script>
@@ -350,13 +362,41 @@
   // ------------------------------------------------------------ state
   var S = { dash: null, day: null, cars: null, sh: null, appl: null, helm: null, health: null, tariffs: null, dayCache: {}, en: { view: 'day', date: null, off: 0 }, mn: '30', at: 0 };
   var screen = 'home';
+  var SCREENS = ['home', 'energy', 'money', 'helm', 'devices', 'system'];
+
+  // ------------------------------------------------------------ the selected day: one date for Home, Energy's day view and Helm (13 Dec 2026)
+  S.sel = null;   // null = today
+  function selDate() { return S.sel || localDate(Date.now()); }
+  function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400e3); }
+  function setSel(ds) { var today = localDate(Date.now()); if (!/^\d{4}-\d{2}-\d{2}$/.test(ds || '') || ds > today) ds = today; S.sel = ds === today ? null : ds; S.en.off = daysBetween(today, ds); render(); }
+  function dateBar(host) {
+    var today = localDate(Date.now()), ds = selDate(), b = clear(host), st = el('div', { class: 'stepper' });
+    var prev = el('button', { type: 'button', 'aria-label': 'Day before', onclick: function () { setSel(addDays(selDate(), -1)); } }, '‹');
+    var next = el('button', { type: 'button', 'aria-label': 'Day after', onclick: function () { setSel(addDays(selDate(), 1)); } }, '›');
+    next.disabled = ds >= today;
+    var inp = el('input', { type: 'date', value: ds, max: today, 'aria-label': 'Pick a day', onchange: function () { setSel(this.value); } });
+    st.appendChild(prev); st.appendChild(el('label', { class: 'datepick' }, dayName(ds), inp)); st.appendChild(next);
+    b.appendChild(st);
+    if (ds !== today) b.appendChild(el('button', { type: 'button', class: 'btn', onclick: function () { setSel(today); } }, 'Back to today'));
+  }
+  /** The day's picture (the same one Energy uses), loaded once; null while it loads. */
+  function dayFor(ds) {
+    if (S.dayCache[ds]) return S.dayCache[ds];
+    S.dayLoading = S.dayLoading || {};
+    if (!S.dayLoading[ds]) {
+      S.dayLoading[ds] = 1; var today = localDate(Date.now());
+      gs('getDay', [key(), ds === today ? '' : ds], function (p) { delete S.dayLoading[ds]; if (p && p.date) { S.dayCache[p.date] = p; if (p.date === today) S.day = p; } else S.dayCache[ds] = { date: ds, error: 'Nothing saved for this day.' }; render(); },
+        function (m) { delete S.dayLoading[ds]; S.dayCache[ds] = { date: ds, error: 'Could not load this day: ' + m }; render(); });
+    }
+    return null;
+  }
 
   // ------------------------------------------------------------ navigation
   function show(name) {
     screen = name;
-    ['home', 'energy', 'money', 'devices', 'system'].forEach(function (s) { $('s-' + s).classList.toggle('on', s === name); });
+    SCREENS.forEach(function (s) { $('s-' + s).classList.toggle('on', s === name); });
     Array.prototype.forEach.call($('tabs').children, function (b) { if (b.dataset.s === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    $('title').textContent = { home: 'Home energy', energy: 'Energy', money: 'Money', devices: 'Devices', system: 'System' }[name];
+    $('title').textContent = { home: 'Home energy', energy: 'Energy', money: 'Money', helm: 'Helm', devices: 'Devices', system: 'System' }[name];
     if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
     render();
@@ -385,7 +425,7 @@
     $('stampDot').className = 'dot' + (age > 40 ? ' bad' : age > 20 ? ' old' : '');
   }
   setInterval(stamp, 30000);
-  $('refresh').addEventListener('click', function () { boot(true); if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
+  $('refresh').addEventListener('click', function () { if (screen === 'helm') { S.helm = null; if (S.sel) delete S.dayCache[S.sel]; } if (screen === 'home' && S.sel) delete S.dayCache[S.sel]; boot(true); if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
   function showError(id, m) { var s = $(id); if (s.querySelector('.msg.err')) return; s.insertBefore(el('div', { class: 'msg err' }, 'Could not load: ' + m), s.firstChild); }
 
   function render() {
@@ -395,6 +435,7 @@
       else if (screen === 'money') renderMoney();
       else if (screen === 'devices') renderDevices();
       else if (screen === 'system') renderSystem();
+      else if (screen === 'helm') renderHelm();
     } catch (e) { console.error(e); var s = $('s-' + screen); s.appendChild(el('div', { class: 'msg err' }, 'Something went wrong showing this: ' + (e && e.message ? e.message : e))); }
   }
 
@@ -411,6 +452,14 @@
     return start === null ? null : { from: start, to: end || (P[P.length - 1].t + 1800e3) };
   }
   function renderHome() {
+    dateBar($('homeBar'));
+    var past = !!S.sel;
+    $('flow').hidden = past;
+    $('hTodayH').textContent = past ? dayName(S.sel, true) : 'Today so far';
+    $('hChartH').textContent = past ? 'Half hour by half hour' : 'Today, half hour by half hour';
+    $('hAheadH').textContent = past ? 'Prices that day' : 'The next 24 hours';
+    $('hGlanceH').textContent = past ? 'Around the house that day' : 'Around the house';
+    if (past) { renderHomePast(); return; }
     var D = S.dash; if (!D) { $('now').textContent = 'Loading the latest reading…'; return; }
     var L = D.live || {}, pv = Math.max(0, L.pvKw || 0), load = Math.max(0, L.loadKw || 0), batt = L.battKw || 0, car = carKwNow(), grid = (L.gridKw || 0) + car, soc = L.socPct;   // the zappi is outside the inverter's grid clamp: what the car takes comes in on top
     var night = (function () { var h = hourOf(L.time || Date.now()); return pv < 0.05 && (h < 8 || h >= 16); })();
@@ -445,6 +494,42 @@
     var hd = $('homeDay'); if (S.day && S.day.pvKw) dayFlow(hd, S.day, { compact: true }); else clear(hd).appendChild(el('div', { class: 'muted small' }, 'Loading today…'));
     renderAhead(D);
     renderGlance();
+  }
+  function plugDayKwh(P, re) { var k = P.plugs ? Object.keys(P.plugs).filter(function (x) { return re.test(x); })[0] : null; if (!k) return null; return (P.plugs[k] || []).reduce(function (a, b) { return a + (num(b) ? Number(b) : 0); }, 0); }
+  function socEnds(P) { var a = (P.paths && P.paths.actual) || [], s0 = null, s1 = null; a.forEach(function (v) { if (num(v)) { if (s0 === null) s0 = v; s1 = v; } }); return [s0, s1]; }
+  function renderHomePast() {
+    var ds = S.sel, P = dayFor(ds);
+    var nowEl = clear($('now')), ch = clear($('nowChips')), f = clear($('todayFigs')), hd = clear($('homeDay')), ah = clear($('ahead')), g = clear($('glance'));
+    if (!P) { nowEl.appendChild(document.createTextNode('Loading ' + dayName(ds).toLowerCase() + '…')); return; }
+    if (P.error) { nowEl.appendChild(document.createTextNode(P.error)); return; }
+    var T = P.totals || {}, LV = P.live || {}, se = socEnds(P), cost = num(LV.totalP) ? LV.totalP - (LV.exportP || 0) : null;
+    nowEl.appendChild(document.createTextNode('The panels made ' + fmt(T.pvKwh, 1) + ' kWh and the house used ' + fmt(T.loadKwh, 1) + ' kWh' + (cost !== null ? '. The day cost ' + gbp(cost) + ' after export' : '') + '.'));
+    if (num(T.importKwh)) ch.appendChild(el('span', { class: 'chip' }, el('i', { style: 'background:var(--grid)' }), 'Bought ' + fmt(T.importKwh, 1) + ' kWh' + (num(T.importCheapKwh) ? ', ' + fmt(T.importCheapKwh, 1) + ' at the cheap rate' : '')));
+    if (num(T.exportKwh) && T.exportKwh > 0.05) ch.appendChild(el('span', { class: 'chip' }, el('i', { style: 'background:var(--exp)' }), 'Sold ' + fmt(T.exportKwh, 1) + ' kWh' + (num(T.exportP) ? ' for ' + gbp(T.exportP) : '')));
+    f.appendChild(fig('Solar made', 'var(--sun)', fmt(T.pvKwh, 1), 'kWh', null));
+    f.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', null));
+    f.appendChild(fig('Cost', 'var(--grid)', cost === null ? '–' : gbp(cost), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : null));
+    f.appendChild(fig('Battery', 'var(--batt)', num(se[1]) ? fmt(se[1]) : '–', '%', num(se[0]) ? 'Started at ' + fmt(se[0]) + '%, ended at ' + fmt(se[1]) + '%' : null));
+    if (P.pvKw) dayFlow(hd, P, { compact: true }); else hd.appendChild(el('div', { class: 'muted small' }, 'No readings saved for this day.'));
+    dayPrices(ah, P);
+    var hk = plugDayKwh(P, /heater/i), dk = plugDayKwh(P, /dish/i);
+    g.appendChild(devCard('Car', num(T.carKwh) && T.carKwh > 0.1 ? fmt(T.carKwh, 1) + ' kWh' : 'No charge', num(T.carFromBatteryKwh) && T.carFromBatteryKwh > 0.1 ? fmt(T.carFromBatteryKwh, 1) + ' kWh of it from the battery' : '', 'devices'));
+    g.appendChild(devCard('Summerhouse heater', hk === null ? 'Not measured' : fmt(hk, 1) + ' kWh', '', 'devices'));
+    g.appendChild(devCard('Dishwasher', dk === null ? 'Not measured' : dk > 0.1 ? fmt(dk, 1) + ' kWh' : 'Not used', '', 'devices'));
+  }
+  function dayPrices(host, P) {
+    var imp = pad48(P.impP), exp = pad48(P.expP), i;
+    if (!imp.some(num)) { host.appendChild(el('div', { class: 'muted small' }, 'No prices saved for this day.')); return; }
+    var rb = el('div', { class: 'ribbon', role: 'img', 'aria-label': 'Prices that day' });
+    for (i = 0; i < 48; i++) rb.appendChild(el('div', { class: num(imp[i]) && imp[i] < 15 ? 'cheap' : '', title: hhmm(P.startMs + i * 1800e3) + ': buy ' + fmt(imp[i], 1) + 'p, sell ' + fmt(exp[i], 1) + 'p' }));
+    host.appendChild(rb);
+    var tk = el('div', { class: 'ticks' }); [0, 12, 24, 36, 47].forEach(function (k) { tk.appendChild(el('span', null, hhmm(P.startMs + k * 1800e3))); }); host.appendChild(tk);
+    host.appendChild(legend([{ name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 55%, var(--card))', box: true }, { name: 'Normal price', color: 'var(--sunk)', box: true }]));
+    var best = -1; for (i = 0; i < 48; i++) if (num(exp[i]) && (best < 0 || exp[i] > exp[best])) best = i;
+    var cheap = imp.filter(function (v) { return num(v) && v < 15; }), lines = el('div', { class: 'rows', style: 'margin-top:8px' });
+    if (cheap.length) lines.appendChild(row('Cheap power', fmt(cheap.length / 2, 1) + ' hours', fmt(cheap[0], 1) + 'p', 'a kWh'));
+    if (best >= 0) lines.appendChild(row('Best price for selling', 'Around ' + hhmm(P.startMs + best * 1800e3), fmt(exp[best], 1) + 'p', 'a kWh'));
+    host.appendChild(lines);
   }
   function fig(k, color, v, unit, s, wide) {
     return el('div', { class: 'fig' + (wide ? ' wide' : '') }, el('div', { class: 'k' }, el('i', { style: 'background:' + color }), k), el('div', { class: 'v' }, v, unit ? el('span', null, unit) : null), s ? el('div', { class: 's' }, s) : null);
@@ -699,10 +784,11 @@
 
   // ------------------------------------------------------------ ENERGY
   $('enSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; S.en.view = b.dataset.v; S.en.off = 0; Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); renderEnergy(); });
-  $('enPrev').addEventListener('click', function () { S.en.off--; renderEnergy(); });
-  $('enNext').addEventListener('click', function () { if (S.en.off < 0) S.en.off++; renderEnergy(); });
+  $('enPrev').addEventListener('click', function () { if (S.en.view === 'day') setSel(addDays(selDate(), -1)); else { S.en.off--; renderEnergy(); } });
+  $('enNext').addEventListener('click', function () { if (S.en.view === 'day') setSel(addDays(selDate(), 1)); else { if (S.en.off < 0) S.en.off++; renderEnergy(); } });
   function renderEnergy() {
     var body = clear($('enBody')), today = localDate(Date.now());
+    if (S.en.view === 'day') S.en.off = daysBetween(today, selDate());   // the day view shows the dashboard's selected day
     $('enNext').disabled = S.en.off >= 0;
     if (S.en.view === 'day') {
       var ds = addDays(today, S.en.off); $('enLab').textContent = dayName(ds);
@@ -934,7 +1020,6 @@
   function renderSystem() {
     var body = clear($('syBody'));
     if (!S.health) { S.health = { loading: true }; gs('getHealth', [key()], function (r) { S.health = r; if (screen === 'system') renderSystem(); }, function (m) { S.health = { __err: m }; if (screen === 'system') renderSystem(); }, { fresh: true }); }
-    if (!S.helm) { S.helm = { loading: true }; gs('getHelm', [key()], function (r) { S.helm = r; if (screen === 'system') renderSystem(); }, function (m) { S.helm = { __err: m }; if (screen === 'system') renderSystem(); }); }
     // is everything working?
     var H = S.health, sec = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Is everything working?'));
     if (H.loading) sec.appendChild(el('div', { class: 'msg' }, 'Checking…'));
@@ -944,29 +1029,9 @@
       (H.items || []).slice().sort(function (a, b) { return (a.ok ? 1 : 0) - (b.ok ? 1 : 0); }).forEach(function (i) { p.appendChild(status(i.ok ? 'ok' : 'warn', i.name, i.detail)); });
       sec.appendChild(p); }
     var sg = el('div', { class: 'grid2' }); body.appendChild(sg); sg.appendChild(sec);
-    // Helm
-    var M = S.helm, hs = el('section', { class: 'sect' }, el('h2', null, 'Helm, the battery planner'));
-    if (M.loading) hs.appendChild(el('div', { class: 'msg' }, 'Loading…'));
-    else if (M.__err) hs.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + M.__err));
-    else {
-      var hp = el('div', { class: 'panel' });
-      hp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, M.headline || 'Helm'));
-      if (M.sub) hp.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, M.sub));
-      var g = el('div', { class: 'gauge', style: 'margin:12px 0 4px' }, el('div', { style: 'width:' + (M.total ? M.passed / M.total * 100 : 0) + '%' })); hp.appendChild(g);
-      hp.appendChild(el('div', { class: 'tiny' }, 'Every check must pass before Helm may run the battery. Until then Solis AI runs it and Helm only plans.'));
-      var gl = el('div', { style: 'margin-top:8px' });
-      (M.gates || []).forEach(function (x) { gl.appendChild(status(x.state, x.head, x.text)); });
-      hp.appendChild(gl); hs.appendChild(hp);
-      // the rest of the Helm page, folded
-      (M.sections || []).forEach(function (s) {
-        var d = el('details', { class: 'more panel', style: 'padding:0 16px;margin-top:10px' }), sm = el('summary', null, el('div', { class: 'main', style: 'font-weight:700' }, s.title));
-        d.appendChild(sm); var b = el('div', { class: 'body' });
-        if (s.intro) b.appendChild(el('div', { style: 'margin-bottom:8px' }, s.intro));
-        (s.items || []).forEach(function (i) { b.appendChild(status(i.state === 'na' ? 'na' : i.state, i.head, i.text)); });
-        if (s.table && (s.table.cols || s.table.head)) { var t = el('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }); t.appendChild(el('tr', null, (s.table.cols || s.table.head).map(function (h) { return el('th', { style: 'text-align:left;padding:6px 4px;color:var(--ink2);font-weight:600;border-bottom:1px solid var(--line)' }, h); }))); (s.table.rows || []).forEach(function (r) { t.appendChild(el('tr', null, r.map(function (c) { return el('td', { style: 'padding:6px 4px;border-bottom:1px solid var(--line);color:var(--ink)' }, c === null || c === undefined ? '' : String(c)); }))); }); b.appendChild(el('div', { style: 'overflow-x:auto' }, t)); }
-        d.appendChild(b); hs.appendChild(d);
-      });
-    }
+    // Helm has its own tab now (13 Dec 2026)
+    var hs = el('section', { class: 'sect' }, el('h2', null, 'Helm, the battery planner'));
+    hs.appendChild(el('button', { type: 'button', class: 'row panel', style: 'width:100%;text-align:left;border:0;cursor:pointer', onclick: function () { show('helm'); } }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Open the Helm tab'), el('div', { class: 'd' }, 'How it compares with Solis AI, its plan, and the checks before it may run the battery'))));
     sg.appendChild(hs);
     // the rest
     var more = el('section', { class: 'sect' }, el('h2', null, 'More'));
@@ -978,10 +1043,125 @@
   }
   function status(state, t, d) { var s = state === 'ok' ? 'ok' : state === 'crit' ? 'crit' : state === 'warn' ? 'warn' : state === 'na' ? 'na' : 'wait'; return el('div', { class: 'status' }, el('span', { class: 'ic ' + s, 'aria-hidden': 'true' }, s === 'ok' ? '✓' : s === 'crit' ? '×' : s === 'warn' ? '!' : s === 'na' ? 'i' : '…'), el('div', null, el('div', { class: 't' }, t), d ? el('div', { class: 'd' }, d) : null)); }
 
+  // ------------------------------------------------------------ HELM (its own tab, 13 Dec 2026)
+  var ACT = { GRID_CHARGE: 'Charge from the grid', EXPORT: 'Sell to the grid', HOLD: 'Hold the battery' };
+  /** Runs of Helm's decisions through a day (charge, sell, hold), from its replay labels; holds only where they keep real charge back. */
+  function helmRuns(P) {
+    var lab = P.oursActions || [], pct = (P.paths && P.paths.ours) || [], out = [], cur = null;
+    for (var i = 0; i <= lab.length; i++) {
+      var a = lab[i], keep = a === 'GRID_CHARGE' || a === 'EXPORT' || (a === 'HOLD' && num(pct[i]) && pct[i] > 20 && !(P.cheap && P.cheap[i]));
+      if (cur && (!keep || a !== cur.a)) { cur.to = P.startMs + i * 1800e3; cur.pctTo = pct[i]; out.push(cur); cur = null; }
+      if (keep && !cur) cur = { a: a, from: P.startMs + i * 1800e3, pctFrom: pct[i] };
+    }
+    return out;
+  }
+  function helmDay(host, P, isToday, M) {
+    var C = P.costP || {}, tag = isToday ? ' so far' : '';
+    var tiles = el('div', { class: 'tiles3' });
+    [['Solis AI (real)', C.solis], ['Helm', C.ours], ['Hindsight', C.perfect]].forEach(function (x) { tiles.appendChild(el('div', { class: 'tile3' }, el('div', { class: 'k' }, x[0] + tag), el('div', { class: 'v' }, gbp(x[1])))); });
+    host.appendChild(tiles);
+    if (num(C.solis) && num(C.ours)) host.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, Math.abs(C.solis - C.ours) < 1 ? 'Helm and Solis AI came out the same.' : C.ours < C.solis ? 'Helm would have saved ' + gbp(C.solis - C.ours) + (isToday ? ' so far today.' : ' on this day.') : 'Helm would have cost ' + gbp(C.ours - C.solis) + ' more' + (isToday ? ' so far today.' : ' on this day.')));
+    host.appendChild(el('div', { class: 'tiny muted' }, 'Grid money plus battery wear, energy left in the battery valued. Hindsight knew the whole day in advance: nothing can beat it.'));
+    // battery level: what Solis AI did, what Helm would have done, and hindsight (today: carried on to midnight from each one's plan)
+    var n = 49, lab = halfHourLabels(P.startMs, n), A = (P.paths && P.paths.actual) || [], O = (P.paths && P.paths.ours) || [], H = (P.paths && P.paths.perfect) || [], R = P.todayRest;
+    var arr = function (f) { var o = []; for (var i = 0; i < n; i++) { var v = f(i); o.push(num(v) ? Number(v) : null); } return o; };
+    var helm = arr(function (i) { return R && R.ours && R.ours.length && i >= R.fromIdx ? R.ours[i - R.fromIdx] : O[i]; });
+    var hind = arr(function (i) { return R && R.perfect && R.perfect.length ? R.perfect[i] : H[i]; });
+    var cp = el('div', { class: 'chart', style: 'margin-top:12px' }); host.appendChild(el('div', { style: 'font-weight:700;margin-top:12px' }, 'Battery level'));
+    host.appendChild(cp);
+    var pctF = function (v) { return fmt(v) + '%'; };
+    lineChart(cp, { labels: lab, series: [{ name: 'Solis AI (real)', values: arr(function (i) { return A[i]; }), color: css('--batt'), width: 2.4, fmt: pctF }, { name: 'Helm', values: helm, color: css('--ink'), dash: '5 3', width: 1.8, fmt: pctF }, { name: 'Hindsight', values: hind, color: css('--exp'), dash: '1.5 3', width: 1.8, fmt: pctF }],
+      h: 180, yMin: 0, yMax: 100, ticks: [0, 12, 24, 36, 48], band: pad48(P.cheap).map(Boolean).concat([false]), label: 'Battery level, %', yFmt: function (v) { return fmt(v) + '%'; } });
+    host.appendChild(legend([{ name: 'Solis AI (real)', color: css('--batt') }, { name: 'Helm', color: css('--ink'), dash: true }, { name: 'Hindsight', color: css('--exp'), dash: true, dot: true }].concat(isToday ? [] : [])));
+    // what Helm would have done
+    var runs = helmRuns(P), lines = el('div', { class: 'rows', style: 'margin-top:10px' });
+    host.appendChild(el('div', { style: 'font-weight:700;margin-top:12px' }, isToday ? 'What Helm would have done so far' : 'What Helm would have done'));
+    if (!runs.length) lines.appendChild(el('div', { class: 'small muted' }, 'Nothing special: the battery would simply have run the house.'));
+    runs.forEach(function (r) { lines.appendChild(row(ACT[r.a] || r.a, hhmm(r.from) + '–' + hhmm(r.to), num(r.pctFrom) && num(r.pctTo) ? fmt(r.pctFrom) + '% → ' + fmt(r.pctTo) + '%' : '', '')); });
+    host.appendChild(lines);
+  }
+  function helmFolded(host, sections, skip) {
+    (sections || []).forEach(function (s) {
+      if (skip.test(s.title || '')) return;
+      var d = el('details', { class: 'more panel', style: 'padding:0 16px;margin-top:10px' }), b = el('div', { class: 'body' });
+      d.appendChild(el('summary', null, el('div', { class: 'main', style: 'font-weight:700' }, s.title)));
+      if (s.intro) b.appendChild(el('div', { style: 'margin-bottom:8px' }, s.intro));
+      (s.items || []).forEach(function (i) { b.appendChild(status(i.state === 'na' ? 'na' : i.state, i.head, i.text)); });
+      var tb = s.table; if (tb && (tb.cols || tb.head)) { var t = el('table', { class: 'daytbl' }); t.appendChild(el('tr', null, (tb.cols || tb.head).map(function (h) { return el('th', null, h); }))); (tb.rows || []).forEach(function (r) { t.appendChild(el('tr', null, r.map(function (c) { return el('td', null, c === null || c === undefined ? '' : String(c)); }))); }); b.appendChild(el('div', { class: 'scroll' }, t)); }
+      d.appendChild(b); host.appendChild(d);
+    });
+  }
+  function renderHelm() {
+    dateBar($('hmBar'));
+    var body = clear($('hmBody')), ds = selDate(), today = localDate(Date.now()), isToday = ds === today;
+    if (!S.helm) { S.helm = { loading: true }; gs('getHelm', [key()], function (r) { S.helm = r; if (screen === 'helm') renderHelm(); }, function (m) { S.helm = { __err: m }; if (screen === 'helm') renderHelm(); }); }
+    var M = S.helm, P = dayFor(ds), wide = el('div', { class: 'grid2' });
+    // 1. is it beating Solis AI?
+    var v = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Is Helm beating Solis AI?')), vp = el('div', { class: 'panel' }); v.appendChild(vp);
+    if (M.loading) vp.appendChild(el('div', { class: 'msg' }, 'Loading…'));
+    else if (M.__err) vp.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + M.__err));
+    else {
+      var days = (M.days || []).filter(function (d) { return !d.today && num(d.solisP) && num(d.oursP); });
+      var sS = 0, sH = 0, sP = 0, won = 0; days.forEach(function (d) { sS += d.solisP; sH += d.oursP; sP += num(d.perfectP) ? d.perfectP : 0; if (d.oursP < d.solisP - 0.5) won++; });
+      vp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days yet' : (sS - sH >= 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over the last ' + days.length + ' days'));
+      if (days.length) vp.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, 'Solis AI ' + gbp(sS) + ', Helm ' + gbp(sH) + ', hindsight ' + gbp(sP) + '. Helm was cheaper on ' + won + ' of ' + days.length + ' days.'));
+      vp.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'Solis AI runs the battery. Helm plans alongside it every half hour and controls nothing except the summerhouse heater.'));
+      vp.appendChild(el('div', { class: 'gauge', style: 'margin:10px 0 4px' }, el('div', { style: 'width:' + (M.total ? M.passed / M.total * 100 : 0) + '%' })));
+      var gd = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main' }, (M.headline || 'Checks') + ': ' + (M.passed || 0) + ' of ' + (M.total || 0) + ' checks passed'))), gb = el('div', { class: 'body' });
+      gb.appendChild(el('div', { class: 'tiny', style: 'margin-bottom:6px' }, 'Every check must pass before Helm may run the battery.'));
+      (M.gates || []).forEach(function (x) { gb.appendChild(status(x.state, x.head, x.text)); }); gd.appendChild(gb); vp.appendChild(gd);
+    }
+    wide.appendChild(v);
+    // 2. the selected day
+    var dsec = el('section', { class: 'sect' }, el('h2', null, isToday ? 'Today' : dayName(ds, true))), dp = el('div', { class: 'panel' }); dsec.appendChild(dp);
+    if (!P) dp.appendChild(el('div', { class: 'msg' }, 'Loading ' + dayName(ds).toLowerCase() + '…'));
+    else if (P.error) dp.appendChild(el('div', { class: 'msg' }, P.error));
+    else helmDay(dp, P, isToday, M);
+    wide.appendChild(dsec); body.appendChild(wide);
+    // 3. today: the plan for the rest of the day (what Helm would put on the inverter)
+    if (isToday && M && M.todayPlan && M.todayPlan.windows) {
+      var tp = el('section', { class: 'sect' }, el('h2', null, 'Helm\'s plan for the rest of today')), pp = el('div', { class: 'panel' }); tp.appendChild(pp);
+      var W = M.todayPlan.windows.filter(function (w) { return w.to > Date.now(); });
+      if (!W.length) pp.appendChild(el('div', { class: 'small' }, 'Nothing to send: the battery would simply run the house.'));
+      W.forEach(function (w) { pp.appendChild(row(w.kind === 'charge' ? 'Charge from the grid' : w.kind === 'hold' ? 'Hold the battery' : 'Sell to the grid', hhmm(w.from) + '–' + hhmm(w.to) + (num(w.kw) ? ' at ' + kw(w.kw) : ''), num(w.socToPct) ? 'to ' + fmt(w.socToPct) + '%' : '', '')); });
+      pp.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'A dry run: what Helm would put on the inverter if it were in control. Nothing is sent.'));
+      body.appendChild(tp);
+    }
+    // 4. day by day: tap a day to see it above
+    if (M && M.days && M.days.length) {
+      var ts = el('section', { class: 'sect' }, el('h2', null, 'Day by day')), tpn = el('div', { class: 'panel' }); ts.appendChild(tpn);
+      var t = el('table', { class: 'daytbl' }), tb = el('tbody');
+      t.appendChild(el('thead', null, el('tr', null, ['Day', 'Solis', 'Helm', 'Hindsight', 'Saved'].map(function (h) { return el('th', null, h); }))));
+      M.days.forEach(function (d) {
+        if (d.today) return;
+        var sv = num(d.solisP) && num(d.oursP) ? d.solisP - d.oursP : null;
+        tb.appendChild(el('tr', { class: d.date === ds ? 'sel' : '', onclick: function () { setSel(d.date); window.scrollTo(0, 0); } }, el('td', { style: 'white-space:nowrap' }, dayName(d.date)), el('td', null, gbp(d.solisP)), el('td', null, gbp(d.oursP)), el('td', null, gbp(d.perfectP)), el('td', { style: sv === null ? '' : sv >= 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, sv === null ? '–' : (sv >= 0 ? '' : '−') + gbp(Math.abs(sv)))));
+      });
+      t.appendChild(tb); tpn.appendChild(el('div', { class: 'scroll' }, t));
+      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Tap a day to see it above.'));
+      body.appendChild(ts);
+    }
+    // 5. the detail, folded
+    if (M && M.sections) { var fs = el('section', { class: 'sect' }, el('h2', null, 'More about Helm')); helmFolded(fs, M.sections, /^Day by day/); body.appendChild(fs); }
+    // 6. Ask Helm (owner only; advice only)
+    if (owner()) {
+      var as = el('section', { class: 'sect' }, el('h2', null, 'Ask Helm')), ap = el('div', { class: 'panel' }); as.appendChild(ap);
+      var ta = el('textarea', { rows: '2', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line, rgba(127,127,127,.3));background:var(--card);color:var(--ink)', placeholder: 'e.g. Why would Helm sell at 4pm today?' });
+      var ans = el('div', { style: 'white-space:pre-wrap;margin-top:10px' }, S.askAns || '');
+      var btn = el('button', { type: 'button', class: 'btn', style: 'margin-top:8px', onclick: function () {
+        var q = ta.value.trim(); if (!q) return; btn.disabled = true; ans.textContent = 'Thinking…';
+        gs('askHelm', [key(), q], function (r) { btn.disabled = false; S.askAns = r.answer + '\n\n(' + r.usedToday + ' of ' + r.max + ' questions today)'; ans.textContent = S.askAns; }, function (m) { btn.disabled = false; ans.textContent = m; }, { fresh: true });
+      } }, 'Ask');
+      ap.appendChild(el('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Questions about the app\'s own data, answered by Claude. Advice only: it cannot change anything.'));
+      ap.appendChild(ta); ap.appendChild(btn); ap.appendChild(ans); body.appendChild(as);
+    }
+  }
+
   // ------------------------------------------------------------ go
-  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); if (h !== screen && ['home', 'energy', 'money', 'devices', 'system'].indexOf(h) >= 0) show(h); });
+  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); if (h !== screen && SCREENS.indexOf(h) >= 0) show(h); });
   var start = (location.hash || '').slice(1);
-  if (['home', 'energy', 'money', 'devices', 'system'].indexOf(start) >= 0) show(start); else render();
+  $('sysBtn').addEventListener('click', function () { show('system'); });
+  if (SCREENS.indexOf(start) >= 0) show(start); else render();
   boot(false);
   setInterval(function () { if (document.visibilityState === 'visible') boot(false); }, 5 * 60e3);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - S.at > 120e3) boot(false); });
