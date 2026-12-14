@@ -1,1 +1,1 @@
-{"t":1797228976295,"at":"2026-12-14T06:16:16.295Z","build":"494","fails":0,"lastReading":"2026-12-14T06:10:52.917Z","readingAgeMin":6,"alertEmailSet":true,"heater":{"block":"Coasting (nobody in, power at full price)","want":12,"state":"holding"}}
+{"t":1797231066959,"at":"2026-12-14T06:51:06.959Z","build":"494","fails":0,"lastReading":"2026-12-14T06:50:50.061Z","readingAgeMin":1,"alertEmailSet":true,"heater":{"block":"Coasting (nobody in, power at full price)","want":12,"state":"holding"}}
