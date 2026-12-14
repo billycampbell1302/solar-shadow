@@ -219,7 +219,7 @@ function helmCommands_(rows, capKwh, L) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
     // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
     // by the safety check, 31 times 4-9 Dec: one slot spanning car and no-car hours took the full rate from the plan's busiest half hour)
-    if (w.kind === 'charge' && L && L.importMaxKw && L.carKwAt) {
+    if (w.kind === 'charge' && L && L.importMaxKw && L.carKwAt && !L.carYields) {   // with carYields the zappi makes room, so only the house counts
       var car = 0; for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
       var room = L.importMaxKw - (L.houseKw || 0) - car;
       if (w.kw > room + 0.05) { w.kw = Math.max(0.5, Math.floor(room * 10) / 10); w.amps = Math.round(w.kw * 1000 / V); w.capped = true; }

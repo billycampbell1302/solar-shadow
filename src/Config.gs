@@ -94,7 +94,8 @@ var CONFIG = {
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
     capKwh: 14.4, reserveFrac: 0.11,
     maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
-    exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
+    exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5,
+    chargeSoonerPence: 0.01   // 14 Dec 2026: fill from the start of the cheap window (at most about 1p/kWh over 48 hours: it only breaks ties between equal prices)
   },
 
   // Tariffs projection (Projection.gs). extraKwhPerDay: add the electric car if the recorded days do not include it yet.
@@ -148,6 +149,8 @@ function plannerOverrides_() {
   } catch (ecs) { /* the configured rates stand */ }
   // the grid import limit the installer set for the 80 A supply (Settings): battery charging plus the car plus the house must stay under it
   var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
+  // 14 Dec 2026 (Billy): under that limit the battery charges at full power and the car gives way (the zappi's grid limit turns it down); CAR_YIELDS = off restores car first
+  o.carYields = String(prop_('CAR_YIELDS', 'on')).toLowerCase() !== 'off';
   return o;
 }
 

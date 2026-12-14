@@ -95,7 +95,8 @@ var CONFIG = {
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
     capKwh: 14.4, reserveFrac: 0.11,
     maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
-    exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5
+    exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5,
+    chargeSoonerPence: 0.01   // 14 Dec 2026: fill from the start of the cheap window (at most about 1p/kWh over 48 hours: it only breaks ties between equal prices)
   },
 
   // Tariffs projection (Projection.gs). extraKwhPerDay: add the electric car if the recorded days do not include it yet.
@@ -149,6 +150,8 @@ function plannerOverrides_() {
   } catch (ecs) { /* the configured rates stand */ }
   // the grid import limit the installer set for the 80 A supply (Settings): battery charging plus the car plus the house must stay under it
   var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
+  // 14 Dec 2026 (Billy): under that limit the battery charges at full power and the car gives way (the zappi's grid limit turns it down); CAR_YIELDS = off restores car first
+  o.carYields = String(prop_('CAR_YIELDS', 'on')).toLowerCase() !== 'off';
   return o;
 }
 
@@ -238,6 +241,11 @@ var PLANNER_DEFAULTS = {
   tradeMarginPencePerKwh: 5, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost)
   slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
                            // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
+  chargeSoonerPence: 0,    // per kWh of grid charging, times the slot's place in the plan: breaks ties between equally cheap half hours towards the soonest, so the battery
+                           // fills from the start of the cheap window and has slack for losses (14 Dec 2026: charging left until 04:00 could only reach the 75% target)
+  carYields: false,        // true: under the import limit the battery charges first and the car takes what is left (the zappi's own grid limit turns it down), and any car
+                           // energy it could not take is charged later in the replay; false: the car keeps its rate and the battery fits around it
+  carMaxKw: 7.4,           // the zappi's top rate, for catching up car energy that was held back
   terminalAuto: true       // value energy left at the end of the plan at what it would cost to refill (cheapest import ahead, plus losses and wear), as Predbat does; false = terminalPencePerKwh
 };
 
@@ -310,8 +318,8 @@ function plan(slots, soc0, over, constraint) {
         var dE = (j - i) * p.step;
         var b = powerFor_(dE, p);
         var g = gridFor_(s, b, p);
-        if (p.importMaxKw && b > 0 && g + (s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit
-        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + V[(k + 1) * W + j];
+        if (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit (with carYields the car makes room)
+        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0) + V[(k + 1) * W + j];
         if (c < best) { best = c; bj = j; }
       }
       V[k * W + i] = best; C[k * W + i] = bj;
@@ -444,7 +452,7 @@ function applySlot(soc, bWanted, slot, p) {
   var maxOut = Math.min(p.maxDischargeKw, Math.max(0, soc - p.reserveKwh) * p.etaDischarge / p.dt);
   if (b > maxIn) b = maxIn;
   if (b < -maxOut) b = -maxOut;
-  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv) - (slot.car > 0 ? slot.car : 0)));   // the supply limit
+  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv) - (!p.carYields && slot.car > 0 ? slot.car : 0)));   // the supply limit (with carYields the car makes room)
   var g = gridFor_(slot, b, p);
   var dE = b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge;
   return { soc: soc + dE, b: b, g: g, costP: slotCostP_(slot, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) };
@@ -483,7 +491,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
   var pp = over && over.physEta ? plannerParams_(Object.assign({}, over, { etaCharge: over.physEta, etaDischarge: over.physEta })) : p;
   // over.windows {charge, discharge}: the inverter takes only so many timed windows a day (Solis time-of-use slots). A hold is a charge window at almost no
   // current (the battery does not discharge inside a charge window). Once the day's windows are used up, the inverter just does self-use.
-  var W = over && over.windows, used = { charge: 0, discharge: 0, refused: 0 }, prevKind = null;
+  var W = over && over.windows, used = { charge: 0, discharge: 0, refused: 0 }, prevKind = null
+  var carDue = { kwh: 0, p: 0 };   // car energy held back under the import limit (carYields): kWh, and what it would have cost when it was wanted
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
     var pl = over && over.robust ? planRobust(horizon, soc, over) : plan(horizon, soc, over), first = pl.slots[0], f = horizon[0];
@@ -503,10 +512,21 @@ function replayMPC(actual, soc0, over, forecastAt) {
       if (W && used[kind] >= W[kind]) { used.refused++; kind = null; b = selfUse(); } else used[kind]++;
     }
     prevKind = kind;
-    var r = applySlot(soc, b, actual[k], pp);
-    soc = r.soc; total += r.costP; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first) : 'SELF_USE' });
+    var slotA = actual[k], carKw = null, carExtra = 0;
+    if (pp.carYields && pp.importMaxKw && ((actual[k].car || 0) > 0 || carDue.kwh > 1e-6)) {
+      // the battery charges first; the zappi turns the car down to what is left under the limit, and catches up later (at that later slot's price)
+      var r0 = applySlot(soc, b, Object.assign({}, actual[k], { car: 0 }), pp), want = actual[k].car > 0 ? actual[k].car : 0;
+      var room = Math.max(0, pp.importMaxKw - r0.g), got = Math.min(want + carDue.kwh / pp.dt, Math.max(want, pp.carMaxKw || 7.4), room);
+      if (got < want) { carDue.kwh += (want - got) * pp.dt; carDue.p += (want - got) * pp.dt * actual[k].imp; }
+      else if (got > want) { var back = (got - want) * pp.dt, avgP = carDue.kwh > 0 ? carDue.p / carDue.kwh : 0; carExtra = back * (actual[k].imp - avgP); carDue.p -= back * avgP; carDue.kwh -= back; if (carDue.kwh < 1e-6) { carDue.kwh = 0; carDue.p = 0; } }
+      carKw = got; slotA = Object.assign({}, actual[k], { car: got });
+    }
+    var r = applySlot(soc, b, slotA, pp);
+    soc = r.soc; total += r.costP + carExtra; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first) : 'SELF_USE', car: carKw === null ? undefined : carKw, carExtraP: carExtra || undefined });
   }
-  return { costP: total, rows: rows, socEnd: soc, windows: used };
+  // car energy still held back at the end: charged at the last slot's price, and what that costs more than when it was wanted counts against the plan
+  if (carDue.kwh > 1e-6 && actual.length) { var lastImp = actual[actual.length - 1].imp, ex = carDue.kwh * lastImp - carDue.p; total += ex; var lr = rows[rows.length - 1]; lr.carExtraP = (lr.carExtraP || 0) + ex; }
+  return { costP: total, rows: rows, socEnd: soc, windows: used, carLateKwh: carDue.kwh };
 }
 
 /** Lowest import price in a horizon: a hold only makes the grid carry the house when this slot is at that cheap price. */
@@ -884,7 +904,8 @@ function scoreWindow_(act, forecastAt, over, rest) {
   var resid = cash - solisModel;
   solisPathCost_(simSlots, act.socPct, over, etaCal, function (kwh) { solisModelKwh0 += kwh; });
   var overCal = Object.assign({}, over || {}, { etaCharge: etaCal, etaDischarge: etaCal });
-  var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  // r.car: what the car really got in that slot when it gives way to the battery (carYields); r.carExtraP: what charging the held-back car energy later cost more
+  var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(r.car !== undefined ? Object.assign({}, simSlots[i], { car: r.car }) : simSlots[i], r.g, p) + (r.carExtraP || 0); }); return t; };
   var cashModel = function (rows) { return cashModel0(rows) + resid; };
   var ours = replayMPC(simSlots, soc0, Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal }), forecastAt);   // only plans the inverter can carry out
   var perfect = hindsightCeiling(simSlots, soc0, overCal);
@@ -2873,9 +2894,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '494';
-var BUILD_ID = '6f028b2ccb';
-var BUILD_TIME = '2026-12-13 17:12 UTC';
+var BUILD_NO = '495';
+var BUILD_ID = 'c317f50bc6';
+var BUILD_TIME = '2026-12-14 09:10 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4213,7 +4234,7 @@ function helmCommands_(rows, capKwh, L) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
     // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
     // by the safety check, 31 times 4-9 Dec: one slot spanning car and no-car hours took the full rate from the plan's busiest half hour)
-    if (w.kind === 'charge' && L && L.importMaxKw && L.carKwAt) {
+    if (w.kind === 'charge' && L && L.importMaxKw && L.carKwAt && !L.carYields) {   // with carYields the zappi makes room, so only the house counts
       var car = 0; for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
       var room = L.importMaxKw - (L.houseKw || 0) - car;
       if (w.kw > room + 0.05) { w.kw = Math.max(0.5, Math.floor(room * 10) / 10); w.amps = Math.round(w.kw * 1000 / V); w.capped = true; }
@@ -4281,7 +4302,7 @@ function helmCheckCommands_(wins, L) {
     if (w.kind === 'export' && L.dischargeA && w.amps > L.dischargeA + 0.5) out.push({ level: 'refuse', window: i, what: label + ': ' + w.amps + ' A is over the inverter\'s discharge limit of ' + Math.round(L.dischargeA) + ' A' });
     if (w.kind === 'export' && w.kw - (L.houseKw || 0) > L.exportMaxKw + 0.05) out.push({ level: 'warn', window: i, what: label + ': about ' + (Math.round((w.kw - (L.houseKw || 0)) * 10) / 10) + ' kW to the grid, over the ' + L.exportMaxKw + ' kW export limit (the inverter would cap it)' });
     if (w.kind === 'charge' && L.importMaxKw) {
-      var car = L.carKwAt ? Math.max(L.carKwAt(w.from), L.carKwAt(w.to - 1800e3)) : 0, tot = w.kw + (L.houseKw || 0) + car;
+      var car = L.carKwAt && !L.carYields ? Math.max(L.carKwAt(w.from), L.carKwAt(w.to - 1800e3)) : 0, tot = w.kw + (L.houseKw || 0) + car;
       if (tot > L.importMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house + car ' + (Math.round(car * 10) / 10) + ' kW = ' + (Math.round(tot * 10) / 10) + ' kW, over the ' + Math.round(L.importMaxKw / 0.23) + ' A import limit' });
     }
     if (w.socToPct !== null && w.socToPct !== undefined && (w.socToPct < L.socMinPct - 0.5 || w.socToPct > L.socMaxPct + 0.5)) out.push({ level: 'refuse', window: i, what: label + ': battery would end at ' + w.socToPct + '%, outside ' + L.socMinPct + '–' + L.socMaxPct + '%' });
@@ -4390,7 +4411,7 @@ function helmSafetyRun_(nowMs, m, plan) {
     helmHoldRule_(rows, plannerParams_(po));
     var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
     var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0,
-      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, nowMs: nowMs };
+      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, carYields: !!po.carYields, nowMs: nowMs };
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
     if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });
@@ -10682,6 +10703,7 @@ var SETTINGS = [
   { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
+  { name: 'CAR_YIELDS', label: 'Car gives way to the battery', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): under the grid import limit the battery charges at full power and the car takes what is left; the zappi\'s own grid limit must be set for this. The car catches up later in the cheap window. off: the car keeps its full rate and the battery fits around it.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
   { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }

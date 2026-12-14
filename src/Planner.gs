@@ -35,6 +35,11 @@ var PLANNER_DEFAULTS = {
   tradeMarginPencePerKwh: 5, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost)
   slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
                            // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
+  chargeSoonerPence: 0,    // per kWh of grid charging, times the slot's place in the plan: breaks ties between equally cheap half hours towards the soonest, so the battery
+                           // fills from the start of the cheap window and has slack for losses (14 Dec 2026: charging left until 04:00 could only reach the 75% target)
+  carYields: false,        // true: under the import limit the battery charges first and the car takes what is left (the zappi's own grid limit turns it down), and any car
+                           // energy it could not take is charged later in the replay; false: the car keeps its rate and the battery fits around it
+  carMaxKw: 7.4,           // the zappi's top rate, for catching up car energy that was held back
   terminalAuto: true       // value energy left at the end of the plan at what it would cost to refill (cheapest import ahead, plus losses and wear), as Predbat does; false = terminalPencePerKwh
 };
 
@@ -107,8 +112,8 @@ function plan(slots, soc0, over, constraint) {
         var dE = (j - i) * p.step;
         var b = powerFor_(dE, p);
         var g = gridFor_(s, b, p);
-        if (p.importMaxKw && b > 0 && g + (s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit
-        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + V[(k + 1) * W + j];
+        if (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit (with carYields the car makes room)
+        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0) + V[(k + 1) * W + j];
         if (c < best) { best = c; bj = j; }
       }
       V[k * W + i] = best; C[k * W + i] = bj;
@@ -241,7 +246,7 @@ function applySlot(soc, bWanted, slot, p) {
   var maxOut = Math.min(p.maxDischargeKw, Math.max(0, soc - p.reserveKwh) * p.etaDischarge / p.dt);
   if (b > maxIn) b = maxIn;
   if (b < -maxOut) b = -maxOut;
-  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv) - (slot.car > 0 ? slot.car : 0)));   // the supply limit
+  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv) - (!p.carYields && slot.car > 0 ? slot.car : 0)));   // the supply limit (with carYields the car makes room)
   var g = gridFor_(slot, b, p);
   var dE = b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge;
   return { soc: soc + dE, b: b, g: g, costP: slotCostP_(slot, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) };
@@ -280,7 +285,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
   var pp = over && over.physEta ? plannerParams_(Object.assign({}, over, { etaCharge: over.physEta, etaDischarge: over.physEta })) : p;
   // over.windows {charge, discharge}: the inverter takes only so many timed windows a day (Solis time-of-use slots). A hold is a charge window at almost no
   // current (the battery does not discharge inside a charge window). Once the day's windows are used up, the inverter just does self-use.
-  var W = over && over.windows, used = { charge: 0, discharge: 0, refused: 0 }, prevKind = null;
+  var W = over && over.windows, used = { charge: 0, discharge: 0, refused: 0 }, prevKind = null
+  var carDue = { kwh: 0, p: 0 };   // car energy held back under the import limit (carYields): kWh, and what it would have cost when it was wanted
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
     var pl = over && over.robust ? planRobust(horizon, soc, over) : plan(horizon, soc, over), first = pl.slots[0], f = horizon[0];
@@ -300,10 +306,21 @@ function replayMPC(actual, soc0, over, forecastAt) {
       if (W && used[kind] >= W[kind]) { used.refused++; kind = null; b = selfUse(); } else used[kind]++;
     }
     prevKind = kind;
-    var r = applySlot(soc, b, actual[k], pp);
-    soc = r.soc; total += r.costP; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first) : 'SELF_USE' });
+    var slotA = actual[k], carKw = null, carExtra = 0;
+    if (pp.carYields && pp.importMaxKw && ((actual[k].car || 0) > 0 || carDue.kwh > 1e-6)) {
+      // the battery charges first; the zappi turns the car down to what is left under the limit, and catches up later (at that later slot's price)
+      var r0 = applySlot(soc, b, Object.assign({}, actual[k], { car: 0 }), pp), want = actual[k].car > 0 ? actual[k].car : 0;
+      var room = Math.max(0, pp.importMaxKw - r0.g), got = Math.min(want + carDue.kwh / pp.dt, Math.max(want, pp.carMaxKw || 7.4), room);
+      if (got < want) { carDue.kwh += (want - got) * pp.dt; carDue.p += (want - got) * pp.dt * actual[k].imp; }
+      else if (got > want) { var back = (got - want) * pp.dt, avgP = carDue.kwh > 0 ? carDue.p / carDue.kwh : 0; carExtra = back * (actual[k].imp - avgP); carDue.p -= back * avgP; carDue.kwh -= back; if (carDue.kwh < 1e-6) { carDue.kwh = 0; carDue.p = 0; } }
+      carKw = got; slotA = Object.assign({}, actual[k], { car: got });
+    }
+    var r = applySlot(soc, b, slotA, pp);
+    soc = r.soc; total += r.costP + carExtra; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first) : 'SELF_USE', car: carKw === null ? undefined : carKw, carExtraP: carExtra || undefined });
   }
-  return { costP: total, rows: rows, socEnd: soc, windows: used };
+  // car energy still held back at the end: charged at the last slot's price, and what that costs more than when it was wanted counts against the plan
+  if (carDue.kwh > 1e-6 && actual.length) { var lastImp = actual[actual.length - 1].imp, ex = carDue.kwh * lastImp - carDue.p; total += ex; var lr = rows[rows.length - 1]; lr.carExtraP = (lr.carExtraP || 0) + ex; }
+  return { costP: total, rows: rows, socEnd: soc, windows: used, carLateKwh: carDue.kwh };
 }
 
 /** Lowest import price in a horizon: a hold only makes the grid carry the house when this slot is at that cheap price. */

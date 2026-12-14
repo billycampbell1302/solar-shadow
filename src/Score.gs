@@ -268,7 +268,8 @@ function scoreWindow_(act, forecastAt, over, rest) {
   var resid = cash - solisModel;
   solisPathCost_(simSlots, act.socPct, over, etaCal, function (kwh) { solisModelKwh0 += kwh; });
   var overCal = Object.assign({}, over || {}, { etaCharge: etaCal, etaDischarge: etaCal });
-  var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
+  // r.car: what the car really got in that slot when it gives way to the battery (carYields); r.carExtraP: what charging the held-back car energy later cost more
+  var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(r.car !== undefined ? Object.assign({}, simSlots[i], { car: r.car }) : simSlots[i], r.g, p) + (r.carExtraP || 0); }); return t; };
   var cashModel = function (rows) { return cashModel0(rows) + resid; };
   var ours = replayMPC(simSlots, soc0, Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal }), forecastAt);   // only plans the inverter can carry out
   var perfect = hindsightCeiling(simSlots, soc0, overCal);

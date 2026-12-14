@@ -193,3 +193,31 @@ rows.forEach(r => {
   assert.ok(at(unsure) >= at(sure) - 1e-6, 'unsure day charges at least as much: ' + at(sure).toFixed(1) + ' vs ' + at(unsure).toFixed(1));
   console.log('ok  solar cases from the engine range');
 }
+
+// ---- 14 Dec 2026: fill from the start of the cheap window, and the car gives way to the battery --------------------------------
+{
+  // a Go night: day rate, then 00:30-05:30 at 9.4p, then a dear day that needs the whole battery
+  const mk = car => { const s = []; for (let k = 0; k < 48; k++) { const h = k / 2; s.push({ t: k * 1800e3, load: h >= 5.5 ? 0.9 : 0.4, pv: 0, imp: h >= 0.5 && h < 5.5 ? 9.4 : 34.71, exp: 5, car: car && h >= 0.5 && h < 5.5 ? 7.3 : 0 }); } return s; };
+  const base = { capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, etaCharge: 0.94, etaDischarge: 0.94, importMaxKw: 60 * 0.23, levels: 144 };
+  const late = P.plan(mk(false), 1.6, base), soon = P.plan(mk(false), 1.6, Object.assign({ chargeSoonerPence: 0.01 }, base));
+  const firstCharge = r => r.slots.findIndex(x => x.b > 0.05);
+  assert.ok(firstCharge(soon) === 1, 'charges from the first cheap half hour (got slot ' + firstCharge(soon) + ', without the tie-break ' + firstCharge(late) + ')');
+  assert.ok(Math.abs(soon.costP - late.costP) < 1, 'same money either way: ' + soon.costP.toFixed(2) + ' vs ' + late.costP.toFixed(2));
+  assert.ok(soon.slots[10].soc >= late.slots[10].soc - 0.2, 'fills at least as full');
+  // car night: with carYields the battery takes its full rate and the car is turned down, then catches up inside the window
+  const night = mk(true), yieldP = Object.assign({ chargeSoonerPence: 0.01, carYields: true, carMaxKw: 7.4 }, base);
+  const pl = P.plan(night, 1.6, yieldP);
+  assert.ok(pl.slots[1].b > 7.0, 'battery charges at full power while the car is on: ' + pl.slots[1].b.toFixed(2) + ' kW');
+  const r = P.replayMPC(night, 1.6, yieldP, k => night.slice(k));
+  const want = night.reduce((t, x) => t + x.car * 0.5, 0), got = r.rows.reduce((t, x, k) => t + (x.car !== undefined ? x.car : night[k].car) * 0.5, 0);
+  const worst = Math.max.apply(null, r.rows.map((x, k) => x.g + (x.car !== undefined ? x.car : night[k].car)));
+  assert.ok(Math.abs(got - want) < 0.05 && r.carLateKwh < 0.05, 'the car still gets all its energy: ' + got.toFixed(1) + ' of ' + want.toFixed(1) + ' kWh');
+  assert.ok(worst <= base.importMaxKw + 1e-6, 'never over the import limit: ' + worst.toFixed(2) + ' kW');
+  assert.ok(r.rows[10].soc > 13.5, 'battery full by 05:30: ' + (r.rows[10].soc / 14.4 * 100).toFixed(0) + '%');
+  // a car that cannot all fit is charged after the window, and what that costs more counts against the plan
+  const tight = night.map(x => Object.assign({}, x, { load: x.imp < 10 ? 5 : x.load }));
+  const rt = P.replayMPC(tight, 1.6, yieldP, k => tight.slice(k));
+  const extra = rt.rows.reduce((t, x) => t + (x.carExtraP || 0), 0);
+  assert.ok(extra > 0, 'held-back car energy charged on the day rate is charged to the plan: ' + extra.toFixed(0) + 'p');
+  console.log('ok  fills from the start of the cheap window; the car gives way and catches up (' + got.toFixed(1) + ' kWh, peak ' + worst.toFixed(1) + ' kW)');
+}
