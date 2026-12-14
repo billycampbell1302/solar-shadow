@@ -242,7 +242,7 @@ var PLANNER_DEFAULTS = {
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
   terminalPencePerKwh: 6.5, // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
-  tradeMarginPencePerKwh: 5, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost)
+  tradeMarginPencePerKwh: 2, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 2p from 14 Dec 2026: fair replay 29 Nov-10 Dec, cash + 3p wear GBP 26.06 (5p: 29.37; Solis AI 31.13), 215 kWh discharged vs Solis AI 249
   slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
                            // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
   chargeSoonerPence: 0,    // per kWh of grid charging, times the slot's place in the plan: breaks ties between equally cheap half hours towards the soonest, so the battery
@@ -2931,9 +2931,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '497';
-var BUILD_ID = 'e561278c38';
-var BUILD_TIME = '2026-12-14 11:08 UTC';
+var BUILD_NO = '498';
+var BUILD_ID = '1eb1c4d942';
+var BUILD_TIME = '2026-12-14 11:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
