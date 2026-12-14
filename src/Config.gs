@@ -126,6 +126,8 @@ function heaterRatedKw_() { return (typeof CONFIG !== 'undefined' && CONFIG.heat
 var BATTERY_V = 51.2;
 var BATTERY_MAX_A = 157;   // the highest charge and discharge current Solis AI set, 1-10 Dec 2026 (about 8 kW at 51.2 V)
 
+var SELL_RESERVE_DEFAULT_KWH = 0;   // 15 Dec 2026 replay (4, 7, 11, 12 Dec, real outcomes): 1 kWh kept back cost 32p over the four days and never saved anything, so off; the setting stays to trial it
+
 function plannerOverrides_() {
   var o = {}, k;
   for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
@@ -151,6 +153,8 @@ function plannerOverrides_() {
   var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
   // 14 Dec 2026 (Billy): under that limit the battery charges at full power and the car gives way (the zappi's grid limit turns it down); CAR_YIELDS = off restores car first
   o.carYields = String(prop_('CAR_YIELDS', 'on')).toLowerCase() !== 'off';
+  // 15 Dec 2026 (Billy): keep this much back when selling before the next cheap window (the plan sells as if the house will use it)
+  var sr = Number(prop_('SELL_RESERVE_KWH', String(SELL_RESERVE_DEFAULT_KWH))); if (sr >= 0 && sr <= 5) o.sellReserveKwh = sr;
   return o;
 }
 

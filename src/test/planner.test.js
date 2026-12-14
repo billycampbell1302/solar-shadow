@@ -221,3 +221,16 @@ rows.forEach(r => {
   assert.ok(extra > 0, 'held-back car energy charged on the day rate is charged to the plan: ' + extra.toFixed(0) + 'p');
   console.log('ok  fills from the start of the cheap window; the car gives way and catches up (' + got.toFixed(1) + ' kWh, peak ' + worst.toFixed(1) + ' kW)');
 }
+
+// ---- 15 Dec 2026: keep a reserve back when selling before the cheap window ------------------------------------------------------
+{
+  const s = []; for (let k = 0; k < 96; k++) { const h = (k % 48) / 2; s.push({ t: k * 1800e3, load: 0.6, pv: 0, imp: h >= 0.5 && h < 5.5 ? 9.4 : 34.71, exp: h >= 16 && h < 18 ? 30 : 5 }); }
+  const o = { capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, etaCharge: 0.94, etaDischarge: 0.94, exportEnabled: true, brownExportOk: true, levels: 144 };
+  const from = 30, sold = r => r.slots.slice(from, 48).reduce((t, x) => t + (x.g < 0 ? -x.g * 0.5 : 0), 0);
+  const tail = s.slice(from), r0 = P.planReserve_(tail, 12, o), r1 = P.planReserve_(tail, 12, Object.assign({ sellReserveKwh: 1 }, o));
+  const s0 = r0.slots.reduce((t, x) => t + (x.g < 0 ? -x.g * 0.5 : 0), 0), s1 = r1.slots.reduce((t, x) => t + (x.g < 0 ? -x.g * 0.5 : 0), 0);
+  assert.ok(s0 > 1 && s0 - s1 > 0.8 && s0 - s1 < 1.2, 'sells about 1 kWh less with a 1 kWh reserve: ' + s0.toFixed(2) + ' vs ' + s1.toFixed(2));
+  const nosell = s.map(x => Object.assign({}, x, { exp: 0 }));
+  assert.deepStrictEqual(P.planReserve_(nosell, 5, Object.assign({ sellReserveKwh: 1 }, o)).slots.map(x => x.b), P.plan(nosell, 5, o).slots.map(x => x.b), 'no sale: unchanged');
+  console.log('ok  sell reserve: ' + s0.toFixed(1) + ' kWh sold without, ' + s1.toFixed(1) + ' with 1 kWh kept back');
+}

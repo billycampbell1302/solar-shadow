@@ -645,6 +645,22 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
           assert.ok(withCar.length === 1 && /import limit/.test(withCar[0].what), 'battery + car over 65 A is refused');
           const many = []; for (let i = 0; i < 7; i++) many.push({ kind: 'charge', from: T + i * H, to: T + i * H + 1800e3, kw: 3, amps: 59, socToPct: 50 });
           assert.ok(JSON.parse(JSON.stringify(run('helmCheckCommands_(' + JSON.stringify(many) + ', ' + JSON.stringify(L) + ')'))).some(x => /takes 6/.test(x.what)), 'seven charge slots refused');
+          { // 15 Dec 2026: the evening selling check and the heater against the battery
+            const rows = []; for (let i = 0; i < 20; i++) rows.push({ t: T + 15 * H + i * 1800e3, a: 'SELF_USE', b: -0.8, g: 0, soc: 10, load: 0.8, pv: 0, imp: i < 19 ? 34.71 : 9.4, exp: i >= 2 && i < 4 ? 40 : 15 });
+            rows[2].b = -6; rows[2].g = -5.2; rows[3].b = -6; rows[3].g = -5.2;
+            const ev = JSON.parse(JSON.stringify(run('helmEveningFrom_(' + JSON.stringify(rows) + ', 12, plannerParams_({ capKwh: 14.4, etaCharge: 1, etaDischarge: 1, sellReserveKwh: 1 }))')));
+            assert.ok(Math.abs(ev.needKwh - 7.6) < 0.05 && ev.sells.length === 1 && Math.abs(ev.soldKwh - 5.2) < 0.05 && ev.incomeP === 208 && ev.best[0].exp === 40 && ev.reserveKwh === 1, 'evening check: ' + JSON.stringify(ev));
+            assert.strictEqual(ev.cheapAt, rows[19].t);
+            const hk = []; for (let h = 0; h < 24; h++) hk.push(h >= 1 && h <= 4 ? 1.8 : h === 0 || h === 5 ? 0.9 : h === 8 ? 0.9 : 0);
+            const five = JSON.parse(JSON.stringify(run('shHeater5_(' + JSON.stringify(hk) + ', null)')));
+            assert.ok(Math.abs(five.reduce((a, b) => a + b, 0) - 9.9) < 1e-6, 'adds up to the plug total');
+            const soc = []; for (let k = 0; k <= 48; k++) soc.push(k < 17 ? 90 : 11);
+            const hb = JSON.parse(JSON.stringify(run('shHeaterBattery_(' + JSON.stringify(five) + ', ' + JSON.stringify(soc) + ', 11, 12.8)')));
+            assert.ok(Math.abs(hb.nightKwh - 8.1) < 1e-6 && Math.abs(hb.battKwh - 0.9) < 1e-6 && Math.abs(hb.gridDayKwh - 0.9) < 1e-6, 'night, battery, grid: ' + JSON.stringify(hb));
+            const runs = JSON.parse(JSON.stringify(run('shHeaterRuns_(' + JSON.stringify(five) + ', null)')));
+            assert.ok(runs.length === 2 && runs[0].from === 0 && runs[0].to === 360 && runs[1].from === 480 && runs[1].to === 540, 'runs: ' + JSON.stringify(runs.map(r => [r.from, r.to])));
+            console.log('ok  evening selling check; heater runs and its share of the battery');
+          }
           const wd = s => JSON.parse(JSON.stringify(run('helmWatchdog_(' + JSON.stringify(s) + ')')));
           const base = { readingAgeMin: 5, fails: 0, socPct: 40, socMinPct: 11, importKw: 3, importMaxKw: 65 * 0.23, importOverMin: 0, mismatchCount: 0 };
           assert.deepStrictEqual(wd(base), [], 'all well');
@@ -1315,6 +1331,9 @@ if (process.env.PERF) (function () {
       let err = null; try { run('(function () { var p = PropertiesService.getScriptProperties(); var lastMade = 0, copy = ghReadJson_(TAPO_COPY); plugIngest_(copy); return tapoRows_(copy, 0).length; })()'); } catch (e) { err = e; }
       assert.ok(!err, 'ingest of the real copy: ' + (err && err.stack));
       const H = run("plugHoursRange_('2026-11-29', '2026-12-01')"); assert.ok(H['2026-11-30'] && H['2026-11-30']['Summerhouse Heater'], 'heater hours stored: ' + JSON.stringify(Object.keys(H)));
+      { const hb = JSON.parse(JSON.stringify(run("shHeaterBatteryDays_('2026-11-29', '2026-12-01', {})"))), d = hb.filter(x => x.date === '2026-11-30')[0], ex = run("shPlugExactDays_('2026-11-29', '2026-12-01')")['2026-11-30'];
+        assert.ok(d && d.runs.length && Math.abs(d.kwh - ex.kwh) < 0.01 && Math.abs(d.nightKwh - ex.nightKwh) < 0.05, 'heater against the battery from the real plug copy: ' + JSON.stringify(d && { kwh: d.kwh, night: d.nightKwh, ex: ex.kwh, exNight: ex.nightKwh, runs: d.runs.length }));
+        console.log('ok  heater runs from the real plug copy: ' + d.runs.map(r => r.from + '-' + r.to).join(', ')); }
       console.log('ok  plugs: the real hourly copy is taken in');
       { const st = JSON.parse(JSON.stringify(run("zappiStatusParse_({ zappi: [{ sno: 1, zmo: 2, sta: 3, pst: 'C2', div: 1440, grd: 9900, tbk: 0 }] })")));
         assert.strictEqual(st.mode, 'Eco'); assert.strictEqual(st.state, 'charging'); assert.strictEqual(st.chargeW, 1440);

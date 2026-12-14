@@ -156,6 +156,65 @@ function shPlugExactDays_(from, to) {
   return out;
 }
 
+/** Pure: the heater's kWh in each 5 minutes of a day (288), from its 24 hourly kWh, shared out by the 5-minute power where the hour was read
+ *  in full (as shHeaterDay_ does), else evenly across the hour. The day adds up to the plug's own total. */
+function shHeater5_(hk, pw) {
+  var out = [];
+  for (var h = 0; h < 24; h++) {
+    var e = Number(hk && hk[h]) || 0, ws = plugHourSlots_(pw, h);
+    var full = !!ws && ws.length === 12 && ws.every(function (v) { return v !== null && v !== undefined && !isNaN(Number(v)); }), tot = full ? ws.reduce(function (a, b) { return a + Number(b); }, 0) : 0;
+    for (var j = 0; j < 12; j++) out.push(full && tot > 0 ? e * Number(ws[j]) / tot : e / 12);
+  }
+  return out;
+}
+
+/** Pure: when the heater ran: [{from, to} (minutes into the day), kwh, nightKwh]. From the 5-minute power where it was read (on above onW), else
+ *  from the hours that used energy. Gaps of up to 15 minutes (the thermostat cycling) are joined. */
+function shHeaterRuns_(five, pw, onW) {
+  var on = onW || 200, runs = [], cur = null, i;
+  for (i = 0; i < 288; i++) {
+    var v = pw && pw[i + 1] !== null && pw[i + 1] !== undefined && !isNaN(Number(pw[i + 1])) ? Number(pw[i + 1]) : null;   // Tapo index i+1 covers minutes 5i to 5i+5
+    var hot = v !== null ? v > on : five[i] > 0.004;
+    if (!hot) continue;
+    var m = i * 5;
+    if (cur && m - cur.to <= 15) cur.to = m + 5; else { cur = { from: m, to: m + 5, kwh: 0, nightKwh: 0 }; runs.push(cur); }
+  }
+  runs.forEach(function (r) { for (var k = r.from / 5; k < r.to / 5; k++) { r.kwh += five[k] || 0; if (k * 5 >= 30 && k * 5 < 330) r.nightKwh += five[k] || 0; } });
+  return runs.filter(function (r) { return r.kwh >= 0.05; });
+}
+
+/**
+ * Pure: a day's heater use against the battery (15 Dec 2026, Billy). five: 288 heater kWh; socPct: the battery % at each half-hour boundary (up to 49,
+ * nulls allowed); floorPct: the battery's floor. Heat in the cheap window (00:30-05:30) is bought from the grid. Other heat comes from the battery
+ * while it stays above the floor, else from the grid; where the battery level is not known it is counted as unknown.
+ */
+function shHeaterBattery_(five, socPct, floorPct, usableKwh) {
+  var o = { nightKwh: 0, battKwh: 0, gridDayKwh: 0, unknownKwh: 0 };
+  for (var i = 0; i < 288; i++) {
+    var e = five[i] || 0; if (!e) continue; var m = i * 5;
+    if (m >= 30 && m < 330) { o.nightKwh += e; continue; }
+    var k = Math.floor(i / 6), a = socPct ? socPct[k] : null, b = socPct ? socPct[k + 1] : null;
+    if (a === null || a === undefined || b === null || b === undefined || isNaN(Number(a)) || isNaN(Number(b))) o.unknownKwh += e;
+    else if (Math.min(Number(a), Number(b)) > floorPct + 1) o.battKwh += e; else o.gridDayKwh += e;
+  }
+  o.kwh = o.nightKwh + o.battKwh + o.gridDayKwh + o.unknownKwh;
+  o.battPct = usableKwh ? o.battKwh / usableKwh * 100 : null;
+  return o;
+}
+
+/** The heater against the battery for each day from a date to another: [{date, kwh, nightKwh, battKwh, gridDayKwh, unknownKwh, battPct, runs}]. packs: { date: day pack }
+ *  (the battery path is pack.paths.actual). Heater energy from the same plug readings as shPlugExactDays_. */
+function shHeaterBatteryDays_(from, to, packs) {
+  var H = plugHoursRange_(from, to), Pw = plugPowerRange_(from, to), usable = shPlanOpts_().usableKwh || 12.8, floor = Math.round(((plannerOverrides_().reserveFrac) || CONFIG.planner.reserveFrac || 0.11) * 100), out = [];
+  Object.keys(H).sort().forEach(function (ds) {
+    var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
+    var pw = Pw[ds] ? Pw[ds][name] || null : null, five = shHeater5_(H[ds][name], pw), pk = packs && packs[ds], soc = pk && pk.paths && pk.paths.actual ? pk.paths.actual : null;
+    var b = shHeaterBattery_(five, soc, floor, usable); b.date = ds; b.runs = shHeaterRuns_(five, pw); b.usableKwh = usable;
+    out.push(b);
+  });
+  return out;
+}
+
 /** The learned scales, worked out at most every 6 hours from the PlugHours and Summerhouse sheets. Never throws. */
 function shEstScale_() {
   var p = PropertiesService.getScriptProperties(), c = parseJson_(p.getProperty('SH_EST_SCALE'), null), now = new Date().getTime();

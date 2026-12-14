@@ -136,7 +136,7 @@ function getHelm(key) {
         ] });
     }
   } catch (eg2) { /* optional */ }
-  var todayPlan = null;
+  var todayPlan = null, evening = null;
   try {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
@@ -148,6 +148,7 @@ function getHelm(key) {
     todayPlan = { date: localDate_(now), capKwh: capK, madeAt: prows.length ? prows[0].t : null,
       slots: prows.filter(function (r) { return r.t < dEnd; }).map(function (r) { return { t: r.t, a: r.a, pct: capK ? Math.round(r.soc / capK * 1000) / 10 : null, load: Math.round(r.load * 100) / 100, g: Math.round(r.g * 100) / 100, imp: r.imp, exp: r.exp }; }),
       windows: wins.filter(function (w) { return w.from < dEnd; }).map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, socToPct: w.socToPct }; }) };
+    try { var st0 = parseJson_(props.getProperty('STATUS'), null); evening = helmEveningFrom_(prows, st0 && st0.socKwh !== undefined ? Number(st0.socKwh) : null, plannerParams_(po1)); if (evening) evening.statusAt = st0 && st0.time ? new Date(st0.time).getTime() : null; } catch (eev) { evening = null; }
     var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); };
     sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans every half hour, but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
       items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
@@ -166,12 +167,22 @@ function getHelm(key) {
     sections.push({ title: 'Safety (read-only)', intro: 'Every half hour the commands Helm would send are checked against every limit, and the live system against the conditions that would hand control back to Solis AI. When control is built the same checks will stop a bad command and hand back on their own. Anything found is emailed once a day.', items: it,
       table: dl.length ? { cols: ['Day', 'Refused', 'Warnings', 'Would hand back'], rows: dl.map(function (d) { var x = sv.days[d]; return [helmDay_(d), x.refused, x.warn, x.watchdog]; }) } : null });
   }
+  // the summerhouse heater against the battery, last 7 days (15 Dec 2026, Billy)
+  var heat = null;
+  try {
+    heat = shHeaterBatteryDays_(localDate_(now - 7 * 86400e3), localDate_(now), ps);
+    if (evening) evening.heater = heat.filter(function (d) { return d.date === localDate_(now); })[0] || null;
+    var hmm = function (m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }, k1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); };
+    if (heat.length) sections.push({ title: 'The summerhouse heater and the battery', intro: 'When the heater ran and where its power came from. 00:30–05:30 is bought from the grid at the cheap rate. At other times it comes from the battery while the battery is above its floor, otherwise from the grid at the day rate. "Of the battery" is the battery\'s share against its usable ' + k1(heat[0].usableKwh) + ' kWh.',
+      table: { cols: ['Day', 'Ran', 'Night kWh', 'From battery', 'Of the battery', 'Day-rate grid'], rows: heat.slice().reverse().map(function (d) {
+        return [helmDay_(d.date), d.runs.length ? d.runs.map(function (r) { return hmm(r.from) + '–' + hmm(r.to); }).join(', ') : 'off', k1(d.nightKwh), k1(d.battKwh) + (d.unknownKwh > 0.05 ? ' (+' + k1(d.unknownKwh) + ' not yet known)' : ''), Math.round(d.battPct) + '%', k1(d.gridDayKwh)]; }) } });
+  } catch (eh) { /* optional */ }
   sections.push({ title: 'What it has calibrated', items: cal });
   sections.push({ title: 'The car', items: car.items });
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p) }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
-  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan,
+  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
 }
 
@@ -209,6 +220,29 @@ function helmGapSplit_(rows) {
  * own export limit caps a sell slot anyway: so a sell slot asks for no more than the export limit plus the house, and when there are too many slots of
  * one kind the smallest (least energy) are left out. Returns { send: [windows], dropped: [windows] }.
  */
+/**
+ * Pure: the evening selling check (15 Dec 2026, Billy). From Helm's latest plan rows [{t, a, b, g, soc, load, pv, imp, exp}] and the battery now (kWh): what the
+ * house will need from the battery until the next cheap window, what is spare above that and the floor, and where Helm would sell it (dearest first:
+ * the plan picks the slots). p: planner parameters. Null without a plan or a battery reading.
+ */
+function helmEveningFrom_(rows, socKwh, p) {
+  if (!rows || !rows.length || socKwh === null || socKwh === undefined || isNaN(socKwh)) return null;
+  var end = nextCheapStart_(rows), net = 0, sells = [], soldKwh = 0, incomeP = 0, prices = [], i;
+  for (i = 0; i < end && i < rows.length; i++) {
+    var r = rows[i]; net += (r.load - r.pv) * p.dt; prices.push({ t: r.t, exp: r.exp });
+    if (r.b < -0.05 && r.g < -0.05) {
+      var k = -r.g * p.dt, last = sells[sells.length - 1]; soldKwh += k; incomeP += k * r.exp;
+      if (last && last.to === r.t) { last.to = r.t + 1800e3; last.kwh += k; last.p += k * r.exp; } else sells.push({ from: r.t, to: r.t + 1800e3, kwh: k, p: k * r.exp });
+    }
+  }
+  var need = Math.max(0, net), floor = p.reserveKwh, spare = socKwh - floor - need / p.etaDischarge;
+  prices.sort(function (a, b) { return b.exp - a.exp; });
+  sells.forEach(function (x) { x.kwh = Math.round(x.kwh * 10) / 10; x.avgP = x.kwh > 0 ? Math.round(x.p / x.kwh * 10) / 10 : null; x.p = Math.round(x.p); });
+  return { at: rows[0].t, cheapAt: end < rows.length ? rows[end].t : null, socKwh: Math.round(socKwh * 10) / 10, socPct: Math.round(socKwh / p.capKwh * 100), needKwh: Math.round(need * 10) / 10,
+    floorKwh: Math.round(floor * 10) / 10, spareKwh: Math.round(spare * 10) / 10, reserveKwh: p.sellReserveKwh || 0, sells: sells, soldKwh: Math.round(soldKwh * 10) / 10, incomeP: Math.round(incomeP),
+    best: prices.slice(0, 3).map(function (x) { return { t: x.t, exp: Math.round(x.exp * 10) / 10 }; }) };
+}
+
 function helmCommands_(rows, capKwh, L) {
   var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, max = (L && L.maxWindowsEach) || 6;
   // The inverter's time-of-use slots are clock times that repeat every day, so only the next 24 hours of the 48-hour plan can be put on it: anything later

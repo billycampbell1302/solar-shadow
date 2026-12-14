@@ -40,6 +40,7 @@ var PLANNER_DEFAULTS = {
   carYields: false,        // true: under the import limit the battery charges first and the car takes what is left (the zappi's own grid limit turns it down), and any car
                            // energy it could not take is charged later in the replay; false: the car keeps its rate and the battery fits around it
   carMaxKw: 7.4,           // the zappi's top rate, for catching up car energy that was held back
+  sellReserveKwh: 0,       // kWh kept back when selling before the next cheap window: the plan sells as if the house will use this much more after the first sale
   terminalAuto: true       // value energy left at the end of the plan at what it would cost to refill (cheapest import ahead, plus losses and wear), as Predbat does; false = terminalPencePerKwh
 };
 
@@ -137,6 +138,38 @@ function plan(slots, soc0, over, constraint) {
   return { costP: total, value: value, feasible: value < 1e8, slots: out, socEnd: cur * p.step, startIdx: idx };
 }
 
+/** Index of the first slot of the next cheap-import window that starts after slot 0 (if slot 0 is already cheap, the one after this window), or slots.length. */
+function nextCheapStart_(slots) {
+  var min = 1e9, i; for (i = 0; i < slots.length; i++) if (slots[i].imp < min) min = slots[i].imp;
+  var cheap = function (k) { return slots[k].imp <= min + 0.01; };
+  for (i = 1; i < slots.length; i++) if (cheap(i) && !cheap(i - 1)) return i;
+  return slots.length;
+}
+
+/**
+ * plan(), keeping p.sellReserveKwh back when it sells (15 Dec 2026, Billy): if the plan sells to the grid before the next cheap window, its sales are cut
+ * by that much, cheapest sale first, and the energy stays in the battery, so the evening is not sold right down to the forecast. (Padding the house
+ * load instead was tried: the battery-level grid rounds a 1 kWh reserve away.) Without a sale, or with no reserve set, it is plan() unchanged.
+ */
+function planReserve_(slots, soc0, over, constraint) {
+  var r = plan(slots, soc0, over, constraint), p = plannerParams_(over), X = p.sellReserveKwh || 0;
+  if (!(X > 0) || !r.feasible) return r;
+  var end = Math.min(nextCheapStart_(slots), r.slots.length), sells = [], k;
+  for (k = 0; k < end; k++) if (r.slots[k].b < -0.05 && r.slots[k].g < -0.05) sells.push(k);
+  if (!sells.length) return r;
+  sells.sort(function (a, b) { return slots[a].exp - slots[b].exp || b - a; });
+  var left = X, cut = {};
+  sells.forEach(function (i) { if (left <= 1e-9) return; var c = Math.min(left, -r.slots[i].g * p.dt, -r.slots[i].b * p.dt); cut[i] = c; left -= c; });
+  var total = 0, soc = soc0;
+  r.slots = r.slots.map(function (x, i) {
+    var b = cut[i] ? x.b + cut[i] / p.dt : x.b, g = gridFor_(slots[i], b, p), c = slotCostP_(slots[i], g, p); total += c;
+    soc = Math.max(p.reserveKwh, Math.min(p.capKwh, soc + (b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge)));
+    return { t: x.t, b: b, g: g, soc: soc, costP: c };
+  });
+  r.costP = total; r.socEnd = soc; r.reserveKwh = X - left;
+  return r;
+}
+
 /** Index of the slot where the next cheap-import window ends (first dearer slot after a cheap run), or -1. */
 function cheapWindowEnd_(slots) {
   var min = 1e9, i;
@@ -181,7 +214,7 @@ function planRobust(slots, soc0, over) {
   var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
   var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
   var idx = cheapWindowEnd_(slots);
-  if (idx <= 0 || idx >= slots.length) return plan(slots, soc0, over);
+  if (idx <= 0 || idx >= slots.length) return planReserve_(slots, soc0, over);
   if (targets.indexOf(anchorFrac) < 0) targets.push(anchorFrac);
   var best = null, bestCost = 1e18, anchorKwh = null, anchorCost = null, t, s, k;
   for (t = 0; t < targets.length; t++) {
@@ -198,11 +231,11 @@ function planRobust(slots, soc0, over) {
     if (targets[t] === anchorFrac) { anchorKwh = kwh; anchorCost = exp; }
     if (exp < bestCost) { bestCost = exp; best = kwh; }
   }
-  if (best === null) return plan(slots, soc0, over);
+  if (best === null) return planReserve_(slots, soc0, over);
   // Switch away from today's behaviour only when the forecasts promise a clear gain.
   var chosen = best, reason = 'planner';
   if (anchorKwh !== null && bestCost > anchorCost - margin) { chosen = anchorKwh; reason = 'anchor'; }
-  var out = plan(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
+  var out = planReserve_(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
   out.targetKwh = chosen; out.windowEndIdx = idx; out.reason = reason;
   out.gainP = anchorCost === null ? null : anchorCost - bestCost;
   return out;
@@ -289,7 +322,7 @@ function replayMPC(actual, soc0, over, forecastAt) {
   var carDue = { kwh: 0, p: 0 };   // car energy held back under the import limit (carYields): kWh, and what it would have cost when it was wanted
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
-    var pl = over && over.robust ? planRobust(horizon, soc, over) : plan(horizon, soc, over), first = pl.slots[0], f = horizon[0];
+    var pl = over && over.robust ? planRobust(horizon, soc, over) : planReserve_(horizon, soc, over), first = pl.slots[0], f = horizon[0];
     var lab = classify(f, first), netA = actual[k].load - actual[k].pv, b, kind = null;
     var selfUse = function () { return netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw); };
     if (over && over.literal) {
@@ -387,7 +420,7 @@ function endValueP(socKwh, over) {
 
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
-    applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
+    applySlot: applySlot, planReserve_: planReserve_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
     gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
 }
 

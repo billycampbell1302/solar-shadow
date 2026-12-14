@@ -127,6 +127,8 @@ function heaterRatedKw_() { return (typeof CONFIG !== 'undefined' && CONFIG.heat
 var BATTERY_V = 51.2;
 var BATTERY_MAX_A = 157;   // the highest charge and discharge current Solis AI set, 1-10 Dec 2026 (about 8 kW at 51.2 V)
 
+var SELL_RESERVE_DEFAULT_KWH = 0;   // 15 Dec 2026 replay (4, 7, 11, 12 Dec, real outcomes): 1 kWh kept back cost 32p over the four days and never saved anything, so off; the setting stays to trial it
+
 function plannerOverrides_() {
   var o = {}, k;
   for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
@@ -152,6 +154,8 @@ function plannerOverrides_() {
   var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
   // 14 Dec 2026 (Billy): under that limit the battery charges at full power and the car gives way (the zappi's grid limit turns it down); CAR_YIELDS = off restores car first
   o.carYields = String(prop_('CAR_YIELDS', 'on')).toLowerCase() !== 'off';
+  // 15 Dec 2026 (Billy): keep this much back when selling before the next cheap window (the plan sells as if the house will use it)
+  var sr = Number(prop_('SELL_RESERVE_KWH', String(SELL_RESERVE_DEFAULT_KWH))); if (sr >= 0 && sr <= 5) o.sellReserveKwh = sr;
   return o;
 }
 
@@ -246,6 +250,7 @@ var PLANNER_DEFAULTS = {
   carYields: false,        // true: under the import limit the battery charges first and the car takes what is left (the zappi's own grid limit turns it down), and any car
                            // energy it could not take is charged later in the replay; false: the car keeps its rate and the battery fits around it
   carMaxKw: 7.4,           // the zappi's top rate, for catching up car energy that was held back
+  sellReserveKwh: 0,       // kWh kept back when selling before the next cheap window: the plan sells as if the house will use this much more after the first sale
   terminalAuto: true       // value energy left at the end of the plan at what it would cost to refill (cheapest import ahead, plus losses and wear), as Predbat does; false = terminalPencePerKwh
 };
 
@@ -343,6 +348,38 @@ function plan(slots, soc0, over, constraint) {
   return { costP: total, value: value, feasible: value < 1e8, slots: out, socEnd: cur * p.step, startIdx: idx };
 }
 
+/** Index of the first slot of the next cheap-import window that starts after slot 0 (if slot 0 is already cheap, the one after this window), or slots.length. */
+function nextCheapStart_(slots) {
+  var min = 1e9, i; for (i = 0; i < slots.length; i++) if (slots[i].imp < min) min = slots[i].imp;
+  var cheap = function (k) { return slots[k].imp <= min + 0.01; };
+  for (i = 1; i < slots.length; i++) if (cheap(i) && !cheap(i - 1)) return i;
+  return slots.length;
+}
+
+/**
+ * plan(), keeping p.sellReserveKwh back when it sells (15 Dec 2026, Billy): if the plan sells to the grid before the next cheap window, its sales are cut
+ * by that much, cheapest sale first, and the energy stays in the battery, so the evening is not sold right down to the forecast. (Padding the house
+ * load instead was tried: the battery-level grid rounds a 1 kWh reserve away.) Without a sale, or with no reserve set, it is plan() unchanged.
+ */
+function planReserve_(slots, soc0, over, constraint) {
+  var r = plan(slots, soc0, over, constraint), p = plannerParams_(over), X = p.sellReserveKwh || 0;
+  if (!(X > 0) || !r.feasible) return r;
+  var end = Math.min(nextCheapStart_(slots), r.slots.length), sells = [], k;
+  for (k = 0; k < end; k++) if (r.slots[k].b < -0.05 && r.slots[k].g < -0.05) sells.push(k);
+  if (!sells.length) return r;
+  sells.sort(function (a, b) { return slots[a].exp - slots[b].exp || b - a; });
+  var left = X, cut = {};
+  sells.forEach(function (i) { if (left <= 1e-9) return; var c = Math.min(left, -r.slots[i].g * p.dt, -r.slots[i].b * p.dt); cut[i] = c; left -= c; });
+  var total = 0, soc = soc0;
+  r.slots = r.slots.map(function (x, i) {
+    var b = cut[i] ? x.b + cut[i] / p.dt : x.b, g = gridFor_(slots[i], b, p), c = slotCostP_(slots[i], g, p); total += c;
+    soc = Math.max(p.reserveKwh, Math.min(p.capKwh, soc + (b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge)));
+    return { t: x.t, b: b, g: g, soc: soc, costP: c };
+  });
+  r.costP = total; r.socEnd = soc; r.reserveKwh = X - left;
+  return r;
+}
+
 /** Index of the slot where the next cheap-import window ends (first dearer slot after a cheap run), or -1. */
 function cheapWindowEnd_(slots) {
   var min = 1e9, i;
@@ -387,7 +424,7 @@ function planRobust(slots, soc0, over) {
   var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
   var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
   var idx = cheapWindowEnd_(slots);
-  if (idx <= 0 || idx >= slots.length) return plan(slots, soc0, over);
+  if (idx <= 0 || idx >= slots.length) return planReserve_(slots, soc0, over);
   if (targets.indexOf(anchorFrac) < 0) targets.push(anchorFrac);
   var best = null, bestCost = 1e18, anchorKwh = null, anchorCost = null, t, s, k;
   for (t = 0; t < targets.length; t++) {
@@ -404,11 +441,11 @@ function planRobust(slots, soc0, over) {
     if (targets[t] === anchorFrac) { anchorKwh = kwh; anchorCost = exp; }
     if (exp < bestCost) { bestCost = exp; best = kwh; }
   }
-  if (best === null) return plan(slots, soc0, over);
+  if (best === null) return planReserve_(slots, soc0, over);
   // Switch away from today's behaviour only when the forecasts promise a clear gain.
   var chosen = best, reason = 'planner';
   if (anchorKwh !== null && bestCost > anchorCost - margin) { chosen = anchorKwh; reason = 'anchor'; }
-  var out = plan(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
+  var out = planReserve_(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
   out.targetKwh = chosen; out.windowEndIdx = idx; out.reason = reason;
   out.gainP = anchorCost === null ? null : anchorCost - bestCost;
   return out;
@@ -495,7 +532,7 @@ function replayMPC(actual, soc0, over, forecastAt) {
   var carDue = { kwh: 0, p: 0 };   // car energy held back under the import limit (carYields): kWh, and what it would have cost when it was wanted
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
-    var pl = over && over.robust ? planRobust(horizon, soc, over) : plan(horizon, soc, over), first = pl.slots[0], f = horizon[0];
+    var pl = over && over.robust ? planRobust(horizon, soc, over) : planReserve_(horizon, soc, over), first = pl.slots[0], f = horizon[0];
     var lab = classify(f, first), netA = actual[k].load - actual[k].pv, b, kind = null;
     var selfUse = function () { return netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw); };
     if (over && over.literal) {
@@ -593,7 +630,7 @@ function endValueP(socKwh, over) {
 
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
-    applySlot: applySlot, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
+    applySlot: applySlot, planReserve_: planReserve_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
     gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
 }
 
@@ -2894,9 +2931,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '495';
-var BUILD_ID = 'c317f50bc6';
-var BUILD_TIME = '2026-12-14 09:10 UTC';
+var BUILD_NO = '497';
+var BUILD_ID = 'e561278c38';
+var BUILD_TIME = '2026-12-14 11:08 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4151,7 +4188,7 @@ function getHelm(key) {
         ] });
     }
   } catch (eg2) { /* optional */ }
-  var todayPlan = null;
+  var todayPlan = null, evening = null;
   try {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
@@ -4163,6 +4200,7 @@ function getHelm(key) {
     todayPlan = { date: localDate_(now), capKwh: capK, madeAt: prows.length ? prows[0].t : null,
       slots: prows.filter(function (r) { return r.t < dEnd; }).map(function (r) { return { t: r.t, a: r.a, pct: capK ? Math.round(r.soc / capK * 1000) / 10 : null, load: Math.round(r.load * 100) / 100, g: Math.round(r.g * 100) / 100, imp: r.imp, exp: r.exp }; }),
       windows: wins.filter(function (w) { return w.from < dEnd; }).map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, socToPct: w.socToPct }; }) };
+    try { var st0 = parseJson_(props.getProperty('STATUS'), null); evening = helmEveningFrom_(prows, st0 && st0.socKwh !== undefined ? Number(st0.socKwh) : null, plannerParams_(po1)); if (evening) evening.statusAt = st0 && st0.time ? new Date(st0.time).getTime() : null; } catch (eev) { evening = null; }
     var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); };
     sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans every half hour, but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
       items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
@@ -4181,12 +4219,22 @@ function getHelm(key) {
     sections.push({ title: 'Safety (read-only)', intro: 'Every half hour the commands Helm would send are checked against every limit, and the live system against the conditions that would hand control back to Solis AI. When control is built the same checks will stop a bad command and hand back on their own. Anything found is emailed once a day.', items: it,
       table: dl.length ? { cols: ['Day', 'Refused', 'Warnings', 'Would hand back'], rows: dl.map(function (d) { var x = sv.days[d]; return [helmDay_(d), x.refused, x.warn, x.watchdog]; }) } : null });
   }
+  // the summerhouse heater against the battery, last 7 days (15 Dec 2026, Billy)
+  var heat = null;
+  try {
+    heat = shHeaterBatteryDays_(localDate_(now - 7 * 86400e3), localDate_(now), ps);
+    if (evening) evening.heater = heat.filter(function (d) { return d.date === localDate_(now); })[0] || null;
+    var hmm = function (m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }, k1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); };
+    if (heat.length) sections.push({ title: 'The summerhouse heater and the battery', intro: 'When the heater ran and where its power came from. 00:30–05:30 is bought from the grid at the cheap rate. At other times it comes from the battery while the battery is above its floor, otherwise from the grid at the day rate. "Of the battery" is the battery\'s share against its usable ' + k1(heat[0].usableKwh) + ' kWh.',
+      table: { cols: ['Day', 'Ran', 'Night kWh', 'From battery', 'Of the battery', 'Day-rate grid'], rows: heat.slice().reverse().map(function (d) {
+        return [helmDay_(d.date), d.runs.length ? d.runs.map(function (r) { return hmm(r.from) + '–' + hmm(r.to); }).join(', ') : 'off', k1(d.nightKwh), k1(d.battKwh) + (d.unknownKwh > 0.05 ? ' (+' + k1(d.unknownKwh) + ' not yet known)' : ''), Math.round(d.battPct) + '%', k1(d.gridDayKwh)]; }) } });
+  } catch (eh) { /* optional */ }
   sections.push({ title: 'What it has calibrated', items: cal });
   sections.push({ title: 'The car', items: car.items });
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p) }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
-  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan,
+  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
 }
 
@@ -4224,6 +4272,29 @@ function helmGapSplit_(rows) {
  * own export limit caps a sell slot anyway: so a sell slot asks for no more than the export limit plus the house, and when there are too many slots of
  * one kind the smallest (least energy) are left out. Returns { send: [windows], dropped: [windows] }.
  */
+/**
+ * Pure: the evening selling check (15 Dec 2026, Billy). From Helm's latest plan rows [{t, a, b, g, soc, load, pv, imp, exp}] and the battery now (kWh): what the
+ * house will need from the battery until the next cheap window, what is spare above that and the floor, and where Helm would sell it (dearest first:
+ * the plan picks the slots). p: planner parameters. Null without a plan or a battery reading.
+ */
+function helmEveningFrom_(rows, socKwh, p) {
+  if (!rows || !rows.length || socKwh === null || socKwh === undefined || isNaN(socKwh)) return null;
+  var end = nextCheapStart_(rows), net = 0, sells = [], soldKwh = 0, incomeP = 0, prices = [], i;
+  for (i = 0; i < end && i < rows.length; i++) {
+    var r = rows[i]; net += (r.load - r.pv) * p.dt; prices.push({ t: r.t, exp: r.exp });
+    if (r.b < -0.05 && r.g < -0.05) {
+      var k = -r.g * p.dt, last = sells[sells.length - 1]; soldKwh += k; incomeP += k * r.exp;
+      if (last && last.to === r.t) { last.to = r.t + 1800e3; last.kwh += k; last.p += k * r.exp; } else sells.push({ from: r.t, to: r.t + 1800e3, kwh: k, p: k * r.exp });
+    }
+  }
+  var need = Math.max(0, net), floor = p.reserveKwh, spare = socKwh - floor - need / p.etaDischarge;
+  prices.sort(function (a, b) { return b.exp - a.exp; });
+  sells.forEach(function (x) { x.kwh = Math.round(x.kwh * 10) / 10; x.avgP = x.kwh > 0 ? Math.round(x.p / x.kwh * 10) / 10 : null; x.p = Math.round(x.p); });
+  return { at: rows[0].t, cheapAt: end < rows.length ? rows[end].t : null, socKwh: Math.round(socKwh * 10) / 10, socPct: Math.round(socKwh / p.capKwh * 100), needKwh: Math.round(need * 10) / 10,
+    floorKwh: Math.round(floor * 10) / 10, spareKwh: Math.round(spare * 10) / 10, reserveKwh: p.sellReserveKwh || 0, sells: sells, soldKwh: Math.round(soldKwh * 10) / 10, incomeP: Math.round(incomeP),
+    best: prices.slice(0, 3).map(function (x) { return { t: x.t, exp: Math.round(x.exp * 10) / 10 }; }) };
+}
+
 function helmCommands_(rows, capKwh, L) {
   var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, max = (L && L.maxWindowsEach) || 6;
   // The inverter's time-of-use slots are clock times that repeat every day, so only the next 24 hours of the 48-hour plan can be put on it: anything later
@@ -9565,6 +9636,65 @@ function shPlugExactDays_(from, to) {
   return out;
 }
 
+/** Pure: the heater's kWh in each 5 minutes of a day (288), from its 24 hourly kWh, shared out by the 5-minute power where the hour was read
+ *  in full (as shHeaterDay_ does), else evenly across the hour. The day adds up to the plug's own total. */
+function shHeater5_(hk, pw) {
+  var out = [];
+  for (var h = 0; h < 24; h++) {
+    var e = Number(hk && hk[h]) || 0, ws = plugHourSlots_(pw, h);
+    var full = !!ws && ws.length === 12 && ws.every(function (v) { return v !== null && v !== undefined && !isNaN(Number(v)); }), tot = full ? ws.reduce(function (a, b) { return a + Number(b); }, 0) : 0;
+    for (var j = 0; j < 12; j++) out.push(full && tot > 0 ? e * Number(ws[j]) / tot : e / 12);
+  }
+  return out;
+}
+
+/** Pure: when the heater ran: [{from, to} (minutes into the day), kwh, nightKwh]. From the 5-minute power where it was read (on above onW), else
+ *  from the hours that used energy. Gaps of up to 15 minutes (the thermostat cycling) are joined. */
+function shHeaterRuns_(five, pw, onW) {
+  var on = onW || 200, runs = [], cur = null, i;
+  for (i = 0; i < 288; i++) {
+    var v = pw && pw[i + 1] !== null && pw[i + 1] !== undefined && !isNaN(Number(pw[i + 1])) ? Number(pw[i + 1]) : null;   // Tapo index i+1 covers minutes 5i to 5i+5
+    var hot = v !== null ? v > on : five[i] > 0.004;
+    if (!hot) continue;
+    var m = i * 5;
+    if (cur && m - cur.to <= 15) cur.to = m + 5; else { cur = { from: m, to: m + 5, kwh: 0, nightKwh: 0 }; runs.push(cur); }
+  }
+  runs.forEach(function (r) { for (var k = r.from / 5; k < r.to / 5; k++) { r.kwh += five[k] || 0; if (k * 5 >= 30 && k * 5 < 330) r.nightKwh += five[k] || 0; } });
+  return runs.filter(function (r) { return r.kwh >= 0.05; });
+}
+
+/**
+ * Pure: a day's heater use against the battery (15 Dec 2026, Billy). five: 288 heater kWh; socPct: the battery % at each half-hour boundary (up to 49,
+ * nulls allowed); floorPct: the battery's floor. Heat in the cheap window (00:30-05:30) is bought from the grid. Other heat comes from the battery
+ * while it stays above the floor, else from the grid; where the battery level is not known it is counted as unknown.
+ */
+function shHeaterBattery_(five, socPct, floorPct, usableKwh) {
+  var o = { nightKwh: 0, battKwh: 0, gridDayKwh: 0, unknownKwh: 0 };
+  for (var i = 0; i < 288; i++) {
+    var e = five[i] || 0; if (!e) continue; var m = i * 5;
+    if (m >= 30 && m < 330) { o.nightKwh += e; continue; }
+    var k = Math.floor(i / 6), a = socPct ? socPct[k] : null, b = socPct ? socPct[k + 1] : null;
+    if (a === null || a === undefined || b === null || b === undefined || isNaN(Number(a)) || isNaN(Number(b))) o.unknownKwh += e;
+    else if (Math.min(Number(a), Number(b)) > floorPct + 1) o.battKwh += e; else o.gridDayKwh += e;
+  }
+  o.kwh = o.nightKwh + o.battKwh + o.gridDayKwh + o.unknownKwh;
+  o.battPct = usableKwh ? o.battKwh / usableKwh * 100 : null;
+  return o;
+}
+
+/** The heater against the battery for each day from a date to another: [{date, kwh, nightKwh, battKwh, gridDayKwh, unknownKwh, battPct, runs}]. packs: { date: day pack }
+ *  (the battery path is pack.paths.actual). Heater energy from the same plug readings as shPlugExactDays_. */
+function shHeaterBatteryDays_(from, to, packs) {
+  var H = plugHoursRange_(from, to), Pw = plugPowerRange_(from, to), usable = shPlanOpts_().usableKwh || 12.8, floor = Math.round(((plannerOverrides_().reserveFrac) || CONFIG.planner.reserveFrac || 0.11) * 100), out = [];
+  Object.keys(H).sort().forEach(function (ds) {
+    var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
+    var pw = Pw[ds] ? Pw[ds][name] || null : null, five = shHeater5_(H[ds][name], pw), pk = packs && packs[ds], soc = pk && pk.paths && pk.paths.actual ? pk.paths.actual : null;
+    var b = shHeaterBattery_(five, soc, floor, usable); b.date = ds; b.runs = shHeaterRuns_(five, pw); b.usableKwh = usable;
+    out.push(b);
+  });
+  return out;
+}
+
 /** The learned scales, worked out at most every 6 hours from the PlugHours and Summerhouse sheets. Never throws. */
 function shEstScale_() {
   var p = PropertiesService.getScriptProperties(), c = parseJson_(p.getProperty('SH_EST_SCALE'), null), now = new Date().getTime();
@@ -10703,6 +10833,7 @@ var SETTINGS = [
   { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
+  { name: 'SELL_RESERVE_KWH', label: 'Keep back when selling (kWh)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d(\\.\\d)?$', help: 'Helm sells spare battery energy at the best export prices before the next cheap window. It keeps this much back in case the house uses more than forecast. 0 sells right down to the forecast. Empty = 0 (sell down to the forecast; a replay of 4-12 Dec found keeping 1 kWh back cost about 8p a day and never paid).' },
   { name: 'CAR_YIELDS', label: 'Car gives way to the battery', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): under the grid import limit the battery charges at full power and the car takes what is left; the zappi\'s own grid limit must be set for this. The car catches up later in the cheap window. off: the car keeps its full rate and the battery fits around it.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
