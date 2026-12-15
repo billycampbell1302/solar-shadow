@@ -1,1 +1,1 @@
-{"t":1797304864200,"at":"2026-12-15T03:21:04.200Z","build":"498","fails":0,"lastReading":"2026-12-15T03:20:49.498Z","readingAgeMin":1,"alertEmailSet":true,"heater":{"block":"Night soak at the 9.4p rate","want":22,"state":"holding"}}
+{"t":1797306676432,"at":"2026-12-15T03:51:16.432Z","build":"498","fails":0,"lastReading":"2026-12-15T03:51:00.988Z","readingAgeMin":0,"alertEmailSet":true,"heater":{"block":"Night soak at the 9.4p rate","want":22,"state":"holding"}}
