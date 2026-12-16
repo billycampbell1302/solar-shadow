@@ -93,7 +93,11 @@ var CONFIG = {
   fallbackExportP: 8,      // p/kWh assumed past the published prices until learned
 
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
-    capKwh: 14.4, reserveFrac: 0.11,
+    // MEASURED 16 Dec 2026 from 117 night-time charge and discharge blocks (5-minute Solis data, 29 Oct-15 Dec, 5,900 battery-% points): AC in 0.175 kWh
+    // and AC out 0.150 kWh per 1% of the battery gauge, so the round trip is 85.4% (83.8% and 86.8% in the two halves). Modelled as 16.2 kWh per 100%
+    // at 92.4% each way. 14.4 kWh was the usable part above the 11% reserve (16.2 x 0.89), so with the reserve taken off again Helm saw 1.6 kWh too little.
+    // The inverter's own idle draw (about 61 W) costs every plan the same and is left out. Solar-Model's nightly reports/battery.md re-measures this.
+    capKwh: 16.2, reserveFrac: 0.11, etaCharge: 0.924, etaDischarge: 0.924,
     maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
     exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5,
     chargeSoonerPence: 0.01   // 14 Dec 2026: fill from the start of the cheap window (at most about 1p/kWh over 48 hours: it only breaks ties between equal prices)
@@ -135,7 +139,9 @@ function plannerOverrides_() {
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
   o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
-  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
+  // 16 Dec 2026: the day-books loss fit no longer sets the efficiency or size. It charged the inverter's idle draw to cycling (88% each way against a
+  // measured 92.4%) and took the nominal 14.4 kWh; the measured values above stand. It is still worked out and shown on the Helm page.
+  void fit;
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
   // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
@@ -242,7 +248,7 @@ var PLANNER_DEFAULTS = {
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
   terminalPencePerKwh: 6.5, // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
-  tradeMarginPencePerKwh: 2, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 2p from 14 Dec 2026: fair replay 29 Nov-10 Dec, cash + 3p wear GBP 26.06 (5p: 29.37; Solis AI 31.13), 215 kWh discharged vs Solis AI 249
+  tradeMarginPencePerKwh: 1, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 1p from 16 Dec 2026, re-swept with the measured battery (16.2 kWh, 92.4% each way): cash + 3p wear 29 Nov-10 Dec 0p 29.08, 1p 27.91, 2p 28.51, 3p 28.33, 5p 28.45 (Solis AI 31.13); unseen 11-15 Dec 0p 12.58, 1p 12.60, 2p 12.62, 3p 12.68. Was 2p from 14 Dec on the wrong battery figures
   slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
                            // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
   chargeSoonerPence: 0,    // per kWh of grid charging, times the slot's place in the plan: breaks ties between equally cheap half hours towards the soonest, so the battery
@@ -2950,9 +2956,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '500';
-var BUILD_ID = '75196f150a';
-var BUILD_TIME = '2026-12-16 18:59 UTC';
+var BUILD_NO = '502';
+var BUILD_ID = '6fdd1e7495';
+var BUILD_TIME = '2026-12-16 19:24 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -10330,7 +10336,7 @@ var ASK_MODEL_DEFAULT = 'claude-sonnet-5-5';
 var ASK_SYSTEM = [
   'You are Helm\'s assistant inside a home-energy app for a house in Tiptree, Essex (UK). Answer the owner\'s question from the JSON',
   'snapshot of the app\'s own data that follows. Facts about the system: Solis S6 8 kW hybrid inverter with a 16 kWh battery (about',
-  '14.4 kWh usable) run by Solis AI; Helm is the app\'s own planner, which only plans alongside and does not control the battery. It',
+  '16.2 kWh across the gauge, 14.4 kWh usable above the 11% reserve) run by Solis AI; Helm is the app\'s own planner, which only plans alongside and does not control the battery. It',
   'does switch the summerhouse heater. Octopus Go import (cheap 00:30-05:30) and Agile Outgoing export, 6 kW export limit; East and',
   'West roofs, 10.78 kWp; a zappi car charger outside the inverter\'s meter. Rules: use only the snapshot and these facts; if the',
   'snapshot does not hold the answer, say so plainly and say what data would answer it. Never invent numbers. You cannot change',

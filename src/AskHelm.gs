@@ -11,7 +11,7 @@ var ASK_MODEL_DEFAULT = 'claude-sonnet-5-5';
 var ASK_SYSTEM = [
   'You are Helm\'s assistant inside a home-energy app for a house in Tiptree, Essex (UK). Answer the owner\'s question from the JSON',
   'snapshot of the app\'s own data that follows. Facts about the system: Solis S6 8 kW hybrid inverter with a 16 kWh battery (about',
-  '14.4 kWh usable) run by Solis AI; Helm is the app\'s own planner, which only plans alongside and does not control the battery. It',
+  '16.2 kWh across the gauge, 14.4 kWh usable above the 11% reserve) run by Solis AI; Helm is the app\'s own planner, which only plans alongside and does not control the battery. It',
   'does switch the summerhouse heater. Octopus Go import (cheap 00:30-05:30) and Agile Outgoing export, 6 kW export limit; East and',
   'West roofs, 10.78 kWp; a zappi car charger outside the inverter\'s meter. Rules: use only the snapshot and these facts; if the',
   'snapshot does not hold the answer, say so plainly and say what data would answer it. Never invent numbers. You cannot change',

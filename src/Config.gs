@@ -92,7 +92,11 @@ var CONFIG = {
   fallbackExportP: 8,      // p/kWh assumed past the published prices until learned
 
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
-    capKwh: 14.4, reserveFrac: 0.11,
+    // MEASURED 16 Dec 2026 from 117 night-time charge and discharge blocks (5-minute Solis data, 29 Oct-15 Dec, 5,900 battery-% points): AC in 0.175 kWh
+    // and AC out 0.150 kWh per 1% of the battery gauge, so the round trip is 85.4% (83.8% and 86.8% in the two halves). Modelled as 16.2 kWh per 100%
+    // at 92.4% each way. 14.4 kWh was the usable part above the 11% reserve (16.2 x 0.89), so with the reserve taken off again Helm saw 1.6 kWh too little.
+    // The inverter's own idle draw (about 61 W) costs every plan the same and is left out. Solar-Model's nightly reports/battery.md re-measures this.
+    capKwh: 16.2, reserveFrac: 0.11, etaCharge: 0.924, etaDischarge: 0.924,
     maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
     exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5,
     chargeSoonerPence: 0.01   // 14 Dec 2026: fill from the start of the cheap window (at most about 1p/kWh over 48 hours: it only breaks ties between equal prices)
@@ -134,7 +138,9 @@ function plannerOverrides_() {
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
   o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
-  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
+  // 16 Dec 2026: the day-books loss fit no longer sets the efficiency or size. It charged the inverter's idle draw to cycling (88% each way against a
+  // measured 92.4%) and took the nominal 14.4 kWh; the measured values above stand. It is still worked out and shown on the Helm page.
+  void fit;
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
   // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a

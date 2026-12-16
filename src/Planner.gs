@@ -32,7 +32,7 @@ var PLANNER_DEFAULTS = {
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
   terminalPencePerKwh: 6.5, // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
-  tradeMarginPencePerKwh: 2, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 2p from 14 Dec 2026: fair replay 29 Nov-10 Dec, cash + 3p wear GBP 26.06 (5p: 29.37; Solis AI 31.13), 215 kWh discharged vs Solis AI 249
+  tradeMarginPencePerKwh: 1, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 1p from 16 Dec 2026, re-swept with the measured battery (16.2 kWh, 92.4% each way): cash + 3p wear 29 Nov-10 Dec 0p 29.08, 1p 27.91, 2p 28.51, 3p 28.33, 5p 28.45 (Solis AI 31.13); unseen 11-15 Dec 0p 12.58, 1p 12.60, 2p 12.62, 3p 12.68. Was 2p from 14 Dec on the wrong battery figures
   slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
                            // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
   chargeSoonerPence: 0,    // per kWh of grid charging, times the slot's place in the plan: breaks ties between equally cheap half hours towards the soonest, so the battery
