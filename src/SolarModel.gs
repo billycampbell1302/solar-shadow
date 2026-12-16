@@ -233,6 +233,11 @@ function smEngineDay_(startMs) {
   return f.days[Utilities.formatDate(new Date(startMs), CONFIG.tz, 'yyyy-MM-dd')] || null;
 }
 
+/** Pure: how old the engine's feed may be and still be planned on. The engine publishes every 30 minutes from 05:00 to 21:59 UTC and then not until
+ *  its nightly run (about 02:30), so overnight its last evening forecast is still the newest there is: 3 hours by day, 6 hours from 21:00 to 05:00 UTC.
+ *  Before 16 Dec 2026 the 3-hour limit made the plans at about 01:00-02:30, inside the cheap window, fall back to the older blend (audit). */
+function smEngineMaxAgeMs_(nowMs) { var h = new Date(nowMs).getUTCHours(); return (h >= 21 || h < 5) ? 6 * 3600e3 : 3 * 3600e3; }
+
 /** Pure: the engine's half-hour totals (East + West) as { slotStartMs: kW } for slots from fromMs, or null if the feed is older than maxAgeMs. */
 function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
   if (!feed || !feed.days || !feed.made) return null;

@@ -30,8 +30,8 @@ function refreshPrices_() {
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[new Date(r[0]).getTime()] = true; });
   var from = new Date(now.getTime() - 3 * 3600e3), to = new Date(now.getTime() + 48 * 3600e3);
   var rows = fetchAgileOutgoing_(from, to).filter(function (r) { return !have[r.t]; })
-    .sort(function (a, b) { return a.t - b.t; }).map(function (r) { return [new Date(r.t), r.p]; });
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+    .sort(function (a, b) { return a.t - b.t; }).map(function (r) { return [new Date(r.t), r.p, now]; });   // when it arrived: the replay must not use a price before then (audit 16 Dec 2026)
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 3).setValues(rows);
   return rows.length;
 }
 
@@ -39,6 +39,13 @@ function refreshPrices_() {
 function priceMap_() {
   var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) { m[new Date(r[0]).getTime()] = Number(r[1]); });
+  return m;
+}
+
+/** Map of slotStartMs -> when that export price was fetched (ms). Rows saved before 16 Dec 2026 have no time and are left out (the 16:00 rule stands for them). */
+function priceFetchMap_() {
+  var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) { if (r[2] !== '' && r[2] !== null && r[2] !== undefined) { var f = new Date(r[2]).getTime(); if (isFinite(f)) m[new Date(r[0]).getTime()] = f; } });
   return m;
 }
 

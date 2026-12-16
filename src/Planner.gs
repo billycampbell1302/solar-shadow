@@ -99,22 +99,33 @@ function plan(slots, soc0, over, constraint) {
   for (i = 0; i <= N; i++) V[K * W + i] = i < p.minLevel ? 1e9 : -termP * i * p.step;
   // optional constraint: at least constraint.kwh of charge at the START of slot constraint.idx
   // exact: the level must equal constraint.kwh, so every solar scenario shares the same overnight charge
-  var needLevel = constraint ? Math.round(constraint.kwh / p.step) : 0;
+  // never below the lowest allowed level: the 11% target used to round to level 13 under minLevel 14 and was never feasible (audit 16 Dec 2026)
+  var needLevel = constraint ? Math.max(p.minLevel, Math.round(constraint.kwh / p.step)) : 0;
   function blocked_(lvl) { return constraint.exact ? lvl !== needLevel : lvl < needLevel; }
   if (constraint && constraint.idx >= K) for (i = 0; i <= N; i++) if (blocked_(i)) V[K * W + i] = 1e9;
   var upSteps = Math.floor(p.maxChargeKw * p.etaCharge * p.dt / p.step + 1e-9);
   var downSteps = Math.floor(p.maxDischargeKw * p.dt / p.etaDischarge / p.step + 1e-9);
+  // A move's cost in a slot depends only on how many levels the battery moves (d = j - i), not where it starts, so it is worked out once per move and slot
+  // (audit 16 Dec 2026: 13.5x faster, identical plans; the additions happen in the same order, so the results are the same to the last bit).
+  var nMoves = upSteps + downSteps + 1, moveCost = new Float64Array(nMoves), moveOk = new Uint8Array(nMoves), d, q;
   for (k = K - 1; k >= 0; k--) {
     var s = slots[k];
+    for (d = -downSteps; d <= upSteps; d++) {
+      var dE = d * p.step;
+      var b = powerFor_(dE, p);
+      var g = gridFor_(s, b, p);
+      q = d + downSteps;
+      moveOk[q] = (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) ? 0 : 1;   // charging would take the supply over its limit (with carYields the car makes room)
+      moveCost[q] = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0);
+    }
+    var next = (k + 1) * W;
     for (i = p.minLevel; i <= N; i++) {
       var best = 1e18, bj = i;
       var jlo = Math.max(p.minLevel, i - downSteps), jhi = Math.min(N, i + upSteps);
       for (j = jlo; j <= jhi; j++) {
-        var dE = (j - i) * p.step;
-        var b = powerFor_(dE, p);
-        var g = gridFor_(s, b, p);
-        if (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit (with carYields the car makes room)
-        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0) + V[(k + 1) * W + j];
+        q = j - i + downSteps;
+        if (!moveOk[q]) continue;
+        var c = moveCost[q] + V[next + j];
         if (c < best) { best = c; bj = j; }
       }
       V[k * W + i] = best; C[k * W + i] = bj;
