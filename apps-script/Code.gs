@@ -93,7 +93,11 @@ var CONFIG = {
   fallbackExportP: 8,      // p/kWh assumed past the published prices until learned
 
   planner: {               // overrides for PLANNER_DEFAULTS in Planner.gs
-    capKwh: 14.4, reserveFrac: 0.11,
+    // MEASURED 16 Dec 2026 from 117 night-time charge and discharge blocks (5-minute Solis data, 29 Oct-15 Dec, 5,900 battery-% points): AC in 0.175 kWh
+    // and AC out 0.150 kWh per 1% of the battery gauge, so the round trip is 85.4% (83.8% and 86.8% in the two halves). Modelled as 16.2 kWh per 100%
+    // at 92.4% each way. 14.4 kWh was the usable part above the 11% reserve (16.2 x 0.89), so with the reserve taken off again Helm saw 1.6 kWh too little.
+    // The inverter's own idle draw (about 61 W) costs every plan the same and is left out. Solar-Model's nightly reports/battery.md re-measures this.
+    capKwh: 16.2, reserveFrac: 0.11, etaCharge: 0.924, etaDischarge: 0.924,
     maxChargeKw: 7.5, maxDischargeKw: 7.5,   // from the readings: the battery really charges at about 7.7-8.2 kW (2 Dec 2026). At 5 kW the planner was handicapped against Solis AI (replay: about 9% dearer)
     exportLimitKw: 6, exportDailyKwh: 0, levels: 120, wearPencePerKwh: 3, terminalPencePerKwh: 6.5,
     chargeSoonerPence: 0.01   // 14 Dec 2026: fill from the start of the cheap window (at most about 1p/kWh over 48 hours: it only breaks ties between equal prices)
@@ -135,7 +139,9 @@ function plannerOverrides_() {
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
   o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
-  if (fit) { o.etaCharge = fit.eta; o.etaDischarge = fit.eta; o.capKwh = fit.capKwh; }   // the fitted standby (fit.standbyKw) is not added: it costs every way of running the battery the same, and only money paid for grid power is ever shown
+  // 16 Dec 2026: the day-books loss fit no longer sets the efficiency or size. It charged the inverter's idle draw to cycling (88% each way against a
+  // measured 92.4%) and took the nominal 14.4 kWh; the measured values above stand. It is still worked out and shown on the Helm page.
+  void fit;
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
   // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
@@ -242,7 +248,7 @@ var PLANNER_DEFAULTS = {
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
   terminalPencePerKwh: 6.5, // value of energy left at the horizon end (tested 6.5 to 35: no better in consistent backtests)
-  tradeMarginPencePerKwh: 2, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 2p from 14 Dec 2026: fair replay 29 Nov-10 Dec, cash + 3p wear GBP 26.06 (5p: 29.37; Solis AI 31.13), 215 kWh discharged vs Solis AI 249
+  tradeMarginPencePerKwh: 1, // grid power put into the battery must earn at least this much more than it cost, after losses and wear (decisions only, never a cost). 1p from 16 Dec 2026, re-swept with the measured battery (16.2 kWh, 92.4% each way): cash + 3p wear 29 Nov-10 Dec 0p 29.08, 1p 27.91, 2p 28.51, 3p 28.33, 5p 28.45 (Solis AI 31.13); unseen 11-15 Dec 0p 12.58, 1p 12.60, 2p 12.62, 3p 12.68. Was 2p from 14 Dec on the wrong battery figures
   slotPenaltyPence: 0,     // per half hour of grid charging or battery selling, to favour fewer, longer blocks (after Predbat's plan fragmentation). Off: over the saved days
                            // (3 Dec) it cost about 3p a day and the replay already fitted the inverter's 6 slots; the commands are trimmed to 6 instead (helmCommands_)
   chargeSoonerPence: 0,    // per kWh of grid charging, times the slot's place in the plan: breaks ties between equally cheap half hours towards the soonest, so the battery
@@ -309,22 +315,33 @@ function plan(slots, soc0, over, constraint) {
   for (i = 0; i <= N; i++) V[K * W + i] = i < p.minLevel ? 1e9 : -termP * i * p.step;
   // optional constraint: at least constraint.kwh of charge at the START of slot constraint.idx
   // exact: the level must equal constraint.kwh, so every solar scenario shares the same overnight charge
-  var needLevel = constraint ? Math.round(constraint.kwh / p.step) : 0;
+  // never below the lowest allowed level: the 11% target used to round to level 13 under minLevel 14 and was never feasible (audit 16 Dec 2026)
+  var needLevel = constraint ? Math.max(p.minLevel, Math.round(constraint.kwh / p.step)) : 0;
   function blocked_(lvl) { return constraint.exact ? lvl !== needLevel : lvl < needLevel; }
   if (constraint && constraint.idx >= K) for (i = 0; i <= N; i++) if (blocked_(i)) V[K * W + i] = 1e9;
   var upSteps = Math.floor(p.maxChargeKw * p.etaCharge * p.dt / p.step + 1e-9);
   var downSteps = Math.floor(p.maxDischargeKw * p.dt / p.etaDischarge / p.step + 1e-9);
+  // A move's cost in a slot depends only on how many levels the battery moves (d = j - i), not where it starts, so it is worked out once per move and slot
+  // (audit 16 Dec 2026: 13.5x faster, identical plans; the additions happen in the same order, so the results are the same to the last bit).
+  var nMoves = upSteps + downSteps + 1, moveCost = new Float64Array(nMoves), moveOk = new Uint8Array(nMoves), d, q;
   for (k = K - 1; k >= 0; k--) {
     var s = slots[k];
+    for (d = -downSteps; d <= upSteps; d++) {
+      var dE = d * p.step;
+      var b = powerFor_(dE, p);
+      var g = gridFor_(s, b, p);
+      q = d + downSteps;
+      moveOk[q] = (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) ? 0 : 1;   // charging would take the supply over its limit (with carYields the car makes room)
+      moveCost[q] = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0);
+    }
+    var next = (k + 1) * W;
     for (i = p.minLevel; i <= N; i++) {
       var best = 1e18, bj = i;
       var jlo = Math.max(p.minLevel, i - downSteps), jhi = Math.min(N, i + upSteps);
       for (j = jlo; j <= jhi; j++) {
-        var dE = (j - i) * p.step;
-        var b = powerFor_(dE, p);
-        var g = gridFor_(s, b, p);
-        if (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) continue;   // charging would take the supply over its limit (with carYields the car makes room)
-        var c = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0) + V[(k + 1) * W + j];
+        q = j - i + downSteps;
+        if (!moveOk[q]) continue;
+        var c = moveCost[q] + V[next + j];
         if (c < best) { best = c; bj = j; }
       }
       V[k * W + i] = best; C[k * W + i] = bj;
@@ -1167,8 +1184,8 @@ function refreshPrices_() {
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[new Date(r[0]).getTime()] = true; });
   var from = new Date(now.getTime() - 3 * 3600e3), to = new Date(now.getTime() + 48 * 3600e3);
   var rows = fetchAgileOutgoing_(from, to).filter(function (r) { return !have[r.t]; })
-    .sort(function (a, b) { return a.t - b.t; }).map(function (r) { return [new Date(r.t), r.p]; });
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+    .sort(function (a, b) { return a.t - b.t; }).map(function (r) { return [new Date(r.t), r.p, now]; });   // when it arrived: the replay must not use a price before then (audit 16 Dec 2026)
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 3).setValues(rows);
   return rows.length;
 }
 
@@ -1176,6 +1193,13 @@ function refreshPrices_() {
 function priceMap_() {
   var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) { m[new Date(r[0]).getTime()] = Number(r[1]); });
+  return m;
+}
+
+/** Map of slotStartMs -> when that export price was fetched (ms). Rows saved before 16 Dec 2026 have no time and are left out (the 16:00 rule stands for them). */
+function priceFetchMap_() {
+  var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) { if (r[2] !== '' && r[2] !== null && r[2] !== undefined) { var f = new Date(r[2]).getTime(); if (isFinite(f)) m[new Date(r[0]).getTime()] = f; } });
   return m;
 }
 
@@ -1369,7 +1393,7 @@ function loadModel_() {
       if (hAt.known && !hAt.known(tt) && dw >= 1 && dw <= 5 && hh >= 0.5 && hh < 17) return;
       kw = Math.max(0, kw - hAt(tt));
     }
-    var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.round(hourOf_(t) * 2) % 48;
+    var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.floor(hourOf_(t) * 2) % 48;   // the half hour the reading is in (Math.round put :15-:29 and :45-:59 in the next one: audit 16 Dec 2026, +2.1% MAE)
     var key = dowOf_(t) + ':' + slot;
     dowSum[key] = (dowSum[key] || 0) + kw * w; dowW[key] = (dowW[key] || 0) + w;
     allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;
@@ -1802,7 +1826,7 @@ function setup() {
     PriceOutlook: ['from_month (YYYY-MM)', 'price_level_vs_today_pct', 'note'],
     OtherExports: ['name', 'p_per_kwh_exported', 'needs_import_from (octopus, edf, eonnext or any)'],
     OtherTariffs: ['name', 'standing_p_per_day', 'day_p_per_kwh', 'night_p_per_kwh (optional)', 'night_from_hour', 'night_to_hour', 'term_months'],
-    Prices: ['slot_start', 'export_p_kwh_inc_vat'],
+    Prices: ['slot_start', 'export_p_kwh_inc_vat', 'fetched_at'],
     Plans: ['time', 'soc_kwh', 'now_action', 'now_batt_kw', 'now_grid_kw', 'cost_48h_p', 'exp_price_now', 'imp_price_now', 'pv_fc_next6h_kwh', 'export_enabled'],
     PlanLatest: ['slot_start', 'action', 'batt_kw', 'grid_kw', 'soc_kwh', 'load_kw', 'pv_kw', 'import_p', 'export_p'],
     PVCheck: ['time', 'forecast_kw_uncalibrated', 'actual_pv_kw', 'soc_pct'],
@@ -1933,7 +1957,7 @@ function tickBody_() {
   try { prof_('housekeeping', function () { ensureRescore_(); ensureLossFit_(); }); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return;
+  if (!lock.tryLock(20000)) { try { log_('WARN', 'Reading skipped: another job held the lock for over 20 s'); } catch (el) { /* logging is optional */ } return; }
   var props = PropertiesService.getScriptProperties();
   try {
     var now = new Date();
@@ -2023,7 +2047,7 @@ function runPlan_(now, m, raw) {
   var latest = sheet_('PlanLatest');
   latest.getRange(2, 1, Math.max(latest.getLastRow(), 2), 9).clearContent();
   latest.getRange(2, 1, rows.length, 9).setValues(rows);
-  try { helmSafetyRun_(now.getTime(), m, pl.slots.map(function (r, i) { return { t: r.t, a: classify(slots[i], r), b: r.b, soc: r.soc, load: slots[i].load, pv: slots[i].pv, imp: slots[i].imp }; })); } catch (ehs) { /* the safety record is never allowed to stop a plan */ }
+  try { helmSafetyRun_(now.getTime(), m, pl.slots.map(function (r, i) { return { t: r.t, a: classify(slots[i], r), b: r.b, g: r.g, soc: r.soc, load: slots[i].load, pv: slots[i].pv, imp: slots[i].imp, exp: slots[i].exp }; })); } catch (ehs) { /* the safety record is never allowed to stop a plan */ }   // g and exp: without them helmHoldRule_ turned every daytime hold into self-use (audit 16 Dec 2026)
   var sell = null;
   try { sell = planSell(slots, socKwh, p, CONFIG.planner.exportDailyKwh); } catch (e) { log_('WARN', 'Sell plan: ' + e.message); }
   PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({
@@ -2130,7 +2154,7 @@ function exportPriceKnown_(slotMs, refMs) {
 }
 
 function scoreCtx_() {
-  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_(), axb = axleBonusFn_();
+  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_(), axb = axleBonusFn_(), fetched = {}; try { fetched = priceFetchMap_(); } catch (ef) { fetched = {}; }
   return {
     rateAt: function (ms) { return importRate_(new Date(ms)); },
     expAt: function (ms, refMs) {
@@ -2139,7 +2163,8 @@ function scoreCtx_() {
       // what we knew at the time: real price if it had been published, else the typical price for that half hour; plus Axle's £1/kWh during an
       // export event that had been announced by then (Solis AI's real day and Helm's replay both get it, so the comparison stays fair)
       var bonus = axb(ms, refMs);
-      if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms] + bonus;
+      // known only once it had really been fetched; prices saved before fetch times were kept fall back to the 16:00 rule
+      if (pm[ms] !== undefined && (fetched[ms] !== undefined ? fetched[ms] <= refMs : exportPriceKnown_(ms, refMs))) return pm[ms] + bonus;
       return typ(new Date(ms)) + bonus;
     },
     maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots,
@@ -2931,9 +2956,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '498';
-var BUILD_ID = '1eb1c4d942';
-var BUILD_TIME = '2026-12-14 11:42 UTC';
+var BUILD_NO = '502';
+var BUILD_ID = '6fdd1e7495';
+var BUILD_TIME = '2026-12-16 19:24 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5151,6 +5176,11 @@ function smEngineDay_(startMs) {
   var f = smFeed_(); if (!f || !f.days) return null;
   return f.days[Utilities.formatDate(new Date(startMs), CONFIG.tz, 'yyyy-MM-dd')] || null;
 }
+
+/** Pure: how old the engine's feed may be and still be planned on. The engine publishes every 30 minutes from 05:00 to 21:59 UTC and then not until
+ *  its nightly run (about 02:30), so overnight its last evening forecast is still the newest there is: 3 hours by day, 6 hours from 21:00 to 05:00 UTC.
+ *  Before 16 Dec 2026 the 3-hour limit made the plans at about 01:00-02:30, inside the cheap window, fall back to the older blend (audit). */
+function smEngineMaxAgeMs_(nowMs) { var h = new Date(nowMs).getUTCHours(); return (h >= 21 || h < 5) ? 6 * 3600e3 : 3 * 3600e3; }
 
 /** Pure: the engine's half-hour totals (East + West) as { slotStartMs: kW } for slots from fromMs, or null if the feed is older than maxAgeMs. */
 function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
@@ -7662,7 +7692,7 @@ function planPv_(pv, nowMs) {
   var src = String(prop_('PV_SOURCE', 'blend')).toLowerCase();
   if (src === 'ours') return pv;
   if (src === 'engine') {          // the separate Solar-Model engine; if its forecast is missing or over 3 hours old, the blend is used
-    var eng = null; try { eng = smEnginePlanPv_(smFeed_(), slotStart_(new Date(nowMs)), CONFIG.horizonSlots + 4, 3 * 3600e3, nowMs); } catch (e0) { eng = null; }
+    var eng = null; try { eng = smEnginePlanPv_(smFeed_(), slotStart_(new Date(nowMs)), CONFIG.horizonSlots + 4, smEngineMaxAgeMs_(nowMs), nowMs); } catch (e0) { eng = null; }
     if (eng) {
       var o2 = {}; Object.keys(pv).forEach(function (k) { o2[k] = pv[k]; });
       Object.keys(eng).forEach(function (k) { o2[k] = eng[k]; });
@@ -10306,7 +10336,7 @@ var ASK_MODEL_DEFAULT = 'claude-sonnet-5-5';
 var ASK_SYSTEM = [
   'You are Helm\'s assistant inside a home-energy app for a house in Tiptree, Essex (UK). Answer the owner\'s question from the JSON',
   'snapshot of the app\'s own data that follows. Facts about the system: Solis S6 8 kW hybrid inverter with a 16 kWh battery (about',
-  '14.4 kWh usable) run by Solis AI; Helm is the app\'s own planner, which only plans alongside and does not control the battery. It',
+  '16.2 kWh across the gauge, 14.4 kWh usable above the 11% reserve) run by Solis AI; Helm is the app\'s own planner, which only plans alongside and does not control the battery. It',
   'does switch the summerhouse heater. Octopus Go import (cheap 00:30-05:30) and Agile Outgoing export, 6 kW export limit; East and',
   'West roofs, 10.78 kWp; a zappi car charger outside the inverter\'s meter. Rules: use only the snapshot and these facts; if the',
   'snapshot does not hold the answer, say so plainly and say what data would answer it. Never invent numbers. You cannot change',
@@ -10829,7 +10859,7 @@ var SETTINGS = [
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
-  { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old).' },
+  { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old by day, 6 hours overnight).' },
   { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },

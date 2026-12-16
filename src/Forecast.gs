@@ -171,7 +171,7 @@ function loadModel_() {
       if (hAt.known && !hAt.known(tt) && dw >= 1 && dw <= 5 && hh >= 0.5 && hh < 17) return;
       kw = Math.max(0, kw - hAt(tt));
     }
-    var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.round(hourOf_(t) * 2) % 48;
+    var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.floor(hourOf_(t) * 2) % 48;   // the half hour the reading is in (Math.round put :15-:29 and :45-:59 in the next one: audit 16 Dec 2026, +2.1% MAE)
     var key = dowOf_(t) + ':' + slot;
     dowSum[key] = (dowSum[key] || 0) + kw * w; dowW[key] = (dowW[key] || 0) + w;
     allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;

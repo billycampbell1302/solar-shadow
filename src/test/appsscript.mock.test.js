@@ -204,7 +204,7 @@ assert.strictEqual(sheets.PlanLatest.rows.length - 1, 96, 'full 48 h plan writte
 assert.ok(sheets.PVCheck && sheets.PVCheck.rows.length === 2, 'forecast vs actual logged for the learner');
 const status = JSON.parse(store.STATUS);
 assert.strictEqual(status.mode, 'SHADOW');
-assert.ok(status.socKwh > 8 && status.socKwh < 9.5, 'soc 62% of 14.4 kWh');
+assert.ok(status.socKwh > 9.5 && status.socKwh < 10.6, 'soc 62% of 16.2 kWh (measured 16 Dec 2026)');
 assert.ok(!fetched.some(f => /control|setting|write/i.test(f.url.split('?')[0])), 'no control/write endpoints were called');
 assert.strictEqual(sheets.Log.rows.filter(r => r[1] !== 'INFO' || !/Grid-charged export paid|Summerhouse plugs: automatic switching turned on|Summerhouse plugs: standby limits|Predbat head-to-head reset/.test(r[2])).length, 1 + 1 /* header + price info (the one-off settings line aside) */ , 'no errors logged: ' + JSON.stringify(sheets.Log.rows));
 const web = vm.runInContext('getStatus()', ctx);

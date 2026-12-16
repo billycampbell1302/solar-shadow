@@ -75,7 +75,7 @@ function exportPriceKnown_(slotMs, refMs) {
 }
 
 function scoreCtx_() {
-  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_(), axb = axleBonusFn_();
+  var pm = priceMap_(), typ = typicalExport_(pm), liveMs = exportLiveMs_(), axb = axleBonusFn_(), fetched = {}; try { fetched = priceFetchMap_(); } catch (ef) { fetched = {}; }
   return {
     rateAt: function (ms) { return importRate_(new Date(ms)); },
     expAt: function (ms, refMs) {
@@ -84,7 +84,8 @@ function scoreCtx_() {
       // what we knew at the time: real price if it had been published, else the typical price for that half hour; plus Axle's £1/kWh during an
       // export event that had been announced by then (Solis AI's real day and Helm's replay both get it, so the comparison stays fair)
       var bonus = axb(ms, refMs);
-      if (pm[ms] !== undefined && exportPriceKnown_(ms, refMs)) return pm[ms] + bonus;
+      // known only once it had really been fetched; prices saved before fetch times were kept fall back to the 16:00 rule
+      if (pm[ms] !== undefined && (fetched[ms] !== undefined ? fetched[ms] <= refMs : exportPriceKnown_(ms, refMs))) return pm[ms] + bonus;
       return typ(new Date(ms)) + bonus;
     },
     maxGapMs: CONFIG.shadow.maxGapMin * 60000, staleSlots: CONFIG.shadow.staleForecastSlots, hedge: undefined, horizon: CONFIG.horizonSlots,

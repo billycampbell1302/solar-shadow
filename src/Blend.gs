@@ -222,7 +222,7 @@ function planPv_(pv, nowMs) {
   var src = String(prop_('PV_SOURCE', 'blend')).toLowerCase();
   if (src === 'ours') return pv;
   if (src === 'engine') {          // the separate Solar-Model engine; if its forecast is missing or over 3 hours old, the blend is used
-    var eng = null; try { eng = smEnginePlanPv_(smFeed_(), slotStart_(new Date(nowMs)), CONFIG.horizonSlots + 4, 3 * 3600e3, nowMs); } catch (e0) { eng = null; }
+    var eng = null; try { eng = smEnginePlanPv_(smFeed_(), slotStart_(new Date(nowMs)), CONFIG.horizonSlots + 4, smEngineMaxAgeMs_(nowMs), nowMs); } catch (e0) { eng = null; }
     if (eng) {
       var o2 = {}; Object.keys(pv).forEach(function (k) { o2[k] = pv[k]; });
       Object.keys(eng).forEach(function (k) { o2[k] = eng[k]; });
