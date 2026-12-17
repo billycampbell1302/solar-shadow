@@ -52,7 +52,36 @@ function localKeyHash_(key) {
 }
 function localCode_(hash) { return String(hash).slice(0, 6).toUpperCase(); }
 
-/** A post from the gateway: {gw: 1, k: key, r: {register: value}, err}. Returns a small JSON reply for the gateway's log. */
+/** Pure: one minute's record {t, r: full registers, s: [[t, quick registers], ...]} -> {row for LocalMin, live reading}.
+ *  The minute's power figures are the average of the full read and the quick reads (every 15 s); counters and battery % come from the full read.
+ *  The live reading is the newest quick read. Returns null when the record holds no registers. */
+function localMinute_(rec) {
+  var r = rec && rec.r && typeof rec.r === 'object' ? rec.r : {}; if (!Object.keys(r).length) return null;
+  var t = Number(rec.t) * 1000, dec = localDecode_(r), pts = [dec.m], last = null;
+  (rec.s || []).forEach(function (sm) {
+    if (!sm || !sm[1] || typeof sm[1] !== 'object') return;
+    var mm = {}; Object.keys(r).forEach(function (k) { mm[k] = r[k]; }); Object.keys(sm[1]).forEach(function (k) { mm[k] = sm[1][k]; });
+    var d2 = localDecode_(mm).m; pts.push(d2); last = { t: Number(sm[0]) * 1000, m: d2 };
+  });
+  var m = {}; Object.keys(dec.m).forEach(function (k) { m[k] = dec.m[k]; });
+  ['pvKw', 'loadKw', 'gridKw', 'battKw'].forEach(function (k) {
+    var a = pts.map(function (p) { return p[k]; }).filter(function (v) { return v !== null && v !== undefined; });
+    m[k] = a.length ? Math.round(a.reduce(function (x, y) { return x + y; }, 0) / a.length * 1000) / 1000 : null;
+  });
+  function v(x) { return x === null || x === undefined ? '' : x; }
+  return {
+    t: t, n: Object.keys(r).length, samples: pts.length,
+    row: [new Date(t), v(m.socPct), v(m.pvKw), '', v(m.loadKw), v(m.gridKw), v(m.battKw), v(m.pvTodayKwh), v(m.importTodayKwh), v(m.exportTodayKwh), v(m.loadTodayKwh), v(m.chargeTodayKwh), v(m.dischargeTodayKwh)],
+    live: { time: new Date(last && last.t > t ? last.t : t).toISOString(), m: last ? last.m : dec.m, extra: dec.extra }
+  };
+}
+
+/**
+ * A post from the gateway. Version 2 (from 17 Dec evening): {gw: 2, k: key, recs: [minute records, oldest first]}, sent each minute with
+ * anything the gateway queued while the app or the internet was down. Version 1 (once-a-minute cron): {gw: 1, k: key, r: registers}.
+ * Each new minute becomes a row of LocalMin (the same columns as Readings), and the newest becomes the live reading. Replies {ok, got}:
+ * the gateway drops that many records from its queue, so a minute that was received is never sent twice.
+ */
 function gatewayPost_(b) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
   var key = String(b.k || ''); if (!/^[0-9a-f]{32,64}$/.test(key)) return { ok: false, e: 'Bad key' };
@@ -62,18 +91,79 @@ function gatewayPost_(b) {
     else { props.setProperty('GW_PENDING', JSON.stringify({ h: hash, at: now })); return { ok: false, e: 'Waiting: press Connect the gateway in Setup', code: localCode_(hash) }; }
   }
   if (hash !== want) return { ok: false, e: 'Not allowed' };
-  var raw = b.r && typeof b.r === 'object' ? b.r : {}, n = Object.keys(raw).length;
-  if (!n) { props.setProperty('LOCAL_ERR', JSON.stringify({ at: now, e: String(b.err || 'no registers').slice(0, 200) })); return { ok: false, e: 'No registers' }; }
-  var dec = localDecode_(raw), rd = { time: new Date(now).toISOString(), m: dec.m, extra: dec.extra, n: n, err: b.err ? String(b.err).slice(0, 200) : null };
-  props.setProperty('LOCAL_READING', JSON.stringify(rd));
-  if (typeof battLogAdd_ === 'function') battLogAdd_(now, dec, raw);   // 18 Dec 2026: each minute's battery reading kept for the battery model (Battery.gs)
-  // a comparison copy every 10 minutes (raw registers, what they decode to, and SolisCloud's latest), so the decoding can be checked
-  if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_) {
-    props.setProperty('LOCAL_SHARED', String(now));
-    try { ghWriteJson_('live/local.json', { at: rd.time, local: rd, raw: raw, cloud: parseJson_(props.getProperty('LAST_READING'), null) }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
-    catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
+  var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
+  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null;
+  recs.forEach(function (rec) {
+    var mn = localMinute_(rec);
+    if (!mn) { err = { at: now, e: String((rec && rec.err) || 'no registers').slice(0, 200) }; return; }
+    if (!(mn.t > now - 3 * 86400e3 && mn.t < now + 120e3) || mn.t <= lastT) return;   // outside the window or already stored
+    rows.push(mn.row); lastT = mn.t;
+    latest = mn.live; latest.n = mn.n; latest.samples = mn.samples; latest.err = rec.err ? String(rec.err).slice(0, 200) : null; latestRaw = rec.r;
+  });
+  if (rows.length) {
+    var sh = sheet_('LocalMin'); if (sh.getLastRow() < 1) sh.appendRow(READINGS_HEAD);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows);
+    props.setProperty('LOCAL_LAST_T', String(lastT));
   }
-  return { ok: true, n: n, soc: dec.m.socPct };
+  if (err) props.setProperty('LOCAL_ERR', JSON.stringify(err));
+  if (latest) {
+    props.setProperty('LOCAL_READING', JSON.stringify(latest));
+    // a comparison copy every 10 minutes (raw registers, what they decode to, and SolisCloud's latest), so the decoding can be checked
+    if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_) {
+      props.setProperty('LOCAL_SHARED', String(now));
+      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
+      catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
+    }
+  }
+  return { ok: true, got: recs.length, stored: rows.length, soc: latest ? latest.m.socPct : null };
+}
+
+/**
+ * Fill gaps in the reading history from the gateway's minutes (LocalMin), before asking SolisCloud. For the last 3 days, any stretch with no
+ * reading (Readings or ReadingsHist) within 6 minutes gets one gateway minute every 10 minutes, added to ReadingsHist, the same place
+ * SolisCloud's day records go. Live SolisCloud readings are never replaced. Runs in the spare half hour and the daily job.
+ */
+function localGapsFill_(now) {
+  now = now || new Date().getTime();
+  if (!PropertiesService.getScriptProperties().getProperty('GW_KEY_HASH')) return 'no gateway';
+  var since = now - 3 * 86400e3;
+  var have = lastRows_('Readings', 1, since - 600e3).concat(lastRows_('ReadingsHist', 1, since - 600e3)).map(function (r) { return new Date(r[0]).getTime(); }).sort(function (a, b) { return a - b; });
+  // cheap check first: any stretch of over 20 minutes with no reading (a missed 10-minute reading)? Only then read the gateway's minutes.
+  var gap = false, prev = since; have.concat([now - 5 * 60e3]).forEach(function (t) { if (t >= since && t - prev > 20 * 60e3) gap = true; if (t > prev) prev = t; });
+  if (!gap) return 'no gaps';
+  var mins = lastRows_('LocalMin', 13, since).reverse();
+  if (!mins.length) return 'no gateway minutes';
+  var add = [], lastAdd = -Infinity, j = 0, today = localDate_(now), days = {};
+  mins.forEach(function (r) {
+    var t = new Date(r[0]).getTime(); if (t > now - 5 * 60e3) return;   // the live readings may still arrive for the last few minutes
+    while (j < have.length - 1 && have[j + 1] <= t) j++;
+    var near = have.length && (Math.abs(have[j] - t) < 6 * 60e3 || (j + 1 < have.length && Math.abs(have[j + 1] - t) < 6 * 60e3));
+    if (near || t - lastAdd < 10 * 60e3) return;
+    add.push(r); lastAdd = t; days[localDate_(t)] = 1;
+  });
+  if (add.length) {
+    var sh = sheet_('ReadingsHist'); sh.getRange(sh.getLastRow() + 1, 1, add.length, 13).setValues(add); sortHist_();
+    var scored = {}; lastRows_('Daily', 1, 0).forEach(function (r) { scored[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = 1; });
+    Object.keys(days).forEach(function (d) { try { dayCacheDrop_(d); } catch (e) { /* the day is rebuilt next time anyway */ } if (d !== today && scored[d]) { try { scoreDay_(d); } catch (e2) { log_('WARN', 'Re-score ' + d + ': ' + e2.message); } } });
+    log_('INFO', 'Gateway filled ' + add.length + ' missing readings (' + Object.keys(days).join(', ') + ')');
+  }
+  return add.length ? 'Filled ' + add.length + ' readings from the gateway' : 'no gaps';
+}
+
+/** Keep 14 days of gateway minutes (about 20,000 rows). Daily job. */
+function localPrune_(now) {
+  var sh = sheet_('LocalMin'), last = sh.getLastRow(); if (last < 3) return 0;
+  var cut = now - 14 * 86400e3, ts = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
+  while (n < ts.length && new Date(ts[n][0]).getTime() < cut) n++;
+  if (n) sh.deleteRows(2, n);
+  return n;
+}
+
+/** The gateway's reading if it is fresh, whether or not it feeds the live figures (for the 10-minute record when SolisCloud fails). */
+function localRecent_(now) {
+  if (!PropertiesService.getScriptProperties().getProperty('GW_KEY_HASH')) return null;
+  var lr = parseJson_(PropertiesService.getScriptProperties().getProperty('LOCAL_READING'), null);
+  return lr && lr.m && lr.m.socPct !== null && now - msOf_(lr.time) <= LOCAL_FRESH_MS_ ? lr : null;
 }
 
 /** The newest local reading, if fresh and local live figures are switched on. Else null. */
@@ -103,7 +193,7 @@ function gatewayStatus_() {
   if (!h) return 'No gateway connected yet.';
   var s = 'Gateway ' + localCode_(h) + '. ';
   if (!lr) s += 'No reading yet. ';
-  else { var a = Math.round((now - msOf_(lr.time)) / 1000); s += 'Last reading ' + (a < 120 ? a + ' s' : Math.round(a / 60) + ' min') + ' ago: battery ' + lr.m.socPct + '%, solar ' + lr.m.pvKw + ' kW, house ' + lr.m.loadKw + ' kW, grid ' + lr.m.gridKw + ' kW, battery ' + lr.m.battKw + ' kW. Inverter clock ' + (lr.extra && lr.extra.clock) + '. '; }
+  else { var a = Math.round((now - msOf_(lr.time)) / 1000); s += 'Last reading ' + (a < 120 ? a + ' s' : Math.round(a / 60) + ' min') + ' ago: battery ' + lr.m.socPct + '%, solar ' + lr.m.pvKw + ' kW, house ' + lr.m.loadKw + ' kW, grid ' + lr.m.gridKw + ' kW, battery ' + lr.m.battKw + ' kW. Inverter clock ' + (lr.extra && lr.extra.clock) + '. ' + (lr.samples ? 'Each minute averages ' + lr.samples + ' reads. ' : 'Old once-a-minute version: re-run the install. '); }
   if (er && (!lr || er.at > msOf_(lr.time))) s += 'Last problem: ' + er.e + '. ';
   var se = props.getProperty('LOCAL_SHARE_ERR'); if (se) s += 'Comparison copy failed: ' + se + '. ';
   s += 'Live figures from the gateway: ' + (prop_('LOCAL_LIVE') === 'true' ? 'on.' : 'off (SolisCloud is used).');

@@ -1,9 +1,17 @@
 // Tests campbell-gateway's local readings (Local.gs): decoding, joining with a code, refusing other keys, live figures choice.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert'), crypto = require('crypto');
-const props = {}, logs = [], gh = [];
+const props = {}, logs = [], gh = [], sheets = {}, scored = [];
+function mkSheet(name) {
+  const rows = sheets[name] = sheets[name] || [];
+  return { getLastRow: () => rows.length, appendRow: r => rows.push(r),
+    getRange: (r0, c0, nr, nc) => ({ setValues: v => { v.forEach((row, i) => { rows[r0 - 1 + i] = row; }); }, getValues: () => rows.slice(r0 - 1, r0 - 1 + nr).map(r => r.slice(0, nc)) }),
+    deleteRows: (r0, n) => rows.splice(r0 - 1, n) };
+}
 const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, parseInt, isNaN,
   prop_: n => props[n] || '', log_: (l, m) => logs.push(m), parseJson_: (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } },
-  msOf_: t => new Date(t).getTime(), localDate_: ms => new Date(ms).toISOString().slice(0, 10), ghWriteJson_: (p, o) => gh.push([p, o]),
+  msOf_: t => new Date(t).getTime(), sheet_: mkSheet, READINGS_HEAD: ['time'], scoreDay_: d => scored.push(d), dayCacheDrop_: () => {},
+  lastRows_: (name, nc, since) => (sheets[name] || []).slice(1).filter(r => new Date(r[0]).getTime() >= since).reverse(),
+  sortHist_: () => { const h = sheets.ReadingsHist; const head = h.shift(); h.sort((a, b) => new Date(a[0]) - new Date(b[0])); h.unshift(head); }, localDate_: ms => new Date(ms).toISOString().slice(0, 10), ghWriteJson_: (p, o) => gh.push([p, o]),
   Utilities: { computeDigest: (a, s) => Array.from(crypto.createHash('sha256').update(s).digest()).map(b => b > 127 ? b - 256 : b), DigestAlgorithm: { SHA_256: 1 } },
   PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }, getProperty: k => props[k] === undefined ? null : props[k] }) },
 };
@@ -34,7 +42,7 @@ assert(JSON.parse(props.LOCAL_READING).m.pvKw === 1.234, 'reading stored'); asse
 ctx.gatewayPost_({ gw: 1, k: key, r }); assert(gh.length === 1, 'comparison copy at most every 10 minutes');
 res = ctx.gatewayPost_({ gw: 1, k: other, r }); assert(!res.ok && /Not allowed/.test(res.e), 'another key refused');
 res = ctx.gatewayPost_({ gw: 1, k: 'nothex!', r }); assert(!res.ok, 'bad key refused');
-res = ctx.gatewayPost_({ gw: 1, k: key, r: {}, err: '33022: timed out' }); assert(!res.ok && /timed out/.test(props.LOCAL_ERR), 'read problems kept');
+res = ctx.gatewayPost_({ gw: 1, k: key, r: {}, err: '33022: timed out' }); assert(res.ok && res.stored === 0 && /timed out/.test(props.LOCAL_ERR), 'read problems kept');
 // button pressed before the gateway posts: the next key in 15 minutes is accepted
 delete props.GW_KEY_HASH; delete props.GW_PENDING; assert(/next one/.test(ctx.gatewayConnect_()));
 res = ctx.gatewayPost_({ gw: 1, k: other, r }); assert(res.ok, 'accepted inside the window'); assert(ctx.gatewayPost_({ gw: 1, k: key, r }).ok === false, 'old key now refused');
@@ -47,4 +55,41 @@ props.LOCAL_LIVE = 'true'; let L = ctx.liveLast_(now, JSON.parse(JSON.stringify(
 assert(L.src === 'gateway' && L.m.socPct === 52 && L.m.loadTodayKwh === 7, 'gateway used, its gaps filled from SolisCloud');
 assert.strictEqual(ctx.liveLast_(now + 200e3, JSON.parse(JSON.stringify(cloud))).src, 'solis', 'stale gateway reading not used');
 assert(/Gateway/.test(ctx.gatewayStatus_()));
+
+// version 2: minute records with quick reads, queued and resent
+delete props.LOCAL_LAST_T; Object.keys(sheets).forEach(k => delete sheets[k]);
+const t0 = Math.floor(Date.now() / 60e3) * 60 - 600;   // ten minutes ago, unix seconds
+const quick = (pv, batt) => ({ 33057: 0, 33058: pv, 33135: 1, 33149: 0, 33150: batt, 33147: 650, 33139: 52, 33263: 0, 33264: 0 });
+const rec = i => ({ t: t0 + i * 60, r, s: [[t0 + i * 60 + 15, quick(1000, 800)], [t0 + i * 60 + 30, quick(1300, 800)], [t0 + i * 60 + 45, quick(1400, 400)]], err: '' });
+let mn = ctx.localMinute_(rec(0));
+assert(Math.abs(mn.row[2] - 1.2335) < 0.001, 'solar averaged over the full read and three quick reads: (1234+1000+1300+1400)/4 = 1.2335');
+assert.strictEqual(mn.row[6], -0.7, 'battery averaged: -(800+800+800+400)/4');
+assert.strictEqual(mn.row[1], 52); assert.strictEqual(mn.row[8], 8.8, 'counters from the full read');
+assert.strictEqual(mn.live.m.pvKw, 1.4, 'live is the newest quick read'); assert.strictEqual(mn.samples, 4);
+assert.strictEqual(ctx.localMinute_({ t: t0, r: {}, s: [] }), null, 'no registers: nothing');
+res = ctx.gatewayPost_({ gw: 2, k: other, recs: [rec(0), rec(1), rec(2)] });
+assert(res.ok && res.got === 3 && res.stored === 3, 'three minutes stored');
+assert.strictEqual(sheets.LocalMin.length, 4, 'header and three rows');
+res = ctx.gatewayPost_({ gw: 2, k: other, recs: [rec(2), rec(3)] });
+assert(res.got === 2 && res.stored === 1, 'a minute already stored is not stored twice');
+res = ctx.gatewayPost_({ gw: 2, k: other, recs: [{ t: t0 + 300, r: {}, s: [], err: '33022 no answer' }] });
+assert(res.ok && res.got === 1 && res.stored === 0 && /no answer/.test(props.LOCAL_ERR), 'a minute the logger missed is acknowledged, problem kept');
+res = ctx.gatewayPost_({ gw: 2, k: other, recs: [{ t: 1000, r, s: [] }] }); assert(res.stored === 0, 'bad clock ignored');
+assert.strictEqual(JSON.parse(props.LOCAL_READING).samples, 4);
+
+// gap fill: a SolisCloud gap gets one gateway minute every 10 minutes; covered times get none
+Object.keys(sheets).forEach(k => delete sheets[k]); props.GW_KEY_HASH = props.GW_KEY_HASH || 'x';
+const N = Date.now(), H = 3600e3, row = t => [new Date(t), 50, 1, '', 1, 0, 0, 1, 1, 1, 1, 1, 1];
+sheets.Readings = [['time']]; for (let t = N - 73 * H; t <= N - 5 * 60e3; t += 10 * 60e3) if (t < N - 20 * H || t > N - 18 * H) sheets.Readings.push(row(t));
+sheets.ReadingsHist = [['time']]; sheets.Daily = [['date']];
+sheets.LocalMin = [['time']]; for (let t = N - 26 * H; t <= N - 60e3; t += 60e3) sheets.LocalMin.push(row(t));
+let gres = ctx.localGapsFill_(N);
+assert(/^Filled/.test(gres), gres);
+const added = sheets.ReadingsHist.slice(1).map(r => new Date(r[0]).getTime());
+assert(added.length >= 10 && added.length <= 13, 'about one every 10 minutes across the 2-hour gap: ' + added.length);
+assert(added.every(t => t > N - 20 * H - 6 * 60e3 && t < N - 18 * H + 6 * 60e3), 'only inside the gap');
+const g2 = ctx.localGapsFill_(N); if (g2 !== 'no gaps') console.log(added.map(t => Math.round((t - N) / 60e3)).join(' '), '|', sheets.ReadingsHist.slice(1).map(r => Math.round((new Date(r[0]) - N) / 60e3)).join(' ')); assert.strictEqual(g2, 'no gaps', 'nothing more once filled');
+// prune keeps 14 days
+sheets.LocalMin = [['time'], row(N - 20 * 86400e3), row(N - 15 * 86400e3), row(N - 86400e3)];
+assert.strictEqual(ctx.localPrune_(N), 2); assert.strictEqual(sheets.LocalMin.length, 2);
 console.log('local tests passed');

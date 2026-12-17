@@ -1,29 +1,75 @@
 #!/bin/sh
-# campbell-solar: once a minute (cron), read the Solis inverter through its logger on Modbus TCP port 502 and send the raw
-# numbers to Solar Shadow, which decodes them (src/Local.gs).
+# campbell-solar: reads the Solis inverter through its logger on Modbus TCP port 502 and sends the raw numbers to Solar Shadow,
+# which decodes them (src/Local.gs is the only decoder).
 # READ ONLY: it uses only mbpoll's read of input registers (-t3). Nothing here writes to the inverter.
+#
+# Runs as a service (/etc/init.d/campbell-solar). Each minute it takes a full read at :00 and quick power reads at :15, :30 and :45,
+# about 9 small reads a minute. The minute's record goes into a queue on the box, and the queue is sent to the app. If the internet
+# or the app is down, the queue keeps up to 2 days and is sent when they're back.
+#   campbell-solar        run (the service does this)
+#   campbell-solar -v     one full read and send now, showing the reply
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 CONF=/etc/campbell-solar
 [ -s "$CONF/conf" ] && [ -s "$CONF/key" ] || { echo "Not set up: run the installer"; exit 1; }
 . "$CONF/conf"
 KEY=$(cat "$CONF/key")
-LOCK=/tmp/campbell-solar.lock
-mkdir "$LOCK" 2>/dev/null || { [ -n "$(find "$LOCK" -mmin +3 2>/dev/null)" ] && rmdir "$LOCK" && mkdir "$LOCK" || exit 0; }
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+Q=/tmp/campbell-solar.queue          # one JSON record per line, oldest first
+QMAX=2880                            # 2 days of minutes
+SEND_MAX=60                          # records per post
 
-REGS=""; ERR=""
-# start:count blocks of input registers (0-based): clock, solar and inverter / battery, house and today's totals / the grid meter
-for B in 33022:78 33130:51 33250:40; do
-  S=${B%:*}; C=${B#*:}
-  OUT=$(mbpoll -a1 -0 -t3 -r"$S" -c"$C" -1 -o3 "$LOGGER" 2>&1)
-  P=$(echo "$OUT" | awk '/^\[[0-9]+\]:/ { r=$1; gsub(/[^0-9]/, "", r); v=$2; if (v ~ /^-?[0-9]+$/) printf "%s\"%s\":%s", (n++ ? "," : ""), r, v }')
-  if [ -n "$P" ]; then REGS="${REGS:+$REGS,}$P"
-  else ERR="${ERR:+$ERR; }$S: $(echo "$OUT" | grep -iE 'fail|error|timed|refused' | head -1 | tr -d '"\\' | cut -c1-80)"; fi
-  sleep 1
+# read START COUNT: prints "reg":value pairs joined with commas, or nothing if the read failed
+rd() {
+  mbpoll -a1 -0 -t3 -r"$1" -c"$2" -1 -o3 "$LOGGER" 2>&1 | awk '/^\[[0-9]+\]:/ { r=$1; gsub(/[^0-9]/, "", r); v=$2; if (v ~ /^-?[0-9]+$/) printf "%s\"%s\":%s", (n++ ? "," : ""), r, v }'
+}
+join() { [ -n "$1" ] && [ -n "$2" ] && printf '%s,%s' "$1" "$2" || printf '%s%s' "$1" "$2"; }
+
+# full read: clock, solar, inverter, battery, house, today's totals and the grid meter
+full() {
+  F=""; ERR=""
+  for B in 33022:78 33130:51 33250:40; do
+    P=$(rd "${B%:*}" "${B#*:}")
+    if [ -n "$P" ]; then F=$(join "$F" "$P"); else ERR="${ERR:+$ERR; }${B%:*} no answer"; fi
+  done
+}
+# quick read: solar (33057/8), battery and house (33133-33150) and the grid meter (33263/4)
+quick() { join "$(join "$(rd 33057 2)" "$(rd 33133 18)")" "$(rd 33263 2)"; }
+
+send() {
+  [ -s "$Q" ] || return 0
+  mkdir /tmp/campbell-solar.send 2>/dev/null || return 0
+  N=$(head -n "$SEND_MAX" "$Q" | wc -l)
+  { printf '{"gw":2,"id":"%s","k":"%s","recs":[' "$(uci -q get system.@system[0].hostname)" "$KEY"; head -n "$N" "$Q" | awk 'NR > 1 { printf "," } { printf "%s", $0 }'; printf ']}'; } > /tmp/campbell-solar.post
+  if curl -s -m 30 -L -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.post "$URL" -o /tmp/campbell-solar.reply \
+     && grep -q '"ok":true' /tmp/campbell-solar.reply; then
+    G=$(sed -n 's/.*"got":\([0-9]*\).*/\1/p' /tmp/campbell-solar.reply)
+    [ -n "$G" ] && [ "$G" -gt 0 ] && sed -i "1,${G}d" "$Q"
+  fi
+  rm -f /tmp/campbell-solar.post; rmdir /tmp/campbell-solar.send
+}
+
+record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems
+  printf '{"t":%s,"r":{%s},"s":[%s],"err":"%s"}\n' "$1" "$2" "$3" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
+  L=$(wc -l < "$Q"); [ "$L" -gt "$QMAX" ] && sed -i "1,$((L - QMAX))d" "$Q"
+}
+
+if [ "$1" = "-v" ]; then
+  full; T=$(date +%s); record "$((T - T % 60))" "$F" "" "$ERR"
+  [ -n "$ERR" ] && echo "Read problems: $ERR"
+  send; cat /tmp/campbell-solar.reply 2>/dev/null; echo
+  exit 0
+fi
+
+# the service: wait for a sensible clock (NTP), then one minute at a time
+rmdir /tmp/campbell-solar.send 2>/dev/null
+while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
+while true; do
+  NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))
+  sleep $((M - NOW))
+  full; S=""
+  for OFF in 15 30 45; do
+    W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
+    QS=$(quick); [ -n "$QS" ] && S="${S:+$S,}[$(date +%s),{$QS}]"
+  done
+  record "$M" "$F" "$S" "$ERR"
+  send
 done
-
-printf '{"gw":1,"id":"%s","k":"%s","r":{%s},"err":"%s"}' "$(uci -q get system.@system[0].hostname)" "$KEY" "$REGS" "$ERR" > /tmp/campbell-solar.json
-curl -s -m 40 -L -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.json "$URL" -o /tmp/campbell-solar.reply
-rm -f /tmp/campbell-solar.json
-[ "$1" = "-v" ] && { [ -n "$ERR" ] && echo "Read problems: $ERR"; cat /tmp/campbell-solar.reply; echo; }
-exit 0
