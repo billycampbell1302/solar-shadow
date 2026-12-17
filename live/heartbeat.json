@@ -1,1 +1,1 @@
-{"t":1797484863868,"at":"2026-12-17T05:21:03.868Z","build":"502","fails":0,"lastReading":"2026-12-17T05:20:49.701Z","readingAgeMin":1,"alertEmailSet":true,"heater":{"block":"Night soak at the 9.4p rate","want":24,"state":"holding"}}
+{"t":1797486823033,"at":"2026-12-17T05:53:43.033Z","build":"502","fails":0,"lastReading":"2026-12-17T05:51:04.861Z","readingAgeMin":3,"alertEmailSet":true,"heater":{"block":"Coasting (nobody in, power at full price)","want":12,"state":"holding"}}
