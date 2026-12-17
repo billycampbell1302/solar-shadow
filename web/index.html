@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '910ee9928e', u = new URL(location.href);
+    var id = '79f5016f05', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1240,7 +1240,7 @@
   ];
   var SET_TOOLS = [[/^Solis/, ['testSolis', 'tick', 'solisFields', 'solisHistoryLoad']], [/^Octopus/, ['octopusDaysLoad', 'octopusExportLoad', 'checkRates']], [/^Axle/, ['axleTest']], [/^Tessie/, ['tessieNow']], [/^Zappi/, ['zappiNow']],
     [/^Solcast/, ['solcastFetch']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
-    [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']]];
+    [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus']]];
   var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
   function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }
   function renderSettings() {
