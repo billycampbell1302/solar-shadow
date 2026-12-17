@@ -362,6 +362,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   const dash3 = run('getDashboard()'); assert.ok(dash3.forecast.enabled && dash3.forecast.days.length === 1, 'dashboard carries the scorecard');
 
   // SOLIS HISTORY: gentle, capped, read-only, not scored; feeds the Daily log
+  assert.ok(histCalls <= 2, 'the automatic gap fill made at most one call a run so far: ' + histCalls); histCalls = 0; sleeps.length = 0;   // 17 Dec 2026: the daily job and spare half hour now fill gaps by themselves
   { const hs = run('solisHistoryLoad()'); assert.ok(/Fetched 5 days/.test(hs), hs); assert.strictEqual(histCalls, 5, 'at most 5 history calls per click'); assert.ok(sleeps.length === 4 && sleeps.every(m => m >= 2000), 'a 2 second pause between calls');
     const row = sheets.SolisHistory.rows[1]; assert.ok(row[3] > 10 && row[4] > 4 && row[4] < row[3], 'import and cheap-rate import read from the counters: ' + JSON.stringify(row));
     const dd = run('getDashboard()'); assert.ok(dd.log.some(r => r.status === 'history' && r.actual_bill_p > 0 && r.cap_bill_p > 0), 'log carries history days with both bills '); 
@@ -1890,4 +1891,11 @@ if (process.env.PERF) (function () {
   assert.strictEqual(ctx.askGeminiText_({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: ' Hi ' }] } }] }), 'Hi');
   assert.strictEqual(ctx.askGeminiText_({}), '');
   console.log('ok  Ask Helm: provider choice, Gemini body and answer');
+})();
+
+// ---- Solis gaps are filled by themselves, only while Solis answers (17 Dec 2026) ----
+(function () {
+  const r = ctx.solisGapsAuto_(Date.now());
+  assert.ok(typeof r === 'string' && r.length, 'gives a short reason: ' + r);
+  console.log('ok  automatic Solis gap fill: ' + r);
 })();

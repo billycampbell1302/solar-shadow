@@ -413,7 +413,7 @@
     $('stampDot').className = 'dot' + (age > 40 ? ' bad' : age > 20 ? ' old' : '');
   }
   setInterval(stamp, 30000);
-  $('refresh').addEventListener('click', function () { if (screen === 'helm') { S.helm = null; if (S.sel) delete S.dayCache[S.sel]; } if (screen === 'home' && S.sel) delete S.dayCache[S.sel]; boot(true); if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
+  $('refresh').addEventListener('click', function () { if (screen === 'helm') S.helm = null; S.dayCache = {}; boot(true);   /* 17 Dec 2026: every loaded day is fetched again (the Energy screen kept a half-filled yesterday) */ if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
   function showError(id, m) { var s = $(id); if (s.querySelector('.msg.err')) return; s.insertBefore(el('div', { class: 'msg err' }, 'Could not load: ' + m), s.firstChild); }
 
   function render() {

@@ -93,14 +93,31 @@ function histGapRows_(recs, dateStr, liveMs) {
   return rows;
 }
 
-function solisHistoryLoad() {
+function solisHistoryLoad() { return histRun_(histPlan_(new Date().getTime()), HIST_MAX_PER_RUN); }
+
+/**
+ * Automatic (17 Dec 2026): on 16 Dec SolisCloud refused the live reading (401 "illegal resource", then 502/503) from 09:40 to 02:00, and the
+ * gap stayed because filling it from Solis's day records was a button nobody pressed. Now the daily job and the spare half hour fill any gap in
+ * the last three days by themselves: one day a run, only while Solis is answering again (a fresh live reading), inside the same 30-a-day cap.
+ */
+function solisGapsAuto_(now) {
+  now = now || new Date().getTime();
+  if (!prop_('SOLIS_INVERTER_SN')) return 'no inverter serial';
+  var lr = parseJson_(prop_('LAST_READING', 'null'), null); if (!lr || now - new Date(lr.time).getTime() > 20 * 60e3) return 'Solis not answering yet';
+  var since = localDate_(now - 3 * 86400e3), today = localDate_(now);
+  var todo = histPlan_(now).filter(function (j) { return j.gap && j.date >= since && (j.date !== today || j.elapsed - j.got >= 3); });
+  if (!todo.length) return 'no gaps';
+  return histRun_(todo.slice(0, 1), 1);
+}
+
+function histRun_(todo, maxDays) {
   var sn = prop_('SOLIS_INVERTER_SN');
   if (!sn) throw new Error('Save the inverter serial first (use Test Solis)');
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), today = localDate_(now);
   var bud = parseJson_(props.getProperty('SOLIS_HIST_BUDGET'), { date: today, n: 0 });
   if (bud.date !== today) bud = { date: today, n: 0 };
-  var todo = histPlan_(now), done = [], filledDays = [], addedRows = 0, note = '', first = true, gapNotes = [];
-  for (var i = 0; i < todo.length && done.length < HIST_MAX_PER_RUN; i++) {
+  var done = [], filledDays = [], addedRows = 0, note = '', first = true, gapNotes = [];
+  for (var i = 0; i < todo.length && done.length < maxDays; i++) {
     var job = todo[i];
     if (bud.n >= HIST_DAILY_CAP) { note = ' Stopped at today\'s cap of ' + HIST_DAILY_CAP + ' history requests; carry on tomorrow.'; break; }
     if (!first) Utilities.sleep(HIST_PAUSE_MS);
