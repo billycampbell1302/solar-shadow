@@ -228,7 +228,7 @@ function maybeRefreshPrices_(now) {
 function runPlan_(now, m, raw) {
   try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
   var p = plannerOverrides_();
-  var socKwh = m.socPct / 100 * (p.capKwh || CONFIG.planner.capKwh);
+  var socKwh = battKwhAtPct_(plannerParams_(p), m.socPct);   // along the learned gauge curve when there is one (Battery.gs)
   var pv = solarForecast_(); logPvCheck_(now, pv, m);
   try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
   var pvOurs = pv; try { pv = planPv_(pvOurs, now.getTime()); } catch (epb) { pv = pvOurs; }   // the planner runs on the blended forecast (Blend.gs)

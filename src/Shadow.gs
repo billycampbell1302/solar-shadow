@@ -159,7 +159,7 @@ function scoreTodayBody_() {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { try { archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -270,6 +270,7 @@ function dailyChecksBody_() {
   step('blend', function () { blendLearn_(); });
   step('archive', function () { archiveDays_(); });
   step('battery gauge', function () { return gaugeBackfill_(); });
+  step('battery model', function () { return battDaily_(); });
   step('weather actual', function () { captureWeatherActual_(); });
   step('predbat collect', function () { return ghConfigured_() ? pullPredbat() : 'GitHub not set up'; });   // last: the slowest and least important
   // the Predbat send (about 2 minutes a day) runs from the half-hourly scoreboard job instead, one day at a time (predbatSendOne_)
@@ -371,7 +372,7 @@ function helmGapsFillOne_(now) {
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
     var cash = 0; slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
     var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
-    var soc0 = inp.act.socPct[0] / 100 * p.capKwh, M = scoreMachine_(slots, simSlots, inp.act.socPct, soc0, over, cash), resid = M.resid;   // as in scoreWindow_
+    var soc0 = battKwhAtPct_(p, inp.act.socPct[0]), M = scoreMachine_(slots, simSlots, inp.act.socPct, soc0, over, cash), resid = M.resid;   // as in scoreWindow_
     var g = scoreGaps_(simSlots, soc0, over, M.phys, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
@@ -384,6 +385,7 @@ function helmGapsFillOne_(now) {
 function gaugeDaySave_(dateStr, g) {
   var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, r = function (v, d) { return v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
   all[dateStr] = { t: dayStartMs_(dateStr), ok: !!g.ok, etaC: r(g.etaC, 4), etaD: r(g.etaD, 4), dKwh: r(g.dKwh, 3), dropPct: r(g.dropPct, 2), cKwh: r(g.cKwh, 3), risePct: r(g.risePct, 2), floorPct: g.floorPct };
+  if (g.dEs !== undefined) { all[dateStr].dEs = r(g.dEs, 3); all[dateStr].cEs = r(g.cEs, 3); all[dateStr].cv = 1; }   // measured along the learned gauge curve
   var keys = Object.keys(all).sort(); while (keys.length > 40) delete all[keys.shift()];
   p.setProperty('GAUGE_DAYS', JSON.stringify(all));
 }
@@ -392,12 +394,14 @@ function gaugeDaySave_(dateStr, g) {
  *  battery is calibrated straight away rather than three weeks after 17 Dec 2026. Stops after about a minute; the next run carries on. */
 function gaugeBackfill_() {
   var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, now = new Date().getTime(), t0 = now, done = 0;
-  if (Object.keys(all).filter(function (k) { return all[k].ok; }).length >= 5) return 'learned';
+  var curveNow = !!plannerOverrides_().gaugeCurve;
+  if (Object.keys(all).filter(function (k) { return all[k].ok && (!curveNow || all[k].cv); }).length >= 5) return 'learned';
+  if (curveNow) Object.keys(all).forEach(function (k) { if (!all[k].cv) delete all[k]; });   // half-hour fits made before the curve existed are redone along it
   var cap = plannerOverrides_().capKwh || CONFIG.planner.capKwh;
   for (var k = 1; k <= 21; k++) {
     if (new Date().getTime() - t0 > 60e3) break;
     var ds = localDate_(now - k * 86400e3); if (all[ds]) continue;
-    try { var st = dayStartMs_(ds), inp = dayInputs_(st, nextDayStartMs_(st)); if (inp && inp.act && inp.act.coverage >= 0.8) { gaugeDaySave_(ds, gaugeFit_(inp.act.slots, inp.act.socPct, cap, 0.5)); all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}; done++; } } catch (e) { /* skip a day it cannot read */ }
+    try { var st = dayStartMs_(ds), inp = dayInputs_(st, nextDayStartMs_(st)), pc = plannerParams_(plannerOverrides_()); if (inp && inp.act && inp.act.coverage >= 0.8) { gaugeDaySave_(ds, gaugeFit_(inp.act.slots, inp.act.socPct, cap, 0.5, pc.gaugeCurve ? pc : null)); all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}; done++; } } catch (e) { /* skip a day it cannot read */ }
   }
   return 'filled ' + done;
 }

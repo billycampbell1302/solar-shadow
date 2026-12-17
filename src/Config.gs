@@ -145,9 +145,21 @@ function plannerOverrides_() {
   // and the floor it really stops at (12% on the gauge, though Solis AI's setting is 11%). BATTERY_CAL = off keeps the measured 92.4% and 11%.
   try {
     if (String(prop_('BATTERY_CAL', 'on')).toLowerCase() !== 'off') {
-      var gl = gaugeLearned_(parseJson_(PropertiesService.getScriptProperties().getProperty('GAUGE_DAYS'), {}), new Date().getTime(), o.capKwh);
-      if (gl && gl.etaD) { o.etaCharge = gl.etaC; o.etaDischarge = gl.etaD; o.batteryCal = gl; }
-      if (gl && gl.floorPct) { o.reserveFrac = Math.max(o.reserveFrac, gl.floorPct / 100); o.batteryCal = gl; }
+      // 18 Dec 2026: from minute readings when there are enough days (Battery.gs): a curve along the gauge, the inverter's conversion both ways and
+      // its running draw; otherwise the half-hour gauge fit below
+      var bm = battModel_(), bo = battPlannerOver_(bm);
+      if (bo) {
+        Object.keys(bo).forEach(function (k) { o[k] = bo[k]; });
+        o.capKwh = battKwhAtPct_(o, 100); o.reserveFrac = battKwhAtPct_(o, o.floorPct) / o.capKwh; o.batteryModel = bm;
+        // the efficiencies the plan uses are measured on the same half-hour house figures it forecasts (each scored day, along the curve); the
+        // minute readings' own conversion is kept until 5 such days exist
+        var gc = gaugeLearned_(parseJson_(PropertiesService.getScriptProperties().getProperty('GAUGE_DAYS'), {}), new Date().getTime(), o.capKwh, true);
+        if (gc && gc.etaD) { o.etaCharge = Math.min(1, gc.etaC); o.etaDischarge = Math.min(1, gc.etaD); o.batteryCal = gc; }
+      } else {
+        var gl = gaugeLearned_(parseJson_(PropertiesService.getScriptProperties().getProperty('GAUGE_DAYS'), {}), new Date().getTime(), o.capKwh);
+        if (gl && gl.etaD) { o.etaCharge = gl.etaC; o.etaDischarge = gl.etaD; o.batteryCal = gl; }
+        if (gl && gl.floorPct) { o.reserveFrac = Math.max(o.reserveFrac, gl.floorPct / 100); o.batteryCal = gl; }
+      }
     }
   } catch (egl) { /* the measured values stand */ }
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar

@@ -188,8 +188,8 @@ function wearFromPath_(path, over) {
 function wearFromRows_(soc0, rows, over) { var path = [soc0]; rows.forEach(function (r) { path.push(r.soc); }); return wearFromPath_(path, over); }
 
 function socPathPct_(startKwh, rows, over) {
-  var p = plannerParams_(over), out = [startKwh / p.capKwh * 100];
-  rows.forEach(function (r) { out.push(r.soc / p.capKwh * 100); });
+  var p = plannerParams_(over), out = [battPctAtKwh_(p, startKwh)];
+  rows.forEach(function (r) { out.push(battPctAtKwh_(p, r.soc)); });
   return out;
 }
 
@@ -198,7 +198,7 @@ function solisPathCost_(slots, socPct, over, eta, onKwh) {
   var eC = eta && typeof eta === 'object' ? eta.c : eta, eD = eta && typeof eta === 'object' ? eta.d : eta;
   var q = plannerParams_(Object.assign({}, over || {}, { etaCharge: eC, etaDischarge: eD })), t = 0;
   for (var k = 0; k < slots.length; k++) {
-    var dE = (socPct[k + 1] - socPct[k]) / 100 * q.capKwh, g = gridFor_(slots[k], powerFor_(dE, q), q);
+    var dE = battKwhAtPct_(q, socPct[k + 1]) - battKwhAtPct_(q, socPct[k]), g = gridFor_(slots[k], powerFor_(dE, q), q);
     t += slotCostP_(slots[k], g, q); if (onKwh && g > 0) onKwh(g * q.dt);
   }
   return t;
@@ -214,21 +214,25 @@ function solisPathCost_(slots, socPct, over, eta, onKwh) {
  * A review of 49 days (battery drain review, 17 Dec) found the gauge, not the weather, sets the spread: about 4% more drain than the old model on
  * average, ±9% day to day, and no measurable effect of outside temperature.
  */
-function gaugeFit_(slots, socPct, capKwh, dt) {
-  var d = dt || 0.5, dK = 0, dP = 0, cK = 0, cP = 0, n = slots.length, lo = 1e9, k;
+function gaugeFit_(slots, socPct, capKwh, dt, curveP) {
+  // curveP (18 Dec 2026): planner parameters with a gauge curve; the gauge's movement is then measured in kWh along that curve, and etaD / etaC
+  // come out as the day's own efficiencies on that battery (house kWh per battery kWh drained, battery kWh per house kWh charged)
+  var E = curveP && curveP.gaugeCurve ? function (x) { return battKwhAtPct_(curveP, x); } : null;
+  var d = dt || 0.5, dK = 0, dP = 0, cK = 0, cP = 0, dEs = 0, cEs = 0, n = slots.length, lo = 1e9, k;
   for (k = 0; k < n; k++) {
     var a = socPct[k], b = socPct[k + 1], s = slots[k];
     if (a === null || a === undefined || b === null || b === undefined || isNaN(a) || isNaN(b) || !s || s.ok === false) continue;
     if (a < lo) lo = a;
     var acIn = (Number(s.importKwh) || 0) + (Number(s.pv) || 0) * d - (Number(s.load) || 0) * d - (Number(s.exportKwh) || 0);
-    if (b < a - 0.4 && acIn < -0.05) { dK += -acIn; dP += a - b; }
-    else if (b > a + 0.4 && acIn > 0.05) { cK += acIn; cP += b - a; }
+    if (b < a - 0.4 && acIn < -0.05) { dK += -acIn; dP += a - b; if (E) dEs += E(a) - E(b); }
+    else if (b > a + 0.4 && acIn > 0.05) { cK += acIn; cP += b - a; if (E) cEs += E(b) - E(a); }
   }
   if (socPct[n] !== null && socPct[n] !== undefined && socPct[n] < lo) lo = socPct[n];
   var atLo = 0; for (k = 0; k <= n; k++) if (socPct[k] !== null && socPct[k] !== undefined && Math.abs(socPct[k] - lo) < 0.6) atLo++;
   var out = { dropPct: dP, risePct: cP, dKwh: dK, cKwh: cK, floorPct: lo <= 20 && atLo >= 3 ? Math.round(lo) : null, ok: false };
   if (dP >= 15 && cP >= 15 && capKwh > 0) {
-    out.etaD = (dK / dP) * 100 / capKwh; out.etaC = capKwh / (100 * (cK / cP));
+    if (E) { out.etaD = dK / dEs; out.etaC = cEs / cK; out.dEs = dEs; out.cEs = cEs; }
+    else { out.etaD = (dK / dP) * 100 / capKwh; out.etaC = capKwh / (100 * (cK / cP)); }
     out.ok = out.etaD >= 0.7 && out.etaD <= 1.05 && out.etaC >= 0.7 && out.etaC <= 1.05;
   }
   return out;
@@ -237,9 +241,11 @@ function gaugeFit_(slots, socPct, capKwh, dt) {
 /** Pure: replay Solis AI's real battery flows (AC, from the counters: import + solar - house - export) on a model battery from soc0. Where the model
  *  battery would be empty or full the flow is cut, as the inverter would. Returns { costP, rows: [{b, g, soc}] } priced like any other run. */
 function solisFlowRun_(slots, simSlots, soc0, over) {
-  var q = plannerParams_(over), soc = soc0, t = 0, rows = [];
+  var q = plannerParams_(over), soc = soc0, t = 0, rows = [], sb = q.standbyKw || 0;
   for (var k = 0; k < slots.length; k++) {
-    var s = slots[k], b = ((Number(s.importKwh) || 0) + (Number(s.pv) || 0) * q.dt - (Number(s.load) || 0) * q.dt - (Number(s.exportKwh) || 0)) / q.dt;
+    // the inverter's own running draw (standbyKw) is in the simulated slots' load; the counters already include it in the battery's flow, so it is
+    // taken out here: the grid then comes out exactly as metered, and the battery carries the draw while it is running the house
+    var s = slots[k], b = ((Number(s.importKwh) || 0) + (Number(s.pv) || 0) * q.dt - (Number(s.load) || 0) * q.dt - (Number(s.exportKwh) || 0)) / q.dt - sb;
     var r = applySlot(soc, b, simSlots[k], q); soc = r.soc; t += slotCostP_(simSlots[k], r.g, q); rows.push({ b: r.b, g: r.g, soc: r.soc });
   }
   return { costP: t, rows: rows, socEnd: soc };
@@ -247,13 +253,15 @@ function solisFlowRun_(slots, simSlots, soc0, over) {
 
 /** The real battery's response learned from recent scored days (GAUGE_DAYS): energy-weighted, so a day that moved the gauge more counts more. Null with
  *  fewer than 5 good days in the last 21. floorPct: the floor the gauge stopped at on most days. */
-function gaugeLearned_(days, nowMs, capKwh) {
-  var from = nowMs - 21 * 86400e3, dK = 0, dP = 0, cK = 0, cP = 0, n = 0, floors = [];
+function gaugeLearned_(days, nowMs, capKwh, alongCurve) {
+  // alongCurve (18 Dec 2026): only days measured along the learned gauge curve, and the efficiencies come out on that battery
+  var from = nowMs - 21 * 86400e3, dK = 0, dP = 0, cK = 0, cP = 0, dEs = 0, cEs = 0, n = 0, floors = [];
   Object.keys(days || {}).forEach(function (ds) {
     var g = days[ds]; if (!g || !(g.t >= from)) return;
     if (g.floorPct) floors.push(g.floorPct);
-    if (!g.ok) return; dK += g.dKwh; dP += g.dropPct; cK += g.cKwh; cP += g.risePct; n++;
+    if (!g.ok || (alongCurve && !g.cv)) return; dK += g.dKwh; dP += g.dropPct; cK += g.cKwh; cP += g.risePct; dEs += g.dEs || 0; cEs += g.cEs || 0; n++;
   });
+  if (alongCurve) { floors.sort(function (a, b) { return a - b; }); return n >= 5 && dEs > 0 && cK > 0 ? { n: n, etaD: dK / dEs, etaC: cEs / cK, alongCurve: true, floorPct: floors.length >= 3 ? floors[Math.floor(floors.length / 2)] : null } : null; }
   floors.sort(function (a, b) { return a - b; });
   var fl = floors.length >= 3 ? floors[Math.floor(floors.length / 2)] : null;
   if (n < 5) return fl ? { n: n, floorPct: fl } : null;
@@ -300,8 +308,15 @@ function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
  */
 function scoreMachine_(slots, simSlots, socPct, soc0, over, cash) {
   var p = plannerParams_(over), etaFit = calibrateEta_(simSlots, socPct, over, cash), etaCal = scoreEta_(etaFit, over);
-  var gfit = gaugeFit_(slots, socPct, p.capKwh, p.dt), eta2 = gfit.ok ? { c: gfit.etaC, d: gfit.etaD } : { c: etaCal, d: etaCal };
+  var gfit = gaugeFit_(slots, socPct, p.capKwh, p.dt, p.gaugeCurve ? p : null), eta2 = gfit.ok ? { c: gfit.etaC, d: gfit.etaD } : { c: etaCal, d: etaCal };
   var floorFrac = gfit.floorPct ? Math.max(p.reserveFrac, gfit.floorPct / 100) : p.reserveFrac;
+  // 18 Dec 2026: with the battery learned from minute readings (gaugeCurve, Battery.gs), the gauge is read along that curve, and the day's own fit
+  // (on the same half-hour house figures the runs use) sets how far each kWh moves it, so Solis AI's actions move the simulated battery as they moved
+  // the real one; the learned efficiencies are kept when the day had too little movement. The floor is the one the gauge stopped at.
+  if (p.gaugeCurve) {
+    eta2 = gfit.ok ? { c: gfit.etaC, d: gfit.etaD } : { c: p.etaCharge, d: p.etaDischarge };
+    floorFrac = battKwhAtPct_(p, Math.max(p.floorPct || 0, gfit.floorPct || 0) || 11) / p.capKwh;
+  }
   var overCal = Object.assign({}, over || {}, { etaCharge: eta2.c, etaDischarge: eta2.d, reserveFrac: floorFrac });
   var solisRun = solisFlowRun_(slots, simSlots, soc0, overCal);
   return { etaFit: etaFit, etaCal: etaCal, gfit: gfit, eta2: eta2, floorFrac: floorFrac, overCal: overCal, phys: { physEtaC: eta2.c, physEtaD: eta2.d, physReserveFrac: floorFrac }, solisRun: solisRun, resid: cash - solisRun.costP };
@@ -310,7 +325,7 @@ function scoreMachine_(slots, simSlots, socPct, soc0, over, cash) {
 function scoreWindow_(act, forecastAt, over, rest) {
   var p = plannerParams_(over), n = act.slots.length, slots = act.slots;
   if (!n || act.socPct[0] === null || act.socPct[n] === null) return { error: 'no battery readings for this window' };
-  var soc0 = act.socPct[0] / 100 * p.capKwh, socN = act.socPct[n] / 100 * p.capKwh, ev0 = endValueP(soc0, over);
+  var soc0 = battKwhAtPct_(p, act.socPct[0]), socN = battKwhAtPct_(p, act.socPct[n]), ev0 = endValueP(soc0, over);
   function adj(cost, socEnd) { return cost - endValueP(socEnd, over) + ev0; }   // energy left in the battery is worth something
 
   var cash = 0, nosolar = 0, wear = 0, impKwh = 0, cheapKwh = 0, expKwh = 0, expIncomeP = 0, pvKwh = 0, loadKwh = 0, minImp = 1e9, k;

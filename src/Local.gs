@@ -66,6 +66,7 @@ function gatewayPost_(b) {
   if (!n) { props.setProperty('LOCAL_ERR', JSON.stringify({ at: now, e: String(b.err || 'no registers').slice(0, 200) })); return { ok: false, e: 'No registers' }; }
   var dec = localDecode_(raw), rd = { time: new Date(now).toISOString(), m: dec.m, extra: dec.extra, n: n, err: b.err ? String(b.err).slice(0, 200) : null };
   props.setProperty('LOCAL_READING', JSON.stringify(rd));
+  if (typeof battLogAdd_ === 'function') battLogAdd_(now, dec, raw);   // 18 Dec 2026: each minute's battery reading kept for the battery model (Battery.gs)
   // a comparison copy every 10 minutes (raw registers, what they decode to, and SolisCloud's latest), so the decoding can be checked
   if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_) {
     props.setProperty('LOCAL_SHARED', String(now));

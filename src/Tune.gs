@@ -31,7 +31,7 @@ function tuneCore_(days, cands, over, budgetMs, nowFn) {
   var t0 = nowFn(), cost = {}, used = 0, aborted = false, p = plannerParams_(over), ci, di;
   cands.forEach(function (c) { cost[c] = 0; });
   for (di = 0; di < days.length && !aborted; di++) {
-    var d = days[di], soc0 = d.act.socPct[0] / 100 * p.capKwh, ev0 = endValueP(soc0, over), part = {};
+    var d = days[di], soc0 = battKwhAtPct_(p, d.act.socPct[0]), ev0 = endValueP(soc0, over), part = {};
     for (ci = 0; ci < cands.length; ci++) {
       if (nowFn() - t0 > budgetMs) { aborted = true; break; }
       var ctx = Object.assign({}, d.ctx, { hedge: cands[ci] });

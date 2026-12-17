@@ -48,10 +48,34 @@ function plannerParams_(over) {
   var p = {}, k;
   for (k in PLANNER_DEFAULTS) p[k] = PLANNER_DEFAULTS[k];
   if (over) for (k in over) p[k] = over[k];
+  // 18 Dec 2026: gaugeCurve (battery-side kWh per 1% of the gauge, one figure per 10% band, learned in Battery.gs): the battery is then counted in
+  // kWh along that curve, so its size is the curve's total and the floor (floorPct on the gauge) is the energy below it
+  if (p.gaugeCurve && p.gaugeCurve.length >= 10) {
+    p.capKwh = battKwhAtPct_(p, 100);
+    if (p.floorPct) p.reserveFrac = Math.max(p.reserveFrac || 0, battKwhAtPct_(p, p.floorPct) / p.capKwh);   // a higher floor asked for (a day's own, in scoring) stands
+  }
   p.step = p.capKwh / p.levels;
   p.reserveKwh = p.reserveFrac * p.capKwh;
   p.minLevel = Math.ceil(p.reserveFrac * p.levels - 1e-9);
   return p;
+}
+
+/** Battery kWh at a gauge reading (%): along p.gaugeCurve when there is one (the bottom of the gauge holds more per 1% than the middle), else
+ *  in proportion to p.capKwh. Every conversion between the gauge and the planner's kWh goes through these two. */
+function battKwhAtPct_(p, pct) {
+  if (pct === null || pct === undefined || isNaN(pct)) return null;
+  var c = p && p.gaugeCurve, x = Math.max(0, Math.min(100, Number(pct)));
+  if (!c || c.length < 10) return x / 100 * ((p && p.capKwh) || 0);
+  var w = 100 / c.length, e = 0; for (var b = 0; b < c.length; b++) { var lo = b * w, hi = lo + w; if (x <= lo) break; e += (Math.min(x, hi) - lo) * c[b]; }
+  return e;
+}
+/** The gauge reading (%) for battery kWh: the inverse of battKwhAtPct_. */
+function battPctAtKwh_(p, kwh) {
+  if (kwh === null || kwh === undefined || isNaN(kwh)) return null;
+  var c = p && p.gaugeCurve, e = Math.max(0, Number(kwh));
+  if (!c || c.length < 10) return (p && p.capKwh) ? e / p.capKwh * 100 : null;
+  var w = 100 / c.length; for (var b = 0; b < c.length; b++) { var band = c[b] * w; if (e <= band + 1e-12) return b * w + e / c[b]; e -= band; }
+  return 100;
 }
 
 /** Grid power for a slot given battery AC-side power b (kW, + = charging). */
@@ -434,7 +458,7 @@ function endValueP(socKwh, over) {
 
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
-    applySlot: applySlot, planReserve_: planReserve_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
+    applySlot: applySlot, planReserve_: planReserve_, battKwhAtPct_: battKwhAtPct_, battPctAtKwh_: battPctAtKwh_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
     gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
 }
 

@@ -180,7 +180,7 @@ vm.createContext(ctx);
 // pin "now" for the run
 const RealDate = Date;
 ctx.Date = class extends RealDate { constructor(...a) { if (a.length === 0) super(NOW.getTime()); else super(...a); } static now() { return NOW.getTime(); } };
-['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'AskHelm.gs', 'Local.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
+['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'Battery.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'AskHelm.gs', 'Local.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
 
 vm.runInContext('setup()', ctx);
@@ -1175,6 +1175,37 @@ if (process.env.PERF) (function () {
     assert.ok(r3 === null && checked === '2026-12-17', 'nothing left: not checked again today');
   }
   console.log('ok  capture: inverter setting changes, grid voltage and frequency, nightly archive built');
+})();
+
+// ---- 18 Dec 2026: the battery learned from minute readings (Battery.gs) ----
+(function () {
+  // a synthetic battery: 0.30 kWh per 1% below 20%, 0.15 above; draining 1 kW of battery power (0.94 kW to the house) from 60% down to 12%, then
+  // holding, then charging 3 kW from the house side (2.85 kW into the battery) at 0.16 kWh per 1% (0.32 below 20%)
+  const per = l => l < 20 ? 0.30 : 0.15, perC = l => l < 20 ? 0.32 : 0.16, t0 = Date.UTC(2026, 11, 1), recs = [];
+  let t = t0, g = 60, e = 0;
+  while (g > 12) { recs.push({ t, soc: g, pw: -1000, ac: -940 }); e += 1000 / 60 / 1000; t += 60e3; if (e >= per(g - 1)) { e -= per(g - 1); g--; } }
+  for (let i = 0; i < 600; i++) { recs.push({ t, soc: g, pw: 0, ac: 0 }); t += 60e3; }
+  e = 0; while (g < 90) { recs.push({ t, soc: g, pw: 2850, ac: 3000 }); e += 2850 / 60 / 1000; t += 60e3; if (e >= perC(g)) { e -= perC(g); g++; } }
+  while (t < t0 + 86400e3) { recs.push({ t, soc: g, pw: 0, ac: 0 }); t += 60e3; }
+  const st = ctx.battDayStats_(recs);
+  assert.ok(Math.abs(st.dE[30] / st.dP[30] - 0.15) < 0.02 && Math.abs(st.dE[15] / st.dP[15] - 0.30) < 0.03, 'drain per 1%: ' + (st.dE[30] / st.dP[30]).toFixed(3) + ' / ' + (st.dE[15] / st.dP[15]).toFixed(3));
+  assert.ok(Math.abs(st.cE[40] / st.cP[40] - 0.16) < 0.02, 'charge per 1%'); assert.strictEqual(st.floorPct, 12, 'the floor it sat at');
+  assert.ok(Math.abs(st.dcOut / st.acOut - 1000 / 940) < 0.01 && Math.abs(st.dcIn / st.acIn - 0.95) < 0.01, 'conversion both ways');
+  const days = []; for (let d = 0; d < 8; d++) days.push({ date: 'd' + d, t: t0 + d * 86400e3, source: 'solis', stats: st });
+  assert.strictEqual(ctx.battModelFrom_(days.slice(0, 6), t0 + 9 * 86400e3), null, 'needs 7 days');
+  const m = ctx.battModelFrom_(days, t0 + 9 * 86400e3);
+  assert.ok(m && Math.abs(m.curveD[15] - 0.30) < 0.03 && Math.abs(m.curveD[40] - 0.15) < 0.02 && m.floorPct === 12 && Math.abs(m.c - 0.95) < 0.01, 'model: ' + JSON.stringify({ c15: m && m.curveD[15], c40: m && m.curveD[40], floor: m && m.floorPct, c: m && m.c }));
+  const p = ctx.plannerParams_(ctx.battPlannerOver_(m));
+  [0, 12, 19.5, 37, 100].forEach(x => assert.ok(Math.abs(ctx.battPctAtKwh_(p, ctx.battKwhAtPct_(p, x)) - x) < 1e-6, 'gauge and kWh round trip at ' + x));
+  assert.ok(Math.abs(p.reserveKwh - ctx.battKwhAtPct_(p, 12)) < 1e-9, 'the floor in kWh is the energy below 12% on the curve');
+  assert.ok(Math.abs(ctx.battKwhAtPct_(ctx.plannerParams_({ capKwh: 16.2 }), 50) - 8.1) < 1e-9, 'without a curve: in proportion, as before');
+  // the gateway's minute readings are kept and read back in the same shape
+  const keep = sheets.BattLog; delete sheets.BattLog;
+  ctx.battLogAdd_(t0, { m: { socPct: 55, battKw: -0.66, loadKw: 0.684, gridKw: 0.114, pvKw: 0 }, extra: { battV: 52.8, battDir: 1, tempC: 28.2 } }, { 33134: 125, 33140: 100 });
+  const row = sheets.BattLog.rows[1]; assert.ok(row[1] === 55 && row[2] === -660 && row[4] === -12.5 && row[5] === 100, 'BattLog row: ' + JSON.stringify(row));
+  const back = ctx.battRecsFromLog_([row]); assert.ok(back[0].soc === 55 && back[0].pw === -660 && Math.abs(back[0].ac - (0 + 114 - 684)) < 1e-9, 'read back');
+  if (keep) sheets.BattLog = keep;
+  console.log('ok  battery learned from minute readings: curve along the gauge, conversion both ways, floor, gateway log');
 })();
 
 

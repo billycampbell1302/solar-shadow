@@ -67,7 +67,7 @@ function predbatInputsRange_(start, end, dateStr, etaCal) {
   var first = -1, cheapEnd = -1;
   for (k = 0; k < n; k++) if (inp.act.slots[k].imp <= minImp + 1e-9) { first = k; break; }
   if (first >= 0) { cheapEnd = first; while (cheapEnd < n && inp.act.slots[cheapEnd].imp <= minImp + 1e-9) cheapEnd++; }
-  return { date: dateStr, endMs: end, soc0Kwh: inp.act.socPct[0] / 100 * p.capKwh, cheapEndSlot: cheapEnd, actual: actual, horizons: horizons,
+  return { date: dateStr, endMs: end, soc0Kwh: battKwhAtPct_(p, inp.act.socPct[0]), cheapEndSlot: cheapEnd, actual: actual, horizons: horizons,
     // what the real system did, half hour by half hour (for checking the pricing against reality; Predbat ignores it)
     real: { importKwh: inp.act.slots.map(function (s) { return round_(s.importKwh, 3); }), chargeKwh: inp.act.slots.map(function (s) { return round_(s.chargeKwh, 3); }), dischargeKwh: inp.act.slots.map(function (s) { return round_(s.dischargeKwh, 3); }), socPct: inp.act.socPct.map(function (v) { return round_(v, 1); }) },
     params: { capKwh: p.capKwh, reserveFrac: p.reserveFrac, maxChargeKw: p.maxChargeKw, maxDischargeKw: p.maxDischargeKw, etaCharge: etaCal > 0 ? etaCal : p.etaCharge, etaDischarge: etaCal > 0 ? etaCal : p.etaDischarge,
@@ -113,7 +113,7 @@ function pullPredbat() {
     if (!dr || dr.status !== 'ok' || dr.eta_cal === '' || dr.eta_cal === undefined || Math.abs(Number(out.etaUsed) - Number(dr.eta_cal)) > 0.0006) return;   // not scored yet, or Predbat has not been replayed on this day's recalibrated machine yet   // the day is not scored yet: try again on the next run
     var cost = out.costP - wearFromPath_(path, over);
     var ce = inp.cheapEndSlot;
-    sh.appendRow([d, round_(cost, 1), round_(socN / p.capKwh * 100, 1), ce >= 0 ? round_(path[ce] / p.capKwh * 100, 0) : '', out.predbatVersion || '', new Date()]);
+    sh.appendRow([d, round_(cost, 1), round_(battPctAtKwh_(p, socN), 1), ce >= 0 ? round_(battPctAtKwh_(p, path[ce]), 0) : '', out.predbatVersion || '', new Date()]);
     added++;
   });
   return 'added ' + added;

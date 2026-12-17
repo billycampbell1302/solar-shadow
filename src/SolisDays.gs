@@ -47,6 +47,7 @@ function solis5ArchiveIfDue_(now) {
   rows.sort(function (a, b) { return histTimeMs_(a) - histTimeMs_(b); });
   var out = { date: job.date, made: ms, source: 'SolisCloud /v1/api/inverterDay', tzHours: tzHours_(job.date), count: rows.length, fieldsSeen: Object.keys(recs[0]).sort(), records: rows };
   ghWriteJson_('archive/solis5/' + job.date + '.json', out, 'Solis 5-min ' + job.date, true);
+  battFromSolisDay_(job.date, rows);   // 18 Dec 2026: the battery model learns from the same minute records (Battery.gs)
   if (job.dir === 'first') { st.last = job.date; st.back = job.date; }
   else if (job.dir === 'fwd') st.last = job.date;
   else st.back = job.date;

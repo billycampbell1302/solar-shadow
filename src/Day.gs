@@ -106,10 +106,10 @@ function dayPackBuild_(dateStr, now) {
       // the same forecast Helm's replay uses (made from what was known as of the last finished half hour, with its in-day correction and the car as expected), on from now
       var hz0 = null; try { hz0 = fc.at(s.length - 1).slice(1); } catch (ehz) { hz0 = null; }
       if (hz0 && hz0.length >= 4) fut0 = hz0;
-      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : plan(fut0, oNow / 100 * cap0, P0);   // one run (the robust set is several): a picture, not a decision
+      var restO = oNow === null || oNow === undefined || isNaN(oNow) ? null : plan(fut0, battKwhAtPct_(plannerParams_(P0), oNow), P0);   // one run (the robust set is several): a picture, not a decision
       var past0 = s.map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, car: x.car || 0 }; });
-      var hind0 = aStart === null || aStart === undefined || isNaN(aStart) ? null : plan(past0.concat(fut0), aStart / 100 * cap0, P0);
-      var pct0 = function (kwh) { return round_(kwh / cap0 * 100, 1); }, sum0 = function (r, a, b) { var c = 0; r.slots.forEach(function (x) { if (x.t >= a && x.t < b) c += x.costP; }); return c; };
+      var hind0 = aStart === null || aStart === undefined || isNaN(aStart) ? null : plan(past0.concat(fut0), battKwhAtPct_(plannerParams_(P0), aStart), P0);
+      var pp0 = plannerParams_(P0), pct0 = function (kwh) { return round_(battPctAtKwh_(pp0, kwh), 1); }, sum0 = function (r, a, b) { var c = 0; r.slots.forEach(function (x) { if (x.t >= a && x.t < b) c += x.costP; }); return c; };
       var oP = [], hP = [];
       if (restO) { oP.push(round_(oNow, 1)); restO.slots.forEach(function (x) { if (x.t < full) oP.push(pct0(x.soc)); }); }
       if (hind0) { hP.push(round_(aStart, 1)); hind0.slots.forEach(function (x) { if (x.t < full) hP.push(pct0(x.soc)); }); }
