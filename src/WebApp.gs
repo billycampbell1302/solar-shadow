@@ -39,7 +39,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -59,7 +59,8 @@ function apiCall_(fn, args, ownerKey, noCache) {
     if (API_FUNCS_.indexOf(fn) < 0) throw new Error('Unknown call');
     REQ_OWNER_ = ownerKey ? ownerKeyOk_(ownerKey) : false;
     var a = Array.isArray(args) ? args : [], ttl = API_CACHE_S_[fn], r;
-    try { CacheService.getScriptCache().put('seen_' + fn, String(t0), 21600); CacheService.getScriptCache().put('seen_any', String(t0), 21600); } catch (es) { /* only used to decide what to keep ready */ }
+    // the minute-by-minute live check doesn't count as 'using the app': it would keep the background warming running all the time
+    if (fn !== 'getLive') try { CacheService.getScriptCache().put('seen_' + fn, String(t0), 21600); CacheService.getScriptCache().put('seen_any', String(t0), 21600); } catch (es) { /* only used to decide what to keep ready */ }
     if (ttl) {
       requireView_(a[0]);
       var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);

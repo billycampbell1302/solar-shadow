@@ -1918,3 +1918,11 @@ if (process.env.PERF) (function () {
   assert.ok(typeof r === 'string' && r.length, 'gives a short reason: ' + r);
   console.log('ok  automatic Solis gap fill: ' + r);
 })();
+
+// ---- the open app's minute-by-minute live check (17 Dec 2026) ----
+(function () {
+  const r = ctx.getLive('');
+  assert.ok(r && 'live' in r && typeof r.read === 'string', 'answers with the live figures: ' + JSON.stringify(r).slice(0, 120));
+  assert.strictEqual(ctx.API_FUNCS_.indexOf('getLive') >= 0, true, 'callable from the phone site');
+  console.log('ok  live check: ' + r.read);
+})();

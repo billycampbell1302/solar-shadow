@@ -2957,9 +2957,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '504';
-var BUILD_ID = 'acfd1e6214';
-var BUILD_TIME = '2026-12-17 09:17 UTC';
+var BUILD_NO = '505';
+var BUILD_ID = '58223de015';
+var BUILD_TIME = '2026-12-17 09:47 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5782,18 +5782,32 @@ function getSystemLosses(key) {
   return { fit: fit, inUse: !!used && !!fit && used.eta === fit.eta, nominalCapKwh: CONFIG.planner.capKwh, assumedEta: PLANNER_DEFAULTS.etaCharge };
 }
 
+/**
+ * The open app's once-a-minute live check (17 Dec 2026, Billy: "constantly updating live in the app rather than having to refresh").
+ * One SolisCloud read at most a minute, whoever is looking (LIVE_TRY), so the app is as fresh as SolisCloud allows (about a minute behind).
+ * Web-app request time, not trigger time, so it doesn't use the daily trigger allowance.
+ */
+function getLive(key) {
+  requireView_(key);
+  var r = 'recent'; try { r = liveReadIfStale_(false, 55e3, true); } catch (e) { r = 'error'; }
+  var now = new Date().getTime(), last = parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), null), rate = null;
+  try { rate = importRate_(new Date(now)); } catch (er) { rate = null; }
+  return { live: dashLiveOf_(last, now), rateNowP: rate, read: r, at: now };
+}
+
 /** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.
  *  Returns true if a new reading was saved. The scheduled 10-minute reading carries on as before. */
-function liveReadIfStale_(force) {
+function liveReadIfStale_(force, maxAgeMs, quiet) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
-  if (!force && last && now - msOf_(last.time) < 180e3) return 'recent';
+  if (!force && last && now - msOf_(last.time) < (maxAgeMs || 180e3)) return 'recent';
   if (now - Number(props.getProperty('LIVE_TRY') || 0) < (force ? 45e3 : 60e3)) return 'recent';
   props.setProperty('LIVE_TRY', String(now));
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(force ? 15000 : 4000)) return 'busy';
   try {
     var rd = readSolis_(), t = new Date();
-    logReading_(t, rd);
+    // the once-a-minute live check (quiet) keeps a row only every 5 minutes, so an open app doesn't fill the Readings sheet
+    if (!quiet || now - Number(props.getProperty('LIVE_LOGGED') || 0) >= 290e3) { logReading_(t, rd); props.setProperty('LIVE_LOGGED', String(now)); }
     props.setProperty('LAST_READING', JSON.stringify({ time: t.toISOString(), m: rd.m }));
     cacheDropBig_('dash');
     return 'ok';
@@ -10524,7 +10538,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -10544,7 +10558,8 @@ function apiCall_(fn, args, ownerKey, noCache) {
     if (API_FUNCS_.indexOf(fn) < 0) throw new Error('Unknown call');
     REQ_OWNER_ = ownerKey ? ownerKeyOk_(ownerKey) : false;
     var a = Array.isArray(args) ? args : [], ttl = API_CACHE_S_[fn], r;
-    try { CacheService.getScriptCache().put('seen_' + fn, String(t0), 21600); CacheService.getScriptCache().put('seen_any', String(t0), 21600); } catch (es) { /* only used to decide what to keep ready */ }
+    // the minute-by-minute live check doesn't count as 'using the app': it would keep the background warming running all the time
+    if (fn !== 'getLive') try { CacheService.getScriptCache().put('seen_' + fn, String(t0), 21600); CacheService.getScriptCache().put('seen_any', String(t0), 21600); } catch (es) { /* only used to decide what to keep ready */ }
     if (ttl) {
       requireView_(a[0]);
       var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);

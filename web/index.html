@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a3e3401594', u = new URL(location.href);
+    var id = '910ee9928e', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1372,6 +1372,17 @@
   if (SCREENS.indexOf(start) >= 0) show(start); else render();
   boot(false);
   setInterval(function () { if (document.visibilityState === 'visible') boot(false); }, 5 * 60e3);
+  /* 17 Dec 2026: while the app is open, the live figures update every minute without a refresh (as fresh as SolisCloud allows) */
+  function liveTick() {
+    if (document.visibilityState !== 'visible' || !S.dash || window.__FIXTURE__) return;
+    gs('getLive', [key()], function (r) {
+      if (!r || !r.live || !S.dash) return;
+      var old = S.dash.live || {}; if (old.time && r.live.time && r.live.time < old.time) return;
+      S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP;
+      if (screen === 'home') render(); stamp();
+    }, function () { /* the 5-minute refresh carries on */ }, { fresh: true });
+  }
+  setInterval(liveTick, 60e3);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - S.at > 120e3) boot(false); });
 })();
 </script>

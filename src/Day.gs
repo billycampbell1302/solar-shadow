@@ -562,18 +562,32 @@ function getSystemLosses(key) {
   return { fit: fit, inUse: !!used && !!fit && used.eta === fit.eta, nominalCapKwh: CONFIG.planner.capKwh, assumedEta: PLANNER_DEFAULTS.etaCharge };
 }
 
+/**
+ * The open app's once-a-minute live check (17 Dec 2026, Billy: "constantly updating live in the app rather than having to refresh").
+ * One SolisCloud read at most a minute, whoever is looking (LIVE_TRY), so the app is as fresh as SolisCloud allows (about a minute behind).
+ * Web-app request time, not trigger time, so it doesn't use the daily trigger allowance.
+ */
+function getLive(key) {
+  requireView_(key);
+  var r = 'recent'; try { r = liveReadIfStale_(false, 55e3, true); } catch (e) { r = 'error'; }
+  var now = new Date().getTime(), last = parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), null), rate = null;
+  try { rate = importRate_(new Date(now)); } catch (er) { rate = null; }
+  return { live: dashLiveOf_(last, now), rateNowP: rate, read: r, at: now };
+}
+
 /** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.
  *  Returns true if a new reading was saved. The scheduled 10-minute reading carries on as before. */
-function liveReadIfStale_(force) {
+function liveReadIfStale_(force, maxAgeMs, quiet) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
-  if (!force && last && now - msOf_(last.time) < 180e3) return 'recent';
+  if (!force && last && now - msOf_(last.time) < (maxAgeMs || 180e3)) return 'recent';
   if (now - Number(props.getProperty('LIVE_TRY') || 0) < (force ? 45e3 : 60e3)) return 'recent';
   props.setProperty('LIVE_TRY', String(now));
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(force ? 15000 : 4000)) return 'busy';
   try {
     var rd = readSolis_(), t = new Date();
-    logReading_(t, rd);
+    // the once-a-minute live check (quiet) keeps a row only every 5 minutes, so an open app doesn't fill the Readings sheet
+    if (!quiet || now - Number(props.getProperty('LIVE_LOGGED') || 0) >= 290e3) { logReading_(t, rd); props.setProperty('LIVE_LOGGED', String(now)); }
     props.setProperty('LAST_READING', JSON.stringify({ time: t.toISOString(), m: rd.m }));
     cacheDropBig_('dash');
     return 'ok';
