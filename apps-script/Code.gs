@@ -2238,7 +2238,7 @@ function scoreTodayBody_() {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } if (!/^Fetched [1-9]/.test(String(gr))) helmGapsFillOne_(now); } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { try { archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -2957,9 +2957,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '503';
-var BUILD_ID = '85f006dc32';
-var BUILD_TIME = '2026-12-17 09:16 UTC';
+var BUILD_NO = '504';
+var BUILD_ID = 'acfd1e6214';
+var BUILD_TIME = '2026-12-17 09:17 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7320,13 +7320,39 @@ function archiveDayBuild_(dateStr) {
   try { out.Summerhouse = cut('Summerhouse', 12); out.ReadingsHist = cut('ReadingsHist', 13); } catch (es) { /* extras never stop the archive */ }
   try { var zh = sheet_('ZappiHours'), zl = zh.getLastRow(), zk = dayStartMs_(dateStr), zd0 = Utilities.formatDate(new Date(zk + 12 * 3600e3), 'GMT', 'yyyy-MM-dd'); out.ZappiHours = zl >= 2 ? zh.getRange(Math.max(2, zl - 120), 1, Math.min(121, zl - 1), 4).getValues().filter(function (r) { return zappiDateKey_(r[0], zh) === zd0; }).map(function (r) { return [zd0, r[1], r[2], r[3]]; }) : []; } catch (ez) { out.ZappiHours = []; }
   try { out.Daily = tailRows_('Daily', 40, 3); out.Tuning = tailRows_('Tuning', 5, 20); out.Reconcile = tailRows_('Reconcile', 5, 5); } catch (ed) { /* extras never stop the archive */ }
-  var c = dayCacheGet_(dateStr); out.dayPack = c ? c.pack : null;
+  out.dayPack = archivePack_(dateStr);
   var wa = sheet_('WeatherActual'), wl = wa.getLastRow(), wd = Utilities.formatDate(new Date(from + 12 * 3600e3), 'GMT', 'yyyy-MM-dd');
   if (wl >= 2) wa.getRange(Math.max(2, wl - 20), 1, Math.min(21, wl - 1), 3).getValues().forEach(function (r) { var k = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT', 'yyyy-MM-dd') : String(r[0]); if (k === wd) out.WeatherActual = parseJson_(r[2], null); });
   return out;
 }
 
 /** Each morning: copy any finished days not yet archived (up to 3 per run, newest first-time covers yesterday) to archive/<date>.json in the private GitHub repo. Nothing happens if GitHub is not set up. */
+/** The finished day's picture for the archive. 17 Dec 2026: it used to copy whatever DayPacks held, and from 13 Dec that was a picture saved while the
+ *  app was open in the evening (fullDay false, about 41-43 half hours), so the archive, Helm's forecast table and the heater table lost the evening.
+ *  dayGetCore_ rebuilds a past day whose saved picture was made before the day ended, and saves the full one. */
+function archivePack_(dateStr) {
+  try { var p = dayGetCore_(dateStr); if (p && !p.error) return p; } catch (e) { /* fall back to whatever is saved */ }
+  var c = dayCacheGet_(dateStr); return c ? c.pack : null;
+}
+
+/** From the half-hourly scoreboard job, when it has nothing else to do: one day in the last 10 that was archived from a part-day picture is rebuilt
+ *  and archived again (oldest first). Once a day finds nothing, it is not checked again that day. Returns the date rebuilt, or null. */
+function archiveRepairOne_(nowMs) {
+  if (!ghConfigured_()) return null;
+  var props = PropertiesService.getScriptProperties(), now = nowMs || new Date().getTime(), today = localDate_(now), done = props.getProperty('CAP_ARCHIVED') || '';
+  if (!done || props.getProperty('CAP_REPAIR_CHECKED') === today) return null;
+  for (var k = 10; k >= 1; k--) {
+    var d = localDate_(now - k * 86400e3); if (d > done) continue;
+    var c = dayCacheGet_(d); if (!c || !c.pack || c.pack.fullDay) continue;
+    var o = archiveDayBuild_(d); if (!o.dayPack || !o.dayPack.fullDay) continue;
+    ghWriteJson_('archive/' + d + '.json', o, 'Archive ' + d + ' (full day)', true);
+    log_('INFO', 'Archive: ' + d + ' rebuilt as a full day');
+    return d;
+  }
+  props.setProperty('CAP_REPAIR_CHECKED', today);
+  return null;
+}
+
 function archiveDays_() {
   if (!ghConfigured_()) return 0;
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), today = localDate_(now), last = props.getProperty('CAP_ARCHIVED') || '';

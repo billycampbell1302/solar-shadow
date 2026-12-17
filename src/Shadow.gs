@@ -159,7 +159,7 @@ function scoreTodayBody_() {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } if (!/^Fetched [1-9]/.test(String(gr))) helmGapsFillOne_(now); } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { try { archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {

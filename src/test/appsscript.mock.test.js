@@ -830,9 +830,9 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
 (function () {
   const sh = ctx.sheet_('DayPacks');
   [['2026-11-20', 0.5], ['2026-11-21', 0.7]].forEach(([d, b]) => { const kw = []; for (let i = 0; i < 48; i++) kw.push(i < 12 ? b : i < 20 ? b + 0.3 : b + 1.5); sh.appendRow([d, 1, JSON.stringify({ fullDay: true, loadKw: kw })]); });
-  sh.appendRow(['2026-11-22', 1, JSON.stringify({ fullDay: true, loadKw: [0.1, 0.1, 0.1] })]);   // too few readings: ignored
+  sh.appendRow(['2026-11-15', 1, JSON.stringify({ fullDay: true, loadKw: [0.1, 0.1, 0.1] })]);   // too few readings: ignored
   const r = ctx.getBaseLoad('');
-  const dd = r.recent.map(x => x.date); assert.ok(dd.includes('2026-11-20') && dd.includes('2026-11-21') && !dd.includes('2026-11-22'), 'thin day ignored: ' + dd);
+  const dd = r.recent.map(x => x.date); assert.ok(dd.includes('2026-11-20') && dd.includes('2026-11-21') && !dd.includes('2026-11-15'), 'thin day ignored: ' + dd);
   assert.strictEqual(r.recent.filter(x => x.date === '2026-11-20')[0].base, 0.5); assert.strictEqual(r.profile.length, 48); assert.ok(r.baseKw > 0 && r.baseKwhDay > 0 && r.sharePct > 0 && r.sharePct < 100);
   console.log('ok  base load: learned from finished days, thin days ignored (' + r.baseKw + ' kW)');
 })();
@@ -1155,6 +1155,25 @@ if (process.env.PERF) (function () {
   const rows = [[new Date(Date.UTC(2026, 10, 27, 3)), 1], [Date.UTC(2026, 10, 27, 12), 2], [Date.UTC(2026, 10, 28, 3), 3]];
   assert.strictEqual(ctx.capRowsBetween_(rows, Date.UTC(2026, 10, 27), Date.UTC(2026, 10, 28)).length, 2);
   const a = ctx.archiveDayBuild_('2026-11-20'); assert.ok(a.date === '2026-11-20' && Array.isArray(a.Readings) && Array.isArray(a.PVDetail));
+  { // 17 Dec 2026: the archive takes the day through dayGetCore_ (which rebuilds a part-day picture), not the raw saved copy
+    const keep = ctx.dayGetCore_; let asked = null;
+    ctx.dayGetCore_ = d => { asked = d; return { date: d, fullDay: true, rebuilt: true }; };
+    const b = ctx.archiveDayBuild_('2026-11-20'); ctx.dayGetCore_ = keep;
+    assert.ok(asked === '2026-11-20' && b.dayPack && b.dayPack.rebuilt, 'archive asks for the full day');
+    ctx.dayGetCore_ = () => { throw new Error('boom'); }; const c = ctx.archiveDayBuild_('2026-11-20'); ctx.dayGetCore_ = keep;
+    assert.ok(c.date === '2026-11-20', 'a failed rebuild never stops the archive');
+  }
+  { // and the half-hourly job rebuilds one part-day archive at a time, then stops checking for the day
+    const keep = { g: ctx.dayCacheGet_, b: ctx.archiveDayBuild_, w: ctx.ghWriteJson_, c: ctx.ghConfigured_ }, props = ctx.PropertiesService.getScriptProperties(), now = Date.UTC(2026, 11, 17, 12);
+    const wrote = [], arch0 = props.getProperty('CAP_ARCHIVED'); props.setProperty('CAP_ARCHIVED', '2026-12-16'); props.deleteProperty('CAP_REPAIR_CHECKED');
+    ctx.ghConfigured_ = () => true; ctx.ghWriteJson_ = (p) => { wrote.push(p); };
+    ctx.dayCacheGet_ = d => ({ pack: { fullDay: !(d === '2026-12-13' || d === '2026-12-14') } }); ctx.archiveDayBuild_ = d => ({ date: d, dayPack: { fullDay: true } });
+    const r1 = ctx.archiveRepairOne_(now), r2 = ctx.archiveRepairOne_(now);
+    ctx.dayCacheGet_ = () => ({ pack: { fullDay: true } }); const r3 = ctx.archiveRepairOne_(now), checked = props.getProperty('CAP_REPAIR_CHECKED');
+    Object.assign(ctx, { dayCacheGet_: keep.g, archiveDayBuild_: keep.b, ghWriteJson_: keep.w, ghConfigured_: keep.c }); props.deleteProperty('CAP_REPAIR_CHECKED'); if (arch0 === null) props.deleteProperty('CAP_ARCHIVED'); else props.setProperty('CAP_ARCHIVED', arch0);
+    assert.ok(r1 === '2026-12-13' && r2 === '2026-12-13' && wrote[0] === 'archive/2026-12-13.json', 'oldest part day first, one per run: ' + [r1, r2] + ' ' + wrote);
+    assert.ok(r3 === null && checked === '2026-12-17', 'nothing left: not checked again today');
+  }
   console.log('ok  capture: inverter setting changes, grid voltage and frequency, nightly archive built');
 })();
 
