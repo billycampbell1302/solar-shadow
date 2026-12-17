@@ -80,6 +80,7 @@ var SETTINGS = [
   { name: 'BATTERY_CAL', label: 'Battery calibrated from its gauge', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): Helm\'s battery charges, drains and stops where the real one did over the last three weeks (learned from the battery gauge on each scored day). off: the measured 92.4% each way and an 11% floor.' },
   { name: 'SELL_RESERVE_KWH', label: 'Keep back when selling (kWh)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d(\\.\\d)?$', help: 'Helm sells spare battery energy at the best export prices before the next cheap window. It keeps this much back in case the house uses more than forecast. 0 sells right down to the forecast. Empty = 0 (sell down to the forecast; a replay of 4-12 Dec found keeping 1 kWh back cost about 8p a day and never paid).' },
   { name: 'CAR_YIELDS', label: 'Car gives way to the battery', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): under the grid import limit the battery charges at full power and the car takes what is left; the zappi\'s own grid limit must be set for this. The car catches up later in the cheap window. off: the car keeps its full rate and the battery fits around it.' },
+  { name: 'LOCAL_LIVE', label: 'Live figures from the gateway', group: 'Live readings from campbell-gateway (port 502, read only)', toggle: true, help: 'When on, the app\'s live figures come from campbell-gateway\'s once-a-minute local reading, and SolisCloud is used only when the gateway has not sent one for over 2.5 minutes. Off: SolisCloud only.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
   { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
@@ -87,6 +88,8 @@ var SETTINGS = [
 
 var SETUP_ACTIONS = {
   plugPresenceLink: { label: 'Show the Alexa presence link', help: 'The link to paste into URL Switch, so the summerhouse door (via an Alexa routine) tells the app someone came in. Keep it private.' },
+  gatewayConnect: { label: 'Connect the gateway', help: 'Accepts campbell-gateway\'s key (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the gateway. Reads only.' },
+  gatewayStatus: { label: 'Gateway status', help: 'What campbell-gateway last read from the inverter. Reads only.' },
   testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
   tick:        { label: 'Take a reading now', help: 'One read of the inverter, then a plan. Reads only.' },
   solisFields: { label: 'Show inverter field names', help: 'Lists the energy and power fields the inverter reports (names and values), so any total that shows a dash can be matched. Reads only.' },
@@ -179,6 +182,8 @@ function runSetupAction(name) {
       if (f1 > f0) { var lg = sheet_('Log'), ln = lg.getLastRow(), why = 'unknown, see the Log tab in the Google Sheet'; for (var q = ln; q > 1 && q > ln - 8; q--) { var rr = lg.getRange(q, 1, 1, 3).getValues()[0]; if (rr[1] === 'ERROR') { why = String(rr[2]); break; } } throw new Error('The reading did not complete. ' + why); }
       res = 'Reading taken and saved. Latest battery level: ' + ((parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), {}).m || {}).socPct) + '%.'; }
     else if (name === 'solisFields') { var rf = readSolis_().raw, ks = Object.keys(rf).filter(function (k) { return /energy|today|load|batt|power|psum|grid|pac/i.test(k) && !/Str$/.test(k) && rf[k] !== '' && rf[k] !== null; }).sort(); res = ks.map(function (k) { return k + '=' + rf[k]; }).join(', ').slice(0, 1800); }
+    else if (name === 'gatewayConnect') res = gatewayConnect_();
+    else if (name === 'gatewayStatus') res = gatewayStatus_();
     else if (name === 'scoreToday') { scoreToday(); res = 'Scoreboard refreshed.'; }
     else if (name === 'checkRates') { checkRates(); var rc = parseJson_(PropertiesService.getScriptProperties().getProperty('RATES_CHECK'), null); res = rc ? rc.text : 'Checked.'; }
     else if (name === 'solcastFetch') res = solcastFetch();

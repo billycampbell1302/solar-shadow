@@ -569,8 +569,10 @@ function getSystemLosses(key) {
  */
 function getLive(key) {
   requireView_(key);
-  var r = 'recent'; try { r = liveReadIfStale_(false, 55e3, true); } catch (e) { r = 'error'; }
-  var now = new Date().getTime(), last = parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), null), rate = null;
+  var now = new Date().getTime(), r = 'gateway';
+  // a fresh reading from campbell-gateway (Local.gs) means no SolisCloud call is needed
+  if (!localFresh_(now)) { r = 'recent'; try { r = liveReadIfStale_(false, 55e3, true); } catch (e) { r = 'error'; } }
+  var last = liveLast_(now), rate = null;
   try { rate = importRate_(new Date(now)); } catch (er) { rate = null; }
   return { live: dashLiveOf_(last, now), rateNowP: rate, read: r, at: now };
 }

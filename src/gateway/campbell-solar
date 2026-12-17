@@ -1,0 +1,29 @@
+#!/bin/sh
+# campbell-solar: once a minute (cron), read the Solis inverter through its logger on Modbus TCP port 502 and send the raw
+# numbers to Solar Shadow, which decodes them (src/Local.gs).
+# READ ONLY: it uses only mbpoll's read of input registers (-t3). Nothing here writes to the inverter.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CONF=/etc/campbell-solar
+[ -s "$CONF/conf" ] && [ -s "$CONF/key" ] || { echo "Not set up: run the installer"; exit 1; }
+. "$CONF/conf"
+KEY=$(cat "$CONF/key")
+LOCK=/tmp/campbell-solar.lock
+mkdir "$LOCK" 2>/dev/null || { [ -n "$(find "$LOCK" -mmin +3 2>/dev/null)" ] && rmdir "$LOCK" && mkdir "$LOCK" || exit 0; }
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
+REGS=""; ERR=""
+# start:count blocks of input registers (0-based): clock, solar and inverter / battery, house and today's totals / the grid meter
+for B in 33022:78 33130:51 33250:40; do
+  S=${B%:*}; C=${B#*:}
+  OUT=$(mbpoll -a1 -0 -t3 -r"$S" -c"$C" -1 -o3 "$LOGGER" 2>&1)
+  P=$(echo "$OUT" | awk '/^\[[0-9]+\]:/ { r=$1; gsub(/[^0-9]/, "", r); v=$2; if (v ~ /^-?[0-9]+$/) printf "%s\"%s\":%s", (n++ ? "," : ""), r, v }')
+  if [ -n "$P" ]; then REGS="${REGS:+$REGS,}$P"
+  else ERR="${ERR:+$ERR; }$S: $(echo "$OUT" | grep -iE 'fail|error|timed|refused' | head -1 | tr -d '"\\' | cut -c1-80)"; fi
+  sleep 1
+done
+
+printf '{"gw":1,"id":"%s","k":"%s","r":{%s},"err":"%s"}' "$(uci -q get system.@system[0].hostname)" "$KEY" "$REGS" "$ERR" > /tmp/campbell-solar.json
+curl -s -m 40 -L -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.json "$URL" -o /tmp/campbell-solar.reply
+rm -f /tmp/campbell-solar.json
+[ "$1" = "-v" ] && { [ -n "$ERR" ] && echo "Read problems: $ERR"; cat /tmp/campbell-solar.reply; echo; }
+exit 0

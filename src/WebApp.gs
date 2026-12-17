@@ -82,6 +82,7 @@ function apiTimes_() { try { return parseJson_(CacheService.getScriptCache().get
 function doPost(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
+  if (b.gw === 1) { var g; try { g = gatewayPost_(b); } catch (eg) { g = { ok: false, e: String(eg.message).slice(0, 200) }; } return apiJson_(g); }   // campbell-gateway's once-a-minute local reading (Local.gs)
   return apiJson_(apiCall_(b.fn, b.args, b.o, b.nc === 1));
 }
 /** Script-tag route for browsers that block the normal request: GET ?api=1&fn=getX&a=<json args>&o=<owner key>&cb=<callback>. Read-only functions (get...) only. */
@@ -177,7 +178,7 @@ function getDashboard(key, allowStale) {
 }
 /** The live reading, the price now and the plan's current half hour put into an older dashboard copy (cheap: properties only). */
 function dashLivePatch_(d) {
-  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
+  var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = liveLast_(now, parseJson_(props.getProperty('LAST_READING'), null));
   var L = dashLiveOf_(last, now); if (L) { if (d.live) ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if ((L[k] === null || L[k] === undefined) && d.live[k] !== undefined) L[k] = d.live[k]; }); d.live = L; }
   try { d.rateNowP = importRate_(new Date(now)); } catch (e) { /* keep */ }
   if (d.plan && d.plan.length) { d.plan = d.plan.filter(function (r) { return r.t + 1800e3 > now; }); var pn = d.plan[0]; if (pn && pn.expP !== undefined) d.expNowP = pn.expP; }
@@ -185,7 +186,7 @@ function dashLivePatch_(d) {
 }
 function dashLiveOf_(last, now) {
   return last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
-    battKw: last.m.battKw, pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh, loadTodayKwh: last.m.loadTodayKwh, chargeTodayKwh: last.m.chargeTodayKwh, dischargeTodayKwh: last.m.dischargeTodayKwh } : null;
+    battKw: last.m.battKw, src: last.src || 'solis', pvTodayKwh: last.m.pvTodayKwh, importTodayKwh: last.m.importTodayKwh, exportTodayKwh: last.m.exportTodayKwh, loadTodayKwh: last.m.loadTodayKwh, chargeTodayKwh: last.m.chargeTodayKwh, dischargeTodayKwh: last.m.dischargeTodayKwh } : null;
 }
 function dashboardBuild_() {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
@@ -195,7 +196,7 @@ function dashboardBuild_() {
   var today = parseJson_(props.getProperty('TODAY_SCORE'), null);
   var out = { generated: now, tz: CONFIG.tz, mode: 'READ-ONLY', sample: false };
 
-  out.live = dashLiveOf_(last, now);
+  out.live = dashLiveOf_(liveLast_(now, last), now);
   if (out.live && (out.live.loadTodayKwh === null || out.live.chargeTodayKwh === null || out.live.dischargeTodayKwh === null || out.live.loadTodayKwh === undefined)) {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
