@@ -3058,9 +3058,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '508';
-var BUILD_ID = '37b4b7bbf3';
-var BUILD_TIME = '2026-12-17 15:24 UTC';
+var BUILD_NO = '509';
+var BUILD_ID = 'de4a2e6503';
+var BUILD_TIME = '2026-12-17 15:41 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -10672,7 +10672,8 @@ function gatewayPost_(b) {
   // a comparison copy every 10 minutes (raw registers, what they decode to, and SolisCloud's latest), so the decoding can be checked
   if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_) {
     props.setProperty('LOCAL_SHARED', String(now));
-    try { ghWriteJson_('live/local.json', { at: rd.time, local: rd, raw: raw, cloud: parseJson_(props.getProperty('LAST_READING'), null) }, 'Local reading ' + localDate_(now), true); } catch (eg) { log_('WARN', 'local copy: ' + String(eg.message).slice(0, 100)); }
+    try { ghWriteJson_('live/local.json', { at: rd.time, local: rd, raw: raw, cloud: parseJson_(props.getProperty('LAST_READING'), null) }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
+    catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
   }
   return { ok: true, n: n, soc: dec.m.socPct };
 }
@@ -10706,6 +10707,7 @@ function gatewayStatus_() {
   if (!lr) s += 'No reading yet. ';
   else { var a = Math.round((now - msOf_(lr.time)) / 1000); s += 'Last reading ' + (a < 120 ? a + ' s' : Math.round(a / 60) + ' min') + ' ago: battery ' + lr.m.socPct + '%, solar ' + lr.m.pvKw + ' kW, house ' + lr.m.loadKw + ' kW, grid ' + lr.m.gridKw + ' kW, battery ' + lr.m.battKw + ' kW. Inverter clock ' + (lr.extra && lr.extra.clock) + '. '; }
   if (er && (!lr || er.at > msOf_(lr.time))) s += 'Last problem: ' + er.e + '. ';
+  var se = props.getProperty('LOCAL_SHARE_ERR'); if (se) s += 'Comparison copy failed: ' + se + '. ';
   s += 'Live figures from the gateway: ' + (prop_('LOCAL_LIVE') === 'true' ? 'on.' : 'off (SolisCloud is used).');
   return s;
 }
