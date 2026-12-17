@@ -263,13 +263,34 @@ console.log('score tests passed');
   const n = 20, slots0 = [];
   for (let i = 0; i < n; i++) slots0.push({ t: D0 + i * SLOT, pv: 0, load: 0.8, imp: i < 8 ? 9.4 : 34.71, exp: 8 });
   const p = S.plannerParams_(over), cheap = i => slots0[i].imp < 10, soc0 = 2.0, run = S.simulateSelfUse(slots0, soc0, over, cheap, 1.0);
-  const slots = slots0.map((x, i) => Object.assign({}, x, { importKwh: Math.max(0, run.rows[i].g) * 0.5 * 0.8, exportKwh: 0, ok: true }));   // the meter read 20% under the model
+  // 17 Dec 2026: Solis AI's own battery flows (from the counters) are replayed on the model battery, and every run is judged through that replay. So a run
+  // that does exactly what Solis AI did costs exactly the real bill, whatever the battery gauge said
+  const slots = slots0.map((x, i) => Object.assign({}, x, { importKwh: Math.max(0, run.rows[i].g) * 0.5, exportKwh: 0, ok: true }));
   const socPct = [soc0 / p.capKwh * 100].concat(run.rows.map(r => r.soc / p.capKwh * 100));
   const fc = { at: k => slots0.slice(k).map(x => ({ t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp })) };
   const r = S.scoreWindow_({ slots, socPct, coverage: 1, startMs: D0, endMs: D0 + n * SLOT }, fc.at, over);
   let cash = 0; slots.forEach(x => cash += x.importKwh * x.imp);
   near(r.gridP.solis, cash, 1e-6, 'Solis is the real bill');
-  assert.ok(r.gridP.residP < -5, 'the leftover model error is kept: ' + r.gridP.residP);
-  near(r.gridP.plain, r.gridP.solis, 3, 'the same battery path costs the same, model error and all');
+  near(r.gridP.solisModelP, cash, 1, 'Solis AI\'s own flows replayed reproduce its bill');
+  near(r.gridP.plain, r.gridP.solis, 1, 'the same actions cost the same');
   console.log('score limit fallback ok');
+}
+
+// 17 Dec 2026: the battery matched to its own gauge (gaugeFit_), and learned across days (gaugeLearned_)
+{
+  const cap = 16.2, slots = [], soc = [45];
+  // 10 half hours draining 1 kW of house (0.5 kWh each) at 0.150 kWh per 1%, then 10 charging 4 kWh in at 0.170 kWh per 1%
+  for (let i = 0; i < 10; i++) { slots.push({ load: 1, pv: 0, importKwh: 0, exportKwh: 0, ok: true }); soc.push(soc[soc.length - 1] - 0.5 / 0.150); }
+  for (let i = 0; i < 4; i++) { slots.push({ load: 0.4, pv: 0, importKwh: 0.2, exportKwh: 0, ok: true }); soc.push(soc[soc.length - 1]); }   // at its floor, the house on the grid
+  for (let i = 0; i < 6; i++) { slots.push({ load: 0, pv: 0, importKwh: 2, exportKwh: 0, ok: true }); soc.push(soc[soc.length - 1] + 2 / 0.170); }
+  const g = S.gaugeFit_(slots, soc, cap, 0.5);
+  assert.ok(g.ok, 'fitted: ' + JSON.stringify(g));
+  near(g.etaD, 0.150 * 100 / cap, 1e-6, 'drain response'); near(g.etaC, cap / (100 * 0.170), 1e-6, 'charge response');
+  assert.strictEqual(g.floorPct, Math.round(soc[10]), 'the floor it sat at');
+  assert.ok(!S.gaugeFit_(slots.slice(0, 2), soc.slice(0, 3), cap, 0.5).ok, 'too little movement: not used');
+  const days = {}; for (let d = 0; d < 6; d++) days['2026-12-0' + (d + 1)] = { t: Date.UTC(2026, 11, d + 1), ok: true, dKwh: 5, dropPct: 33.3, cKwh: 20, risePct: 117.6, floorPct: 12 };
+  const L = S.gaugeLearned_(days, Date.UTC(2026, 11, 8), cap);
+  assert.ok(L && L.n === 6 && L.floorPct === 12 && Math.abs(L.kwhPerPctD - 0.150) < 0.001 && Math.abs(L.kwhPerPctC - 0.170) < 0.001, 'learned: ' + JSON.stringify(L));
+  assert.strictEqual(S.gaugeLearned_(days, Date.UTC(2027, 0, 30), cap), null, 'old days are not used');
+  console.log('battery matched to its gauge ok');
 }

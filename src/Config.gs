@@ -141,6 +141,15 @@ function plannerOverrides_() {
   // 16 Dec 2026: the day-books loss fit no longer sets the efficiency or size. It charged the inverter's idle draw to cycling (88% each way against a
   // measured 92.4%) and took the nominal 14.4 kWh; the measured values above stand. It is still worked out and shown on the Helm page.
   void fit;
+  // 17 Dec 2026 (Billy): the battery as it really behaves, learned from the gauge on recent scored days (gaugeLearned_): its charge and discharge response
+  // and the floor it really stops at (12% on the gauge, though Solis AI's setting is 11%). BATTERY_CAL = off keeps the measured 92.4% and 11%.
+  try {
+    if (String(prop_('BATTERY_CAL', 'on')).toLowerCase() !== 'off') {
+      var gl = gaugeLearned_(parseJson_(PropertiesService.getScriptProperties().getProperty('GAUGE_DAYS'), {}), new Date().getTime(), o.capKwh);
+      if (gl && gl.etaD) { o.etaCharge = gl.etaC; o.etaDischarge = gl.etaD; o.batteryCal = gl; }
+      if (gl && gl.floorPct) { o.reserveFrac = Math.max(o.reserveFrac, gl.floorPct / 100); o.batteryCal = gl; }
+    }
+  } catch (egl) { /* the measured values stand */ }
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
   // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a

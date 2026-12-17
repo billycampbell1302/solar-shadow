@@ -203,6 +203,7 @@ function scoreDay_(dateStr) {
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   try { if (res.gaps) helmGapSave_(dateStr, res); } catch (eg) { /* the breakdown is optional */ }
   try { if (res.carBatt) carBattSave_(dateStr, res.carBatt); } catch (ecb) { /* only for Billy's charging bill */ }
+  try { if (res.gauge) gaugeDaySave_(dateStr, res.gauge); } catch (egs) { /* the battery calibration is optional */ }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
   try { var hc = sh.getRange(1, DAILY_HEAD.length, 1, 1); if (String(hc.getValue()) !== DAILY_HEAD[DAILY_HEAD.length - 1]) hc.setValue(DAILY_HEAD[DAILY_HEAD.length - 1]); } catch (eh) { /* the heading is cosmetic */ }
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
@@ -268,6 +269,7 @@ function dailyChecksBody_() {
   step('rates', function () { checkRates(); });
   step('blend', function () { blendLearn_(); });
   step('archive', function () { archiveDays_(); });
+  step('battery gauge', function () { return gaugeBackfill_(); });
   step('weather actual', function () { captureWeatherActual_(); });
   step('predbat collect', function () { return ghConfigured_() ? pullPredbat() : 'GitHub not set up'; });   // last: the slowest and least important
   // the Predbat send (about 2 minutes a day) runs from the half-hourly scoreboard job instead, one day at a time (predbatSendOne_)
@@ -369,12 +371,33 @@ function helmGapsFillOne_(now) {
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
     var cash = 0; slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
     var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
-    var etaCal = scoreEta_(calibrateEta_(simSlots, inp.act.socPct, over, cash), over), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
-    var resid = cash - solisPathCost_(simSlots, inp.act.socPct, over, etaCal, null);   // as in scoreWindow_: Solis's own path is the real bill
-    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
+    var soc0 = inp.act.socPct[0] / 100 * p.capKwh, M = scoreMachine_(slots, simSlots, inp.act.socPct, soc0, over, cash), resid = M.resid;   // as in scoreWindow_
+    var g = scoreGaps_(simSlots, soc0, over, M.phys, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
     if (redo.indexOf(d) >= 0) PropertiesService.getScriptProperties().setProperty('HELMGAP_REDO', JSON.stringify(redo.filter(function (x) { return x !== d; })));
     return true;
   } catch (e) { log_('WARN', 'Helm gap breakdown: ' + String(e.message).slice(0, 120)); return false; }
+}
+
+/** Keep each scored day's battery gauge fit (17 Dec 2026) in GAUGE_DAYS, the last 40 days, for gaugeLearned_ (the planner's battery). */
+function gaugeDaySave_(dateStr, g) {
+  var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, r = function (v, d) { return v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
+  all[dateStr] = { t: dayStartMs_(dateStr), ok: !!g.ok, etaC: r(g.etaC, 4), etaD: r(g.etaD, 4), dKwh: r(g.dKwh, 3), dropPct: r(g.dropPct, 2), cKwh: r(g.cKwh, 3), risePct: r(g.risePct, 2), floorPct: g.floorPct };
+  var keys = Object.keys(all).sort(); while (keys.length > 40) delete all[keys.shift()];
+  p.setProperty('GAUGE_DAYS', JSON.stringify(all));
+}
+
+/** Once, until 5 days are learned: work out the gauge fit for each of the last 21 finished days from their readings (no replay), so the planner's
+ *  battery is calibrated straight away rather than three weeks after 17 Dec 2026. Stops after about a minute; the next run carries on. */
+function gaugeBackfill_() {
+  var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, now = new Date().getTime(), t0 = now, done = 0;
+  if (Object.keys(all).filter(function (k) { return all[k].ok; }).length >= 5) return 'learned';
+  var cap = plannerOverrides_().capKwh || CONFIG.planner.capKwh;
+  for (var k = 1; k <= 21; k++) {
+    if (new Date().getTime() - t0 > 60e3) break;
+    var ds = localDate_(now - k * 86400e3); if (all[ds]) continue;
+    try { var st = dayStartMs_(ds), inp = dayInputs_(st, nextDayStartMs_(st)); if (inp && inp.act && inp.act.coverage >= 0.8) { gaugeDaySave_(ds, gaugeFit_(inp.act.slots, inp.act.socPct, cap, 0.5)); all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}; done++; } } catch (e) { /* skip a day it cannot read */ }
+  }
+  return 'filled ' + done;
 }

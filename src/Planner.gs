@@ -326,7 +326,10 @@ function simulateSelfUse(actual, soc0, over, isCharge, targetFrac) {
 function replayMPC(actual, soc0, over, forecastAt) {
   var p = plannerParams_(over), soc = soc0, total = 0, rows = [];
   // physEta: how efficient the real machine is, used only to move the battery; the plan is still made with the belief in `over`
-  var pp = over && over.physEta ? plannerParams_(Object.assign({}, over, { etaCharge: over.physEta, etaDischarge: over.physEta })) : p;
+  // 17 Dec 2026: physEtaC / physEtaD / physReserveFrac: the real battery's own charge and discharge response and the floor it really stops at, fitted
+  // from Solis AI's battery gauge that day (gaugeFit_), so the same actions move the simulated battery exactly as they moved the real one
+  var pp = over && (over.physEta || over.physEtaC || over.physEtaD || over.physReserveFrac) ? plannerParams_(Object.assign({}, over, {
+    etaCharge: over.physEtaC || over.physEta || p.etaCharge, etaDischarge: over.physEtaD || over.physEta || p.etaDischarge, reserveFrac: over.physReserveFrac || p.reserveFrac })) : p;
   // over.windows {charge, discharge}: the inverter takes only so many timed windows a day (Solis time-of-use slots). A hold is a charge window at almost no
   // current (the battery does not discharge inside a charge window). Once the day's windows are used up, the inverter just does self-use.
   var W = over && over.windows, used = { charge: 0, discharge: 0, refused: 0 }, prevKind = null

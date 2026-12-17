@@ -142,6 +142,15 @@ function plannerOverrides_() {
   // 16 Dec 2026: the day-books loss fit no longer sets the efficiency or size. It charged the inverter's idle draw to cycling (88% each way against a
   // measured 92.4%) and took the nominal 14.4 kWh; the measured values above stand. It is still worked out and shown on the Helm page.
   void fit;
+  // 17 Dec 2026 (Billy): the battery as it really behaves, learned from the gauge on recent scored days (gaugeLearned_): its charge and discharge response
+  // and the floor it really stops at (12% on the gauge, though Solis AI's setting is 11%). BATTERY_CAL = off keeps the measured 92.4% and 11%.
+  try {
+    if (String(prop_('BATTERY_CAL', 'on')).toLowerCase() !== 'off') {
+      var gl = gaugeLearned_(parseJson_(PropertiesService.getScriptProperties().getProperty('GAUGE_DAYS'), {}), new Date().getTime(), o.capKwh);
+      if (gl && gl.etaD) { o.etaCharge = gl.etaC; o.etaDischarge = gl.etaD; o.batteryCal = gl; }
+      if (gl && gl.floorPct) { o.reserveFrac = Math.max(o.reserveFrac, gl.floorPct / 100); o.batteryCal = gl; }
+    }
+  } catch (egl) { /* the measured values stand */ }
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
   // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
@@ -542,7 +551,10 @@ function simulateSelfUse(actual, soc0, over, isCharge, targetFrac) {
 function replayMPC(actual, soc0, over, forecastAt) {
   var p = plannerParams_(over), soc = soc0, total = 0, rows = [];
   // physEta: how efficient the real machine is, used only to move the battery; the plan is still made with the belief in `over`
-  var pp = over && over.physEta ? plannerParams_(Object.assign({}, over, { etaCharge: over.physEta, etaDischarge: over.physEta })) : p;
+  // 17 Dec 2026: physEtaC / physEtaD / physReserveFrac: the real battery's own charge and discharge response and the floor it really stops at, fitted
+  // from Solis AI's battery gauge that day (gaugeFit_), so the same actions move the simulated battery exactly as they moved the real one
+  var pp = over && (over.physEta || over.physEtaC || over.physEtaD || over.physReserveFrac) ? plannerParams_(Object.assign({}, over, {
+    etaCharge: over.physEtaC || over.physEta || p.etaCharge, etaDischarge: over.physEtaD || over.physEta || p.etaDischarge, reserveFrac: over.physReserveFrac || p.reserveFrac })) : p;
   // over.windows {charge, discharge}: the inverter takes only so many timed windows a day (Solis time-of-use slots). A hold is a charge window at almost no
   // current (the battery does not discharge inside a charge window). Once the day's windows are used up, the inverter just does self-use.
   var W = over && over.windows, used = { charge: 0, discharge: 0, refused: 0 }, prevKind = null
@@ -885,7 +897,8 @@ function socPathPct_(startKwh, rows, over) {
 
 /** What the model says the real Solis bill would be, if it followed Solis's own battery levels, at a given round-trip efficiency. Pence. */
 function solisPathCost_(slots, socPct, over, eta, onKwh) {
-  var q = plannerParams_(Object.assign({}, over || {}, { etaCharge: eta, etaDischarge: eta })), t = 0;
+  var eC = eta && typeof eta === 'object' ? eta.c : eta, eD = eta && typeof eta === 'object' ? eta.d : eta;
+  var q = plannerParams_(Object.assign({}, over || {}, { etaCharge: eC, etaDischarge: eD })), t = 0;
   for (var k = 0; k < slots.length; k++) {
     var dE = (socPct[k + 1] - socPct[k]) / 100 * q.capKwh, g = gridFor_(slots[k], powerFor_(dE, q), q);
     t += slotCostP_(slots[k], g, q); if (onKwh && g > 0) onKwh(g * q.dt);
@@ -894,6 +907,61 @@ function solisPathCost_(slots, socPct, over, eta, onKwh) {
 }
 
 /** The efficiency (each way) at which the model, following Solis's own battery levels, costs exactly Solis's real bill. Lower efficiency costs more, so it is found by halving. */
+/**
+ * Pure (17 Dec 2026, Billy: "calibrate Helm's battery with reality"): how the real battery's gauge moved for the energy that went in and out of it this
+ * day, from the inverter's own counters (battery AC flow = import + solar - house - export, so energy sent to the car counts as leaving the battery).
+ * Discharging: AC kWh delivered per 1% of gauge; charging: AC kWh taken per 1%. Turned into the model's efficiencies at its capacity (etaD, etaC), so
+ * the same actions move the simulated battery as they moved the real one. floorPct: where the gauge sat when the battery was at its floor (Solis AI
+ * stops at 12% though its setting is 11%). ok needs 15% of gauge movement each way; otherwise the caller keeps the bill fit.
+ * A review of 49 days (battery drain review, 17 Dec) found the gauge, not the weather, sets the spread: about 4% more drain than the old model on
+ * average, ±9% day to day, and no measurable effect of outside temperature.
+ */
+function gaugeFit_(slots, socPct, capKwh, dt) {
+  var d = dt || 0.5, dK = 0, dP = 0, cK = 0, cP = 0, n = slots.length, lo = 1e9, k;
+  for (k = 0; k < n; k++) {
+    var a = socPct[k], b = socPct[k + 1], s = slots[k];
+    if (a === null || a === undefined || b === null || b === undefined || isNaN(a) || isNaN(b) || !s || s.ok === false) continue;
+    if (a < lo) lo = a;
+    var acIn = (Number(s.importKwh) || 0) + (Number(s.pv) || 0) * d - (Number(s.load) || 0) * d - (Number(s.exportKwh) || 0);
+    if (b < a - 0.4 && acIn < -0.05) { dK += -acIn; dP += a - b; }
+    else if (b > a + 0.4 && acIn > 0.05) { cK += acIn; cP += b - a; }
+  }
+  if (socPct[n] !== null && socPct[n] !== undefined && socPct[n] < lo) lo = socPct[n];
+  var atLo = 0; for (k = 0; k <= n; k++) if (socPct[k] !== null && socPct[k] !== undefined && Math.abs(socPct[k] - lo) < 0.6) atLo++;
+  var out = { dropPct: dP, risePct: cP, dKwh: dK, cKwh: cK, floorPct: lo <= 20 && atLo >= 3 ? Math.round(lo) : null, ok: false };
+  if (dP >= 15 && cP >= 15 && capKwh > 0) {
+    out.etaD = (dK / dP) * 100 / capKwh; out.etaC = capKwh / (100 * (cK / cP));
+    out.ok = out.etaD >= 0.7 && out.etaD <= 1.05 && out.etaC >= 0.7 && out.etaC <= 1.05;
+  }
+  return out;
+}
+
+/** Pure: replay Solis AI's real battery flows (AC, from the counters: import + solar - house - export) on a model battery from soc0. Where the model
+ *  battery would be empty or full the flow is cut, as the inverter would. Returns { costP, rows: [{b, g, soc}] } priced like any other run. */
+function solisFlowRun_(slots, simSlots, soc0, over) {
+  var q = plannerParams_(over), soc = soc0, t = 0, rows = [];
+  for (var k = 0; k < slots.length; k++) {
+    var s = slots[k], b = ((Number(s.importKwh) || 0) + (Number(s.pv) || 0) * q.dt - (Number(s.load) || 0) * q.dt - (Number(s.exportKwh) || 0)) / q.dt;
+    var r = applySlot(soc, b, simSlots[k], q); soc = r.soc; t += slotCostP_(simSlots[k], r.g, q); rows.push({ b: r.b, g: r.g, soc: r.soc });
+  }
+  return { costP: t, rows: rows, socEnd: soc };
+}
+
+/** The real battery's response learned from recent scored days (GAUGE_DAYS): energy-weighted, so a day that moved the gauge more counts more. Null with
+ *  fewer than 5 good days in the last 21. floorPct: the floor the gauge stopped at on most days. */
+function gaugeLearned_(days, nowMs, capKwh) {
+  var from = nowMs - 21 * 86400e3, dK = 0, dP = 0, cK = 0, cP = 0, n = 0, floors = [];
+  Object.keys(days || {}).forEach(function (ds) {
+    var g = days[ds]; if (!g || !(g.t >= from)) return;
+    if (g.floorPct) floors.push(g.floorPct);
+    if (!g.ok) return; dK += g.dKwh; dP += g.dropPct; cK += g.cKwh; cP += g.risePct; n++;
+  });
+  floors.sort(function (a, b) { return a - b; });
+  var fl = floors.length >= 3 ? floors[Math.floor(floors.length / 2)] : null;
+  if (n < 5) return fl ? { n: n, floorPct: fl } : null;
+  return { n: n, etaD: (dK / dP) * 100 / capKwh, etaC: capKwh / (100 * (cK / cP)), kwhPerPctD: dK / dP, kwhPerPctC: cK / cP, floorPct: fl };
+}
+
 function calibrateEta_(slots, socPct, over, targetP) {
   var lo = 0.6, hi = 1.0;
   if (solisPathCost_(slots, socPct, over, hi) >= targetP) return hi;   // even a lossless machine would cost more than the real bill: nothing more to learn
@@ -916,7 +984,7 @@ function scoreEta_(etaFit, over) {
  */
 function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
   var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
-  var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal });
+  var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, etaCal && typeof etaCal === 'object' ? etaCal : { physEta: etaCal });
   var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
   return { solarKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
     bothKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows) };
@@ -926,6 +994,21 @@ function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
  * Score one window. `act` comes from buildActualSlots_, `forecastAt(k)` from makeForecastAt_().at.
  * over: planner parameters (include robust:{} to use the two-stage planner exactly as the live one does).
  */
+/**
+ * The model machine for one scored window (17 Dec 2026). The bill fit (etaCal) is kept as a fallback; the battery itself is matched to the real gauge
+ * this day (gaugeFit_: charge and discharge separately, and the floor it stopped at), so identical actions give an identical battery path. Solis AI's
+ * own battery flows are replayed on that machine (solisFlowRun_) and every other run is judged through that replay (resid = real bill - replay), so a
+ * run doing exactly what Solis AI did costs exactly the real bill, and only different decisions make a difference.
+ */
+function scoreMachine_(slots, simSlots, socPct, soc0, over, cash) {
+  var p = plannerParams_(over), etaFit = calibrateEta_(simSlots, socPct, over, cash), etaCal = scoreEta_(etaFit, over);
+  var gfit = gaugeFit_(slots, socPct, p.capKwh, p.dt), eta2 = gfit.ok ? { c: gfit.etaC, d: gfit.etaD } : { c: etaCal, d: etaCal };
+  var floorFrac = gfit.floorPct ? Math.max(p.reserveFrac, gfit.floorPct / 100) : p.reserveFrac;
+  var overCal = Object.assign({}, over || {}, { etaCharge: eta2.c, etaDischarge: eta2.d, reserveFrac: floorFrac });
+  var solisRun = solisFlowRun_(slots, simSlots, soc0, overCal);
+  return { etaFit: etaFit, etaCal: etaCal, gfit: gfit, eta2: eta2, floorFrac: floorFrac, overCal: overCal, phys: { physEtaC: eta2.c, physEtaD: eta2.d, physReserveFrac: floorFrac }, solisRun: solisRun, resid: cash - solisRun.costP };
+}
+
 function scoreWindow_(act, forecastAt, over, rest) {
   var p = plannerParams_(over), n = act.slots.length, slots = act.slots;
   if (!n || act.socPct[0] === null || act.socPct[n] === null) return { error: 'no battery readings for this window' };
@@ -949,22 +1032,16 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // The model must be as lossy as the real machine before anything is compared. Solis's real bill is known, and so is its battery level every half hour, so the round-trip
   // efficiency is found that makes the model, following Solis's own battery levels, cost exactly that bill. Ours, Predbat and plain fill then run on that same machine.
   // Only the machine's efficiency is learned this way; every decision is still made from the forecasts saved at the time.
-  var etaFit = calibrateEta_(simSlots, act.socPct, over, cash), etaCal = scoreEta_(etaFit, over);
-  var solisModel = solisPathCost_(simSlots, act.socPct, over, etaCal, null), solisModelKwh0 = 0;
-  // 13 Dec 2026: on about a third of days the fit ran into its limit (1.0: even a lossless machine costs more than the real bill), so it was
-  // absorbing other gaps (meter, standby, the car's share) rather than measuring the battery. Then the measured efficiency is used instead, and
-  // whatever the model still gets wrong for Solis's own path (resid) is added to every other run too: a common error cancels instead of being
-  // charged to Helm. When the fit is inside its range resid is 0 and nothing changes.
-  var resid = cash - solisModel;
-  solisPathCost_(simSlots, act.socPct, over, etaCal, function (kwh) { solisModelKwh0 += kwh; });
-  var overCal = Object.assign({}, over || {}, { etaCharge: etaCal, etaDischarge: etaCal });
+  // the model machine for this day (scoreMachine_): the battery matched to its gauge, Solis AI's own flows replayed on it, and what is left over (resid)
+  var M = scoreMachine_(slots, simSlots, act.socPct, soc0, over, cash), etaFit = M.etaFit, etaCal = M.etaCal, gfit = M.gfit, solisRun = M.solisRun, solisModel = M.solisRun.costP, resid = M.resid, overCal = M.overCal, phys = M.phys, solisModelKwh0 = 0;
+  solisRun.rows.forEach(function (r) { if (r.g > 0) solisModelKwh0 += r.g * p.dt; });
   // r.car: what the car really got in that slot when it gives way to the battery (carYields); r.carExtraP: what charging the held-back car energy later cost more
   var cashModel0 = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(r.car !== undefined ? Object.assign({}, simSlots[i], { car: r.car }) : simSlots[i], r.g, p) + (r.carExtraP || 0); }); return t; };
   var cashModel = function (rows) { return cashModel0(rows) + resid; };
-  var ours = replayMPC(simSlots, soc0, Object.assign({ windows: INVERTER_WINDOWS }, over || {}, { physEta: etaCal }), forecastAt);   // only plans the inverter can carry out
+  var ours = replayMPC(simSlots, soc0, Object.assign({ windows: INVERTER_WINDOWS }, over || {}, phys), forecastAt);   // only plans the inverter can carry out
   var perfect = hindsightCeiling(simSlots, soc0, overCal);
   var plain = simulateSelfUse(simSlots, soc0, overCal, function (i) { return slots[i].imp <= minImp + 1e-9; }, 1.0);
-  var oursP = Object.assign({}, over || {}); delete oursP.robust; oursP.physEta = etaCal;
+  var oursP = Object.assign({}, over || {}, phys); delete oursP.robust;
   var knowing = replayMPC(simSlots, soc0, oursP, function (k) { return simSlots.slice(k).map(function (x) { return { t: x.t, load: x.load, pv: x.pv, imp: x.imp, exp: x.exp, car: x.car || 0 }; }); });
   // The benchmark must be the best result known for this day. The slot-by-slot search behind "perfect" rounds the battery level, so it can land a penny or two
   // above a real run. So the same planner run with perfect forecasts is tried too, and "perfect" is never allowed to cost more than anything actually scored.
@@ -976,13 +1053,13 @@ function scoreWindow_(act, forecastAt, over, rest) {
   // over the rest of the day it can see. What each fix saves is what that forecast cost it; what is left with both known is the planning itself.
   var gaps = null;
   if (SCORE_GAPS_ && !(rest && rest.length)) {
-    gaps = scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p); Object.keys(gaps).forEach(function (k) { gaps[k] += resid; }); gaps.helm = cashModel(ours.rows);
+    gaps = scoreGaps_(simSlots, soc0, over, phys, forecastAt, p); Object.keys(gaps).forEach(function (k) { gaps[k] += resid; }); gaps.helm = cashModel(ours.rows);
   }
 
   // Everything now runs on the calibrated machine, so each run's cost is simply what that machine would have paid the energy company for the same days. Solis is the real bill.
   var gridPlain = { solis: cash, ours: cashModel(ours.rows), plain: cashModel(plain.rows) };
   gridPlain.perfect = Math.min(cash, cashModel(best.rows));
-  gridPlain.solisModelP = solisModel; gridPlain.residP = resid; gridPlain.etaFit = etaFit;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
+  gridPlain.solisModelP = solisModel; gridPlain.residP = resid; gridPlain.etaFit = etaFit; gridPlain.gauge = gfit;   // what the model says for Solis's own path (equals the real bill when the calibration could reach it)
   var kwhOf = function (rows) { var t = 0; rows.forEach(function (r) { if (r.g > 0) t += r.g * p.dt; }); return t; }, solisModelKwh = solisModelKwh0;
   var workings = { modelP: { solis: solisModel, ours: cashModel(ours.rows), plain: cashModel(plain.rows) }, modelKwh: { solis: solisModelKwh, ours: kwhOf(ours.rows), plain: kwhOf(plain.rows) }, realKwh: impKwh };
 
@@ -1016,7 +1093,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     // Plain money so far. Solis is the real grid import less export. Every other run is Solis's real figure plus what the difference in battery makes: the same model prices both
     // Solis's own battery path and that run's path, and only the difference is added. So where two battery paths match, the costs match, and anything the model gets wrong
     // for both (losses, standby) cancels out. More stored means more grid energy at the rate it was charged; less means less; import that was not for the battery follows from the model.
-    gridP: gridPlain, workings: workings, etaCal: etaCal,
+    gridP: gridPlain, workings: workings, etaCal: etaCal, gauge: gfit,
     storedKwh: { solis: socN, ours: ours.socEnd, plain: plain.socEnd, perfect: best.socEnd },
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
@@ -1028,6 +1105,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
+    gaugeFit_: gaugeFit_, gaugeLearned_: gaugeLearned_, solisFlowRun_: solisFlowRun_, scoreMachine_: scoreMachine_,
     calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
@@ -2282,6 +2360,7 @@ function scoreDay_(dateStr) {
   if (res.error) { log_('WARN', 'Day ' + dateStr + ' not scored: ' + res.error); return null; }
   try { if (res.gaps) helmGapSave_(dateStr, res); } catch (eg) { /* the breakdown is optional */ }
   try { if (res.carBatt) carBattSave_(dateStr, res.carBatt); } catch (ecb) { /* only for Billy's charging bill */ }
+  try { if (res.gauge) gaugeDaySave_(dateStr, res.gauge); } catch (egs) { /* the battery calibration is optional */ }
   var row = dailyRow_(dateStr, res), sh = sheet_('Daily'), last = sh.getLastRow(), at = -1;
   try { var hc = sh.getRange(1, DAILY_HEAD.length, 1, 1); if (String(hc.getValue()) !== DAILY_HEAD[DAILY_HEAD.length - 1]) hc.setValue(DAILY_HEAD[DAILY_HEAD.length - 1]); } catch (eh) { /* the heading is cosmetic */ }
   if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) { if (String(r[0]).slice(0, 10) === dateStr || (r[0] instanceof Date && localDate_(r[0].getTime()) === dateStr)) at = i + 2; });
@@ -2347,6 +2426,7 @@ function dailyChecksBody_() {
   step('rates', function () { checkRates(); });
   step('blend', function () { blendLearn_(); });
   step('archive', function () { archiveDays_(); });
+  step('battery gauge', function () { return gaugeBackfill_(); });
   step('weather actual', function () { captureWeatherActual_(); });
   step('predbat collect', function () { return ghConfigured_() ? pullPredbat() : 'GitHub not set up'; });   // last: the slowest and least important
   // the Predbat send (about 2 minutes a day) runs from the half-hourly scoreboard job instead, one day at a time (predbatSendOne_)
@@ -2448,14 +2528,35 @@ function helmGapsFillOne_(now) {
     var slots = inp.act.slots, n = slots.length; if (!n || inp.act.socPct[0] === null) return false;
     var cash = 0; slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
     var sb = p.standbyKw || 0, simSlots = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots;
-    var etaCal = scoreEta_(calibrateEta_(simSlots, inp.act.socPct, over, cash), over), soc0 = inp.act.socPct[0] / 100 * p.capKwh;
-    var resid = cash - solisPathCost_(simSlots, inp.act.socPct, over, etaCal, null);   // as in scoreWindow_: Solis's own path is the real bill
-    var g = scoreGaps_(simSlots, soc0, over, etaCal, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
+    var soc0 = inp.act.socPct[0] / 100 * p.capKwh, M = scoreMachine_(slots, simSlots, inp.act.socPct, soc0, over, cash), resid = M.resid;   // as in scoreWindow_
+    var g = scoreGaps_(simSlots, soc0, over, M.phys, fc.at, p); Object.keys(g).forEach(function (k) { g[k] += resid; }); g.helm = Number(row[12]);
     helmGapSave_(d, { gaps: g, costP: { perfect: Number(row[13]), solis: Number(row[11]) } });
     log_('INFO', 'Helm gap breakdown worked out for ' + d + '.');
     if (redo.indexOf(d) >= 0) PropertiesService.getScriptProperties().setProperty('HELMGAP_REDO', JSON.stringify(redo.filter(function (x) { return x !== d; })));
     return true;
   } catch (e) { log_('WARN', 'Helm gap breakdown: ' + String(e.message).slice(0, 120)); return false; }
+}
+
+/** Keep each scored day's battery gauge fit (17 Dec 2026) in GAUGE_DAYS, the last 40 days, for gaugeLearned_ (the planner's battery). */
+function gaugeDaySave_(dateStr, g) {
+  var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, r = function (v, d) { return v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
+  all[dateStr] = { t: dayStartMs_(dateStr), ok: !!g.ok, etaC: r(g.etaC, 4), etaD: r(g.etaD, 4), dKwh: r(g.dKwh, 3), dropPct: r(g.dropPct, 2), cKwh: r(g.cKwh, 3), risePct: r(g.risePct, 2), floorPct: g.floorPct };
+  var keys = Object.keys(all).sort(); while (keys.length > 40) delete all[keys.shift()];
+  p.setProperty('GAUGE_DAYS', JSON.stringify(all));
+}
+
+/** Once, until 5 days are learned: work out the gauge fit for each of the last 21 finished days from their readings (no replay), so the planner's
+ *  battery is calibrated straight away rather than three weeks after 17 Dec 2026. Stops after about a minute; the next run carries on. */
+function gaugeBackfill_() {
+  var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, now = new Date().getTime(), t0 = now, done = 0;
+  if (Object.keys(all).filter(function (k) { return all[k].ok; }).length >= 5) return 'learned';
+  var cap = plannerOverrides_().capKwh || CONFIG.planner.capKwh;
+  for (var k = 1; k <= 21; k++) {
+    if (new Date().getTime() - t0 > 60e3) break;
+    var ds = localDate_(now - k * 86400e3); if (all[ds]) continue;
+    try { var st = dayStartMs_(ds), inp = dayInputs_(st, nextDayStartMs_(st)); if (inp && inp.act && inp.act.coverage >= 0.8) { gaugeDaySave_(ds, gaugeFit_(inp.act.slots, inp.act.socPct, cap, 0.5)); all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}; done++; } } catch (e) { /* skip a day it cannot read */ }
+  }
+  return 'filled ' + done;
 }
 
 
@@ -2957,9 +3058,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '505';
-var BUILD_ID = '58223de015';
-var BUILD_TIME = '2026-12-17 09:47 UTC';
+var BUILD_NO = '507';
+var BUILD_ID = 'ea9325db11';
+var BUILD_TIME = '2026-12-17 11:27 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4208,6 +4309,7 @@ function getHelm(key) {
   try { var RC = learnedRoofCal_(); ['east', 'west'].forEach(function (n) { var r = RC[n]; cal.push({ state: r.days >= 3 ? 'ok' : 'wait', head: n.charAt(0).toUpperCase() + n.slice(1) + ' roof correction', text: r.days ? 'x' + (Math.round(r.cal * 100) / 100) + ' from ' + r.days + ' days of its own string readings.' : 'Waiting for readings.' }); }); } catch (e1) { /* optional */ }
   try { var bl = sheet_('BlendForecasts'), bn = bl.getLastRow(), w = bn >= 2 ? parseJson_(bl.getRange(bn, 7).getValue(), null) : null; if (w) cal.push({ state: 'ok', head: 'Forecast blend', text: 'Open-Meteo weight ' + Math.round((w.om || 0) * 100) + '%' + (w.sc ? ', Solcast ' + Math.round(w.sc * 100) + '%' : '') + (w.ens ? ', ensemble ' + Math.round(w.ens * 100) + '%' : '') + '; Open-Meteo scaled x' + (Math.round((w.calOm || 1) * 100) / 100) + ' from how it has done.' }); } catch (e2) { /* optional */ }
   try { cal.push({ state: 'ok', head: 'Solar caution', text: 'Plans on ' + Math.round(learnedHedge_() * 100) + '% of the forecast sun (checked weekly against real days).' }); } catch (e3) { /* optional */ }
+  try { var bc = plannerOverrides_().batteryCal; cal.push({ state: bc && bc.etaD ? 'ok' : 'wait', head: 'Battery matched to its gauge', text: bc && bc.etaD ? 'From ' + bc.n + ' days of the real battery gauge: ' + (Math.round(bc.kwhPerPctD * 1000) / 1000) + ' kWh to the house per 1% when draining, ' + (Math.round(bc.kwhPerPctC * 1000) / 1000) + ' kWh in per 1% when charging (' + Math.round(bc.etaD * 100) + '% and ' + Math.round(bc.etaC * 100) + '% at ' + plannerOverrides_().capKwh + ' kWh), floor ' + (bc.floorPct || 11) + '%. Each scored day also uses its own fit.' : 'Learning from the battery gauge: needs 5 scored days' + (bc && bc.floorPct ? ' (floor ' + bc.floorPct + '% already learned)' : '') + '.' }); } catch (ebc) { /* optional */ }
   try { var lf = lossFit_(); cal.push({ state: lf ? 'ok' : 'wait', head: 'Battery and inverter losses', text: lf ? 'Each way ' + Math.round(lf.eta * 100) + '%, usable ' + (Math.round(lf.capKwh * 10) / 10) + ' kWh, standby ' + Math.round(lf.standbyKw * 1000) + ' W, from ' + lf.days + ' days.' : 'Needs 5 clean days.' }); } catch (e4) { /* optional */ }
   try { var po = plannerOverrides_(); cal.push({ state: po.batteryChargeA ? 'ok' : 'wait', head: 'Battery charge and discharge limits', text: po.batteryChargeA ? 'The highest Solis AI has set: charge ' + Math.round(po.batteryChargeA) + ' A (about ' + (Math.round(po.maxChargeKw * 10) / 10) + ' kW), discharge ' + Math.round(po.batteryDischargeA || 0) + ' A (about ' + (Math.round(po.maxDischargeKw * 10) / 10) + ' kW), battery-side amps at ' + BATTERY_V + ' V. Solis AI turns these down and up all day, so Helm uses the highest it has set: the battery\'s real limit.' : 'Not read from the inverter yet; using ' + po.maxChargeKw + ' kW.' });
     cal.push({ state: po.importMaxA ? 'ok' : 'warn', head: 'Grid import limit', text: po.importMaxA ? po.importMaxA + ' A (about ' + (Math.round(po.importMaxKw * 10) / 10) + ' kW): battery charging plus the car plus the house are kept under it.' : 'Not set. Enter the limit the installer sets for the 80 A supply in Settings (Plan assumptions, "Grid import limit").' }); } catch (epo) { /* optional */ }
@@ -10922,6 +11024,7 @@ var SETTINGS = [
   { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The limit the installer set for the 80 A supply (on the zappi or inverter), in amps. Helm keeps battery charging plus the car plus the house under it. Empty = no limit.' },
+  { name: 'BATTERY_CAL', label: 'Battery calibrated from its gauge', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): Helm\'s battery charges, drains and stops where the real one did over the last three weeks (learned from the battery gauge on each scored day). off: the measured 92.4% each way and an 11% floor.' },
   { name: 'SELL_RESERVE_KWH', label: 'Keep back when selling (kWh)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d(\\.\\d)?$', help: 'Helm sells spare battery energy at the best export prices before the next cheap window. It keeps this much back in case the house uses more than forecast. 0 sells right down to the forecast. Empty = 0 (sell down to the forecast; a replay of 4-12 Dec found keeping 1 kWh back cost about 8p a day and never paid).' },
   { name: 'CAR_YIELDS', label: 'Car gives way to the battery', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): under the grid import limit the battery charges at full power and the car takes what is left; the zappi\'s own grid limit must be set for this. The car catches up later in the cheap window. off: the car keeps its full rate and the battery fits around it.' },
   { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
