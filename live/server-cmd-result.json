@@ -1,7 +1,11 @@
 {
- "id": "c15-upd",
- "do": "update",
- "at": "2026-12-18T13:44:55.419Z",
+ "id": "c16-chk",
+ "do": "shell",
+ "at": "2026-12-18T13:46:57.756Z",
  "ok": true,
- "out": "update started"
+ "out": {
+  "code": 0,
+  "stdout": "2\n{\"trig\":[{\"fn\":\"helmReplan\",\"last\":1797601551283,\"lastMs\":1126,\"lastErr\":null},{\"fn\":\"notifyTick\",\"last\":1797601552409,\"lastMs\":6,\"lastErr\":null}],\"plugIps\":\"Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75\",\"rows\":{\"n\":4}}\n",
+  "stderr": ""
+ }
 }
