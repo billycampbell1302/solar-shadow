@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '7f2b52a8c7', u = new URL(location.href);
+    var id = '785aa0b1bc', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1003,7 +1003,9 @@
     if (C.owner && led.length > 1) p.appendChild(el('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px', onclick: function (e) { pay('all', e.currentTarget); } }, 'Mark all as paid · ' + gbp(Z.owedP, true)));
     return sec;
   }
-  function pay(what, btn) { btn.disabled = true; gs('zappiMarkPaid', [what], function (r) { S.cars = r; render(); }, function (m) { btn.disabled = false; alert('Could not save: ' + m); }); }
+  function pay(what, btn) { btn.disabled = true; gs('zappiMarkPaid', [what], function (r) { S.cars = r; render();
+      var pn = r && r.paidNow; if (pn && !pn.notified && pn.p > 0) gs('pushCarPaid', [key(), pn.p, pn.kwh, pn.n], function () {}, function () {}, { server: true });   /* Dad's phone hears about it (from the server) */
+    }, function (m) { btn.disabled = false; alert('Could not save: ' + m); }); }
   function tariffCard() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Is Dad on the best tariff?')), T = S.tariffs;
     if (!T) { gs('getTariffs', [key()], function (r) { S.tariffs = r; if (screen === 'money') renderMoney(); }, function (m) { S.tariffs = { __err: m }; if (screen === 'money') renderMoney(); }); sec.appendChild(el('div', { class: 'msg' }, 'Checking…')); return sec; }
@@ -1022,6 +1024,7 @@
     var body = clear($('dvBody'));
     var g = el('div', { class: 'grid2' }); body.appendChild(g);
     g.appendChild(summerhouse()); g.appendChild(el('div', null, charger(), appliances()));
+    if (!owner()) { var ns = el('section', { class: 'sect' }, el('h2', null, 'Notifications on this phone')), np = el('div', { class: 'panel' }); ns.appendChild(np); body.appendChild(ns); pushPanel(np); }   /* Dad's link (Billy's are in Settings) */
   }
   function summerhouse() {
     var sec = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Summerhouse')), H = S.sh;
@@ -1297,31 +1300,43 @@
   function b64uBytes(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
   function pushPanel(host) {
     clear(host);
-    var msg = el('div', { class: 'small', style: 'margin-top:8px' }), say = function (t) { msg.textContent = t; };
-    host.appendChild(el('div', { class: 'd small' }, 'Alerts on this phone: the gateway or the inverter\'s logger going quiet, the battery running out while power is dear, the car finishing charging, and every alert the app emails. They only tell you; nothing is switched.'));
+    var msg = el('div', { class: 'small', style: 'margin-top:8px' }), say = function (t) { msg.textContent = t; }, list = el('div', { class: 'rows', style: 'margin-top:6px' });
+    host.appendChild(el('div', { class: 'd small' }, 'Notifications on this phone, from Dad\'s server. Pick what you want to hear about below. They only tell you; nothing is switched.'));
     var ok = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !(window.google && google.script);
-    if (!ok) { host.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, /iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone or iPad they work in the Home Screen app: open the app\'s web address in Safari, tap Share, then Add to Home Screen, and turn them on from there.' : 'This browser can\'t take notifications from the app.')); return; }
+    if (!ok) { host.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, /iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone or iPad they work in the Home Screen app: open this link in Safari, tap Share, then Add to Home Screen, and turn them on from there.' : 'This browser can\'t take notifications from the app.')); return; }
     var on = el('button', { type: 'button', class: 'btn sm' }, 'Turn on for this phone'), test = el('button', { type: 'button', class: 'btn sm ghost' }, 'Send a test'), off = el('button', { type: 'button', class: 'btn sm ghost' }, 'Turn off');
-    host.appendChild(el('div', { class: 'tools', style: 'padding-top:8px' }, on, test, off)); host.appendChild(msg);
-    var reg = function () { return navigator.serviceWorker.register('sw.js'); };
-    reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) { say(sub ? 'On for this phone.' : Notification.permission === 'denied' ? 'Notifications are blocked for this app in the phone\'s settings.' : 'Off for this phone.'); }).catch(function () { say(''); });
+    host.appendChild(el('div', { class: 'tools', style: 'padding-top:8px' }, on, test, off)); host.appendChild(msg); host.appendChild(list);
+    var reg = function () { return navigator.serviceWorker.register('sw.js'); }, ep = null;
+    // the list of kinds, each with its own switch for this phone (18 Dec 2026, Billy)
+    function showTypes(k) {
+      clear(list); if (!k || !k.types) return;
+      list.appendChild(el('div', { class: 'tiny muted', style: 'margin:4px 0 2px' }, ep ? 'This phone hears about:' : 'Once on, this phone will hear about (you can change these):'));
+      k.types.forEach(function (t) {
+        var cb = el('input', { type: 'checkbox', 'aria-label': t.label }); cb.checked = !!t.on; cb.disabled = !ep;
+        cb.addEventListener('change', function () { var pr = {}; pr[t.tag] = cb.checked; cb.disabled = true;
+          gs('pushPrefs', [key(), ep, pr], function (r) { cb.disabled = false; say(cb.checked ? 'On: ' + t.label.toLowerCase() + '.' : 'Off: ' + t.label.toLowerCase() + '.'); }, function (m) { cb.disabled = false; cb.checked = !cb.checked; say('Could not save: ' + m); }, { server: true }); });
+        list.appendChild(el('label', { class: 'row', style: 'display:flex;align-items:center;gap:10px;cursor:pointer' }, cb, el('div', { class: 'main' }, el('div', { class: 't', style: 'font-weight:500' }, t.label))));
+      });
+    }
+    function load() { gs('pushPublicKey', [key(), ep || ''], function (k) { if (k && k.ok) showTypes(k); else if (k && k.e) say(k.e); }, function () {}, { server: true }); }
+    reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) { ep = sub ? sub.endpoint : null; say(sub ? 'On for this phone.' : Notification.permission === 'denied' ? 'Notifications are blocked for this app in the phone\'s settings.' : 'Off for this phone.'); load(); }).catch(function () { say(''); });
     on.addEventListener('click', function () {
       say('Asking the phone…');
       Notification.requestPermission().then(function (perm) {
         if (perm !== 'granted') { say('The phone said no. Allow notifications for this app in the phone\'s settings, then try again.'); return; }
-        gs('pushPublicKey', [key()], function (k) {
+        gs('pushPublicKey', [key(), ''], function (k) {
           if (!k || !k.ok) { say(k && k.e ? k.e : 'Dad\'s server is not answering.'); return; }
           reg().then(function (r) { return navigator.serviceWorker.ready.then(function () { return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(k.key) }); }); })
-            .then(function (sub) { var j = sub.toJSON(); gs('pushSubscribe', [key(), { endpoint: j.endpoint, keys: j.keys }, /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'], function (r) { say('On for this phone' + (r && r.sent ? ': a first notification is on its way.' : '.') + ' Phones signed up: ' + (r ? r.phones : '?') + '.'); }, function (m) { say('Could not sign up: ' + m); }, { server: true }); })
+            .then(function (sub) { var j = sub.toJSON(); gs('pushSubscribe', [key(), { endpoint: j.endpoint, keys: j.keys }, /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'], function (r) { ep = j.endpoint; say('On for this phone' + (r && r.sent ? ': a first notification is on its way.' : '.')); load(); }, function (m) { say('Could not sign up: ' + m); }, { server: true }); })
             .catch(function (e) { say('Could not sign up: ' + (e && e.message ? e.message : e)); });
-        }, function (m) { say('Could not reach Dad\'s server: ' + m); }, { server: true, fresh: true });
+        }, function (m) { say('Could not reach Dad\'s server: ' + m); }, { server: true });
       });
     });
     test.addEventListener('click', function () { say('Sending…'); gs('pushTest', [key()], function (r) { say(r && r.sent ? 'Sent to ' + r.sent + ' phone' + (r.sent === 1 ? '' : 's') + '.' : 'No phone took it. Turn them on first.'); }, function (m) { say('Could not send: ' + m); }, { server: true }); });
     off.addEventListener('click', function () {
       reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
         if (!sub) { say('Already off.'); return; }
-        var ep = sub.endpoint; sub.unsubscribe().then(function () { gs('pushUnsubscribe', [key(), ep], function () { say('Off for this phone.'); }, function () { say('Off for this phone.'); }, { server: true }); });
+        var e0 = sub.endpoint; sub.unsubscribe().then(function () { ep = null; gs('pushUnsubscribe', [key(), e0], function () { say('Off for this phone.'); load(); }, function () { say('Off for this phone.'); }, { server: true }); });
       });
     });
   }

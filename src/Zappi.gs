@@ -232,7 +232,10 @@ function zappiMarkPaid(dates) {
   var at = sh.getLastRow() + 1;
   sh.getRange(at, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(at, 1, rows.length, 4).setValues(rows);
   try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
-  return getCars('');
+  // 18 Dec 2026 (Billy): Dad's phone hears about it. On the server that is sent here; on Apps Script the phone asks the server (pushCarPaid).
+  var paid = { p: rows.reduce(function (a, r) { return a + Number(r[2]); }, 0), kwh: rows.reduce(function (a, r) { return a + Number(r[1]); }, 0), n: rows.length, notified: false };
+  if (typeof ServerPush !== 'undefined') { try { carPaidNotify_(paid.p, paid.kwh, paid.n); paid.notified = true; } catch (en) { /* the payment is saved either way */ } }
+  return Object.assign({}, getCars(''), { paidNow: paid });
 }
 
 /** Owner only: take a day back to unpaid (undo a mistaken tap). */

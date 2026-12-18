@@ -3376,9 +3376,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '522';
-var BUILD_ID = 'e90e630ba1';
-var BUILD_TIME = '2026-12-18 13:27 UTC';
+var BUILD_NO = '524';
+var BUILD_ID = '3144d5b023';
+var BUILD_TIME = '2026-12-18 13:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -8908,7 +8908,10 @@ function zappiMarkPaid(dates) {
   var at = sh.getLastRow() + 1;
   sh.getRange(at, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(at, 1, rows.length, 4).setValues(rows);
   try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
-  return getCars('');
+  // 18 Dec 2026 (Billy): Dad's phone hears about it. On the server that is sent here; on Apps Script the phone asks the server (pushCarPaid).
+  var paid = { p: rows.reduce(function (a, r) { return a + Number(r[2]); }, 0), kwh: rows.reduce(function (a, r) { return a + Number(r[1]); }, 0), n: rows.length, notified: false };
+  if (typeof ServerPush !== 'undefined') { try { carPaidNotify_(paid.p, paid.kwh, paid.n); paid.notified = true; } catch (en) { /* the payment is saved either way */ } }
+  return Object.assign({}, getCars(''), { paidNow: paid });
 }
 
 /** Owner only: take a day back to unpaid (undo a mistaken tap). */
@@ -11462,20 +11465,55 @@ function serverStatus_() {
  * else to install. Apps Script can't send them (no ServerPush there), so this only works while the app runs on the server.
  * They only tell: nothing here changes anything at the house.
  *
- * What is sent:
- *  - every alert the app already emails (alert_), as a notification too;
- *  - the gateway or the inverter's logger stopping (after 15 minutes) and coming back;
- *  - the battery down at its reserve while power is at the day rate (once a day);
- *  - the car finishing charging (the zappi goes from charging to complete).
- * Phones that turn them on are kept in the PushSubs sheet: [time, endpoint, p256dh, auth, who].
+ * Who gets what (a phone signed up on Billy's link is 'billy', on Dad's view link 'dad'):
+ *  - Billy only: every alert the app already emails (alert_); the gateway or the inverter's logger stopping (after 15 minutes) and coming back.
+ *  - Dad only: Billy marking the car charging as paid.
+ *  - Both: the battery down at its reserve while power is at the day rate (once a day); the car finishing charging (zappi charging → complete);
+ *    the washing machine finishing; the dishwasher finishing (from its plug, read at home); an Axle grid event being announced.
+ * Phones that turn them on are kept in the PushSubs sheet: [time, endpoint, p256dh, auth, device, role].
  */
 var PUSH_HOSTS_ = /(^|\.)push\.apple\.com$|^fcm\.googleapis\.com$|push\.services\.mozilla\.com$|notify\.windows\.com$/;
+/** Every kind of notification, with who has it on until they change it (18 Dec 2026, Billy: a list that can be turned on and off per phone). */
+var NOTIFY_TYPES_ = [
+  { tag: 'paid', label: 'Billy pays for the car charging', billy: false, dad: true },
+  { tag: 'battery', label: 'Battery empty while power is dear', billy: true, dad: true },
+  { tag: 'car', label: 'Car finished charging', billy: true, dad: true },
+  { tag: 'washer', label: 'Washing machine finished', billy: true, dad: true },
+  { tag: 'dish', label: 'Dishwasher finished', billy: true, dad: true },
+  { tag: 'axle', label: 'Axle grid event announced', billy: true, dad: true },
+  { tag: 'gateway', label: 'Gateway gone quiet, or back', billy: true, dad: false },
+  { tag: 'logger', label: 'Inverter logger not answering, or back', billy: true, dad: false },
+  { tag: 'alert', label: 'The app\'s email alerts', billy: true, dad: false }
+];
+/** Pure: is this kind on for this phone? Its own choice if it made one, else the default for Billy's or Dad's link. Tests always arrive. */
+function notifyWants_(sub, tag) {
+  if (tag === 'test' || tag === 'hello') return true;
+  var pr = sub.prefs || {}; if (pr[tag] === true || pr[tag] === false) return pr[tag];
+  var t = NOTIFY_TYPES_.filter(function (x) { return x.tag === tag; })[0];
+  return t ? !!t[sub.role === 'dad' ? 'dad' : 'billy'] : sub.role !== 'dad';
+}
 
 /** For Settings: can this app send notifications, and the key the phone needs to sign up. */
-function pushPublicKey(key) {
+function pushPublicKey(key, endpoint) {
   requireView_(key);
   if (typeof ServerPush === 'undefined') return { ok: false, e: 'Notifications come from Dad\'s server, and this copy of the app is running on Google.' };
-  return { ok: true, key: ServerPush.publicKey(), phones: pushSubs_().length };
+  var role = isOwner_() ? 'billy' : 'dad', mine = endpoint ? pushSubs_().filter(function (x) { return x.endpoint === String(endpoint); })[0] : null;
+  var me = mine || { role: role, prefs: {} };
+  return { ok: true, key: ServerPush.publicKey(), phones: pushSubs_().length, role: role, signedUp: !!mine,
+    types: NOTIFY_TYPES_.map(function (t) { return { tag: t.tag, label: t.label, on: notifyWants_(me, t.tag) }; }) };
+}
+
+/** This phone's choice of what to hear about: {tag: true/false}. Only the phone's own sign-up can be changed (it knows its endpoint). */
+function pushPrefs(key, endpoint, prefs) {
+  requireView_(key);
+  var ep = String(endpoint || ''), sh = sheet_('PushSubs'), last = sh.getLastRow(); if (!ep || last < 2) throw new Error('Turn notifications on for this phone first');
+  var v = sh.getRange(2, 2, last - 1, 1).getValues(), row = 0;
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]) === ep) row = i + 2;
+  if (!row) throw new Error('Turn notifications on for this phone first');
+  var cur = parseJson_(sh.getRange(row, 7).getValue(), {}) || {};
+  NOTIFY_TYPES_.forEach(function (t) { if (prefs && (prefs[t.tag] === true || prefs[t.tag] === false)) cur[t.tag] = prefs[t.tag]; });
+  sh.getRange(row, 7).setValue(JSON.stringify(cur));
+  return pushPublicKey(key, ep);
 }
 
 /** The phone's sign-up (from the browser's PushManager). who: a short name for the phone, e.g. "Billy's iPhone". */
@@ -11486,12 +11524,13 @@ function pushSubscribe(key, sub, who) {
   try { host = ep.match(/^https:\/\/([^\/:]+)/)[1]; } catch (e) { host = ''; }
   if (!PUSH_HOSTS_.test(host) || !/^[A-Za-z0-9_-]{40,120}$/.test(String(k.p256dh || '')) || !/^[A-Za-z0-9_-]{10,40}$/.test(String(k.auth || ''))) throw new Error('That phone\'s sign-up was not recognised');
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  var oldPrefs = (pushSubs_().filter(function (x) { return x.endpoint === ep; })[0] || {}).prefs || {};
   try {
     pushDrop_(ep);
-    var sh = sheet_('PushSubs'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'endpoint', 'p256dh', 'auth', 'who']);
-    sh.appendRow([new Date(), ep, String(k.p256dh), String(k.auth), String(who || 'A phone').slice(0, 40)]);
+    var sh = sheet_('PushSubs'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'endpoint', 'p256dh', 'auth', 'device', 'role', 'prefs']);
+    sh.appendRow([new Date(), ep, String(k.p256dh), String(k.auth), String(who || 'A phone').slice(0, 40), isOwner_() ? 'billy' : 'dad', JSON.stringify(oldPrefs)]);
   } finally { lock.releaseLock(); }
-  var r = pushOne_({ endpoint: ep, keys: { p256dh: String(k.p256dh), auth: String(k.auth) } }, { title: 'Notifications on', body: 'This phone will now get Solar Shadow\'s alerts.', tag: 'hello' });
+  var r = pushOne_({ endpoint: ep, keys: { p256dh: String(k.p256dh), auth: String(k.auth) } }, { title: 'Notifications on', body: isOwner_() ? 'This phone will now get Solar Shadow\'s alerts.' : 'This phone will now hear when Billy pays for the car, the battery runs out, and the car, washer or dishwasher finish.', tag: 'hello' });
   return { ok: true, sent: !!(r && r.ok), phones: pushSubs_().length };
 }
 
@@ -11506,13 +11545,25 @@ function pushUnsubscribe(key, endpoint) {
 function pushTest(key) {
   requireView_(key);
   if (typeof ServerPush === 'undefined') throw new Error('Notifications come from Dad\'s server');
-  var n = notify_('Test from Solar Shadow', 'Notifications are working.', 'test');
+  var n = notify_('Test from Solar Shadow', 'Notifications are working.', 'test', isOwner_() ? 'billy' : 'dad');   // a test reaches this side's phones
   return { ok: n > 0, sent: n, phones: pushSubs_().length };
+}
+
+/** Billy marked car charging as paid: tell Dad's phones. Called by zappiMarkPaid on the server; while Apps Script runs the app, the phone
+ *  asks the server for it with pushCarPaid. */
+function carPaidNotify_(pence, kwh, days) {
+  var p = Math.round(Number(pence) || 0); if (!(p > 0)) return 0;
+  return notify_('Billy has paid for the car', 'Billy paid £' + (p / 100).toFixed(2) + ' for ' + (Number(kwh) || 0).toFixed(1) + ' kWh of car charging (' + days + ' day' + (days === 1 ? '' : 's') + ').', 'paid');
+}
+function pushCarPaid(key, pence, kwh, days) {
+  requireView_(key); requireOwner_();
+  if (typeof ServerPush === 'undefined') return { ok: false };
+  return { ok: true, sent: carPaidNotify_(Math.min(100000, Number(pence) || 0), Math.min(1000, Number(kwh) || 0), Math.max(1, Math.min(60, Math.round(Number(days) || 1)))) };
 }
 
 function pushSubs_() {
   var sh = sheet_('PushSubs'), last = sh.getLastRow(); if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, 5).getValues().filter(function (r) { return r[1]; }).map(function (r) { return { endpoint: String(r[1]), keys: { p256dh: String(r[2]), auth: String(r[3]) }, who: String(r[4]) }; });
+  return sh.getRange(2, 1, last - 1, 7).getValues().filter(function (r) { return r[1]; }).map(function (r) { return { endpoint: String(r[1]), keys: { p256dh: String(r[2]), auth: String(r[3]) }, who: String(r[4]), role: String(r[5] || 'billy'), prefs: parseJson_(String(r[6] || ''), {}) || {} }; });
 }
 function pushDrop_(endpoint) {
   if (!endpoint) return;
@@ -11522,12 +11573,13 @@ function pushDrop_(endpoint) {
 }
 function pushOne_(sub, msg) { try { return ServerPush.send(sub, msg); } catch (e) { return { ok: false, error: String(e.message || e) }; } }
 
-/** Send to every phone signed up; phones that have gone (404/410) are dropped. Returns how many it reached. Never throws. */
-function notify_(title, body, tag) {
+/** Send to the phones that have this kind on (notifyWants_; 'to' narrows a test to Billy's or Dad's phones); phones that have gone (404/410)
+ *  are dropped. Returns how many it reached. Never throws. */
+function notify_(title, body, tag, to) {
   if (typeof ServerPush === 'undefined') return 0;
   var n = 0;
   try {
-    pushSubs_().forEach(function (s) {
+    pushSubs_().filter(function (s) { return notifyWants_(s, tag || 'alert') && (!to || to === 'all' || s.role === to); }).forEach(function (s) {
       var r = pushOne_(s, { title: String(title).slice(0, 80), body: String(body || '').slice(0, 300), tag: tag || 'solar', at: new Date().getTime() });
       if (r && r.ok) n++; else if (r && r.gone) pushDrop_(s.endpoint);
     });
@@ -11536,26 +11588,42 @@ function notify_(title, body, tag) {
 }
 
 /**
- * Pure: what to notify about now. st = the last state {gwDown, logDown, lowDay, car}; x = what is seen now {gwAgeMin, loggerDownMin, socPct,
- * reservePct, rateP, date, hhmm, carState, carT}. Returns {state, msgs: [{title, body, tag}]}.
+ * Pure: what to notify about now. st = the last state; x = what is seen now {gwAgeMin, loggerDownMin, socPct, reservePct, rateP, date, hhmm,
+ * nowMs, carState, carT, washer: {running}, dishW, axle: [{start, when, kind}]}. Returns {state, msgs: [{title, body, tag, to}]}.
  */
 function notifyDecide_(st, x) {
-  st = st || {}; var out = { gwDown: !!st.gwDown, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '' }, msgs = [];
+  st = st || {}; var out = { gwDown: !!st.gwDown, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '', wash: st.wash || '', dish: st.dish || null, axle: st.axle || null }, msgs = [];
   if (x.gwAgeMin !== null && x.gwAgeMin !== undefined) {
-    if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.', tag: 'gateway' }); }
-    else if (x.gwAgeMin < 3 && out.gwDown) { out.gwDown = false; msgs.push({ title: 'Gateway is back', body: 'Live readings from Dad\'s are coming in again.', tag: 'gateway' }); }
+    if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.', tag: 'gateway', to: 'billy' }); }
+    else if (x.gwAgeMin < 3 && out.gwDown) { out.gwDown = false; msgs.push({ title: 'Gateway is back', body: 'Live readings from Dad\'s are coming in again.', tag: 'gateway', to: 'billy' }); }
   }
   if (!out.gwDown && x.loggerDownMin !== null && x.loggerDownMin !== undefined) {
-    if (x.loggerDownMin >= 15 && !out.logDown) { out.logDown = true; msgs.push({ title: 'Inverter logger not answering', body: 'The inverter\'s Wi-Fi logger hasn\'t answered for ' + Math.round(x.loggerDownMin) + ' minutes. SolisCloud will be missing readings too.', tag: 'logger' }); }
-    else if (x.loggerDownMin === 0 && out.logDown) { out.logDown = false; msgs.push({ title: 'Inverter logger is back', body: 'The logger is answering again.', tag: 'logger' }); }
+    if (x.loggerDownMin >= 15 && !out.logDown) { out.logDown = true; msgs.push({ title: 'Inverter logger not answering', body: 'The inverter\'s Wi-Fi logger hasn\'t answered for ' + Math.round(x.loggerDownMin) + ' minutes. SolisCloud will be missing readings too.', tag: 'logger', to: 'billy' }); }
+    else if (x.loggerDownMin === 0 && out.logDown) { out.logDown = false; msgs.push({ title: 'Inverter logger is back', body: 'The logger is answering again.', tag: 'logger', to: 'billy' }); }
   }
   if (x.socPct !== null && x.socPct !== undefined && x.reservePct !== null && x.reservePct !== undefined && x.rateP !== null && x.rateP !== undefined
       && x.socPct <= x.reservePct + 2 && x.rateP >= 15 && out.lowDay !== x.date && x.hhmm >= '07:00' && x.hhmm < '23:00') {
-    out.lowDay = x.date; msgs.push({ title: 'Battery empty', body: 'The battery is down to ' + Math.round(x.socPct) + '% at ' + x.hhmm + ': the house is now buying from the grid at ' + (Math.round(x.rateP * 10) / 10) + 'p.', tag: 'battery' });
+    out.lowDay = x.date; msgs.push({ title: 'Battery empty', body: 'The battery is down to ' + Math.round(x.socPct) + '% at ' + x.hhmm + ': the house is now buying from the grid at ' + (Math.round(x.rateP * 10) / 10) + 'p.', tag: 'battery', to: 'all' });
   }
+  if (x.washer) {   // the washing machine: running, then not
+    if (out.wash === 'run' && !x.washer.running) msgs.push({ title: 'Washing machine finished', body: 'The wash finished at about ' + x.hhmm + '.', tag: 'washer', to: 'all' });
+    out.wash = x.washer.running ? 'run' : 'idle';
+  }
+  if (x.dishW !== null && x.dishW !== undefined) {   // the dishwasher's plug: a run is over 50 W for 20 minutes or more, finished when under 5 W for 10 minutes
+    var dw = out.dish || {}, t = x.nowMs;
+    if (x.dishW > 50) { if (!dw.on) dw.on = t; dw.low = null; }
+    else if (dw.on) { if (x.dishW < 5) { if (!dw.low) dw.low = t; if (t - dw.low >= 10 * 60e3) { if (dw.low - dw.on >= 20 * 60e3) msgs.push({ title: 'Dishwasher finished', body: 'The dishwasher finished at about ' + x.hhmm + '.', tag: 'dish', to: 'all' }); dw = {}; } } else dw.low = null; }
+    out.dish = dw;
+  }
+  (x.axle || []).forEach(function (e) {   // an Axle grid event, the first time it is seen
+    var id = String(e.start); out.axle = out.axle || [];
+    if (out.axle.indexOf(id) >= 0) return;
+    out.axle.push(id); out.axle = out.axle.slice(-10);
+    msgs.push({ title: 'Axle grid event announced', body: e.when + ': Axle will run Dad\'s battery' + (e.kind === 'export' ? ' to sell to the grid (paid extra).' : '.'), tag: 'axle', to: 'all' });
+  });
   if (x.carState) {
     var was = String(out.car || '').split('|')[0];
-    if (x.carState === 'complete' && (was === 'charging' || was === 'boosting')) msgs.push({ title: 'Car finished charging', body: 'The zappi says the car is fully charged (' + x.hhmm + ').', tag: 'car' });
+    if (x.carState === 'complete' && (was === 'charging' || was === 'boosting')) msgs.push({ title: 'Car finished charging', body: 'The zappi says the car is fully charged (' + x.hhmm + ').', tag: 'car', to: 'all' });
     out.car = x.carState + '|' + (x.carT || '');
   }
   return { state: out, msgs: msgs };
@@ -11572,9 +11640,13 @@ function notifyTick() {
   var x = { gwAgeMin: gwAge, loggerDownMin: net ? net.loggerDownNowMin : null, socPct: lr && lr.m && gwAge !== null && gwAge < 15 ? lr.m.socPct : null,
     reservePct: set && set.s && set.s.reserveSoc !== null && set.s.reserveSoc !== undefined ? Number(set.s.reserveSoc) : 11, rateP: rate,
     date: localDate_(now), hhmm: Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm'), carState: zs && now - zs.t < 60 * 60e3 ? zs.state : null, carT: zs ? zs.t : null };
+  x.nowMs = now;
+  try { var wl = washerLatest_(); if (wl && now - wl.t < 40 * 60e3) x.washer = { running: !!wl.w.running }; } catch (ew) { /* no washer */ }
+  try { var hp = localPlugsFresh_(now), dp = hp ? hp.plugs.filter(function (q) { return /dish/i.test(q.name); })[0] : null; if (dp && dp.w !== null) x.dishW = dp.on === false ? 0 : dp.w; } catch (ed) { /* no plug reads */ }
+  try { x.axle = axleEventsFull_().filter(function (e) { return !e.optedOut && e.end > now; }).map(function (e) { return { start: e.start, kind: e.kind, when: Utilities.formatDate(new Date(e.start), CONFIG.tz, 'EEE d MMM HH:mm') + '–' + Utilities.formatDate(new Date(e.end), CONFIG.tz, 'HH:mm') }; }); } catch (ea) { x.axle = []; }
   var d = notifyDecide_(parseJson_(p.getProperty('NOTIFY_STATE'), null), x);
   p.setProperty('NOTIFY_STATE', JSON.stringify(d.state));
-  d.msgs.forEach(function (m) { notify_(m.title, m.body, m.tag); });
+  d.msgs.forEach(function (m) { notify_(m.title, m.body, m.tag); });   // who hears it: each phone's own choice (notifyWants_)
 }
 
 
@@ -11620,7 +11692,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

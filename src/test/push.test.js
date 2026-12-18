@@ -52,6 +52,21 @@ r = ctx.notifyDecide_(null, Object.assign({}, base, { carState: 'charging', carT
 r = ctx.notifyDecide_(st, Object.assign({}, base, { carState: 'complete', carT: 2 })); eq(r.msgs.map(m => m.tag), ['car'], 'car finished'); st = r.state;
 r = ctx.notifyDecide_(st, Object.assign({}, base, { carState: 'complete', carT: 3 })); eq(r.msgs.length, 0, 'told once');
 r = ctx.notifyDecide_(null, Object.assign({}, base, { gwAgeMin: 30, loggerDownMin: 30 })); eq(r.msgs.map(m => m.tag), ['gateway'], 'no logger news while the gateway itself is quiet');
+// who gets what, and the appliances / Axle
+eq(ctx.notifyDecide_(null, Object.assign({}, base, { gwAgeMin: 20 })).msgs[0].to, 'billy', 'gateway news: Billy only');
+eq(ctx.notifyDecide_(null, Object.assign({}, base, { socPct: 11 })).msgs[0].to, 'all', 'battery: everyone');
+st = ctx.notifyDecide_(null, Object.assign({}, base, { washer: { running: true } })).state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { washer: { running: false } })); eq(r.msgs.map(m => m.tag + ':' + m.to), ['washer:all'], 'washer finished');
+r = ctx.notifyDecide_(r.state, Object.assign({}, base, { washer: { running: false } })); eq(r.msgs.length, 0, 'told once');
+const T = 1797600000000; let ds = null, got = [];
+const dishAt = (min, w) => { const q = ctx.notifyDecide_(ds, Object.assign({}, base, { nowMs: T + min * 60e3, dishW: w })); ds = q.state; got = got.concat(q.msgs.map(m => m.tag)); };
+dishAt(0, 2); dishAt(5, 1800); dishAt(30, 120); dishAt(60, 1900); dishAt(70, 3); dishAt(75, 2); eq(got, [], 'not yet: under 5 W for only 5 minutes');
+dishAt(80, 2); eq(got, ['dish'], 'dishwasher finished after 10 quiet minutes'); dishAt(85, 2); eq(got, ['dish'], 'once');
+ds = null; got = []; dishAt(0, 300); dishAt(5, 2); dishAt(16, 2); eq(got, [], 'a 5-minute blip is not a run');
+const ax = [{ start: T, kind: 'export', when: 'Sat 19 Dec 17:00–19:00' }];
+r = ctx.notifyDecide_(null, Object.assign({}, base, { axle: ax })); eq(r.msgs.map(m => m.tag), ['axle']); ok(/Sat 19 Dec 17:00–19:00: Axle will run Dad's battery to sell/.test(r.msgs[0].body));
+r = ctx.notifyDecide_(r.state, Object.assign({}, base, { axle: ax })); eq(r.msgs.length, 0, 'each event once');
+eq(ctx.carPaidNotify_(939, 12.4, 3), 0, 'no ServerPush here: nothing sent, no error');
 eq(typeof ctx.notify_('a', 'b'), 'number', 'no ServerPush (Apps Script): quietly nothing'); eq(ctx.notify_('a', 'b'), 0);
 
 // Helm against Solis AI
@@ -74,4 +89,8 @@ eq(pl[0], { name: 'Summerhouse Heater', ip: '192.168.68.57', on: true, w: 1850.1
 eq(ctx.localTapoHash_(), null, 'no login: no hash');
 props.TAPO_LOCAL_EMAIL = ' dad@example.com '; props.TAPO_LOCAL_PASSWORD = 'secret pw';
 eq(ctx.localTapoHash_(), crypto.createHash('sha256').update(Buffer.concat([crypto.createHash('sha1').update('dad@example.com').digest(), crypto.createHash('sha1').update('secret pw').digest()])).digest('hex'), 'KLAP v2 login hash');
+// each phone's own choice, else the default for its side
+eq([ctx.notifyWants_({ role: 'dad', prefs: {} }, 'paid'), ctx.notifyWants_({ role: 'billy', prefs: {} }, 'paid'), ctx.notifyWants_({ role: 'dad', prefs: {} }, 'gateway'), ctx.notifyWants_({ role: 'billy', prefs: {} }, 'gateway')], [true, false, false, true], 'defaults');
+eq([ctx.notifyWants_({ role: 'billy', prefs: { paid: true, dish: false } }, 'paid'), ctx.notifyWants_({ role: 'billy', prefs: { dish: false } }, 'dish'), ctx.notifyWants_({ role: 'dad', prefs: { dish: false } }, 'test')], [true, false, true], 'choices win; tests always arrive');
+eq(ctx.NOTIFY_TYPES_.length, 9);
 console.log('push tests: ' + n + ' checks passed');
