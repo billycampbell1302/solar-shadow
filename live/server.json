@@ -1,25 +1,25 @@
 {
- "at": "2026-12-18T12:41:56.447Z",
+ "at": "2026-12-18T12:57:07.094Z",
  "mode": "watch",
- "build": "1f6955f ",
+ "build": "d151c9c ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 0,
+ "uptimeMin": 15,
  "load": [
-  0.16,
-  0.17,
-  0.11
+  0.11,
+  0.09,
+  0.09
  ],
- "memFreeMb": 11220,
+ "memFreeMb": 11202,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 21,
  "triggers": [
   {
    "fn": "tick",
-   "next": "2026-12-18T12:46:43.995Z",
-   "last": "2026-12-18T12:36:43.995Z",
-   "ms": 13740,
+   "next": "2026-12-18T13:06:52.514Z",
+   "last": "2026-12-18T12:56:52.514Z",
+   "ms": 9575,
    "err": null
   },
   {
@@ -90,10 +90,10 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 463,
+   "n": 536,
    "bad": 0,
    "avgMs": 9,
-   "maxMs": 274
+   "maxMs": 369
   },
   {
    "kind": "live",
@@ -106,18 +106,18 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 14,
+   "n": 34,
    "bad": 0,
-   "avgMs": 7,
+   "avgMs": 5,
    "maxMs": 28
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 9,
+   "n": 11,
    "bad": 0,
-   "avgMs": 8103,
-   "maxMs": 13740
+   "avgMs": 9066,
+   "maxMs": 17220
   },
   {
    "kind": "trigger",
@@ -157,38 +157,38 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json",
-   "n": 9,
-   "last": 1797597417267
+   "n": 11,
+   "last": 1797598621371
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 8,
-   "last": 1797597417735
+   "n": 10,
+   "last": 1797598622084
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 7,
-   "last": 1797597232188
+   "n": 9,
+   "last": 1797598492474
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
+   "n": 5,
+   "last": 1797598620374
+  },
+  {
+   "method": "POST",
+   "url": "https://apigw.tuyaeu.com/v1.1/m/thing/60202510e868e7c64699/commands",
    "n": 4,
-   "last": 1797597416386
+   "last": 1797598008634
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
    "n": 3,
    "last": 1797597416387
-  },
-  {
-   "method": "POST",
-   "url": "https://apigw.tuyaeu.com/v1.1/m/thing/60202510e868e7c64699/commands",
-   "n": 3,
-   "last": 1797596191274
   },
   {
    "method": "POST",
@@ -210,50 +210,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T12:36:44.001Z",
+  "2026-12-18T12:56:52.543Z",
   62,
-  0.755,
-  0.754,
-  0.85,
+  0.641,
+  0.64,
+  0.89,
   0,
-  -0.163,
-  1.9,
+  -0.327,
+  2.2,
   21.6,
   0.1,
-  15.5,
+  15.8,
   11.2,
-  4.4
+  4.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T12:36:44.001Z",
+  "time": "2026-12-18T12:56:52.543Z",
   "soc": 62
  },
  "appLog": [
-  [
-   "2026-12-18T11:05:55.369Z",
-   "WARN",
-   "Tapo copy: Adresse nicht verfügbar: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs.json"
-  ],
-  [
-   "2026-12-18T11:16:15.472Z",
-   "WARN",
-   "Heater refresh: Smart Life said: error (code undefined) (will try again in 30 minutes)"
-  ],
-  [
-   "2026-12-18T11:16:16.931Z",
-   "WARN",
-   "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
-  ],
-  [
-   "2026-12-18T11:16:17.252Z",
-   "WARN",
-   "Washer: Candy login did not reach the token step"
-  ],
-  [
-   "2026-12-18T11:26:26.069Z",
-   "WARN",
-   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
-  ],
   [
    "2026-12-18T11:26:26.771Z",
    "WARN",
@@ -351,6 +326,31 @@
   ],
   [
    "2026-12-18T12:36:57.268Z",
+   "WARN",
+   "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
+  ],
+  [
+   "2026-12-18T12:46:48.635Z",
+   "WARN",
+   "Heater refresh: Smart Life said: error (code undefined) (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-18T12:47:05.125Z",
+   "WARN",
+   "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
+  ],
+  [
+   "2026-12-18T12:57:00.374Z",
+   "WARN",
+   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
+  ],
+  [
+   "2026-12-18T12:57:01.061Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-18T12:57:01.371Z",
    "WARN",
    "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
   ]
