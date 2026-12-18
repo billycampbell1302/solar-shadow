@@ -155,7 +155,8 @@ async function handover() {
 
 // ------------------------------------------------------------------ nightly backup (from 18 Dec 2026)
 // After 03:30 each night: a copy of the database WITHOUT any keys or passwords (the settings table is emptied; those stay in Apps Script),
-// compressed and kept as a file on a GitHub release of the app's repo, ONLY while that repo is private. The newest 7 are kept.
+// compressed and saved in the 'Backups' sheet of Dad's private Google spreadsheet (serverBackupSave_). The newest 3 are kept. Never on GitHub,
+// because the app's repo is public. Restore: join the row's data cells, base64-decode, gunzip, put back as app.db, then 'copy' for the settings.
 function londonNow() { const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).forEach(p => { o[p.type] = p.value; }); return { day: o.year + '-' + o.month + '-' + o.day, hm: +o.hour * 60 + +o.minute }; }
 async function ghApi(method, url, body, headers) {
   const g = gh(); if (!g.token) throw new Error('No GitHub access yet');
@@ -171,21 +172,11 @@ async function backup(force) {
   host.open().exec("VACUUM INTO '" + tmp + "'");
   const b = new DatabaseSync(tmp); b.exec("DELETE FROM props; DELETE FROM cache; DELETE FROM locks; DELETE FROM meta WHERE k IN ('key'); VACUUM;"); b.close();
   const gz = zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }); fs.rmSync(tmp, { force: true });
-  const repo = gh().repo, tag = 'server-backups';
-  // 18 Dec 2026: never to a public repo (the database holds the household's readings and logs). Paused until the repo is private.
-  const info = await ghApi('GET', '/repos/' + repo);
-  if (!info.json || info.json.private !== true) { host.meta('backup_day', ln.day); throw new Error('Backups paused: the ' + repo + ' repo is public'); }
-  let rel = await ghApi('GET', '/repos/' + repo + '/releases/tags/' + tag);
-  if (rel.status === 404) rel = await ghApi('POST', '/repos/' + repo + '/releases', JSON.stringify({ tag_name: tag, name: 'Dad\'s server backups', body: 'Nightly copies of Dad\'s Solar Shadow server database, without keys or passwords. Newest 7 kept.', prerelease: true }));
-  if (!rel.json || !rel.json.id) throw new Error('Backup release: ' + rel.status + ' ' + rel.text.slice(0, 120));
-  const name = 'campbell-solar-' + ln.day + '.db.gz';
-  for (const a of rel.json.assets || []) if (a.name === name) await ghApi('DELETE', '/repos/' + repo + '/releases/assets/' + a.id);
-  const up = await ghApi('POST', 'https://uploads.github.com/repos/' + repo + '/releases/' + rel.json.id + '/assets?name=' + encodeURIComponent(name), gz, { 'Content-Type': 'application/gzip' });
-  if (up.status >= 300) throw new Error('Backup upload: ' + up.status + ' ' + up.text.slice(0, 120));
-  const keep = (rel.json.assets || []).filter(a => a.name !== name).sort((a, b) => b.name.localeCompare(a.name)).slice(6);
-  for (const a of keep) await ghApi('DELETE', '/repos/' + repo + '/releases/assets/' + a.id);
+  const b64 = gz.toString('base64');
+  const r = await apps({ srv: 'backup', day: ln.day, bytes: gz.length, b64 }, 300e3);
+  if (!r.ok) throw new Error('Backup not saved: ' + (r.e || 'no answer'));
   host.meta('backup_day', ln.day); host.meta('backup_last', JSON.stringify({ day: ln.day, mb: Math.round(gz.length / 1048576 * 10) / 10, at: new Date().toISOString() })); host.meta('backup_err', null);
-  log('backup ' + name + ' ' + gz.length + ' bytes');
+  log('backup ' + ln.day + ' ' + gz.length + ' bytes');
 }
 async function loop() {
   for (;;) {

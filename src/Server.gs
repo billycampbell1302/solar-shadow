@@ -13,7 +13,7 @@ function onServer_() { try { return ScriptApp.getScriptId() === 'campbell-solar'
 
 function serverPost_(b) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
-  if (b.srv === 'join' || b.srv === 'export' || b.srv === 'mail' || b.srv === 'handover' || b.srv === 'handback') return serverAuthed_(b, props, now);
+  if (b.srv === 'join' || b.srv === 'export' || b.srv === 'mail' || b.srv === 'handover' || b.srv === 'handback' || b.srv === 'backup') return serverAuthed_(b, props, now);
   if (b.srv === 'hunter') {
     var st = {
       at: new Date(now).toISOString(), state: String(b.state || '').slice(0, 40), attempts: Number(b.attempts) || 0,
@@ -50,6 +50,7 @@ function serverAuthed_(b, props, now) {
   if (b.srv === 'export' && b.what === 'state') return { ok: true, handedOver: props.getProperty('HANDED_OVER') || null };
   if (b.srv === 'export') return serverExport_(b);
   if (b.srv === 'mail') return serverMail_(b.msg || {});
+  if (b.srv === 'backup') return serverBackupSave_(b);
   if (b.srv === 'handover') return { ok: true, msg: serverHandover_() };
   if (b.srv === 'handback') return { ok: true, msg: serverHandback_() };
   return { ok: false, e: 'Unknown' };
@@ -60,7 +61,7 @@ function serverExport_(b) {
   var ss = SpreadsheetApp.getActive();
   function cell(v) { return v instanceof Date ? (isNaN(v.getTime()) ? '' : { $d: v.getTime() }) : v; }
   if (b.what === 'list') {
-    return { ok: true, sheets: ss.getSheets().map(function (sh) {
+    return { ok: true, sheets: ss.getSheets().filter(function (sh) { return sh.getName() !== 'Backups'; }).map(function (sh) {
       var rows = sh.getLastRow(), cols = sh.getLastColumn(), bytes = 0;
       if (rows > 1 && cols > 0) { var s = sh.getRange(Math.max(1, rows - 19), 1, Math.min(20, rows), cols).getValues(); bytes = Math.ceil(JSON.stringify(s).length / s.length); }
       return { name: sh.getName(), rows: rows, cols: cols, bytesPerRow: bytes };
@@ -77,6 +78,22 @@ function serverExport_(b) {
     return { ok: true, props: PropertiesService.getScriptProperties().getProperties(), ownerEmail: email };
   }
   return { ok: false, e: 'Unknown export' };
+}
+
+/**
+ * The server's nightly backup (18 Dec 2026): a gzipped copy of its database without keys or passwords, kept here in the 'Backups' sheet of
+ * Dad's private spreadsheet (one row per night, the file split into 45,000-character cells). The newest 3 are kept. Never on GitHub.
+ */
+function serverBackupSave_(b) {
+  var data = String(b.b64 || ''), day = String(b.day || '').slice(0, 10);
+  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, e: 'Bad backup' };
+  var parts = []; for (var i = 0; i < data.length; i += 45000) parts.push(data.slice(i, i + 45000));
+  var sh = sheet_('Backups'); if (sh.getLastRow() === 0) sh.appendRow(['day', 'bytes', 'saved', 'parts', 'data...']);
+  var last = sh.getLastRow(), rows = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues() : [];
+  for (var r = rows.length - 1; r >= 0; r--) if (String(rows[r][0]).slice(0, 10) === day || (rows[r][0] instanceof Date && localDate_(rows[r][0].getTime()) === day)) sh.deleteRow(r + 2);
+  sh.appendRow(["'" + day, Number(b.bytes) || 0, new Date(), parts.length].concat(parts));
+  while (sh.getLastRow() > 4) sh.deleteRow(2);   // keep the newest 3
+  return { ok: true, parts: parts.length };
 }
 
 /** Sends an email for the server (Google sends it, as before the move). */
