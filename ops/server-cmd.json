@@ -1,1 +1,1 @@
-{"id":"c3-hist","do":"sql","sql":"SELECT r, v FROM cells WHERE sheet='ReadingsHist' ORDER BY r DESC LIMIT 12"}
+{"id":"c4-readings","do":"sql","sql":"SELECT r, substr(v,1,60) v FROM cells WHERE sheet='Readings' AND r > (SELECT MAX(r) FROM cells WHERE sheet='Readings') - 40 ORDER BY r"}
