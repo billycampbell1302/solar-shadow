@@ -1,56 +1,11 @@
 {
- "id": "c13-trig",
- "do": "triggers",
- "at": "2026-12-18T13:32:42.741Z",
+ "id": "c14-chk",
+ "do": "shell",
+ "at": "2026-12-18T13:36:49.140Z",
  "ok": true,
- "out": [
-  {
-   "fn": "tick",
-   "next": 1797601302739
-  },
-  {
-   "fn": "scoreToday",
-   "next": 1797601302739
-  },
-  {
-   "fn": "closeDay",
-   "next": 1797639600000
-  },
-  {
-   "fn": "dailyChecks",
-   "next": 1797662400000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1797660300000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1797674700000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1797606300000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1797627900000
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": 1797602562740
-  },
-  {
-   "fn": "weeklyLearn",
-   "next": 1797735600000
-  },
-  {
-   "fn": "helmReplan",
-   "next": 1797600942741
-  },
-  {
-   "fn": "notifyTick",
-   "next": 1797600942741
-  }
- ]
+ "out": {
+  "code": 0,
+  "stdout": "{\"build\":\"c4ba1ad \",\"replan\":\"{\\\"at\\\":1797600947445,\\\"socPct\\\":59,\\\"action\\\":\\\"DISCHARGE\\\"}\",\"trig\":[{\"fn\":\"tick\",\"next\":1797601302739,\"last\":null,\"lastMs\":null,\"lastErr\":null},{\"fn\":\"helmReplan\",\"next\":1797601247441,\"last\":1797600947441,\"lastMs\":1354,\"lastErr\":null},{\"fn\":\"notifyTick\",\"next\":1797601248796,\"last\":1797600948796,\"lastMs\":4,\"lastErr\":null}],\"hvi\":[{\"r\":2,\"v\":\"[{\\\"$d\\\":1797600947445},59,\\\"DISCHARGE\\\",-0.23,\\\"self-use\\\",\\\"selfUse + gridCharge\\\",11,-0.419,0]\"},{\"r\":1,\"v\":\"[\\\"time\\\",\\\"soc_pct\\\",\\\"helm_action\\\",\\\"helm_batt_kw\\\",\\\"helm_slot\\\",\\\"inverter_mode\\\",\\\"inverter_reserve_pct\\\",\\\"actual_batt_kw\\\",\\\"actual_grid_kw\\\"]\"}],\"plugIps\":null,\"blocked\":[{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json\"},{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json\"},{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json\"},{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json\"}]}\n",
+  "stderr": ""
+ }
 }
