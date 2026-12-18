@@ -1,7 +1,56 @@
 {
- "id": "c12-upd",
- "do": "update",
- "at": "2026-12-18T13:30:36.859Z",
+ "id": "c13-trig",
+ "do": "triggers",
+ "at": "2026-12-18T13:32:42.741Z",
  "ok": true,
- "out": "update started"
+ "out": [
+  {
+   "fn": "tick",
+   "next": 1797601302739
+  },
+  {
+   "fn": "scoreToday",
+   "next": 1797601302739
+  },
+  {
+   "fn": "closeDay",
+   "next": 1797639600000
+  },
+  {
+   "fn": "dailyChecks",
+   "next": 1797662400000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1797660300000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1797674700000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1797606300000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1797627900000
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": 1797602562740
+  },
+  {
+   "fn": "weeklyLearn",
+   "next": 1797735600000
+  },
+  {
+   "fn": "helmReplan",
+   "next": 1797600942741
+  },
+  {
+   "fn": "notifyTick",
+   "next": 1797600942741
+  }
+ ]
 }
