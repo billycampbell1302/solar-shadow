@@ -1,11 +1,7 @@
 {
- "id": "c14-chk",
- "do": "shell",
- "at": "2026-12-18T13:36:49.140Z",
+ "id": "c15-upd",
+ "do": "update",
+ "at": "2026-12-18T13:44:55.419Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "{\"build\":\"c4ba1ad \",\"replan\":\"{\\\"at\\\":1797600947445,\\\"socPct\\\":59,\\\"action\\\":\\\"DISCHARGE\\\"}\",\"trig\":[{\"fn\":\"tick\",\"next\":1797601302739,\"last\":null,\"lastMs\":null,\"lastErr\":null},{\"fn\":\"helmReplan\",\"next\":1797601247441,\"last\":1797600947441,\"lastMs\":1354,\"lastErr\":null},{\"fn\":\"notifyTick\",\"next\":1797601248796,\"last\":1797600948796,\"lastMs\":4,\"lastErr\":null}],\"hvi\":[{\"r\":2,\"v\":\"[{\\\"$d\\\":1797600947445},59,\\\"DISCHARGE\\\",-0.23,\\\"self-use\\\",\\\"selfUse + gridCharge\\\",11,-0.419,0]\"},{\"r\":1,\"v\":\"[\\\"time\\\",\\\"soc_pct\\\",\\\"helm_action\\\",\\\"helm_batt_kw\\\",\\\"helm_slot\\\",\\\"inverter_mode\\\",\\\"inverter_reserve_pct\\\",\\\"actual_batt_kw\\\",\\\"actual_grid_kw\\\"]\"}],\"plugIps\":null,\"blocked\":[{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json\"},{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json\"},{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json\"},{\"method\":\"PUT\",\"url\":\"https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json\"}]}\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
