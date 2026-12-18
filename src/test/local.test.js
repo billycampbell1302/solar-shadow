@@ -101,4 +101,14 @@ props.LOCAL_READING = JSON.stringify({ time: new Date(Date.now() - 20e3).toISOSt
 res = ctx.gatewayPost_({ gw: 3, k: other, t: Math.floor(Date.now() / 1000), r: { 33057: 0, 33058: 2000, 33139: 51, 33135: 0, 33149: 0, 33150: 100 } });
 let LR = JSON.parse(props.LOCAL_READING); assert(res.ok && LR.m.pvKw === 2 && LR.m.socPct === 51 && LR.m.importTodayKwh === 9.9 && LR.quick, 'quick read applied, totals kept');
 res = ctx.gatewayPost_({ gw: 3, k: other, t: Math.floor(Date.now() / 1000) - 60, r: { 33139: 10 } }); assert(res.old && JSON.parse(props.LOCAL_READING).m.socPct === 51, 'older quick read ignored');
+// the inverter's own settings (read only) and the minute network check
+const st = ctx.localSettings_({ 43010: 100, 43011: 11, 43012: 1500, 43110: 35, 43143: 0, 43144: 30, 43145: 5, 43146: 30, 43147: 0, 43148: 0, 43149: 0, 43150: 0 });
+assert(st.reserveSoc === 11 && st.maxChargeSoc === 100 && st.maxChargeA === 150, 'battery limits');
+assert(st.modeBits.selfUse && st.modeBits.timed && st.modeBits.gridCharge && !st.modeBits.offGrid, 'mode bits (35 = self-use, timed, grid charge)');
+assert(st.slots.length === 1 && st.slots[0].charge === '00:30-05:30' && st.slots[0].discharge === null, 'charge slot 1');
+delete props.LOCAL_LAST_T; sheets.GatewayNet = undefined; delete sheets.GatewayNet;
+res = ctx.gatewayPost_({ gw: 2, k: other, recs: [Object.assign(rec(0), { net: { i: 12.5, l: null, s: -61 }, h: { 43011: 11 } }), Object.assign(rec(1), { net: { i: null, l: null, s: -62 } })] });
+assert(res.ok && sheets.GatewayNet.length === 3, 'two network rows plus the header');
+assert.strictEqual(JSON.parse(props.LOCAL_SETTINGS).s.reserveSoc, 11); assert.strictEqual(JSON.parse(props.LOCAL_NET).signal, -62);
+const ns = ctx.localNetSummary_(Date.now()); assert(ns.internetDownMin === 1 && ns.loggerDownNowMin === 2, 'summary: one minute of broadband down, logger down for the last two');
 console.log('local tests passed');

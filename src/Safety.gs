@@ -215,6 +215,7 @@ function heartbeatIfDue_() {
     heater: sh ? { block: sh.block || null, want: sh.want === undefined ? null : sh.want, state: sh.state || null } : null,
     // 18 Dec 2026: the gateway's newest reading, so the watchdog can say when it has gone quiet; and which machine wrote this
     gatewayAgeMin: (function () { if (!p.getProperty('GW_KEY_HASH')) return null; var lr = parseJson_(p.getProperty('LOCAL_READING'), null); return lr && lr.time ? Math.round((now - msOf_(lr.time)) / 60000) : null; })(),
+    loggerDownNowMin: (function () { try { var ns = localNetSummary_(now); return ns ? ns.loggerDownNowMin : null; } catch (e) { return null; } })(),
     from: typeof onServer_ === 'function' && onServer_() ? 'server' : 'apps-script' };
   ghWriteJson_('live/heartbeat.json', hb, 'Heartbeat', true);
   p.setProperty('HEARTBEAT_AT', String(now));   // only after it landed: a failed write is tried again on the next reading

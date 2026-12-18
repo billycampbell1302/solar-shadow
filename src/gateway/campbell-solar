@@ -32,6 +32,18 @@ full() {
     if [ -n "$P" ]; then F=$(join "$F" "$P"); else ERR="${ERR:+$ERR; }${B%:*} no answer"; fi
   done
 }
+# the inverter's own settings (holding registers, READ ONLY: mbpoll -t4 only reads), every 10 minutes: battery limits and reserve 43007-43030,
+# export limits 43070-43081, storage mode 43110-43118, timed charge/discharge slots 43128-43190, newer time-of-use 43707-43754, flexible export 43291/2
+settings() { H=""; for B in 43007:24 43070:12 43110:9 43128:63 43291:2 43707:48; do H=$(join "$H" "$(mbpoll -a1 -0 -t4 -r"${B%:*}" -c"${B#*:}" -1 -o3 "$LOGGER" 2>&1 | awk '/^\[[0-9]+\]:/ { r=$1; gsub(/[^0-9]/, "", r); v=$2; if (v ~ /^-?[0-9]+$/) printf "%s\"%s\":%s", (n++ ? "," : ""), r, v }')"); sleep 1; done; }
+# Dad's broadband, the logger and the gateway's own Wi-Fi, once a minute: ping times in ms (null = no answer) and signal in dBm
+ms() { ping -c1 -W2 "$1" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -1; }
+net() {
+  DEV=$(ubus call network.interface.wwan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null)
+  SIG=$([ -n "$DEV" ] && iwinfo "$DEV" info 2>/dev/null | sed -n 's/.*Signal: \(-[0-9]*\).*/\1/p' | head -1)
+  I=$(ms 1.1.1.1); [ -n "$I" ] || I=$(ms 8.8.8.8); L=$(ms "$LOGGER")
+  printf '"i":%s,"l":%s,"s":%s' "${I:-null}" "${L:-null}" "${SIG:-null}"
+}
+
 # quick read: solar, battery and house (33057-33150, one read) and the grid meter (33263/4)
 quick() { join "$(rd 33057 94)" "$(rd 33263 2)"; }
 # send one quick read to the server for the live figures, in the background (never holds up the reads)
@@ -53,8 +65,8 @@ send() {
   rm -f /tmp/campbell-solar.post; rmdir /tmp/campbell-solar.send
 }
 
-record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems
-  printf '{"t":%s,"r":{%s},"s":[%s],"err":"%s"}\n' "$1" "$2" "$3" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
+record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems, $5 settings registers, $6 network
+  printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"err":"%s"}\n' "$1" "$2" "$3" "$5" "$6" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
   L=$(wc -l < "$Q"); [ "$L" -gt "$QMAX" ] && sed -i "1,$((L - QMAX))d" "$Q"
 }
 
@@ -71,11 +83,11 @@ while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
 while true; do
   NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))
   sleep $((M - NOW))
-  full; S=""; live "$M" "$F"
+  full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net)
   for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
     QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }
   done
-  record "$M" "$F" "$S" "$ERR"
+  record "$M" "$F" "$S" "$ERR" "$H" "$N"
   send
 done

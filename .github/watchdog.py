@@ -16,6 +16,7 @@ APP_LIMIT_MIN = 50       # heartbeat every 30 min, reading job every 10 min: 50 
 READ_LIMIT_MIN = 60      # Solis readings every 10 min
 FAILS_LIMIT = 6          # an hour of failed reads (the app itself emails at 3)
 GATEWAY_LIMIT_MIN = 30   # campbell-gateway reads every 10 s (18 Dec 2026)
+LOGGER_LIMIT_MIN = 15    # the gateway pings the logger every minute
 SERVER_LIMIT_MIN = 50    # Dad's Oracle server reports every 15 min (live/server.json)
 LABEL = 'watchdog'
 OWNER = '@billycampbell1302'
@@ -49,6 +50,9 @@ def problems(hb, now_ms, srv=None):
         out.append('No good inverter reading for %d minutes. SolisCloud or the inverter\'s data logger may be down; the battery carries on with Solis AI.' % (ra + app_age))
     if (hb.get('fails') or 0) >= FAILS_LIMIT:
         out.append('%d inverter reads have failed in a row.' % hb['fails'])
+    ld = hb.get('loggerDownNowMin')
+    if ld is not None and ld >= LOGGER_LIMIT_MIN:
+        out.append('The Solis logger has not answered the gateway for %d minutes. It may have dropped off Dad\'s Wi-Fi; SolisCloud readings will stop too.' % ld)
     ga = hb.get('gatewayAgeMin')
     if ga is not None and ga + app_age > GATEWAY_LIMIT_MIN:
         out.append('campbell-gateway has not sent a reading for %d minutes. It may have lost Dad\'s Wi-Fi or power; the app falls back to SolisCloud.' % (ga + app_age))
@@ -104,6 +108,8 @@ def test():
     p = problems(gw, now)
     assert len(p) == 1 and 'campbell-gateway' in p[0], p
     assert problems(dict(gw, gatewayAgeMin=2), now) == []
+    p = problems(dict(gw, gatewayAgeMin=2, loggerDownNowMin=20), now)
+    assert len(p) == 1 and 'logger has not answered' in p[0], p
     old = datetime.fromtimestamp((now - 90 * 60000) / 1000, tz=timezone.utc).isoformat().replace('+00:00', 'Z')
     p = problems(ok, now, {'at': old})
     assert len(p) == 1 and 'Oracle server has not reported for 90' in p[0], p

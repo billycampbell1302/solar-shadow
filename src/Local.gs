@@ -44,6 +44,40 @@ function localDecode_(r) {
   };
 }
 
+function localNum_(v) { return v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v); }
+
+/**
+ * Pure: the inverter's own settings from its holding registers (read only), as Solis documents them for S6 hybrids. Shown beside Helm's
+ * plan so what the inverter is really set to do (by Solis AI) can be seen. Raw registers are kept as well, for checking.
+ */
+function localSettings_(h) {
+  var g = function (a) { return localU16_(h, a); };
+  var hm = function (a) { var hh = g(a), mm = g(a + 1); return hh === null || mm === null ? null : ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2); };
+  var slots = [];
+  [43143, 43153, 43163, 43173, 43183].forEach(function (b, i) {
+    var cs = hm(b), ce = hm(b + 2), ds = hm(b + 4), de = hm(b + 6);
+    var c = cs && ce && cs !== ce ? cs + '-' + ce : null, d = ds && de && ds !== de ? ds + '-' + de : null;
+    if (c || d) slots.push({ n: i + 1, charge: c, discharge: d });
+  });
+  var mode = g(43110);
+  return {
+    reserveSoc: g(43011), maxChargeSoc: g(43010), forceChargeSoc: g(43018), backupSoc: g(43024),
+    maxChargeA: localTenth_(g(43012)), maxDischargeA: localTenth_(g(43013)), timeChargeA: localTenth_(g(43141)), timeDischargeA: localTenth_(g(43142)),
+    exportLimitW: g(43074) === null ? null : g(43074) * 100, mode: mode,
+    modeBits: mode === null ? null : { selfUse: !!(mode & 1), timed: !!(mode & 2), offGrid: !!(mode & 4), batteryWake: !!(mode & 8), reserve: !!(mode & 16), gridCharge: !!(mode & 32), feedInFirst: !!(mode & 64) },
+    slots: slots
+  };
+}
+
+/** Broadband and logger over the last day, from the gateway's minute checks (GatewayNet). Times in minutes. */
+function localNetSummary_(now) {
+  var rows = []; try { rows = lastRows_('GatewayNet', 4, now - 86400e3); } catch (e) { rows = []; }
+  if (!rows.length) return null;
+  var inetDown = 0, loggerDown = 0, run = 0, sig = null;
+  rows.forEach(function (r) { if (r[1] === '' || r[1] === null) inetDown++; if (r[2] === '' || r[2] === null) { loggerDown++; run++; } else run = 0; if (r[3] !== '' && r[3] !== null) sig = Number(r[3]); });
+  return { minutes: rows.length, internetDownMin: inetDown, loggerDownMin: loggerDown, loggerDownNowMin: run, wifiDbm: sig };
+}
+
 /** The 6-letter code shown on the gateway and in Setup, so Billy can see they match. */
 function localKeyHash_(key) {
   var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key)), s = '';
@@ -93,14 +127,20 @@ function gatewayPost_(b) {
   if (hash !== want) return { ok: false, e: 'Not allowed' };
   if (b.gw === 3) return gatewayQuick_(b, props, now);
   var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
-  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null;
+  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null;
   recs.forEach(function (rec) {
     var mn = localMinute_(rec);
     if (!mn) { err = { at: now, e: String((rec && rec.err) || 'no registers').slice(0, 200) }; return; }
     if (!(mn.t > now - 3 * 86400e3 && mn.t < now + 120e3) || mn.t <= lastT) return;   // outside the window or already stored
     rows.push(mn.row); lastT = mn.t;
     latest = mn.live; latest.n = mn.n; latest.samples = mn.samples; latest.err = rec.err ? String(rec.err).slice(0, 200) : null; latestRaw = rec.r;
+    // 18 Dec 2026: the gateway's broadband / logger / Wi-Fi check each minute, and the inverter's own settings every 10 minutes
+    if (rec.net && typeof rec.net === 'object' && Object.keys(rec.net).length) { netRows.push([new Date(mn.t), localNum_(rec.net.i), localNum_(rec.net.l), localNum_(rec.net.s)]); netLatest = { time: new Date(mn.t).toISOString(), inetMs: localNum_(rec.net.i), loggerMs: localNum_(rec.net.l), signal: localNum_(rec.net.s) }; }
+    if (rec.h && typeof rec.h === 'object' && Object.keys(rec.h).length) settingsLatest = { time: new Date(mn.t).toISOString(), s: localSettings_(rec.h), raw: rec.h };
   });
+  if (netRows.length) { var nsh = sheet_('GatewayNet'); if (nsh.getLastRow() < 1) nsh.appendRow(['time', 'internet_ms', 'logger_ms', 'wifi_dbm']); nsh.getRange(nsh.getLastRow() + 1, 1, netRows.length, 4).setValues(netRows); }
+  if (netLatest) props.setProperty('LOCAL_NET', JSON.stringify(netLatest));
+  if (settingsLatest) props.setProperty('LOCAL_SETTINGS', JSON.stringify(settingsLatest));
   if (rows.length) {
     var sh = sheet_('LocalMin'); if (sh.getLastRow() < 1) sh.appendRow(READINGS_HEAD);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows);
@@ -154,6 +194,7 @@ function localGapsFill_(now) {
 /** Keep 14 days of gateway minutes (about 20,000 rows) in Google Sheets. Dad's server keeps every minute for good. Daily job. */
 function localPrune_(now) {
   if (onServer_()) return 0;
+  try { var nsh = sheet_('GatewayNet'), nl = nsh.getLastRow(); if (nl > 2) { var nts = nsh.getRange(2, 1, nl - 1, 1).getValues(), nn = 0; while (nn < nts.length && new Date(nts[nn][0]).getTime() < now - 14 * 86400e3) nn++; if (nn) nsh.deleteRows(2, nn); } } catch (en) { /* tried again tomorrow */ }
   var sh = sheet_('LocalMin'), last = sh.getLastRow(); if (last < 3) return 0;
   var cut = now - 14 * 86400e3, ts = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
   while (n < ts.length && new Date(ts[n][0]).getTime() < cut) n++;
@@ -212,6 +253,10 @@ function gatewayStatus_() {
   if (!lr) s += 'No reading yet. ';
   else { var a = Math.round((now - msOf_(lr.time)) / 1000); s += 'Last reading ' + (a < 120 ? a + ' s' : Math.round(a / 60) + ' min') + ' ago: battery ' + lr.m.socPct + '%, solar ' + lr.m.pvKw + ' kW, house ' + lr.m.loadKw + ' kW, grid ' + lr.m.gridKw + ' kW, battery ' + lr.m.battKw + ' kW. Inverter clock ' + (lr.extra && lr.extra.clock) + '. ' + (lr.samples ? 'Each minute averages ' + lr.samples + ' reads. ' : 'Old once-a-minute version: re-run the install. '); }
   if (er && (!lr || er.at > msOf_(lr.time))) s += 'Last problem: ' + er.e + '. ';
+  var ns = localNetSummary_(now);
+  if (ns) s += 'Last 24 h: broadband down ' + ns.internetDownMin + ' min, logger not answering ' + ns.loggerDownMin + ' min' + (ns.loggerDownNowMin ? ' (now, for ' + ns.loggerDownNowMin + ' min)' : '') + (ns.wifiDbm !== null ? ', gateway Wi-Fi ' + ns.wifiDbm + ' dBm' : '') + '. ';
+  var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null);
+  if (st && st.s) s += 'Inverter set to: reserve ' + st.s.reserveSoc + '%, charge up to ' + st.s.maxChargeSoc + '%' + (st.s.modeBits ? ', ' + [st.s.modeBits.selfUse ? 'self-use' : '', st.s.modeBits.timed ? 'timed charging' : '', st.s.modeBits.gridCharge ? 'grid charging allowed' : '', st.s.modeBits.feedInFirst ? 'feed-in first' : ''].filter(function (x) { return x; }).join(', ') : '') + (st.s.slots.length ? '; slots ' + st.s.slots.map(function (x) { return (x.charge ? 'charge ' + x.charge : '') + (x.charge && x.discharge ? ', ' : '') + (x.discharge ? 'discharge ' + x.discharge : ''); }).join('; ') : '') + ' (read ' + Math.round((now - msOf_(st.time)) / 60000) + ' min ago). ';
   var se = props.getProperty('LOCAL_SHARE_ERR'); if (se) s += 'Comparison copy failed: ' + se + '. ';
   s += 'Live figures from the gateway: ' + (prop_('LOCAL_LIVE') === 'true' ? 'on.' : 'off (SolisCloud is used).');
   return s;
