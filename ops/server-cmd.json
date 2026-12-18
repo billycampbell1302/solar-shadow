@@ -1,0 +1,1 @@
+{"id":"c1-check-live","do":"shell","cmd":"cd /opt/campbell-solar && cat repo/.git/HEAD >/dev/null; git -C repo log --oneline -1; grep -c 'function live(' runtime/web.js; systemctl is-active campbell-web campbell-jobs; curl -s -m 5 http://127.0.0.1:8081/health; echo; curl -s -m 5 -N 'http://127.0.0.1:8081/live?k=x' | head -c 300"}
