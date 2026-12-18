@@ -155,7 +155,7 @@ async function handover() {
 
 // ------------------------------------------------------------------ nightly backup (from 18 Dec 2026)
 // After 03:30 each night: a copy of the database WITHOUT any keys or passwords (the settings table is emptied; those stay in Apps Script),
-// compressed and kept as a file on a private GitHub release of the app's repo. The newest 7 are kept.
+// compressed and kept as a file on a GitHub release of the app's repo, ONLY while that repo is private. The newest 7 are kept.
 function londonNow() { const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).forEach(p => { o[p.type] = p.value; }); return { day: o.year + '-' + o.month + '-' + o.day, hm: +o.hour * 60 + +o.minute }; }
 async function ghApi(method, url, body, headers) {
   const g = gh(); if (!g.token) throw new Error('No GitHub access yet');
@@ -172,6 +172,9 @@ async function backup(force) {
   const b = new DatabaseSync(tmp); b.exec("DELETE FROM props; DELETE FROM cache; DELETE FROM locks; DELETE FROM meta WHERE k IN ('key'); VACUUM;"); b.close();
   const gz = zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }); fs.rmSync(tmp, { force: true });
   const repo = gh().repo, tag = 'server-backups';
+  // 18 Dec 2026: never to a public repo (the database holds the household's readings and logs). Paused until the repo is private.
+  const info = await ghApi('GET', '/repos/' + repo);
+  if (!info.json || info.json.private !== true) { host.meta('backup_day', ln.day); throw new Error('Backups paused: the ' + repo + ' repo is public'); }
   let rel = await ghApi('GET', '/repos/' + repo + '/releases/tags/' + tag);
   if (rel.status === 404) rel = await ghApi('POST', '/repos/' + repo + '/releases', JSON.stringify({ tag_name: tag, name: 'Dad\'s server backups', body: 'Nightly copies of Dad\'s Solar Shadow server database, without keys or passwords. Newest 7 kept.', prerelease: true }));
   if (!rel.json || !rel.json.id) throw new Error('Backup release: ' + rel.status + ' ' + rel.text.slice(0, 120));
