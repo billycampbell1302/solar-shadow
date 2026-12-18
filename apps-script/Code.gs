@@ -3326,9 +3326,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '517';
-var BUILD_ID = 'f54c72f92d';
-var BUILD_TIME = '2026-12-18 10:46 UTC';
+var BUILD_NO = '518';
+var BUILD_ID = 'd21b1473a4';
+var BUILD_TIME = '2026-12-18 11:13 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -10965,6 +10965,7 @@ function gatewayPost_(b) {
     else { props.setProperty('GW_PENDING', JSON.stringify({ h: hash, at: now })); return { ok: false, e: 'Waiting: press Connect the gateway in Setup', code: localCode_(hash) }; }
   }
   if (hash !== want) return { ok: false, e: 'Not allowed' };
+  if (b.gw === 3) return gatewayQuick_(b, props, now);
   var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
   var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null;
   recs.forEach(function (rec) {
@@ -11038,6 +11039,21 @@ function localRecent_(now) {
   if (!PropertiesService.getScriptProperties().getProperty('GW_KEY_HASH')) return null;
   var lr = parseJson_(PropertiesService.getScriptProperties().getProperty('LOCAL_READING'), null);
   return lr && lr.m && lr.m.socPct !== null && now - msOf_(lr.time) <= LOCAL_FRESH_MS_ ? lr : null;
+}
+
+/**
+ * A quick live read (version 3, from 18 Dec 2026): {gw: 3, k, t, r: power registers} every 10 seconds, sent only to the Oracle server.
+ * It updates the live reading only (no minute row); the day's totals it doesn't carry stay as the last full read had them.
+ */
+function gatewayQuick_(b, props, now) {
+  var raw = b.r && typeof b.r === 'object' ? b.r : {}; if (!Object.keys(raw).length) return { ok: false, e: 'No registers' };
+  var t = Number(b.t) * 1000; if (!(t > now - 120e3 && t < now + 60e3)) t = now;
+  var prev = parseJson_(props.getProperty('LOCAL_READING'), null);
+  if (prev && msOf_(prev.time) >= t) return { ok: true, old: true };
+  var m = localDecode_(raw).m;
+  if (prev && prev.m) Object.keys(prev.m).forEach(function (k) { if (m[k] === null || m[k] === undefined) m[k] = prev.m[k]; });
+  props.setProperty('LOCAL_READING', JSON.stringify({ time: new Date(t).toISOString(), m: m, extra: prev ? prev.extra : null, n: Object.keys(raw).length, samples: prev ? prev.samples : null, quick: true }));
+  return { ok: true };
 }
 
 /** The newest local reading, if fresh and local live figures are switched on. Else null. */
@@ -11284,7 +11300,7 @@ function doPost(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
   if (b.srv) { var sv; try { sv = serverPost_(b); } catch (es) { sv = { ok: false, e: String(es.message).slice(0, 200) }; } return apiJson_(sv); }   // the Oracle server move (Server.gs)
-  if (b.gw === 1 || b.gw === 2) { var g; try { g = gatewayPost_(b); } catch (eg) { g = { ok: false, e: String(eg.message).slice(0, 200) }; } return apiJson_(g); }   // campbell-gateway's once-a-minute local reading (Local.gs)
+  if (b.gw === 1 || b.gw === 2 || b.gw === 3) { var g; try { g = gatewayPost_(b); } catch (eg) { g = { ok: false, e: String(eg.message).slice(0, 200) }; } return apiJson_(g); }   // campbell-gateway's once-a-minute local reading (Local.gs)
   return apiJson_(apiCall_(b.fn, b.args, b.o, b.nc === 1));
 }
 /** Script-tag route for browsers that block the normal request: GET ?api=1&fn=getX&a=<json args>&o=<owner key>&cb=<callback>. Read-only functions (get...) only. */

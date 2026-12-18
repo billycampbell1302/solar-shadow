@@ -25,7 +25,7 @@ const boot = `<script src="config.js"></script>
   if (k) st('vk', k); else k = st('vk');
   if (o) st('ok', o); else o = st('ok');
   window.__ACCESS__ = { owner: !!o, key: o ? '' : k };
-  window.__API__ = { url: (window.APP_CONFIG || {}).execUrl || '', owner: o };
+  window.__API__ = { url: (window.APP_CONFIG || {}).execUrl || '', live: (window.APP_CONFIG || {}).liveUrl || '', owner: o };
 })();
 </script>`;
 h = h.replace('<script>window.__ACCESS__ = <?!= access ?>;</script>', boot);

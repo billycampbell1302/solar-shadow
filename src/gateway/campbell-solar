@@ -3,9 +3,10 @@
 # which decodes them (src/Local.gs is the only decoder).
 # READ ONLY: it uses only mbpoll's read of input registers (-t3). Nothing here writes to the inverter.
 #
-# Runs as a service (/etc/init.d/campbell-solar). Each minute it takes a full read at :00 and quick power reads at :15, :30 and :45,
-# about 9 small reads a minute. The minute's record goes into a queue on the box, and the queue is sent to the app. If the internet
-# or the app is down, the queue keeps up to 2 days and is sent when they're back.
+# Runs as a service (/etc/init.d/campbell-solar). Each minute it takes a full read at :00 and quick power reads every 10 seconds
+# (about 13 small reads a minute). Each quick read goes straight to Dad's Oracle server for the app's live figures (LIVE_URL, from
+# 18 Dec 2026). The minute's record goes into a queue on the box and is sent to the app (URL), and also to the server while both run.
+# If the internet or the app is down, the queue keeps up to 2 days and is sent when they're back.
 #   campbell-solar        run (the service does this)
 #   campbell-solar -v     one full read and send now, showing the reply
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -31,14 +32,19 @@ full() {
     if [ -n "$P" ]; then F=$(join "$F" "$P"); else ERR="${ERR:+$ERR; }${B%:*} no answer"; fi
   done
 }
-# quick read: solar (33057/8), battery and house (33133-33150) and the grid meter (33263/4)
-quick() { join "$(join "$(rd 33057 2)" "$(rd 33133 18)")" "$(rd 33263 2)"; }
+# quick read: solar, battery and house (33057-33150, one read) and the grid meter (33263/4)
+quick() { join "$(rd 33057 94)" "$(rd 33263 2)"; }
+# send one quick read to the server for the live figures, in the background (never holds up the reads)
+live() { [ -n "${LIVE_URL:-}" ] && [ -n "$2" ] || return 0
+  ( printf '{"gw":3,"k":"%s","t":%s,"r":{%s}}' "$KEY" "$1" "$2" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o /dev/null "$LIVE_URL" ) >/dev/null 2>&1 & }
 
 send() {
   [ -s "$Q" ] || return 0
   mkdir /tmp/campbell-solar.send 2>/dev/null || return 0
   N=$(head -n "$SEND_MAX" "$Q" | wc -l)
   { printf '{"gw":2,"id":"%s","k":"%s","recs":[' "$(uci -q get system.@system[0].hostname)" "$KEY"; head -n "$N" "$Q" | awk 'NR > 1 { printf "," } { printf "%s", $0 }'; printf ']}'; } > /tmp/campbell-solar.post
+  # while the app and the server both run, the server gets a copy too (it doesn't decide what leaves the queue)
+  [ -n "${LIVE_URL:-}" ] && [ "${LIVE_URL:-}" != "$URL" ] && curl -s -m 30 -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.post -o /dev/null "$LIVE_URL"
   if curl -s -m 30 -L -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.post "$URL" -o /tmp/campbell-solar.reply \
      && grep -q '"ok":true' /tmp/campbell-solar.reply; then
     G=$(sed -n 's/.*"got":\([0-9]*\).*/\1/p' /tmp/campbell-solar.reply)
@@ -65,10 +71,10 @@ while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
 while true; do
   NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))
   sleep $((M - NOW))
-  full; S=""
-  for OFF in 15 30 45; do
+  full; S=""; live "$M" "$F"
+  for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
-    QS=$(quick); [ -n "$QS" ] && S="${S:+$S,}[$(date +%s),{$QS}]"
+    QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }
   done
   record "$M" "$F" "$S" "$ERR"
   send

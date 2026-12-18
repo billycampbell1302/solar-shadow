@@ -94,5 +94,10 @@ sheets.LocalMin = [['time'], row(N - 20 * 86400e3), row(N - 15 * 86400e3), row(N
 assert.strictEqual(ctx.localPrune_(N), 2); assert.strictEqual(sheets.LocalMin.length, 2);
 // the web app passes both gateway versions on (18 Dec: version 2 was refused as "Unknown call" because only version 1 was passed on)
 const web = fs.readFileSync(path.join(__dirname, '..', 'WebApp.gs'), 'utf8');
-assert(/b\.gw === 1 \|\| b\.gw === 2\) \{ var g; try \{ g = gatewayPost_\(b\)/.test(web), 'doPost passes gw 1 and gw 2 to gatewayPost_');
+assert(/b\.gw === 1 \|\| b\.gw === 2 \|\| b\.gw === 3\) \{ var g; try \{ g = gatewayPost_\(b\)/.test(web), 'doPost passes gateway versions 1, 2 and 3 to gatewayPost_');
+// quick live reads: update the live figure, keep the day's totals from the last full read, never go backwards
+props.LOCAL_READING = JSON.stringify({ time: new Date(Date.now() - 20e3).toISOString(), m: { socPct: 50, pvKw: 1, importTodayKwh: 9.9 } });
+res = ctx.gatewayPost_({ gw: 3, k: other, t: Math.floor(Date.now() / 1000), r: { 33057: 0, 33058: 2000, 33139: 51, 33135: 0, 33149: 0, 33150: 100 } });
+let LR = JSON.parse(props.LOCAL_READING); assert(res.ok && LR.m.pvKw === 2 && LR.m.socPct === 51 && LR.m.importTodayKwh === 9.9 && LR.quick, 'quick read applied, totals kept');
+res = ctx.gatewayPost_({ gw: 3, k: other, t: Math.floor(Date.now() / 1000) - 60, r: { 33139: 10 } }); assert(res.old && JSON.parse(props.LOCAL_READING).m.socPct === 51, 'older quick read ignored');
 console.log('local tests passed');

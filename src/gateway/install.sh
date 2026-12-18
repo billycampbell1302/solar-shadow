@@ -6,12 +6,14 @@ LOGGER=${LOGGER:-192.168.68.74}
 CONF=/etc/campbell-solar
 set -e
 mkdir -p "$CONF"
-URL=$(curl -sL "$BASE/config.js" | sed -n "s/.*execUrl: *'\([^']*\)'.*/\1/p")
+CFG=$(curl -sL "$BASE/config.js")
+URL=$(echo "$CFG" | sed -n "s/.*execUrl: *'\([^']*\)'.*/\1/p")
+LIVE_URL=$(echo "$CFG" | sed -n "s/.*liveUrl: *'\([^']*\)'.*/\1/p")
 [ -n "$URL" ] || { echo "Could not find the app's address"; exit 1; }
 curl -sLf -o /usr/bin/campbell-solar.new "$BASE/gateway/campbell-solar" && mv /usr/bin/campbell-solar.new /usr/bin/campbell-solar && chmod +x /usr/bin/campbell-solar
 [ -s "$CONF/key" ] || { cat /proc/sys/kernel/random/uuid; cat /proc/sys/kernel/random/uuid; date; } | sha256sum | cut -c1-48 > "$CONF/key"
 chmod 600 "$CONF/key"
-printf "LOGGER=%s\nURL='%s'\n" "$LOGGER" "$URL" > "$CONF/conf"
+printf "LOGGER=%s\nURL='%s'\nLIVE_URL='%s'\n" "$LOGGER" "$URL" "${LIVE_URL:+$LIVE_URL/}" > "$CONF/conf"
 
 # the service (it replaces the old once-a-minute cron job)
 cat > /etc/init.d/campbell-solar <<'EOS'
@@ -41,4 +43,4 @@ echo "Test read:"
 echo
 echo "Gateway code: $(printf '%s' "$(cat "$CONF/key")" | sha256sum | cut -c1-6 | tr a-f A-F)"
 sleep 1
-if pgrep -f /usr/bin/campbell-solar >/dev/null; then echo "Service running: reading every 15 seconds, sending every minute."; else echo "Service did not start."; fi
+if pgrep -f /usr/bin/campbell-solar >/dev/null; then echo "Service running: reading every 10 seconds${LIVE_URL:+, live to the server}, sending every minute."; else echo "Service did not start."; fi

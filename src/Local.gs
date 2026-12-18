@@ -91,6 +91,7 @@ function gatewayPost_(b) {
     else { props.setProperty('GW_PENDING', JSON.stringify({ h: hash, at: now })); return { ok: false, e: 'Waiting: press Connect the gateway in Setup', code: localCode_(hash) }; }
   }
   if (hash !== want) return { ok: false, e: 'Not allowed' };
+  if (b.gw === 3) return gatewayQuick_(b, props, now);
   var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
   var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null;
   recs.forEach(function (rec) {
@@ -164,6 +165,21 @@ function localRecent_(now) {
   if (!PropertiesService.getScriptProperties().getProperty('GW_KEY_HASH')) return null;
   var lr = parseJson_(PropertiesService.getScriptProperties().getProperty('LOCAL_READING'), null);
   return lr && lr.m && lr.m.socPct !== null && now - msOf_(lr.time) <= LOCAL_FRESH_MS_ ? lr : null;
+}
+
+/**
+ * A quick live read (version 3, from 18 Dec 2026): {gw: 3, k, t, r: power registers} every 10 seconds, sent only to the Oracle server.
+ * It updates the live reading only (no minute row); the day's totals it doesn't carry stay as the last full read had them.
+ */
+function gatewayQuick_(b, props, now) {
+  var raw = b.r && typeof b.r === 'object' ? b.r : {}; if (!Object.keys(raw).length) return { ok: false, e: 'No registers' };
+  var t = Number(b.t) * 1000; if (!(t > now - 120e3 && t < now + 60e3)) t = now;
+  var prev = parseJson_(props.getProperty('LOCAL_READING'), null);
+  if (prev && msOf_(prev.time) >= t) return { ok: true, old: true };
+  var m = localDecode_(raw).m;
+  if (prev && prev.m) Object.keys(prev.m).forEach(function (k) { if (m[k] === null || m[k] === undefined) m[k] = prev.m[k]; });
+  props.setProperty('LOCAL_READING', JSON.stringify({ time: new Date(t).toISOString(), m: m, extra: prev ? prev.extra : null, n: Object.keys(raw).length, samples: prev ? prev.samples : null, quick: true }));
+  return { ok: true };
 }
 
 /** The newest local reading, if fresh and local live figures are switched on. Else null. */

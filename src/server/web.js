@@ -34,12 +34,42 @@ function htmlDoc(o) {
   return /<head[^>]*>/i.test(o.body) ? o.body.replace(/<head[^>]*>/i, h => h + head) : '<!DOCTYPE html><html><head>' + head + '</head><body>' + o.body + '</body></html>';
 }
 
+// ------------------------------------------------------------------ live stream (from 18 Dec 2026)
+// The phone app opens /live once; every time the gateway's reading changes, the server sends the new live figures straight away.
+const clients = new Set();
+let lastSent = '', lastPing = Date.now();
+function liveCall(k, o) {
+  const r = run.exec('apiCall_', ['getLive', [k], o, true], { kind: 'live', timeoutMin: 1 });
+  if (!r.ok) return null;
+  try { return JSON.parse(r.out).body; } catch (e) { return null; }
+}
+function sse(res, obj, event) { try { res.write((event ? 'event: ' + event + '\n' : '') + 'data: ' + JSON.stringify(obj) + '\n\n'); } catch (e) { } }
+setInterval(() => {
+  if (!clients.size) return;
+  let stamp = ''; try { const lr = JSON.parse(host.propGet('LOCAL_READING') || 'null'); stamp = lr ? lr.time : ''; } catch (e) { }
+  if (stamp && stamp !== lastSent) {
+    lastSent = stamp;
+    const c0 = clients.values().next().value, out = liveCall(c0.k, c0.o);
+    if (out && out.ok) for (const c of clients) sse(c.res, out.r);
+  } else if (Date.now() - lastPing > 25e3) { lastPing = Date.now(); for (const c of clients) { try { c.res.write(': ping\n\n'); } catch (e) { } } }
+}, 2000);
+function live(req, res, u) {
+  const k = u.searchParams.get('k') || '', o = u.searchParams.get('o') || '';
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'Access-Control-Allow-Origin': '*', 'X-Accel-Buffering': 'no' });
+  const first = liveCall(k, o);
+  if (!first || !first.ok) { sse(res, { e: first ? first.e : 'Not available' }, 'denied'); return res.end(); }
+  res.write('retry: 5000\n\n'); sse(res, first.r);
+  const c = { res, k, o }; clients.add(c);
+  req.on('close', () => clients.delete(c));
+}
+
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') return send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' });
   if (u.pathname === '/health') return send(res, 200, 'application/json', JSON.stringify({ ok: true, mode: host.mode(), build: host.meta('build') || null, at: new Date().toISOString() }));
   const ready = host.mode() !== 'setup' && host.meta('app_ready') === '1';
   if (u.pathname === '/setup' || (!ready && req.method === 'GET')) return send(res, 200, 'text/html; charset=utf-8', setupPage());
+  if (u.pathname === '/live' && req.method === 'GET') return live(req, res, u);
   let body = '', size = 0;
   req.on('data', c => { size += c.length; if (size > 20e6) { req.destroy(); return; } body += c; });
   req.on('end', () => {

@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '3e4ad13604', u = new URL(location.href);
+    var id = '2a1e0f02ff', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -264,7 +264,7 @@
   if (k) st('vk', k); else k = st('vk');
   if (o) st('ok', o); else o = st('ok');
   window.__ACCESS__ = { owner: !!o, key: o ? '' : k };
-  window.__API__ = { url: (window.APP_CONFIG || {}).execUrl || '', owner: o };
+  window.__API__ = { url: (window.APP_CONFIG || {}).execUrl || '', live: (window.APP_CONFIG || {}).liveUrl || '', owner: o };
 })();
 </script>
 </head>
@@ -1382,7 +1382,24 @@
       if (screen === 'home') render(); stamp();
     }, function () { /* the 5-minute refresh carries on */ }, { fresh: true });
   }
-  setInterval(liveTick, 60e3);
+  /* 18 Dec 2026: Dad's Oracle server pushes each new reading from the gateway (every 10 s) the moment it arrives; the minute check stays as a fallback */
+  var liveAt = 0, es = null;
+  function applyLive(r) {
+    if (!r || !r.live || !S.dash) return;
+    var old = S.dash.live || {}; if (old.time && r.live.time && r.live.time < old.time) return;
+    S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP;
+    liveAt = Date.now(); if (screen === 'home') render(); stamp();
+  }
+  function liveStream() {
+    var api = window.__API__; if (!api || !api.live || !window.EventSource || window.__FIXTURE__ || es) return;
+    try {
+      es = new EventSource(api.live.replace(/\/$/, '') + '/live?k=' + encodeURIComponent(key() || '') + (api.owner ? '&o=' + encodeURIComponent(api.owner) : ''));
+      es.onmessage = function (ev) { try { applyLive(JSON.parse(ev.data)); } catch (e) { } };
+      es.addEventListener('denied', function () { try { es.close(); } catch (e) { } });
+    } catch (e) { es = null; }
+  }
+  liveStream();
+  setInterval(function () { if (Date.now() - liveAt > 90e3) liveTick(); }, 60e3);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - S.at > 120e3) boot(false); });
 })();
 </script>

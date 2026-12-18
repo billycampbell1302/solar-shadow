@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '4234d6baea', u = new URL(location.href);
+    var id = '1191b4d8be', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1026,7 +1026,7 @@
   if (k) st('vk', k); else k = st('vk');
   if (o) st('ok', o); else o = st('ok');
   window.__ACCESS__ = { owner: !!o, key: o ? '' : k };
-  window.__API__ = { url: (window.APP_CONFIG || {}).execUrl || '', owner: o };
+  window.__API__ = { url: (window.APP_CONFIG || {}).execUrl || '', live: (window.APP_CONFIG || {}).liveUrl || '', owner: o };
 })();
 </script>
 <nav class="botbar" id="botbar" aria-label="Main">
