@@ -1,17 +1,17 @@
 {
- "at": "2026-12-18T13:27:12.111Z",
+ "at": "2026-12-18T13:30:40.831Z",
  "mode": "watch",
- "build": "d849771 ",
+ "build": "c4ba1ad ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 45,
+ "uptimeMin": 0,
  "load": [
   0.07,
-  0.09,
+  0.1,
   0.09
  ],
- "memFreeMb": 11182,
+ "memFreeMb": 11238,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 21,
  "triggers": [
@@ -90,7 +90,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 734,
+   "n": 758,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 369
@@ -98,7 +98,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 46,
+   "n": 58,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 7
