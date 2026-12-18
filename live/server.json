@@ -1,25 +1,25 @@
 {
- "at": "2026-12-18T11:50:31.626Z",
+ "at": "2026-12-18T12:01:22.146Z",
  "mode": "watch",
- "build": "ca5e0af ",
+ "build": "656f601 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 30,
+ "uptimeMin": 0,
  "load": [
-  0.1,
-  0.13,
-  0.1
+  0.3,
+  0.17,
+  0.11
  ],
- "memFreeMb": 11140,
+ "memFreeMb": 11204,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 21,
  "triggers": [
   {
    "fn": "tick",
-   "next": "2026-12-18T11:56:25.030Z",
-   "last": "2026-12-18T11:46:25.030Z",
-   "ms": 13166,
+   "next": "2026-12-18T12:06:26.896Z",
+   "last": "2026-12-18T11:56:26.896Z",
+   "ms": 5753,
    "err": null
   },
   {
@@ -90,9 +90,9 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 131,
+   "n": 200,
    "bad": 0,
-   "avgMs": 8,
+   "avgMs": 9,
    "maxMs": 257
   },
   {
@@ -106,7 +106,7 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 12,
+   "n": 13,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 28
@@ -114,9 +114,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 4,
+   "n": 5,
    "bad": 0,
-   "avgMs": 6797,
+   "avgMs": 6588,
    "maxMs": 13166
   },
   {
@@ -157,14 +157,20 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json",
-   "n": 4,
-   "last": 1797594397372
+   "n": 5,
+   "last": 1797594992113
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
+   "n": 4,
+   "last": 1797594992649
+  },
+  {
+   "method": "PUT",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 3,
-   "last": 1797594398195
+   "last": 1797594655055
   },
   {
    "method": "POST",
@@ -177,12 +183,6 @@
    "url": "https://apigw.tuyaeu.com/v1.1/m/thing/60202510e868e7c64699/commands",
    "n": 2,
    "last": 1797594385183
-  },
-  {
-   "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 2,
-   "last": 1797594051479
   },
   {
    "method": "PUT",
@@ -210,30 +210,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T11:46:25.184Z",
+  "2026-12-18T11:56:26.902Z",
   63,
-  0.956,
-  0.956,
-  0.84,
+  0.985,
+  0.985,
+  0.64,
   0,
-  0,
-  1.2,
+  0.281,
+  1.4,
   21.6,
   0,
-  14.8,
+  15,
   11.2,
   4.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T11:46:25.184Z",
+  "time": "2026-12-18T11:56:26.902Z",
   "soc": 63
  },
  "appLog": [
-  [
-   "2026-12-18T04:42:04.136Z",
-   "INFO",
-   "Gateway filled 1 missing readings (2026-12-18)"
-  ],
   [
    "2026-12-18T05:42:11.726Z",
    "INFO",
@@ -353,6 +348,18 @@
    "2026-12-18T11:46:37.822Z",
    "WARN",
    "Washer: Candy login did not reach the token step"
+  ],
+  [
+   "2026-12-18T11:56:32.113Z",
+   "WARN",
+   "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
   ]
- ]
+ ],
+ "liveSince": null,
+ "backup": {
+  "day": "2026-12-18",
+  "mb": 1.8,
+  "at": "2026-12-18T12:01:21.868Z"
+ },
+ "backupError": null
 }
