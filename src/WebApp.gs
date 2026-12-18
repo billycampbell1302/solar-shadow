@@ -82,6 +82,7 @@ function apiTimes_() { try { return parseJson_(CacheService.getScriptCache().get
 function doPost(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
+  if (b.srv) { var sv; try { sv = serverPost_(b); } catch (es) { sv = { ok: false, e: String(es.message).slice(0, 200) }; } return apiJson_(sv); }   // the Oracle server move (Server.gs)
   if (b.gw === 1 || b.gw === 2) { var g; try { g = gatewayPost_(b); } catch (eg) { g = { ok: false, e: String(eg.message).slice(0, 200) }; } return apiJson_(g); }   // campbell-gateway's once-a-minute local reading (Local.gs)
   return apiJson_(apiCall_(b.fn, b.args, b.o, b.nc === 1));
 }

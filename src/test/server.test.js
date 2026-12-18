@@ -1,0 +1,49 @@
+// Tests the Oracle server runtime (src/server): Apps Script services rebuilt on SQLite, run against the real app code.
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
+process.env.CS_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-test-'));
+process.env.CS_APP = path.join(__dirname, '..', 'paste');
+if (!fs.existsSync(path.join(process.env.CS_APP, 'Code.gs'))) require('child_process').execFileSync('node', [path.join(__dirname, '..', 'make_bundle.js')]);
+const host = require('../server/host'), run = require('../server/run');
+host.open(); host.meta('mode', 'watch');
+function val(fn, args) { const r = run.exec(fn, args || []); assert(r.ok, fn + ': ' + r.error); return JSON.parse(r.out).body; }
+fs.writeFileSync(path.join(process.env.CS_DATA, 't.gs'), '');
+
+// dates: London time, both sides of the clock change
+const t1 = Date.UTC(2026, 6, 1, 11, 5, 9), t2 = Date.UTC(2026, 11, 18, 23, 30, 0);
+const code = `function __t(){ return [
+  Utilities.formatDate(new Date(${t1}), 'Europe/London', "yyyy-MM-dd'T'HH:mm:ss"), Utilities.formatDate(new Date(${t2}), 'Europe/London', 'yyyy-MM-dd HH:mm u EEE MMM'),
+  Utilities.formatDate(new Date(${t1}), 'GMT', 'H:m'), Utilities.parseDate('2026-07-01T12:05', 'Europe/London', "yyyy-MM-dd'T'HH:mm").getTime(),
+  Utilities.parseDate('2026-12-18 23:30:00', 'Europe/London', 'yyyy-MM-dd HH:mm:ss').getTime(),
+  Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, 'abc')), Utilities.base64Encode(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, 'msg', 'key')),
+  Utilities.base64Decode(Utilities.base64Encode('héllo')).length, Utilities.newBlob('héllo').getDataAsString() ]; }`;
+fs.appendFileSync(path.join(process.env.CS_APP, 'Code.gs'), '');   // (the test function is added through a scratch copy below)
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-app-'));
+['App.html', 'Index.html'].forEach(f => fs.copyFileSync(path.join(process.env.CS_APP, f), path.join(scratch, f)));
+fs.writeFileSync(path.join(scratch, 'Code.gs'), fs.readFileSync(path.join(process.env.CS_APP, 'Code.gs'), 'utf8') + '\n' + code + `
+function __sheets(){ var sh = sheet_('T'); sh.appendRow(['2026-12-18', '12', 'x', new Date(${t2}), '07:30', 'TRUE']); sh.getRange(2, 1, 1, 2).setValues([['2026-01-01', 5]]);
+  sh.getRange(3, 1).setNumberFormat('@').setValue('2026-02-02'); var v = sh.getRange(1, 1, 3, 6).getValues();
+  sh.deleteRows(1, 1); return [v[0][0] instanceof Date, v[0][0].getTime(), v[0][1], v[0][3].getTime(), v[0][5], v[1][0] instanceof Date, v[2][0], sh.getLastRow(), sh.getLastColumn()]; }`);
+process.env.CS_APP = scratch;
+delete require.cache[require.resolve('../server/run')]; delete require.cache[require.resolve('../server/host')];
+const run2 = require('../server/run'); function val2(fn) { const r = run2.exec(fn, []); assert(r.ok, fn + ': ' + r.error); return JSON.parse(r.out).body; }
+const d = val2('__t');
+assert.strictEqual(d[0], '2026-07-01T12:05:09', 'summer time'); assert.strictEqual(d[1], '2026-12-18 23:30 5 Fri Dec', 'winter, ISO day number');
+assert.strictEqual(d[2], '11:5'); assert.strictEqual(d[3], Date.UTC(2026, 6, 1, 11, 5)); assert.strictEqual(d[4], t2);
+assert.strictEqual(d[5], 'kAFQmDzST7DWlj99KOF/cg==', 'MD5'); assert.strictEqual(d[6], 'ECkAtyt78QMe7Ha0gEtmBSN2iWs=', 'HMAC-SHA1 (Solis signing)');
+assert.strictEqual(d[7], 6, 'UTF-8 bytes'); assert.strictEqual(d[8], 'héllo');
+const s = val2('__sheets');
+assert.deepStrictEqual(s.slice(0, 5), [true, Date.UTC(2026, 11, 18), 12, t2, true], 'Sheets-style typing: date text becomes a London-midnight date, number text a number, TRUE a boolean');
+assert.strictEqual(s[5], true); assert.strictEqual(s[6], '2026-02-02', 'plain-text format keeps text'); assert.strictEqual(s[7], 2, 'deleteRows shifts rows up'); assert.strictEqual(s[8], 2, 'last column after the wide row was deleted');
+
+// the real app: sheets, triggers, web call
+val2('setup');
+assert(host.q("SELECT 1 FROM sheets WHERE name='Readings'").get(), 'setup made the sheets');
+val2('installTriggers');
+assert(host.q("SELECT COUNT(*) n FROM triggers").get().n >= 9, 'installTriggers made the schedule');
+const g = JSON.parse(run2.exec('doGet', [{ parameter: { api: '1' } }]).out); assert.strictEqual(JSON.parse(g.body).ping, true, 'web ping');
+// watch-only mode refuses outside changes
+assert(host.watchBlocks('PUT', 'https://api.github.com/repos/a/b/contents/x'), 'GitHub writes blocked'); assert(!host.watchBlocks('GET', 'https://api.github.com/repos/a/b/contents/x'));
+assert(host.watchBlocks('POST', 'https://openapi.tuyaeu.com/v1.0/devices/x/commands'), 'heater commands blocked'); assert(host.watchBlocks('GET', 'https://api.solcast.com.au/x'), 'Solcast blocked');
+assert(!host.watchBlocks('POST', 'https://www.soliscloud.com:13333/v1/api/inverterDetail'), 'Solis reads allowed');
+assert(host.watchBlocks('GET', 'https://s18.myenergi.net/cgi-zappi-mode-Z123-1-0-0-0000'), 'zappi commands blocked');
+console.log('server runtime tests passed');

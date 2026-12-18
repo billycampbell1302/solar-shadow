@@ -89,6 +89,8 @@ var SETTINGS = [
 var SETUP_ACTIONS = {
   plugPresenceLink: { label: 'Show the Alexa presence link', help: 'The link to paste into URL Switch, so the summerhouse door (via an Alexa routine) tells the app someone came in. Keep it private.' },
   gatewayConnect: { label: 'Connect the gateway', help: 'Accepts campbell-gateway\'s key (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the gateway. Reads only.' },
+  serverConnect: { label: 'Connect the server', help: 'Accepts Dad\'s new Oracle server (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the server\'s own page. The server then copies the app\'s data.' },
+  serverStatus: { label: 'Server status', help: 'Whether Dad\'s Oracle server is waiting, connected or not seen yet. Reads only.' },
   gatewayStatus: { label: 'Gateway status', help: 'What campbell-gateway last read from the inverter. Reads only.' },
   testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
   tick:        { label: 'Take a reading now', help: 'One read of the inverter, then a plan. Reads only.' },
@@ -184,6 +186,8 @@ function runSetupAction(name) {
     else if (name === 'solisFields') { var rf = readSolis_().raw, ks = Object.keys(rf).filter(function (k) { return /energy|today|load|batt|power|psum|grid|pac/i.test(k) && !/Str$/.test(k) && rf[k] !== '' && rf[k] !== null; }).sort(); res = ks.map(function (k) { return k + '=' + rf[k]; }).join(', ').slice(0, 1800); }
     else if (name === 'gatewayConnect') res = gatewayConnect_();
     else if (name === 'gatewayStatus') res = gatewayStatus_();
+    else if (name === 'serverStatus') res = serverStatus_();
+    else if (name === 'serverConnect') res = serverConnect_();
     else if (name === 'scoreToday') { scoreToday(); res = 'Scoreboard refreshed.'; }
     else if (name === 'checkRates') { checkRates(); var rc = parseJson_(PropertiesService.getScriptProperties().getProperty('RATES_CHECK'), null); res = rc ? rc.text : 'Checked.'; }
     else if (name === 'solcastFetch') res = solcastFetch();
