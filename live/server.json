@@ -1,60 +1,53 @@
 {
- "at": "2026-12-18T21:01:44.893Z",
+ "at": "2026-12-18T21:16:46.610Z",
  "mode": "watch",
- "build": "c73c173 ",
+ "build": "43eb6c4 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 451,
+ "uptimeMin": 466,
  "load": [
-  0.05,
-  0.08,
-  0.08
+  0.09,
+  0.11,
+  0.09
  ],
- "memFreeMb": 11112,
+ "memFreeMb": 11083,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-18T21:03:05.447Z",
-   "last": "2026-12-18T20:03:05.447Z",
-   "ms": 425,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-18T21:04:26.812Z",
-   "last": "2026-12-18T20:54:26.812Z",
-   "ms": 2632,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-18T21:04:33.241Z",
-   "last": "2026-12-18T20:59:33.241Z",
-   "ms": 1349,
+   "next": "2026-12-18T21:19:40.211Z",
+   "last": "2026-12-18T21:14:40.211Z",
+   "ms": 1076,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-18T21:04:44.600Z",
-   "last": "2026-12-18T20:59:44.600Z",
+   "next": "2026-12-18T21:19:46.294Z",
+   "last": "2026-12-18T21:14:46.294Z",
    "ms": 9,
    "err": null
   },
   {
-   "fn": "solcastFetch",
-   "next": "2026-12-18T21:05:00.000Z",
-   "last": null,
-   "ms": null,
+   "fn": "tick",
+   "next": "2026-12-18T21:24:29.301Z",
+   "last": "2026-12-18T21:14:29.301Z",
+   "ms": 899,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-18T21:12:33.511Z",
-   "last": "2026-12-18T20:42:33.511Z",
-   "ms": 16748,
+   "next": "2026-12-18T21:42:35.652Z",
+   "last": "2026-12-18T21:12:35.652Z",
+   "ms": 617,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-18T22:03:06.664Z",
+   "last": "2026-12-18T21:03:06.664Z",
+   "ms": 480,
    "err": null
   },
   {
@@ -93,6 +86,13 @@
    "err": "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-19T21:05:00.000Z",
+   "last": "2026-12-18T21:05:00.764Z",
+   "ms": 8,
+   "err": "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2026-12-20T03:00:00.000Z",
    "last": null,
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 3850,
+   "n": 3955,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 407
@@ -120,25 +120,25 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 89,
+   "n": 92,
    "bad": 0,
-   "avgMs": 1147,
+   "avgMs": 1148,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 89,
+   "n": 92,
    "bad": 0,
-   "avgMs": 23,
+   "avgMs": 30,
    "maxMs": 675
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 58,
+   "n": 60,
    "bad": 0,
-   "avgMs": 6364,
+   "avgMs": 6262,
    "maxMs": 53840
   },
   {
@@ -152,26 +152,34 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 19,
+   "n": 20,
    "bad": 0,
-   "avgMs": 15824,
+   "avgMs": 15064,
    "maxMs": 56995
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 10,
+   "n": 11,
    "bad": 0,
-   "avgMs": 488,
+   "avgMs": 487,
    "maxMs": 893
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 5,
+   "n": 6,
    "bad": 0,
-   "avgMs": 4014,
+   "avgMs": 4032,
    "maxMs": 4820
+  },
+  {
+   "kind": "trigger",
+   "fn": "solcastFetch",
+   "n": 2,
+   "bad": 2,
+   "avgMs": 10,
+   "maxMs": 12
   },
   {
    "kind": "command",
@@ -188,17 +196,14 @@
    "bad": 0,
    "avgMs": 30,
    "maxMs": 30
-  },
-  {
-   "kind": "trigger",
-   "fn": "solcastFetch",
-   "n": 1,
-   "bad": 1,
-   "avgMs": 12,
-   "maxMs": 12
   }
  ],
  "failuresLastDay": [
+  [
+   "2026-12-18T21:05:00.764Z",
+   "solcastFetch",
+   "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
+  ],
   [
    "2026-12-18T15:05:02.182Z",
    "solcastFetch",
@@ -209,14 +214,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 57,
-   "last": 1797627269443
+   "n": 59,
+   "last": 1797628470199
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 54,
-   "last": 1797627472436
+   "n": 55,
+   "last": 1797628131643
   },
   {
    "method": "PUT",
@@ -227,8 +232,8 @@
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 19,
-   "last": 1797626067406
+   "n": 20,
+   "last": 1797627872722
   },
   {
    "method": "PUT",
@@ -255,16 +260,16 @@
    "last": 1797626361557
   },
   {
+   "method": "GET",
+   "url": "https://api.solcast.com.au/rooftop_sites/ddfb-dea8-3a69-983b/forecasts?format=json&hours=48",
+   "n": 2,
+   "last": 1797627900771
+  },
+  {
    "method": "POST",
    "url": "https://account.candy-home.com/CandyApp/login",
    "n": 2,
    "last": 1797594397821
-  },
-  {
-   "method": "GET",
-   "url": "https://api.solcast.com.au/rooftop_sites/ddfb-dea8-3a69-983b/forecasts?format=json&hours=48",
-   "n": 1,
-   "last": 1797606302191
   },
   {
    "method": "POST",
@@ -280,35 +285,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T20:54:26.817Z",
-  15,
+  "2026-12-18T21:14:29.306Z",
+  12,
   0,
   0,
-  2.484,
-  0.102,
-  -2.585,
+  0.87,
+  0.945,
+  0,
   2.9,
-  22,
+  22.1,
   0.1,
-  23.2,
+  24,
   11.2,
-  11.3
+  12
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T20:54:26.817Z",
-  "soc": 15
+  "time": "2026-12-18T21:14:29.306Z",
+  "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-18T18:13:46.107Z",
-   "WARN",
-   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-18T18:23:48.342Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-18T18:33:53.767Z",
    "WARN",
@@ -423,6 +418,16 @@
    "2026-12-18T20:44:26.817Z",
    "WARN",
    "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-18T21:04:32.722Z",
+   "WARN",
+   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-18T21:04:33.184Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
