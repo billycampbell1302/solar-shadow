@@ -1,46 +1,46 @@
 {
- "at": "2026-12-18T19:46:30.884Z",
+ "at": "2026-12-18T20:01:33.920Z",
  "mode": "watch",
- "build": "7ec9c0d ",
+ "build": "adfe189 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 376,
+ "uptimeMin": 391,
  "load": [
-  0.05,
-  0.12,
-  0.1
+  0.06,
+  0.09,
+  0.09
  ],
- "memFreeMb": 11102,
+ "memFreeMb": 11123,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-18T19:48:57.876Z",
-   "last": "2026-12-18T19:43:57.876Z",
-   "ms": 1117,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-18T19:49:03.998Z",
-   "last": "2026-12-18T19:44:03.998Z",
-   "ms": 8,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-18T19:54:14.013Z",
-   "last": "2026-12-18T19:44:14.013Z",
-   "ms": 1516,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-18T20:03:05.072Z",
    "last": "2026-12-18T19:03:05.072Z",
    "ms": 378,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-18T20:04:07.578Z",
+   "last": "2026-12-18T19:59:07.578Z",
+   "ms": 1068,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-18T20:04:13.651Z",
+   "last": "2026-12-18T19:59:13.651Z",
+   "ms": 8,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-18T20:04:16.407Z",
+   "last": "2026-12-18T19:54:16.407Z",
+   "ms": 2963,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 3337,
+   "n": 3436,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 407
@@ -120,25 +120,25 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 74,
+   "n": 77,
    "bad": 0,
-   "avgMs": 1060,
+   "avgMs": 1064,
    "maxMs": 1658
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 74,
+   "n": 77,
    "bad": 0,
-   "avgMs": 26,
+   "avgMs": 25,
    "maxMs": 675
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 51,
+   "n": 52,
    "bad": 0,
-   "avgMs": 6823,
+   "avgMs": 6749,
    "maxMs": 53840
   },
   {
@@ -209,14 +209,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 50,
-   "last": 1797623055528
+   "n": 51,
+   "last": 1797623659369
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 47,
-   "last": 1797622971999
+   "n": 48,
+   "last": 1797623631881
   },
   {
    "method": "PUT",
@@ -280,35 +280,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T19:44:14.019Z",
-  23,
+  "2026-12-18T19:54:16.412Z",
+  22,
   0,
   0,
-  0.702,
-  0.103,
-  -0.642,
+  0.66,
+  0.122,
+  -0.595,
   2.9,
   21.9,
   0.1,
-  22.1,
+  22.2,
   11.2,
-  10.2
+  10.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T19:44:14.019Z",
-  "soc": 23
+  "time": "2026-12-18T19:54:16.412Z",
+  "soc": 22
  },
  "appLog": [
-  [
-   "2026-12-18T17:13:36.575Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-18T17:23:38.746Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
   [
    "2026-12-18T17:23:39.409Z",
    "WARN",
@@ -423,6 +413,16 @@
    "2026-12-18T19:44:14.954Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-18T19:54:18.241Z",
+   "WARN",
+   "Engine check: The engine's nightly learning run did not succeed last night."
+  ],
+  [
+   "2026-12-18T19:54:18.403Z",
+   "WARN",
+   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
