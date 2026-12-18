@@ -1,1 +1,1 @@
-{"id":"c1-check-live","do":"shell","cmd":"cd /opt/campbell-solar && cat repo/.git/HEAD >/dev/null; git -C repo log --oneline -1; grep -c 'function live(' runtime/web.js; systemctl is-active campbell-web campbell-jobs; curl -s -m 5 http://127.0.0.1:8081/health; echo; curl -s -m 5 -N 'http://127.0.0.1:8081/live?k=x' | head -c 300"}
+{"id":"c2-live-check","do":"sql","sql":"SELECT k, substr(v,1,260) v FROM props WHERE k IN ('LOCAL_READING','LOCAL_LAST_T','LOCAL_ERR')"}
