@@ -42,9 +42,19 @@ async function copyAll() {
   const list = await apps({ srv: 'export', what: 'list' }, 120e3);
   if (!list.ok) throw new Error('List failed: ' + (list.e || ''));
   const db = host.open();
+  // 18 Dec 2026: what the server makes itself is kept, not replaced by Google's copy: the gateway's minutes (Google keeps only 14 days of them),
+  // the phones signed up for notifications and Helm's 5-minute record, and the settings that go with them.
+  const KEEP_SHEETS = ['LocalMin', 'GatewayNet', 'PushSubs', 'HelmVsInverter'], KEEP_PROPS = ['NOTIFY_STATE', 'HELM_REPLAN', 'LOCAL_READING', 'LOCAL_LAST_T', 'LOCAL_NET', 'LOCAL_SETTINGS'];
+  const kept = {}; for (const n of KEEP_SHEETS) { const rows = db.prepare('SELECT r, v FROM cells WHERE sheet=? ORDER BY r').all(n); if (rows.length > 1) kept[n] = rows; }
+  const keptProps = {}; for (const k of KEEP_PROPS) { const v = host.propGet(k); if (v !== null && v !== undefined) keptProps[k] = v; }
   db.exec('DELETE FROM sheets; DELETE FROM cells; DELETE FROM textfmt;');
   let id = 0, rowsDone = 0;
+  for (const [n, rows] of Object.entries(kept)) {
+    db.prepare('INSERT INTO sheets(name,id,created) VALUES(?,?,?)').run(n, ++id, Date.now());
+    host.tx(() => { const ins = db.prepare('INSERT INTO cells(sheet,r,v) VALUES(?,?,?)'); rows.forEach(x => ins.run(n, x.r, x.v)); });
+  }
   for (const s of list.sheets) {
+    if (kept[s.name]) continue;
     db.prepare('INSERT INTO sheets(name,id,created) VALUES(?,?,?)').run(s.name, ++id, Date.now());
     const per = Math.max(100, Math.min(5000, Math.floor(1.5e6 / Math.max(1, s.bytesPerRow || (s.cols * 30)))));
     for (let from = 1; from <= s.rows; from += per) {
@@ -59,6 +69,8 @@ async function copyAll() {
   const p = await apps({ srv: 'export', what: 'props' }, 120e3);
   if (!p.ok) throw new Error('Settings copy failed: ' + (p.e || ''));
   host.tx(() => { db.exec('DELETE FROM props'); const ins = db.prepare('INSERT INTO props(k,v) VALUES(?,?)'); for (const [k, v] of Object.entries(p.props)) ins.run(k, String(v)); });
+  if (Object.keys(kept).length) for (const [k, v] of Object.entries(keptProps)) host.propSet(k, v);   // with the server's own minutes, its own pointers to them
+  else for (const k of ['NOTIFY_STATE', 'HELM_REPLAN']) if (keptProps[k] !== undefined) host.propSet(k, keptProps[k]);
   if (p.ownerEmail) host.meta('owner_email', p.ownerEmail);
   host.propSet('SRV_SELF_KEY', key()); host.propSet('SRV_APPS_URL', await appsUrl());   // the Settings buttons on this server forward to Apps Script
   host.meta('copied_at', new Date().toISOString()); host.meta('copied_rows', rowsDone);

@@ -40,6 +40,11 @@ val2('setup');
 assert(host.q("SELECT 1 FROM sheets WHERE name='Readings'").get(), 'setup made the sheets');
 val2('installTriggers');
 assert(host.q("SELECT COUNT(*) n FROM triggers").get().n >= 9, 'installTriggers made the schedule');
+assert(host.q("SELECT 1 FROM triggers WHERE fn='helmReplan'").get() && host.q("SELECT 1 FROM triggers WHERE fn='notifyTick'").get(), 'server-only: Helm every 5 minutes and notifications');
+// Helm's 5-minute re-plan runs on the real code from a gateway reading, and writes nothing outside (watch mode would record it)
+host.propSet('GW_KEY_HASH', 'x'); host.propSet('LOCAL_READING', JSON.stringify({ time: new Date().toISOString(), m: { socPct: 55, pvKw: 0.2, loadKw: 0.6, gridKw: 0.1, battKw: -0.3 } }));
+{ const nb = host.q('SELECT COUNT(*) n FROM blocked').get().n, r = run2.exec('helmReplan', []); assert(r.ok, 'helmReplan: ' + r.error); const nb2 = host.q('SELECT COUNT(*) n FROM blocked').get().n; assert.strictEqual(nb2, nb, 'helmReplan tried nothing outside'); }
+{ const r = run2.exec('notifyTick', []); assert(r.ok, 'notifyTick: ' + r.error); }
 const g = JSON.parse(run2.exec('doGet', [{ parameter: { api: '1' } }]).out); assert.strictEqual(JSON.parse(g.body).ping, true, 'web ping');
 // watch-only mode refuses outside changes
 assert(host.watchBlocks('PUT', 'https://api.github.com/repos/a/b/contents/x'), 'GitHub writes blocked'); assert(!host.watchBlocks('GET', 'https://api.github.com/repos/a/b/contents/x'));

@@ -127,7 +127,7 @@ function gatewayPost_(b) {
   if (hash !== want) return { ok: false, e: 'Not allowed' };
   if (b.gw === 3) return gatewayQuick_(b, props, now);
   var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
-  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null;
+  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null, plugsLatest = null, plugRows = [], ipNames = localPlugIps_();
   recs.forEach(function (rec) {
     var mn = localMinute_(rec);
     if (!mn) { err = { at: now, e: String((rec && rec.err) || 'no registers').slice(0, 200) }; return; }
@@ -137,10 +137,13 @@ function gatewayPost_(b) {
     // 18 Dec 2026: the gateway's broadband / logger / Wi-Fi check each minute, and the inverter's own settings every 10 minutes
     if (rec.net && typeof rec.net === 'object' && Object.keys(rec.net).length) { netRows.push([new Date(mn.t), localNum_(rec.net.i), localNum_(rec.net.l), localNum_(rec.net.s)]); netLatest = { time: new Date(mn.t).toISOString(), inetMs: localNum_(rec.net.i), loggerMs: localNum_(rec.net.l), signal: localNum_(rec.net.s) }; }
     if (rec.h && typeof rec.h === 'object' && Object.keys(rec.h).length) settingsLatest = { time: new Date(mn.t).toISOString(), s: localSettings_(rec.h), raw: rec.h };
+    if (rec.p && typeof rec.p === 'object' && Object.keys(rec.p).length) { var pl = localPlugs_(rec.p, ipNames); plugsLatest = { time: new Date(mn.t).toISOString(), plugs: pl }; pl.forEach(function (x) { if (!x.e) plugRows.push([new Date(mn.t), x.name, x.on === null ? '' : (x.on ? 1 : 0), x.w === null ? '' : x.w, x.wh === null ? '' : x.wh]); }); }
   });
   if (netRows.length) { var nsh = sheet_('GatewayNet'); if (nsh.getLastRow() < 1) nsh.appendRow(['time', 'internet_ms', 'logger_ms', 'wifi_dbm']); nsh.getRange(nsh.getLastRow() + 1, 1, netRows.length, 4).setValues(netRows); }
   if (netLatest) props.setProperty('LOCAL_NET', JSON.stringify(netLatest));
   if (settingsLatest) props.setProperty('LOCAL_SETTINGS', JSON.stringify(settingsLatest));
+  if (plugsLatest) props.setProperty('LOCAL_PLUGS', JSON.stringify(plugsLatest));
+  if (plugRows.length && onServer_()) { var psh = sheet_('LocalPlugMin'); if (psh.getLastRow() < 1) psh.appendRow(['time', 'plug', 'on', 'watts', 'today_wh']); psh.getRange(psh.getLastRow() + 1, 1, plugRows.length, 5).setValues(plugRows); }   // every minute: the server only
   if (rows.length) {
     var sh = sheet_('LocalMin'); if (sh.getLastRow() < 1) sh.appendRow(READINGS_HEAD);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows);
@@ -156,7 +159,35 @@ function gatewayPost_(b) {
       catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
     }
   }
-  return { ok: true, got: recs.length, stored: rows.length, soc: latest ? latest.m.socPct : null };
+  // the plugs to read and the plugs' login hash (data for the gateway's read-only plug reads; the password itself is never sent)
+  var out = { ok: true, got: recs.length, stored: rows.length, soc: latest ? latest.m.socPct : null }, ips = Object.keys(ipNames), th = localTapoHash_();
+  if (ips.length) out.plugs = ips.join(' ');
+  if (th) out.tp = th;
+  return out;
+}
+
+/** PLUG_IPS ("Name=192.168.68.57, ...") -> {ip: name}. */
+function localPlugIps_() {
+  var out = {};
+  String(prop_('PLUG_IPS', '') || '').split(',').forEach(function (x) { var m = String(x).trim().match(/^(.{1,40}?)\s*=\s*(\d{1,3}(?:\.\d{1,3}){3})$/); if (m) out[m[2]] = m[1].trim(); });
+  return out;
+}
+/** The Tapo plugs' local login (KLAP v2): sha256(sha1(email) + sha1(password)) in hex, or null without a login in Settings. */
+function localTapoHash_() {
+  var e = String(prop_('TAPO_LOCAL_EMAIL', '') || '').trim(), pw = String(prop_('TAPO_LOCAL_PASSWORD', '') || '');
+  if (!e || !pw) return null;
+  var D = Utilities.DigestAlgorithm, a = Utilities.computeDigest(D.SHA_1, e, Utilities.Charset.UTF_8), b = Utilities.computeDigest(D.SHA_1, pw, Utilities.Charset.UTF_8);
+  var h = Utilities.computeDigest(D.SHA_256, a.concat(b)), s = '';
+  for (var i = 0; i < h.length; i++) s += ((h[i] & 255) + 256).toString(16).slice(1);
+  return s;
+}
+/** Pure: the gateway's plug reads {ip: {on, mw, wh} or {e}} -> [{name, ip, on, w, wh, e}] (w in watts). */
+function localPlugs_(p, ipNames) {
+  return Object.keys(p).map(function (ip) {
+    var x = p[ip] || {}, num = function (v) { return v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v); };
+    return { name: (ipNames || {})[ip] || ip, ip: ip, on: x.on === true || x.on === 'true' ? true : x.on === false || x.on === 'false' ? false : null,
+      w: num(x.mw) === null ? null : Math.round(num(x.mw) / 100) / 10, wh: num(x.wh), e: x.e ? String(x.e).slice(0, 60) : null };
+  });
 }
 
 /**
@@ -257,6 +288,9 @@ function gatewayStatus_() {
   if (ns) s += 'Last 24 h: broadband down ' + ns.internetDownMin + ' min, logger not answering ' + ns.loggerDownMin + ' min' + (ns.loggerDownNowMin ? ' (now, for ' + ns.loggerDownNowMin + ' min)' : '') + (ns.wifiDbm !== null ? ', gateway Wi-Fi ' + ns.wifiDbm + ' dBm' : '') + '. ';
   var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null);
   if (st && st.s) s += 'Inverter set to: reserve ' + st.s.reserveSoc + '%, charge up to ' + st.s.maxChargeSoc + '%' + (st.s.modeBits ? ', ' + [st.s.modeBits.selfUse ? 'self-use' : '', st.s.modeBits.timed ? 'timed charging' : '', st.s.modeBits.gridCharge ? 'grid charging allowed' : '', st.s.modeBits.feedInFirst ? 'feed-in first' : ''].filter(function (x) { return x; }).join(', ') : '') + (st.s.slots.length ? '; slots ' + st.s.slots.map(function (x) { return (x.charge ? 'charge ' + x.charge : '') + (x.charge && x.discharge ? ', ' : '') + (x.discharge ? 'discharge ' + x.discharge : ''); }).join('; ') : '') + ' (read ' + Math.round((now - msOf_(st.time)) / 60000) + ' min ago). ';
+  var lp = parseJson_(props.getProperty('LOCAL_PLUGS'), null);
+  if (lp && lp.plugs) s += 'Plugs read at home (' + Math.round((now - msOf_(lp.time)) / 60000) + ' min ago): ' + lp.plugs.map(function (x) { return x.name + ' ' + (x.e ? '(' + x.e + ')' : (x.on ? 'on' : 'off') + (x.w !== null ? ', ' + x.w + ' W' : '') + (x.wh !== null ? ', ' + (x.wh / 1000).toFixed(2) + ' kWh today' : '')); }).join('; ') + '. ';
+  else s += Object.keys(localPlugIps_()).length ? (localTapoHash_() ? 'Plugs: waiting for the gateway\'s first read (it needs the latest install). ' : 'Plugs: add the Tapo app email and password in Settings → Tapo plugs to read them at home. ') : '';
   var se = props.getProperty('LOCAL_SHARE_ERR'); if (se) s += 'Comparison copy failed: ' + se + '. ';
   s += 'Live figures from the gateway: ' + (prop_('LOCAL_LIVE') === 'true' ? 'on.' : 'off (SolisCloud is used).');
   return s;
@@ -269,4 +303,39 @@ function liveLast_(now, cloud) {
   if (!l) { if (c) c.src = 'solis'; return c; }
   if (c && c.m) Object.keys(c.m).forEach(function (k) { if ((l.m[k] === null || l.m[k] === undefined) && c.m[k] !== undefined) l.m[k] = c.m[k]; });
   l.src = 'gateway'; return l;
+}
+
+/**
+ * Minute by minute for one day, from the gateway's own readings (LocalMin): solar, house, grid (+ buying, − selling; the car is outside the
+ * inverter's meter, so not in it), battery (+ charging) and battery %. Apps Script keeps 14 days of these; the server keeps them all.
+ * Pure part: rows [time, soc, pv, ac, load, grid, batt, ...] -> arrays of 1440 (null where there is no reading).
+ */
+function localMinutesPack_(rows, startMs, mins) {
+  var n = mins || 1440, out = { startMs: startMs, pv: [], load: [], grid: [], batt: [], soc: [], have: 0 }, i;
+  for (i = 0; i < n; i++) { out.pv.push(null); out.load.push(null); out.grid.push(null); out.batt.push(null); out.soc.push(null); }
+  var r2 = function (v) { return v === '' || v === null || v === undefined || !isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100; };
+  rows.forEach(function (r) {
+    var k = Math.floor((new Date(r[0]).getTime() - startMs) / 60e3); if (!(k >= 0 && k < n)) return;
+    if (out.pv[k] === null) out.have++;
+    out.soc[k] = r2(r[1]); out.pv[k] = r2(r[2]); out.load[k] = r2(r[4]); out.grid[k] = r2(r[5]); out.batt[k] = r2(r[6]);
+  });
+  return out;
+}
+function getMinutes(key, dateStr) {
+  requireView_(key);
+  var now = new Date().getTime(), today = localDate_(now);
+  var ds = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) && String(dateStr) <= today ? String(dateStr) : today;
+  var start = dayStartMs_(ds), end = dayStartMs_(localDate_(start + 26 * 3600e3));   // 23 or 25 hours when the clocks change
+  if (now - start > 15 * 86400e3 && !onServer_()) return { date: ds, startMs: start, have: 0, note: 'Minute readings are kept for 14 days.' };
+  var rows = lastRows_('LocalMin', 7, start).filter(function (r) { var t = new Date(r[0]).getTime(); return t >= start && t < end; });
+  var p = localMinutesPack_(rows, start, Math.round((end - start) / 60e3)); p.date = ds; p.generated = now;
+  return p;
+}
+
+/** The plugs as the gateway last read them at home, if under 5 minutes old: [{name, on, w, wh}] (wh: today so far). Null otherwise. */
+function localPlugsFresh_(now) {
+  var lp = parseJson_(PropertiesService.getScriptProperties().getProperty('LOCAL_PLUGS'), null);
+  if (!lp || !lp.plugs || now - msOf_(lp.time) > 5 * 60e3) return null;
+  var ok = lp.plugs.filter(function (x) { return !x.e; }); if (!ok.length) return null;
+  return { time: lp.time, plugs: ok.map(function (x) { return { name: x.name, on: x.on, w: x.w, wh: x.wh }; }) };
 }

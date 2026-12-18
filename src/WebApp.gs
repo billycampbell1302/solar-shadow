@@ -39,7 +39,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -202,6 +202,7 @@ function dashboardBuild_() {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
   out.rateNowP = importRate_(new Date(now));
+  out.homePlugs = localPlugsFresh_(now);   // 18 Dec 2026: the plugs as read at home by the gateway, when under 5 minutes old
   try {   // the car's charging today: the zappi's hours only change hourly, so kept for 20 minutes (11 Dec 2026)
     var ctc = typeof CacheService !== 'undefined' ? CacheService.getScriptCache().get('carToday') : null;
     if (ctc) out.carToday = JSON.parse(ctc);

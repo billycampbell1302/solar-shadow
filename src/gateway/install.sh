@@ -34,6 +34,8 @@ sed -i '/campbell-solar/d' /etc/crontabs/root 2>/dev/null || true
 grep -q campbell-solar /etc/sysupgrade.conf || printf '%s\n%s\n%s\n' "$CONF/" /usr/bin/campbell-solar /etc/init.d/campbell-solar >> /etc/sysupgrade.conf
 grep -q init.d/campbell-solar /etc/sysupgrade.conf || echo /etc/init.d/campbell-solar >> /etc/sysupgrade.conf
 set +e
+# openssl, for reading the Tapo plugs' local protocol (18 Dec 2026)
+command -v openssl >/dev/null 2>&1 || { { apk update >/dev/null 2>&1 && apk add openssl-util >/dev/null 2>&1; } || { opkg update >/dev/null 2>&1 && opkg install openssl-util >/dev/null 2>&1; }; }
 
 # whole-house ad and tracker blocking (18 Dec 2026): the gateway answers DNS for Dad's network with ads and trackers removed, using
 # public resolvers itself (so the Deco can point at it without a loop). Takes effect once the Deco's DNS is set to this gateway.

@@ -1,0 +1,77 @@
+// Tests 18 Dec 2026 additions: phone notifications (Web Push encryption and VAPID, what to notify), Helm against Solis AI, minute charts,
+// and the gateway's plug reads (names, watts, the plugs' login hash).
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert'), crypto = require('crypto');
+let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; }, eq = (a, b, m) => { assert.deepStrictEqual(a === undefined ? a : JSON.parse(JSON.stringify(a)), b, m); n++; };   // JSON: the app runs in its own realm
+
+// ---- Web Push: decrypt what the server sends, as the phone would (RFC 8291), and check the VAPID token's signature (RFC 8292)
+process.env.CS_DATA = fs.mkdtempSync('/tmp/cs-push-');
+const host = require('../server/host.js');
+const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+const auth = crypto.randomBytes(16), keys = { p256dh: ua.getPublicKey().toString('base64url'), auth: auth.toString('base64url') };
+const msg = JSON.stringify({ title: 'Battery empty', body: 'Down to 11%' });
+const body = host.pushEncrypt(keys, msg);
+const salt = body.subarray(0, 16), rs = body.readUInt32BE(16), idlen = body[20], asPub = body.subarray(21, 21 + idlen), ct = body.subarray(21 + idlen);
+eq([rs, idlen], [4096, 65], 'record size and key length in the header');
+const shared = ua.computeSecret(asPub), hk = (ikm, s, info, l) => Buffer.from(crypto.hkdfSync('sha256', ikm, s, info, l));
+const ikm = hk(shared, auth, Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPub]), 32);
+const cek = hk(ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16), nonce = hk(ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12);
+const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce); d.setAuthTag(ct.subarray(ct.length - 16));
+const plain = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);
+eq(plain[plain.length - 1], 2, 'last-record delimiter'); eq(plain.subarray(0, plain.length - 1).toString(), msg, 'the phone reads the message back');
+const vk = crypto.createECDH('prime256v1'); vk.generateKeys(); const k = { pub: vk.getPublicKey().toString('base64url'), priv: vk.getPrivateKey().toString('base64url') };
+const jwt = host.vapidJwt('https://web.push.apple.com', k).split('.');
+const pubKey = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: vk.getPublicKey().subarray(1, 33).toString('base64url'), y: vk.getPublicKey().subarray(33).toString('base64url') }, format: 'jwk' });
+ok(crypto.verify('sha256', Buffer.from(jwt[0] + '.' + jwt[1]), { key: pubKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(jwt[2], 'base64url')), 'VAPID signature checks out');
+const claims = JSON.parse(Buffer.from(jwt[1], 'base64url')); eq(claims.aud, 'https://web.push.apple.com'); ok(claims.exp > Date.now() / 1000 && /^https:/.test(claims.sub), 'expiry and contact');
+ok(!host.watchBlocks('POST', 'https://web.push.apple.com/QGx'), 'notifications pass in watch mode'); ok(host.watchBlocks('POST', 'https://openapi.tuyaeu.com/v1.0/devices/x/commands'), 'commands still held');
+
+// ---- the app side (Push.gs, Helm's comparison, minute pack, plug reads)
+const props = {};
+const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, isFinite,
+  parseJson_: (s, dflt) => { try { return s ? JSON.parse(s) : dflt; } catch (e) { return dflt; } }, msOf_: t => new Date(t).getTime(),
+  prop_: (k, dflt) => props[k] || dflt, CONFIG: { tz: 'Europe/London' },
+  Utilities: { formatDate: (d, tz, f) => d.toISOString().slice(11, 16), Charset: { UTF_8: 'UTF-8' }, DigestAlgorithm: { SHA_1: 'sha1', SHA_256: 'sha256' },
+    computeDigest: (a, v) => Array.from(crypto.createHash(a).update(Array.isArray(v) ? Buffer.from(v.map(b => b & 255)) : Buffer.from(String(v), 'utf8')).digest()).map(b => b > 127 ? b - 256 : b) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] === undefined ? null : props[k], setProperty: (k, v) => { props[k] = v; } }) } };
+vm.createContext(ctx);
+for (const f of ['Push.gs', 'Helm.gs', 'Local.gs']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
+
+// what to notify
+let st = null, r;
+const base = { gwAgeMin: 0.2, loggerDownMin: 0, socPct: 60, reservePct: 11, rateP: 34.7, date: '2026-12-18', hhmm: '18:40', carState: null };
+r = ctx.notifyDecide_(st, base); eq(r.msgs.length, 0, 'all well: nothing'); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { gwAgeMin: 16 })); eq(r.msgs.map(m => m.tag), ['gateway'], 'gateway quiet for 15 min'); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { gwAgeMin: 40 })); eq(r.msgs.length, 0, 'told once, not every 5 minutes'); st = r.state;
+r = ctx.notifyDecide_(st, base); eq(r.msgs[0].title, 'Gateway is back'); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { loggerDownMin: 20 })); eq(r.msgs.map(m => m.tag), ['logger']); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { loggerDownMin: 0 })); eq(r.msgs.map(m => m.tag), ['logger']); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { socPct: 12 })); eq(r.msgs.map(m => m.tag), ['battery'], 'battery at its reserve at the day rate'); ok(/34\.7p/.test(r.msgs[0].body)); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { socPct: 11, hhmm: '19:10' })); eq(r.msgs.length, 0, 'once a day'); st = r.state;
+r = ctx.notifyDecide_(null, Object.assign({}, base, { socPct: 11, rateP: 7 })); eq(r.msgs.length, 0, 'not on the cheap rate');
+r = ctx.notifyDecide_(null, Object.assign({}, base, { carState: 'charging', carT: 1 })); eq(r.msgs.length, 0); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { carState: 'complete', carT: 2 })); eq(r.msgs.map(m => m.tag), ['car'], 'car finished'); st = r.state;
+r = ctx.notifyDecide_(st, Object.assign({}, base, { carState: 'complete', carT: 3 })); eq(r.msgs.length, 0, 'told once');
+r = ctx.notifyDecide_(null, Object.assign({}, base, { gwAgeMin: 30, loggerDownMin: 30 })); eq(r.msgs.map(m => m.tag), ['gateway'], 'no logger news while the gateway itself is quiet');
+eq(typeof ctx.notify_('a', 'b'), 'number', 'no ServerPush (Apps Script): quietly nothing'); eq(ctx.notify_('a', 'b'), 0);
+
+// Helm against Solis AI
+const t0 = Date.UTC(2026, 11, 18, 12, 0);
+const rows = [[t0, 60, 'self-use', 0, 'self-use', 'selfUse', 11, 0, 0.1], [t0 + 3e5, 60, 'charge', 3, 'charge', 'selfUse', 11, 0.05, 3.2], [t0 + 6e5, 61, 'charge', 3, 'charge', 'selfUse', 11, 0.0, 3.1], [t0 + 9e5, 61, 'charge', 3, 'charge', 'selfUse', 11, 2.9, 3.1]];
+const hv = ctx.helmVsInverter_(rows, { at: t0 + 9e5 });
+ok(/4 checks today: the same 50%/.test(hv.intro), hv.intro); eq(hv.items.length, 1, 'the two differences in a row are one stretch'); ok(/12:05–12:10/.test(hv.items[0].head) && /Helm: battery charging\. Solis AI: battery idle/.test(hv.items[0].text), JSON.stringify(hv.items[0]));
+eq(ctx.helmVsInverter_([], null), null);
+
+// minute pack
+const mp = ctx.localMinutesPack_([[new Date(t0 + 61e3), 55, 1.2, '', 0.4, -0.8, 0, 0, 0, 0, 0, 0, 0], [new Date(t0 + 120e3), 55, '', '', 0.5, '', '', 0]], t0, 1440);
+eq([mp.pv[1], mp.load[1], mp.grid[1], mp.soc[1], mp.pv[2], mp.load[2], mp.pv[0], mp.have], [1.2, 0.4, -0.8, 55, null, 0.5, null, 2]);
+eq(ctx.localMinutesPack_([], t0, 1500).pv.length, 1500, 'a 25-hour day');
+
+// plug reads
+props.PLUG_IPS = 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65,Dish Washer = 192.168.68.75, bad entry';
+eq(ctx.localPlugIps_(), { '192.168.68.57': 'Summerhouse Heater', '192.168.68.65': 'Billy Summerhouse Plugs', '192.168.68.75': 'Dish Washer' });
+const pl = ctx.localPlugs_({ '192.168.68.57': { on: true, mw: 1850123, wh: 4300 }, '192.168.68.75': { e: 'login not accepted' } }, ctx.localPlugIps_());
+eq(pl[0], { name: 'Summerhouse Heater', ip: '192.168.68.57', on: true, w: 1850.1, wh: 4300, e: null }); eq(pl[1].e, 'login not accepted');
+eq(ctx.localTapoHash_(), null, 'no login: no hash');
+props.TAPO_LOCAL_EMAIL = ' dad@example.com '; props.TAPO_LOCAL_PASSWORD = 'secret pw';
+eq(ctx.localTapoHash_(), crypto.createHash('sha256').update(Buffer.concat([crypto.createHash('sha1').update('dad@example.com').digest(), crypto.createHash('sha1').update('secret pw').digest()])).digest('hex'), 'KLAP v2 login hash');
+console.log('push tests: ' + n + ' checks passed');

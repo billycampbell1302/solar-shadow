@@ -153,10 +153,11 @@ function getHelm(key) {
       windows: wins.filter(function (w) { return w.from < dEnd; }).map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, socToPct: w.socToPct }; }) };
     try { var st0 = parseJson_(props.getProperty('STATUS'), null); evening = helmEveningFrom_(prows, st0 && st0.socKwh !== undefined ? Number(st0.socKwh) : null, plannerParams_(po1)); if (evening) evening.statusAt = st0 && st0.time ? new Date(st0.time).getTime() : null; } catch (eev) { evening = null; }
     var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); };
-    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans every half hour, but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
+    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans ' + (onServer_() ? 'every 5 minutes from the gateway\'s live reading' : 'every half hour') + ', but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
       items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
   } catch (ew) { /* optional */ }
   try { sections.push(controlView_(now)); } catch (ecv) { /* optional */ }
+  try { var hv = helmVsInverter_(lastRows_('HelmVsInverter', 9, dayStartMs_(localDate_(now))), parseJson_(props.getProperty('HELM_REPLAN'), null)); if (hv) sections.push(hv); } catch (ehv) { /* optional */ }
   if (sv) {
     var L0 = sv.latest, it = [];
     it.push({ state: 'ok', head: 'Control: ' + (sv.control === 'on' ? 'on' : 'off'), text: sv.control === 'on' ? 'Helm is steering the battery.' : 'Solis AI is in charge. Helm sends nothing to the inverter; the checks below run on what it would send.' });
@@ -282,4 +283,19 @@ function helmWindows_(rows, capKwh, max) {
   return out.filter(function (w) { var k = w.kind === 'export' ? 'export' : 'charge'; n[k]++; return n[k] <= (max || 6); }).map(function (w) {
     return { kind: w.kind, from: w.from, to: w.to, kw: Math.round(w.kw * 10) / 10, amps: w.kind === 'hold' ? 1 : Math.round(w.kw * 1000 / V), socToPct: capKwh ? Math.round(w.socTo / capKwh * 100) : null };
   });
+}
+
+/** Pure: today's 5-minute re-plans (HelmVsInverter rows, oldest first) -> a Helm page section: how often Helm's battery choice for now matched
+ *  what the battery actually did under Solis AI, and the latest differences. Battery: charging above 0.2 kW, giving below -0.2 kW, else idle. */
+function helmVsInverter_(rows, last) {
+  if (!rows || !rows.length) return null;
+  var dir = function (v) { v = Number(v); return !isFinite(v) ? null : v > 0.2 ? 'charging' : v < -0.2 ? 'giving' : 'idle'; };
+  var n = 0, same = 0, diffs = [];
+  rows.forEach(function (r) { var h = dir(r[3]), a = dir(r[7]); if (!h || !a) return; n++; if (h === a) same++; else diffs.push({ t: new Date(r[0]).getTime(), h: h, a: a, soc: r[1] }); });
+  if (!n) return null;
+  var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); }, pct = Math.round(same / n * 100);
+  // the differences as stretches (one line per run of the same difference), newest first
+  var runs = []; diffs.forEach(function (d) { var L = runs[runs.length - 1]; if (L && L.h === d.h && L.a === d.a && d.t - L.to <= 6 * 60e3) L.to = d.t; else runs.push({ from: d.t, to: d.t, h: d.h, a: d.a, soc: d.soc }); });
+  return { title: 'Helm against Solis AI today (every 5 minutes)', intro: 'Each re-plan compares what Helm would do with the battery now against what it actually did under Solis AI. ' + n + ' check' + (n === 1 ? '' : 's') + ' today: the same ' + pct + '% of the time.' + (last && last.at ? ' Last re-plan ' + hm(last.at) + '.' : '') + ' Nothing is sent to the inverter.',
+    items: runs.slice(-6).reverse().map(function (x) { return { state: 'na', head: hm(x.from) + (x.to > x.from ? '–' + hm(x.to) : ''), text: 'Helm: battery ' + x.h + '. Solis AI: battery ' + x.a + ' (battery at ' + x.soc + '%).' }; }).concat(runs.length ? [] : [{ state: 'ok', head: 'No differences yet', text: 'Helm and Solis AI have done the same with the battery all day.' }]) };
 }

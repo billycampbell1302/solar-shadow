@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '72c18a8d2f', u = new URL(location.href);
+    var id = '7f2b52a8c7', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -360,7 +360,7 @@
   // Apps Script: google.script.run. Phone site: POST to the web app, with the last answer on this phone shown first.
   /* 18 Dec 2026: once Dad's Oracle server has taken over (its /health says live), every call goes to it; until then, to Apps Script */
   var srvLive = false; try { srvLive = localStorage.getItem('srvLive') === '1'; } catch (e) { }
-  function apiUrl(api) { return api.live && srvLive ? api.live.replace(/\/$/, '') + '/' : api.url; }
+  function apiUrl(api, srv) { return api.live && (srvLive || srv) ? api.live.replace(/\/$/, '') + '/' : api.url; }   /* srv: always the server (phone notifications come only from it) */
   (function checkServer() {
     var api = window.__API__; if (!api || !api.live || !window.fetch || window.__FIXTURE__) return;
     fetch(api.live.replace(/\/$/, '') + '/health', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
@@ -377,7 +377,7 @@
     var done = false, tries = 0, to = setTimeout(function () { if (!done) { done = true; if (!shown) bad('Timed out. Check the connection and refresh.'); } }, 90000);
     (function go() {
       tries++;
-      fetch(apiUrl(api), { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' }) })
+      fetch(apiUrl(api, opts.server), { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' }) })
         .then(function (r) { return r.text(); })
         .then(function (t) { if (done) return; var j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
           done = true; clearTimeout(to);
@@ -523,6 +523,7 @@
     f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : 'Bought from the grid plus the standing charge'));
     f.appendChild(fig('Battery', 'var(--batt)', num(soc) ? fmt(soc) : '–', '%', num(T.socStartPct) ? 'Started the day at ' + fmt(T.socStartPct) + '%' : null));
     var hd = $('homeDay'); if (S.day && S.day.pvKw) dayFlow(hd, S.day, { compact: true }); else clear(hd).appendChild(el('div', { class: 'muted small' }, 'Loading today…'));
+    var hm = el('div', { style: 'margin-top:14px' }); hd.appendChild(hm); minuteCard(hm, localDate(Date.now()), true);
     renderAhead(D);
     renderGlance();
   }
@@ -650,10 +651,12 @@
     var all = []; o.series.forEach(function (s) { s.values.forEach(function (v) { if (num(v)) all.push(Number(v)); }); });
     var ymax = num(o.yMax) ? o.yMax : Math.max.apply(null, all.concat([0.5])) * 1.1, ymin = num(o.yMin) ? o.yMin : Math.min.apply(null, all.concat([0]));
     var nice = niceMax(ymax); ymax = nice;
+    if (ymin < 0) ymin = -niceMax(-ymin);
     var x = function (i) { return L + (W - L - R) * (n <= 1 ? 0 : i / (n - 1)); }, y = function (v) { return T + (H - T - B) * (1 - (v - ymin) / (ymax - ymin || 1)); };
     var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': o.label || '' });
     if (o.band) o.band.forEach(function (b, i) { if (b) svg.appendChild(sv('rect', { x: x(i) - (W - L - R) / (n - 1) / 2, y: T, width: (W - L - R) / (n - 1), height: H - T - B, fill: css('--batt'), 'fill-opacity': 0.09 })); });
     [0, 0.5, 1].forEach(function (f) { var v = ymin + (ymax - ymin) * f; svg.appendChild(sv('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'gl' })); svg.appendChild(sv('text', { x: L - 6, y: y(v) + 4, class: 'ax', 'text-anchor': 'end' }, [o.yFmt ? o.yFmt(v) : fmt(v, v < 10 && v % 1 ? 1 : 0)])); });
+    if (ymin < 0 && ymax > 0) svg.appendChild(sv('line', { x1: L, x2: W - R, y1: y(0), y2: y(0), class: 'gl', 'stroke-width': 1.4 }));
     (o.ticks || [0, Math.round(n / 4), Math.round(n / 2), Math.round(3 * n / 4), n - 1]).forEach(function (i) { if (o.labels[i] !== undefined) svg.appendChild(sv('text', { x: x(i), y: H - 4, class: 'ax', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, [o.labels[i]])); });
     o.series.forEach(function (s) {
       var d = '', started = false, lastI = -1;
@@ -828,6 +831,37 @@
     if (runs.length) host.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'Also: ' + runs.join(' · ') + '.'));
   }
   function niceMax(v) { if (!(v > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+  // ---- minute by minute (18 Dec 2026): the gateway's own once-a-minute readings for one day (each minute is the average of its 10-second reads)
+  S.minCache = {}; S.minLoading = {};
+  function minuteCard(host, ds, compact) {
+    var today = localDate(Date.now()), M = S.minCache[ds];
+    if ((!M || (ds === today && Date.now() - (M.at || 0) > 120e3)) && !S.minLoading[ds]) {
+      S.minLoading[ds] = 1;
+      gs('getMinutes', [key(), ds === today ? '' : ds], function (p) { delete S.minLoading[ds]; p = p || {}; p.at = Date.now(); S.minCache[ds] = p; if (host.isConnected) minuteCard(host, ds, compact); },
+        function (m) { delete S.minLoading[ds]; S.minCache[ds] = { error: m, at: Date.now() }; if (host.isConnected) minuteCard(host, ds, compact); });
+    }
+    clear(host);
+    host.appendChild(el('div', { class: 't', style: 'font-weight:700;margin-bottom:6px' }, compact ? 'Today, minute by minute' : 'Minute by minute'));
+    if (!M) { host.appendChild(el('div', { class: 'muted small' }, 'Loading the minute readings…')); return; }
+    if (M.error || !M.have) { host.appendChild(el('div', { class: 'muted small' }, M.error ? 'Could not load the minute readings: ' + M.error : (M.note || 'No minute readings from the gateway for this day.'))); return; }
+    var n = M.pv.length, f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), labels = [], ticks = [];
+    for (var i = 0; i < n; i++) { var lab = f.format(new Date(M.startMs + i * 60e3)); labels.push(lab); if (/^(00|06|12|18):00$/.test(lab)) ticks.push(i); }
+    ticks.push(n - 1);
+    var kw = function (v) { return fmt(v, 2) + ' kW'; };
+    var box = el('div', { class: 'chart' }); host.appendChild(box);
+    lineChart(box, { labels: labels, ticks: ticks, h: compact ? 170 : 210, label: 'Minute by minute: solar, house, grid and battery in kW',
+      series: [
+        { name: 'Solar', values: M.pv, color: css('--sun'), area: true, width: 1.4, fmt: kw },
+        { name: 'House', values: M.load, color: css('--house'), width: 1.4, fmt: kw },
+        { name: 'Grid (+ buying, − selling)', values: M.grid, color: css('--grid'), width: 1.2, fmt: kw },
+        { name: 'Battery (+ charging, − giving)', values: M.batt, color: css('--batt'), width: 1.2, fmt: kw }
+      ] });
+    var sbox = el('div', { class: 'chart', style: 'margin-top:4px' }); host.appendChild(sbox);
+    lineChart(sbox, { labels: labels, ticks: ticks, h: 80, yMin: 0, yMax: 100, yFmt: function (v) { return fmt(v) + '%'; }, label: 'Battery level, minute by minute',
+      series: [{ name: 'Battery', values: M.soc, color: css('--batt'), dash: '5 3', width: 1.6, fmt: function (v) { return fmt(v) + '%'; } }] });
+    host.appendChild(legend([{ name: 'Solar', color: css('--sun') }, { name: 'House', color: css('--house') }, { name: 'Grid', color: css('--grid') }, { name: 'Battery', color: css('--batt') }, { name: 'Battery %', color: css('--batt'), dash: true }]));
+    host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:4px' }, 'Read straight from the inverter by the gateway. The car is not in the grid line (its charger is outside the inverter\'s meter).'));
+  }
   function legend(items) { return el('div', { class: 'legend' }, items.map(function (it) { return el('span', null, el('i', { class: it.dash ? 'dash' : it.box ? 'box' : '', style: it.dash ? 'border-color:' + it.color + (it.dot ? ';border-top-style:dotted' : '') : 'background:' + it.color }), it.name); })); }
   function halfHourLabels(startMs, n) { var a = []; for (var i = 0; i < n; i++) a.push(hhmm(startMs + i * 1800e3)); return a; }
 
@@ -861,6 +895,7 @@
     figs.appendChild(fig('Sold', 'var(--exp)', fmt(T.exportKwh, 1), 'kWh', num(T.exportP) && T.exportP > 0 ? 'Earned ' + gbp(T.exportP, true) : null));
     body.appendChild(figs);
     var pf = el('div', { class: 'panel', style: 'margin-top:10px' }); body.appendChild(pf); dayFlow(pf, P, {});
+    if (P.date) { var pm = el('div', { class: 'panel', style: 'margin-top:10px' }); body.appendChild(pm); minuteCard(pm, P.date, false); }
     // solar and house
     var eng = P.eng && P.eng.east;
     var s1 = [{ name: 'Solar made', values: pad48(P.pvKw), color: css('--sun'), area: true, fmt: function (v) { return fmt(v, 2) + ' kW'; } }, { name: 'House used', values: pad48(P.loadKw), color: css('--house'), width: 1.8, fmt: function (v) { return fmt(v, 2) + ' kW'; } }];
@@ -1045,6 +1080,11 @@
     if (!A) { sec.appendChild(el('div', { class: 'msg' }, 'Loading…')); return sec; }
     if (A.__err) { sec.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + A.__err)); return sec; }
     var p = el('div', { class: 'panel' }); sec.appendChild(p);
+    // 18 Dec 2026: the plugs right now, read at home by the gateway every minute
+    var HP = S.dash && S.dash.homePlugs;
+    if (HP && HP.plugs && HP.plugs.length) p.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Plugs right now'),
+      el('div', { class: 'd' }, HP.plugs.map(function (x) { return x.name + ': ' + (x.on === false ? 'off' : num(x.w) ? fmt(x.w, x.w < 10 ? 1 : 0) + ' W' : 'on') + (num(x.wh) && x.wh > 0 ? ' (' + fmt(x.wh / 1000, 2) + ' kWh today)' : ''); }).join(' · ')),
+      el('div', { class: 'tiny muted' }, 'Read at home by the gateway, ' + hhmm(new Date(HP.time).getTime()) + '.'))));
     function appl(name, X, est) {
       if (!X) return;
       var runs = (X.runs || []).filter(function (r) { return !r.running; }), last = runs.slice().sort(function (a, b) { return (b.startMs || 0) - (a.startMs || 0); })[0], b = X.best;
@@ -1144,7 +1184,8 @@
   function renderHelm() {
     dateBar($('hmBar'));
     var body = clear($('hmBody')), ds = selDate(), today = localDate(Date.now()), isToday = ds === today;
-    if (!S.helm) { S.helm = { loading: true }; gs('getHelm', [key()], function (r) { S.helm = r; if (screen === 'helm') renderHelm(); }, function (m) { S.helm = { __err: m }; if (screen === 'helm') renderHelm(); }); }
+    // 18 Dec 2026: Helm re-plans every 5 minutes on the server, so the page refreshes itself when its copy is over 2 minutes old
+    if (!S.helm || (!S.helm.loading && !S.helmBusy && Date.now() - (S.helmAt || 0) > 120e3)) { if (!S.helm) S.helm = { loading: true }; S.helmBusy = true; gs('getHelm', [key()], function (r) { S.helmBusy = false; S.helm = r; S.helmAt = Date.now(); if (screen === 'helm') renderHelm(); }, function (m) { S.helmBusy = false; if (!S.helm || S.helm.loading) S.helm = { __err: m }; S.helmAt = Date.now(); if (screen === 'helm') renderHelm(); }); }
     var M = S.helm, P = dayFor(ds), wide = el('div', { class: 'grid2' });
     // 1. is it beating Solis AI?
     var v = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Is Helm beating Solis AI?')), vp = el('div', { class: 'panel' }); v.appendChild(vp);
@@ -1252,6 +1293,38 @@
     [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverConnect', 'serverStatus', 'serverHandover', 'serverHandback']]];
   var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
   function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }
+  // ---- phone notifications (18 Dec 2026): Dad's server sends them to this phone's Home Screen app (Web Push); nothing else to install
+  function b64uBytes(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function pushPanel(host) {
+    clear(host);
+    var msg = el('div', { class: 'small', style: 'margin-top:8px' }), say = function (t) { msg.textContent = t; };
+    host.appendChild(el('div', { class: 'd small' }, 'Alerts on this phone: the gateway or the inverter\'s logger going quiet, the battery running out while power is dear, the car finishing charging, and every alert the app emails. They only tell you; nothing is switched.'));
+    var ok = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !(window.google && google.script);
+    if (!ok) { host.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, /iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone or iPad they work in the Home Screen app: open the app\'s web address in Safari, tap Share, then Add to Home Screen, and turn them on from there.' : 'This browser can\'t take notifications from the app.')); return; }
+    var on = el('button', { type: 'button', class: 'btn sm' }, 'Turn on for this phone'), test = el('button', { type: 'button', class: 'btn sm ghost' }, 'Send a test'), off = el('button', { type: 'button', class: 'btn sm ghost' }, 'Turn off');
+    host.appendChild(el('div', { class: 'tools', style: 'padding-top:8px' }, on, test, off)); host.appendChild(msg);
+    var reg = function () { return navigator.serviceWorker.register('sw.js'); };
+    reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) { say(sub ? 'On for this phone.' : Notification.permission === 'denied' ? 'Notifications are blocked for this app in the phone\'s settings.' : 'Off for this phone.'); }).catch(function () { say(''); });
+    on.addEventListener('click', function () {
+      say('Asking the phone…');
+      Notification.requestPermission().then(function (perm) {
+        if (perm !== 'granted') { say('The phone said no. Allow notifications for this app in the phone\'s settings, then try again.'); return; }
+        gs('pushPublicKey', [key()], function (k) {
+          if (!k || !k.ok) { say(k && k.e ? k.e : 'Dad\'s server is not answering.'); return; }
+          reg().then(function (r) { return navigator.serviceWorker.ready.then(function () { return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(k.key) }); }); })
+            .then(function (sub) { var j = sub.toJSON(); gs('pushSubscribe', [key(), { endpoint: j.endpoint, keys: j.keys }, /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'], function (r) { say('On for this phone' + (r && r.sent ? ': a first notification is on its way.' : '.') + ' Phones signed up: ' + (r ? r.phones : '?') + '.'); }, function (m) { say('Could not sign up: ' + m); }, { server: true }); })
+            .catch(function (e) { say('Could not sign up: ' + (e && e.message ? e.message : e)); });
+        }, function (m) { say('Could not reach Dad\'s server: ' + m); }, { server: true, fresh: true });
+      });
+    });
+    test.addEventListener('click', function () { say('Sending…'); gs('pushTest', [key()], function (r) { say(r && r.sent ? 'Sent to ' + r.sent + ' phone' + (r.sent === 1 ? '' : 's') + '.' : 'No phone took it. Turn them on first.'); }, function (m) { say('Could not send: ' + m); }, { server: true }); });
+    off.addEventListener('click', function () {
+      reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
+        if (!sub) { say('Already off.'); return; }
+        var ep = sub.endpoint; sub.unsubscribe().then(function () { gs('pushUnsubscribe', [key(), ep], function () { say('Off for this phone.'); }, function () { say('Off for this phone.'); }, { server: true }); });
+      });
+    });
+  }
   function renderSettings() {
     var body = clear($('stBody'));
     if (!owner()) { body.appendChild(el('div', { class: 'panel' }, 'Settings are only on Billy\'s link.')); return; }
@@ -1288,6 +1361,7 @@
     });
     if (q && !found) body.appendChild(el('div', { class: 'panel', style: 'margin-top:14px' }, 'No setting matches "' + S.setQ + '".'));
     if (q) return;
+    var nt = el('section', { class: 'sect' }, el('h2', null, 'Phone notifications')), np = el('div', { class: 'panel' }); nt.appendChild(np); body.appendChild(nt); pushPanel(np);
     // sharing: Dad's view-only link
     var sh = el('section', { class: 'sect' }, el('h2', null, 'Sharing')), sp = el('div', { class: 'panel' }); sh.appendChild(sp);
     var lo = el('div', { class: 'small', style: 'margin-top:8px' });
@@ -1387,7 +1461,7 @@
     gs('getLive', [key()], function (r) {
       if (!r || !r.live || !S.dash) return;
       var old = S.dash.live || {}; if (old.time && r.live.time && r.live.time < old.time) return;
-      S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP;
+      S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP; if (r.plugs !== undefined) S.dash.homePlugs = r.plugs;
       if (screen === 'home') render(); stamp();
     }, function () { /* the 5-minute refresh carries on */ }, { fresh: true });
   }
@@ -1397,7 +1471,7 @@
     if (!r || !r.live || !S.dash) return;
     var old = S.dash.live || {}; if (old.time && r.live.time && r.live.time < old.time) return;
     S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP;
-    liveAt = Date.now(); if (screen === 'home') render(); stamp();
+    liveAt = Date.now(); if (screen === 'home') render(); else if (screen === 'helm' && Date.now() - (S.helmAt || 0) > 120e3) renderHelm(); stamp();
   }
   function liveStream() {
     var api = window.__API__; if (!api || !api.live || !window.EventSource || window.__FIXTURE__ || es) return;

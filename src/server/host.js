@@ -156,6 +156,7 @@ function watchBlocks(method, url) {
   if (/api\.octopus\.energy$/.test(h)) return false;                    // Octopus GraphQL reads and sign-in are POSTs
   if (h === 'script.google.com' && method === 'POST') return false;     // the server's own hand-over / hand-back request to Apps Script
   if (/candy-home\.com$/.test(h) && /login|oauth2\/token/i.test(u.pathname)) return false;   // the washer's sign-in (to read it)
+  if (/(^|\.)push\.apple\.com$|^fcm\.googleapis\.com$|push\.services\.mozilla\.com$|notify\.windows\.com$/.test(h)) return false;   // phone notifications (they only tell, never change anything)
   return true;                                                          // GitHub writes, Tuya/Tapo commands, Tessie commands, anything else
 }
 const fetched = new Map();   // response bytes, kept for this execution only (getContent / getBlob)
@@ -239,6 +240,40 @@ function mail(msg) {
   try { const j = JSON.parse(r.text); return j.ok ? { ok: true } : { error: 'Email failed: ' + (j.e || 'unknown') }; } catch (e) { return { error: 'Email failed' }; }
 }
 
+// ------------------------------------------------------------------ phone notifications (Web Push, RFC 8291 + VAPID RFC 8292), 18 Dec 2026
+// The server's own VAPID key pair is made once and kept in this database only (never in the app's copy or on GitHub).
+const b64u = (b) => Buffer.from(b).toString('base64url');
+function vapidKeys() {
+  const v = meta('vapid'); if (v) return JSON.parse(v);
+  const ec = crypto.createECDH('prime256v1'); ec.generateKeys();
+  const k = { pub: b64u(ec.getPublicKey()), priv: b64u(ec.getPrivateKey()) }; meta('vapid', JSON.stringify(k)); return k;
+}
+function vapidJwt(aud, k) {
+  const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), body = b64u(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://billycampbell1302.github.io/solar-shadow-web/' }));
+  const pub = Buffer.from(k.pub, 'base64url');
+  const key = crypto.createPrivateKey({ key: { kty: 'EC', crv: 'P-256', d: k.priv, x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33, 65)) }, format: 'jwk' });
+  return head + '.' + body + '.' + b64u(crypto.sign('sha256', Buffer.from(head + '.' + body), { key, dsaEncoding: 'ieee-p1363' }));
+}
+function pushEncrypt(keys, plain) {   // aes128gcm content coding, one record
+  const ua = Buffer.from(keys.p256dh, 'base64url'), auth = Buffer.from(keys.auth, 'base64url');
+  const ec = crypto.createECDH('prime256v1'); ec.generateKeys(); const as = ec.getPublicKey(), shared = ec.computeSecret(ua), salt = crypto.randomBytes(16);
+  const hk = (ikm, sl, info, n) => Buffer.from(crypto.hkdfSync('sha256', ikm, sl, info, n));
+  const ikm = hk(shared, auth, Buffer.concat([Buffer.from('WebPush: info\0'), ua, as]), 32);
+  const cek = hk(ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16), nonce = hk(ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12);
+  const c = crypto.createCipheriv('aes-128-gcm', cek, nonce), ct = Buffer.concat([c.update(Buffer.concat([Buffer.from(plain), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const head = Buffer.alloc(21); salt.copy(head, 0); head.writeUInt32BE(4096, 16); head.writeUInt8(65, 20);
+  return Buffer.concat([head, as, ct]);
+}
+function pushSend(x, execId) {
+  const sub = x.sub || {}, u = new URL(String(sub.endpoint || ''));
+  if (u.protocol !== 'https:' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return { error: 'Bad subscription' };
+  const k = vapidKeys(), body = pushEncrypt(sub.keys, JSON.stringify(x.msg || {}).slice(0, 3000));
+  const r = fetchReq({ url: u.href, method: 'POST', follow: false, bodyB64: body.toString('base64'),
+    headers: { TTL: '86400', Urgency: 'normal', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: 'vapid t=' + vapidJwt(u.origin, k) + ', k=' + k.pub } }, execId);
+  if (r.error) return r;
+  return { code: r.code, ok: r.code >= 200 && r.code < 300, gone: r.code === 404 || r.code === 410, text: String(r.text || '').slice(0, 200) };
+}
+
 // ------------------------------------------------------------------ the bridge handed to one execution
 function bridge(execId, env, logs) {
   return {
@@ -284,9 +319,11 @@ function bridge(execId, env, logs) {
     trigCreate: (json) => JSON.stringify(trigCreate(JSON.parse(json))),
     trigList: () => JSON.stringify(q('SELECT id, fn FROM triggers ORDER BY created').all()),
     trigDelete: (id) => { q('DELETE FROM triggers WHERE id=?').run(id); },
-    mail: (json) => JSON.stringify(mail(JSON.parse(json)))
+    mail: (json) => JSON.stringify(mail(JSON.parse(json))),
+    pushPublic: () => vapidKeys().pub,
+    push: (json) => JSON.stringify(pushSend(JSON.parse(json), execId))
   };
 }
 function endExecution(execId) { for (const k of fetched.keys()) if (k.startsWith(execId + ':')) fetched.delete(k); try { lockRelease(execId); } catch (e) { } }
 
-module.exports = { open, q, tx, meta, mode, bridge, endExecution, coerce, cellsSet, sheetExists, sheetCreate, lastRow, propGet, propSet, propAll, nextRun, fetchReq, sleep, DATA, APP, watchBlocks, tzOffsetMin, londonMs };
+module.exports = { pushEncrypt, vapidJwt, open, q, tx, meta, mode, bridge, endExecution, coerce, cellsSet, sheetExists, sheetCreate, lastRow, propGet, propSet, propAll, nextRun, fetchReq, sleep, DATA, APP, watchBlocks, tzOffsetMin, londonMs };

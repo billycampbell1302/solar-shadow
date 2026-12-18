@@ -2210,6 +2210,8 @@ function installTriggers() {
   [6, 10, 15, 21].forEach(function (h) { ScriptApp.newTrigger('solcastFetch').timeBased().everyDays(1).atHour(h).nearMinute(5).create(); });   // Solcast forecasts (no-op without a key)
   ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(1).create(); PropertiesService.getScriptProperties().setProperty('TARIFF_TRIGGER', 'hourly');   // hourly check: re-runs the tariff comparison only when something it depends on changed
   ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
+  if (onServer_()) ScriptApp.newTrigger('helmReplan').timeBased().everyMinutes(5).create();           // Dad's server only: Helm re-plans from the gateway's live reading (dry run)
+  if (onServer_()) ScriptApp.newTrigger('notifyTick').timeBased().everyMinutes(5).create();          // Dad's server only: phone notifications (gateway, logger, battery, car)
   Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
 }
 
@@ -2218,12 +2220,14 @@ function log_(level, msg) { sheet_('Log').appendRow([new Date(), level, String(m
 function alert_(subject, body) {
   var to = prop_('ALERT_EMAIL');
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
+  try { notify_(subject, String(body || '').split('\n')[0], 'alert'); } catch (en) { /* notifications are extra: the email has gone */ }   // 18 Dec 2026: on the server, a phone notification too
 }
 
 /** One-off settings Billy has confirmed (each runs once). 1 Dec 2026: Octopus pays for exporting grid-charged battery energy on Dad's tariff.
  *  2 Dec 2026: Billy asked for the summerhouse plug schedule to go on (the door switch works); standby measured at about 11-20 W, in use 26 W and up. */
 function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
   if (p.getProperty('ONCE_PREDBAT_RESET') !== '1') {   // 3 Dec 2026: the Predbat replay was reworked (battery selling, car pricing): forget the old results so the days are replayed
     p.setProperty('ONCE_PREDBAT_RESET', '1'); p.deleteProperty('PRED_ETA_SENT');
@@ -2352,12 +2356,17 @@ function maybeRefreshPrices_(now) {
   if (due) { var n = refreshPrices_(); if (n) log_('INFO', 'Prices: added ' + n + ' half hours'); }
 }
 
-function runPlan_(now, m, raw) {
-  try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
+/**
+ * The planner's inputs for now: 48 half hours of solar, house use, prices and the car, corrected for how the day is going. One source for the
+ * half-hourly plan (runPlan_, which also saves what it believed for the scoring) and Helm's 5-minute re-plan on the server (helmReplan, quick:
+ * nothing saved, and the half hour already under way counts only for the part still to come).
+ */
+function planInputs_(now, m, raw, quick) {
+  if (!quick) try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
   var p = plannerOverrides_();
   var socKwh = battKwhAtPct_(plannerParams_(p), m.socPct);   // along the learned gauge curve when there is one (Battery.gs)
-  var pv = solarForecast_(); logPvCheck_(now, pv, m);
-  try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
+  var pv = solarForecast_(); if (!quick) logPvCheck_(now, pv, m);
+  if (!quick) try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
   var pvOurs = pv; try { pv = planPv_(pvOurs, now.getTime()); } catch (epb) { pv = pvOurs; }   // the planner runs on the blended forecast (Blend.gs)
   var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm), axb = axleBonusFn_();
   var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [], carP = carPlan_(now.getTime());
@@ -2373,15 +2382,31 @@ function runPlan_(now, m, raw) {
   var pvRaw0 = pvRaw.slice(), loadFc0 = loadFc.slice();
   if (recent.length) slots = adaptiveCorrect(slots, recent, { maxPvRatio: 2.2 });
   slots.forEach(function (x) { x.load += (p.standbyKw || 0); });
+  if (quick) {   // part way through a half hour: only what is left of it (the battery % already holds the part that has gone)
+    var left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
+    slots[0].load *= left; slots[0].pv *= left; slots[0].car = (slots[0].car || 0) * left;
+  }
+  return { p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
+}
+
+function runPlan_(now, m, raw) {
+  var I = planInputs_(now, m, raw, false), p = I.p, socKwh = I.socKwh, pv = I.pv, pvOurs = I.pvOurs, start = I.start, slots = I.slots, hedge = I.hedge, carP = I.carP, recent = I.recent, pvRaw0 = I.pvRaw0, loadFc0 = I.loadFc0;
   try { PropertiesService.getScriptProperties().setProperty('PLAN_ADAPT', JSON.stringify({ t: now.getTime(), n: recent.length, dLoad: recent.length ? Math.round(recent.reduce(function (a, r) { return a + r.load - r.loadFc; }, 0) / recent.length * 100) / 100 : 0 })); } catch (epa) { /* optional */ }
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
   sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw0), JSON.stringify(loadFc0)]);   // before the in-day correction: the replay applies it itself
   try { var cpk = 0; slots.forEach(function (x) { cpk += (x.car || 0) * 0.5; }); PropertiesService.getScriptProperties().setProperty('CAR_PLAN', JSON.stringify(carP ? { t: now.getTime(), kwh: Math.round(cpk * 10) / 10, chance: Math.round(carP.chance * 100) / 100, usualKwh: Math.round(carP.nightKwh * 10) / 10, nights: carP.nights, basis: carP.basis, needKwh: carP.needKwh } : { t: now.getTime(), none: true })); } catch (ecp) { /* display only */ }
   try { saveRoofForecasts_(start, now, pv); } catch (esr) { /* roof forecasts are optional */ }
   try { saveBlend_(start, now, pvOurs); } catch (esb) { /* the blend is optional */ }
+  planFinish_(now, m, I, false);
+}
+
+/** The plan itself from planInputs_: the latest plan (PlanLatest), Helm's dry-run commands and safety record, and the status line. The half-hourly
+ *  plan also adds its row to Plans; the 5-minute re-plan doesn't, so that record stays one row a half hour. Returns the plan. */
+function planFinish_(now, m, I, quick) {
+  var p = I.p, socKwh = I.socKwh, pv = I.pv, slots = I.slots, hedge = I.hedge;
   var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
   var fc6 = 0; for (var i = 0; i < 12; i++) fc6 += slots[i].pv * 0.5;
-  sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
+  if (!quick) sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
   var rows = pl.slots.map(function (r, i) {
     return [new Date(r.t), classify(slots[i], r), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
   });
@@ -2394,8 +2419,33 @@ function runPlan_(now, m, raw) {
   PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({
     sell: sell,
     time: now.toISOString(), socPct: m.socPct, socKwh: socKwh, action: lab, battKw: first.b, gridKw: first.g,
-    costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge
+    costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge, replan: quick ? 'every 5 minutes (server)' : null
   }));
+  return { pl: pl, lab: lab };
+}
+
+/**
+ * Helm's re-plan every 5 minutes (18 Dec 2026), on Dad's server only, from the gateway's live reading: the same planner and the same dry-run
+ * safety check as the half-hourly plan, so the app's Helm page and plan stay current between half hours. Writes nothing to the inverter.
+ * Each run also records Helm's choice for now beside what the inverter (Solis AI) is actually doing (HelmVsInverter), to judge Helm before
+ * it is ever given control.
+ */
+function helmReplan() {
+  if (!onServer_()) return;
+  var now = new Date(), nowMs = now.getTime(), props = PropertiesService.getScriptProperties();
+  var lr = localRecent_(nowMs); if (!lr || lr.m.socPct === null || lr.m.socPct === undefined) return;   // no fresh gateway reading: the half-hourly plan carries on
+  if (nowMs - slotStart_(now) < 4 * 60e3) return;                                                    // the half-hourly plan has just run (or is about to)
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  try {
+    var I = planInputs_(now, lr.m, { source: 'campbell-gateway' }, true), r = planFinish_(now, lr.m, I, true);
+    props.setProperty('HELM_REPLAN', JSON.stringify({ at: nowMs, socPct: lr.m.socPct, action: r.lab }));
+    var sent = parseJson_(props.getProperty('HELM_SENT'), null), win = null;
+    ((sent && sent.windows) || []).forEach(function (w) { if (w.from <= nowMs && w.to > nowMs) win = w; });
+    var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null), S0 = st && st.s ? st.s : {};
+    var sh = sheet_('HelmVsInverter'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'soc_pct', 'helm_action', 'helm_batt_kw', 'helm_slot', 'inverter_mode', 'inverter_reserve_pct', 'actual_batt_kw', 'actual_grid_kw']);
+    sh.appendRow([now, lr.m.socPct, r.lab, Math.round(r.pl.slots[0].b * 100) / 100, win ? win.kind + (win.kw ? ' ' + win.kw + ' kW' : '') : 'self-use', S0.modeBits ? Object.keys(S0.modeBits).filter(function (k) { return S0.modeBits[k]; }).join(' + ') : '', S0.reserveSoc !== undefined ? S0.reserveSoc : '', lr.m.battKw, lr.m.gridKw]);
+  } catch (e) { try { log_('WARN', 'Helm re-plan: ' + String(e.message).slice(0, 160)); } catch (e2) { /* nothing more */ } }
+  finally { lock.releaseLock(); }
 }
 
 
@@ -3326,9 +3376,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '521';
-var BUILD_ID = 'ca5127e9b5';
-var BUILD_TIME = '2026-12-18 12:49 UTC';
+var BUILD_NO = '522';
+var BUILD_ID = 'e90e630ba1';
+var BUILD_TIME = '2026-12-18 13:27 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4617,10 +4667,11 @@ function getHelm(key) {
       windows: wins.filter(function (w) { return w.from < dEnd; }).map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, socToPct: w.socToPct }; }) };
     try { var st0 = parseJson_(props.getProperty('STATUS'), null); evening = helmEveningFrom_(prows, st0 && st0.socKwh !== undefined ? Number(st0.socKwh) : null, plannerParams_(po1)); if (evening) evening.statusAt = st0 && st0.time ? new Date(st0.time).getTime() : null; } catch (eev) { evening = null; }
     var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); };
-    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans every half hour, but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
+    sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans ' + (onServer_() ? 'every 5 minutes from the gateway\'s live reading' : 'every half hour') + ', but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
       items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
   } catch (ew) { /* optional */ }
   try { sections.push(controlView_(now)); } catch (ecv) { /* optional */ }
+  try { var hv = helmVsInverter_(lastRows_('HelmVsInverter', 9, dayStartMs_(localDate_(now))), parseJson_(props.getProperty('HELM_REPLAN'), null)); if (hv) sections.push(hv); } catch (ehv) { /* optional */ }
   if (sv) {
     var L0 = sv.latest, it = [];
     it.push({ state: 'ok', head: 'Control: ' + (sv.control === 'on' ? 'on' : 'off'), text: sv.control === 'on' ? 'Helm is steering the battery.' : 'Solis AI is in charge. Helm sends nothing to the inverter; the checks below run on what it would send.' });
@@ -4746,6 +4797,21 @@ function helmWindows_(rows, capKwh, max) {
   return out.filter(function (w) { var k = w.kind === 'export' ? 'export' : 'charge'; n[k]++; return n[k] <= (max || 6); }).map(function (w) {
     return { kind: w.kind, from: w.from, to: w.to, kw: Math.round(w.kw * 10) / 10, amps: w.kind === 'hold' ? 1 : Math.round(w.kw * 1000 / V), socToPct: capKwh ? Math.round(w.socTo / capKwh * 100) : null };
   });
+}
+
+/** Pure: today's 5-minute re-plans (HelmVsInverter rows, oldest first) -> a Helm page section: how often Helm's battery choice for now matched
+ *  what the battery actually did under Solis AI, and the latest differences. Battery: charging above 0.2 kW, giving below -0.2 kW, else idle. */
+function helmVsInverter_(rows, last) {
+  if (!rows || !rows.length) return null;
+  var dir = function (v) { v = Number(v); return !isFinite(v) ? null : v > 0.2 ? 'charging' : v < -0.2 ? 'giving' : 'idle'; };
+  var n = 0, same = 0, diffs = [];
+  rows.forEach(function (r) { var h = dir(r[3]), a = dir(r[7]); if (!h || !a) return; n++; if (h === a) same++; else diffs.push({ t: new Date(r[0]).getTime(), h: h, a: a, soc: r[1] }); });
+  if (!n) return null;
+  var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); }, pct = Math.round(same / n * 100);
+  // the differences as stretches (one line per run of the same difference), newest first
+  var runs = []; diffs.forEach(function (d) { var L = runs[runs.length - 1]; if (L && L.h === d.h && L.a === d.a && d.t - L.to <= 6 * 60e3) L.to = d.t; else runs.push({ from: d.t, to: d.t, h: d.h, a: d.a, soc: d.soc }); });
+  return { title: 'Helm against Solis AI today (every 5 minutes)', intro: 'Each re-plan compares what Helm would do with the battery now against what it actually did under Solis AI. ' + n + ' check' + (n === 1 ? '' : 's') + ' today: the same ' + pct + '% of the time.' + (last && last.at ? ' Last re-plan ' + hm(last.at) + '.' : '') + ' Nothing is sent to the inverter.',
+    items: runs.slice(-6).reverse().map(function (x) { return { state: 'na', head: hm(x.from) + (x.to > x.from ? '–' + hm(x.to) : ''), text: 'Helm: battery ' + x.h + '. Solis AI: battery ' + x.a + ' (battery at ' + x.soc + '%).' }; }).concat(runs.length ? [] : [{ state: 'ok', head: 'No differences yet', text: 'Helm and Solis AI have done the same with the battery all day.' }]) };
 }
 
 
@@ -6171,7 +6237,7 @@ function getLive(key) {
   if (!localFresh_(now)) { r = 'recent'; try { r = liveReadIfStale_(false, 55e3, true); } catch (e) { r = 'error'; } }
   var last = liveLast_(now), rate = null;
   try { rate = importRate_(new Date(now)); } catch (er) { rate = null; }
-  return { live: dashLiveOf_(last, now), rateNowP: rate, read: r, at: now };
+  return { live: dashLiveOf_(last, now), rateNowP: rate, read: r, at: now, plugs: localPlugsFresh_(now) };
 }
 
 /** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.
@@ -11005,7 +11071,7 @@ function gatewayPost_(b) {
   if (hash !== want) return { ok: false, e: 'Not allowed' };
   if (b.gw === 3) return gatewayQuick_(b, props, now);
   var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
-  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null;
+  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null, plugsLatest = null, plugRows = [], ipNames = localPlugIps_();
   recs.forEach(function (rec) {
     var mn = localMinute_(rec);
     if (!mn) { err = { at: now, e: String((rec && rec.err) || 'no registers').slice(0, 200) }; return; }
@@ -11015,10 +11081,13 @@ function gatewayPost_(b) {
     // 18 Dec 2026: the gateway's broadband / logger / Wi-Fi check each minute, and the inverter's own settings every 10 minutes
     if (rec.net && typeof rec.net === 'object' && Object.keys(rec.net).length) { netRows.push([new Date(mn.t), localNum_(rec.net.i), localNum_(rec.net.l), localNum_(rec.net.s)]); netLatest = { time: new Date(mn.t).toISOString(), inetMs: localNum_(rec.net.i), loggerMs: localNum_(rec.net.l), signal: localNum_(rec.net.s) }; }
     if (rec.h && typeof rec.h === 'object' && Object.keys(rec.h).length) settingsLatest = { time: new Date(mn.t).toISOString(), s: localSettings_(rec.h), raw: rec.h };
+    if (rec.p && typeof rec.p === 'object' && Object.keys(rec.p).length) { var pl = localPlugs_(rec.p, ipNames); plugsLatest = { time: new Date(mn.t).toISOString(), plugs: pl }; pl.forEach(function (x) { if (!x.e) plugRows.push([new Date(mn.t), x.name, x.on === null ? '' : (x.on ? 1 : 0), x.w === null ? '' : x.w, x.wh === null ? '' : x.wh]); }); }
   });
   if (netRows.length) { var nsh = sheet_('GatewayNet'); if (nsh.getLastRow() < 1) nsh.appendRow(['time', 'internet_ms', 'logger_ms', 'wifi_dbm']); nsh.getRange(nsh.getLastRow() + 1, 1, netRows.length, 4).setValues(netRows); }
   if (netLatest) props.setProperty('LOCAL_NET', JSON.stringify(netLatest));
   if (settingsLatest) props.setProperty('LOCAL_SETTINGS', JSON.stringify(settingsLatest));
+  if (plugsLatest) props.setProperty('LOCAL_PLUGS', JSON.stringify(plugsLatest));
+  if (plugRows.length && onServer_()) { var psh = sheet_('LocalPlugMin'); if (psh.getLastRow() < 1) psh.appendRow(['time', 'plug', 'on', 'watts', 'today_wh']); psh.getRange(psh.getLastRow() + 1, 1, plugRows.length, 5).setValues(plugRows); }   // every minute: the server only
   if (rows.length) {
     var sh = sheet_('LocalMin'); if (sh.getLastRow() < 1) sh.appendRow(READINGS_HEAD);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows);
@@ -11034,7 +11103,35 @@ function gatewayPost_(b) {
       catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
     }
   }
-  return { ok: true, got: recs.length, stored: rows.length, soc: latest ? latest.m.socPct : null };
+  // the plugs to read and the plugs' login hash (data for the gateway's read-only plug reads; the password itself is never sent)
+  var out = { ok: true, got: recs.length, stored: rows.length, soc: latest ? latest.m.socPct : null }, ips = Object.keys(ipNames), th = localTapoHash_();
+  if (ips.length) out.plugs = ips.join(' ');
+  if (th) out.tp = th;
+  return out;
+}
+
+/** PLUG_IPS ("Name=192.168.68.57, ...") -> {ip: name}. */
+function localPlugIps_() {
+  var out = {};
+  String(prop_('PLUG_IPS', '') || '').split(',').forEach(function (x) { var m = String(x).trim().match(/^(.{1,40}?)\s*=\s*(\d{1,3}(?:\.\d{1,3}){3})$/); if (m) out[m[2]] = m[1].trim(); });
+  return out;
+}
+/** The Tapo plugs' local login (KLAP v2): sha256(sha1(email) + sha1(password)) in hex, or null without a login in Settings. */
+function localTapoHash_() {
+  var e = String(prop_('TAPO_LOCAL_EMAIL', '') || '').trim(), pw = String(prop_('TAPO_LOCAL_PASSWORD', '') || '');
+  if (!e || !pw) return null;
+  var D = Utilities.DigestAlgorithm, a = Utilities.computeDigest(D.SHA_1, e, Utilities.Charset.UTF_8), b = Utilities.computeDigest(D.SHA_1, pw, Utilities.Charset.UTF_8);
+  var h = Utilities.computeDigest(D.SHA_256, a.concat(b)), s = '';
+  for (var i = 0; i < h.length; i++) s += ((h[i] & 255) + 256).toString(16).slice(1);
+  return s;
+}
+/** Pure: the gateway's plug reads {ip: {on, mw, wh} or {e}} -> [{name, ip, on, w, wh, e}] (w in watts). */
+function localPlugs_(p, ipNames) {
+  return Object.keys(p).map(function (ip) {
+    var x = p[ip] || {}, num = function (v) { return v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v); };
+    return { name: (ipNames || {})[ip] || ip, ip: ip, on: x.on === true || x.on === 'true' ? true : x.on === false || x.on === 'false' ? false : null,
+      w: num(x.mw) === null ? null : Math.round(num(x.mw) / 100) / 10, wh: num(x.wh), e: x.e ? String(x.e).slice(0, 60) : null };
+  });
 }
 
 /**
@@ -11135,6 +11232,9 @@ function gatewayStatus_() {
   if (ns) s += 'Last 24 h: broadband down ' + ns.internetDownMin + ' min, logger not answering ' + ns.loggerDownMin + ' min' + (ns.loggerDownNowMin ? ' (now, for ' + ns.loggerDownNowMin + ' min)' : '') + (ns.wifiDbm !== null ? ', gateway Wi-Fi ' + ns.wifiDbm + ' dBm' : '') + '. ';
   var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null);
   if (st && st.s) s += 'Inverter set to: reserve ' + st.s.reserveSoc + '%, charge up to ' + st.s.maxChargeSoc + '%' + (st.s.modeBits ? ', ' + [st.s.modeBits.selfUse ? 'self-use' : '', st.s.modeBits.timed ? 'timed charging' : '', st.s.modeBits.gridCharge ? 'grid charging allowed' : '', st.s.modeBits.feedInFirst ? 'feed-in first' : ''].filter(function (x) { return x; }).join(', ') : '') + (st.s.slots.length ? '; slots ' + st.s.slots.map(function (x) { return (x.charge ? 'charge ' + x.charge : '') + (x.charge && x.discharge ? ', ' : '') + (x.discharge ? 'discharge ' + x.discharge : ''); }).join('; ') : '') + ' (read ' + Math.round((now - msOf_(st.time)) / 60000) + ' min ago). ';
+  var lp = parseJson_(props.getProperty('LOCAL_PLUGS'), null);
+  if (lp && lp.plugs) s += 'Plugs read at home (' + Math.round((now - msOf_(lp.time)) / 60000) + ' min ago): ' + lp.plugs.map(function (x) { return x.name + ' ' + (x.e ? '(' + x.e + ')' : (x.on ? 'on' : 'off') + (x.w !== null ? ', ' + x.w + ' W' : '') + (x.wh !== null ? ', ' + (x.wh / 1000).toFixed(2) + ' kWh today' : '')); }).join('; ') + '. ';
+  else s += Object.keys(localPlugIps_()).length ? (localTapoHash_() ? 'Plugs: waiting for the gateway\'s first read (it needs the latest install). ' : 'Plugs: add the Tapo app email and password in Settings → Tapo plugs to read them at home. ') : '';
   var se = props.getProperty('LOCAL_SHARE_ERR'); if (se) s += 'Comparison copy failed: ' + se + '. ';
   s += 'Live figures from the gateway: ' + (prop_('LOCAL_LIVE') === 'true' ? 'on.' : 'off (SolisCloud is used).');
   return s;
@@ -11147,6 +11247,41 @@ function liveLast_(now, cloud) {
   if (!l) { if (c) c.src = 'solis'; return c; }
   if (c && c.m) Object.keys(c.m).forEach(function (k) { if ((l.m[k] === null || l.m[k] === undefined) && c.m[k] !== undefined) l.m[k] = c.m[k]; });
   l.src = 'gateway'; return l;
+}
+
+/**
+ * Minute by minute for one day, from the gateway's own readings (LocalMin): solar, house, grid (+ buying, − selling; the car is outside the
+ * inverter's meter, so not in it), battery (+ charging) and battery %. Apps Script keeps 14 days of these; the server keeps them all.
+ * Pure part: rows [time, soc, pv, ac, load, grid, batt, ...] -> arrays of 1440 (null where there is no reading).
+ */
+function localMinutesPack_(rows, startMs, mins) {
+  var n = mins || 1440, out = { startMs: startMs, pv: [], load: [], grid: [], batt: [], soc: [], have: 0 }, i;
+  for (i = 0; i < n; i++) { out.pv.push(null); out.load.push(null); out.grid.push(null); out.batt.push(null); out.soc.push(null); }
+  var r2 = function (v) { return v === '' || v === null || v === undefined || !isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100; };
+  rows.forEach(function (r) {
+    var k = Math.floor((new Date(r[0]).getTime() - startMs) / 60e3); if (!(k >= 0 && k < n)) return;
+    if (out.pv[k] === null) out.have++;
+    out.soc[k] = r2(r[1]); out.pv[k] = r2(r[2]); out.load[k] = r2(r[4]); out.grid[k] = r2(r[5]); out.batt[k] = r2(r[6]);
+  });
+  return out;
+}
+function getMinutes(key, dateStr) {
+  requireView_(key);
+  var now = new Date().getTime(), today = localDate_(now);
+  var ds = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) && String(dateStr) <= today ? String(dateStr) : today;
+  var start = dayStartMs_(ds), end = dayStartMs_(localDate_(start + 26 * 3600e3));   // 23 or 25 hours when the clocks change
+  if (now - start > 15 * 86400e3 && !onServer_()) return { date: ds, startMs: start, have: 0, note: 'Minute readings are kept for 14 days.' };
+  var rows = lastRows_('LocalMin', 7, start).filter(function (r) { var t = new Date(r[0]).getTime(); return t >= start && t < end; });
+  var p = localMinutesPack_(rows, start, Math.round((end - start) / 60e3)); p.date = ds; p.generated = now;
+  return p;
+}
+
+/** The plugs as the gateway last read them at home, if under 5 minutes old: [{name, on, w, wh}] (wh: today so far). Null otherwise. */
+function localPlugsFresh_(now) {
+  var lp = parseJson_(PropertiesService.getScriptProperties().getProperty('LOCAL_PLUGS'), null);
+  if (!lp || !lp.plugs || now - msOf_(lp.time) > 5 * 60e3) return null;
+  var ok = lp.plugs.filter(function (x) { return !x.e; }); if (!ok.length) return null;
+  return { time: lp.time, plugs: ok.map(function (x) { return { name: x.name, on: x.on, w: x.w, wh: x.wh }; }) };
 }
 
 
@@ -11321,6 +11456,128 @@ function serverStatus_() {
 }
 
 
+// ======== Push.gs ========
+/**
+ * Phone notifications (18 Dec 2026). Dad's Oracle server sends them as Web Push to the phone site installed on the Home Screen; nothing
+ * else to install. Apps Script can't send them (no ServerPush there), so this only works while the app runs on the server.
+ * They only tell: nothing here changes anything at the house.
+ *
+ * What is sent:
+ *  - every alert the app already emails (alert_), as a notification too;
+ *  - the gateway or the inverter's logger stopping (after 15 minutes) and coming back;
+ *  - the battery down at its reserve while power is at the day rate (once a day);
+ *  - the car finishing charging (the zappi goes from charging to complete).
+ * Phones that turn them on are kept in the PushSubs sheet: [time, endpoint, p256dh, auth, who].
+ */
+var PUSH_HOSTS_ = /(^|\.)push\.apple\.com$|^fcm\.googleapis\.com$|push\.services\.mozilla\.com$|notify\.windows\.com$/;
+
+/** For Settings: can this app send notifications, and the key the phone needs to sign up. */
+function pushPublicKey(key) {
+  requireView_(key);
+  if (typeof ServerPush === 'undefined') return { ok: false, e: 'Notifications come from Dad\'s server, and this copy of the app is running on Google.' };
+  return { ok: true, key: ServerPush.publicKey(), phones: pushSubs_().length };
+}
+
+/** The phone's sign-up (from the browser's PushManager). who: a short name for the phone, e.g. "Billy's iPhone". */
+function pushSubscribe(key, sub, who) {
+  requireView_(key);
+  if (typeof ServerPush === 'undefined') throw new Error('Notifications come from Dad\'s server');
+  sub = sub || {}; var ep = String(sub.endpoint || ''), k = sub.keys || {}, host = '';
+  try { host = ep.match(/^https:\/\/([^\/:]+)/)[1]; } catch (e) { host = ''; }
+  if (!PUSH_HOSTS_.test(host) || !/^[A-Za-z0-9_-]{40,120}$/.test(String(k.p256dh || '')) || !/^[A-Za-z0-9_-]{10,40}$/.test(String(k.auth || ''))) throw new Error('That phone\'s sign-up was not recognised');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    pushDrop_(ep);
+    var sh = sheet_('PushSubs'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'endpoint', 'p256dh', 'auth', 'who']);
+    sh.appendRow([new Date(), ep, String(k.p256dh), String(k.auth), String(who || 'A phone').slice(0, 40)]);
+  } finally { lock.releaseLock(); }
+  var r = pushOne_({ endpoint: ep, keys: { p256dh: String(k.p256dh), auth: String(k.auth) } }, { title: 'Notifications on', body: 'This phone will now get Solar Shadow\'s alerts.', tag: 'hello' });
+  return { ok: true, sent: !!(r && r.ok), phones: pushSubs_().length };
+}
+
+/** Turn them off for one phone. */
+function pushUnsubscribe(key, endpoint) {
+  requireView_(key);
+  pushDrop_(String(endpoint || ''));
+  return { ok: true, phones: pushSubs_().length };
+}
+
+/** A test to every phone signed up. */
+function pushTest(key) {
+  requireView_(key);
+  if (typeof ServerPush === 'undefined') throw new Error('Notifications come from Dad\'s server');
+  var n = notify_('Test from Solar Shadow', 'Notifications are working.', 'test');
+  return { ok: n > 0, sent: n, phones: pushSubs_().length };
+}
+
+function pushSubs_() {
+  var sh = sheet_('PushSubs'), last = sh.getLastRow(); if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 5).getValues().filter(function (r) { return r[1]; }).map(function (r) { return { endpoint: String(r[1]), keys: { p256dh: String(r[2]), auth: String(r[3]) }, who: String(r[4]) }; });
+}
+function pushDrop_(endpoint) {
+  if (!endpoint) return;
+  var sh = sheet_('PushSubs'), last = sh.getLastRow(); if (last < 2) return;
+  var v = sh.getRange(2, 2, last - 1, 1).getValues();
+  for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0]) === endpoint) sh.deleteRow(i + 2);
+}
+function pushOne_(sub, msg) { try { return ServerPush.send(sub, msg); } catch (e) { return { ok: false, error: String(e.message || e) }; } }
+
+/** Send to every phone signed up; phones that have gone (404/410) are dropped. Returns how many it reached. Never throws. */
+function notify_(title, body, tag) {
+  if (typeof ServerPush === 'undefined') return 0;
+  var n = 0;
+  try {
+    pushSubs_().forEach(function (s) {
+      var r = pushOne_(s, { title: String(title).slice(0, 80), body: String(body || '').slice(0, 300), tag: tag || 'solar', at: new Date().getTime() });
+      if (r && r.ok) n++; else if (r && r.gone) pushDrop_(s.endpoint);
+    });
+  } catch (e) { try { log_('WARN', 'Notification: ' + String(e.message).slice(0, 120)); } catch (e2) { /* nothing more */ } }
+  return n;
+}
+
+/**
+ * Pure: what to notify about now. st = the last state {gwDown, logDown, lowDay, car}; x = what is seen now {gwAgeMin, loggerDownMin, socPct,
+ * reservePct, rateP, date, hhmm, carState, carT}. Returns {state, msgs: [{title, body, tag}]}.
+ */
+function notifyDecide_(st, x) {
+  st = st || {}; var out = { gwDown: !!st.gwDown, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '' }, msgs = [];
+  if (x.gwAgeMin !== null && x.gwAgeMin !== undefined) {
+    if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.', tag: 'gateway' }); }
+    else if (x.gwAgeMin < 3 && out.gwDown) { out.gwDown = false; msgs.push({ title: 'Gateway is back', body: 'Live readings from Dad\'s are coming in again.', tag: 'gateway' }); }
+  }
+  if (!out.gwDown && x.loggerDownMin !== null && x.loggerDownMin !== undefined) {
+    if (x.loggerDownMin >= 15 && !out.logDown) { out.logDown = true; msgs.push({ title: 'Inverter logger not answering', body: 'The inverter\'s Wi-Fi logger hasn\'t answered for ' + Math.round(x.loggerDownMin) + ' minutes. SolisCloud will be missing readings too.', tag: 'logger' }); }
+    else if (x.loggerDownMin === 0 && out.logDown) { out.logDown = false; msgs.push({ title: 'Inverter logger is back', body: 'The logger is answering again.', tag: 'logger' }); }
+  }
+  if (x.socPct !== null && x.socPct !== undefined && x.reservePct !== null && x.reservePct !== undefined && x.rateP !== null && x.rateP !== undefined
+      && x.socPct <= x.reservePct + 2 && x.rateP >= 15 && out.lowDay !== x.date && x.hhmm >= '07:00' && x.hhmm < '23:00') {
+    out.lowDay = x.date; msgs.push({ title: 'Battery empty', body: 'The battery is down to ' + Math.round(x.socPct) + '% at ' + x.hhmm + ': the house is now buying from the grid at ' + (Math.round(x.rateP * 10) / 10) + 'p.', tag: 'battery' });
+  }
+  if (x.carState) {
+    var was = String(out.car || '').split('|')[0];
+    if (x.carState === 'complete' && (was === 'charging' || was === 'boosting')) msgs.push({ title: 'Car finished charging', body: 'The zappi says the car is fully charged (' + x.hhmm + ').', tag: 'car' });
+    out.car = x.carState + '|' + (x.carT || '');
+  }
+  return { state: out, msgs: msgs };
+}
+
+/** Every 5 minutes on the server: check and send. */
+function notifyTick() {
+  if (typeof ServerPush === 'undefined' || !pushSubs_().length) return;
+  var p = PropertiesService.getScriptProperties(), now = new Date().getTime();
+  var lr = parseJson_(p.getProperty('LOCAL_READING'), null), gwAge = p.getProperty('GW_KEY_HASH') && lr && lr.time ? (now - msOf_(lr.time)) / 60e3 : null;
+  var net = null; try { net = localNetSummary_(now); } catch (en) { net = null; }
+  var set = parseJson_(p.getProperty('LOCAL_SETTINGS'), null), zs = parseJson_(p.getProperty('ZAPPI_STATUS'), null), rate = null;
+  try { rate = importRate_(new Date(now)); } catch (er) { rate = null; }
+  var x = { gwAgeMin: gwAge, loggerDownMin: net ? net.loggerDownNowMin : null, socPct: lr && lr.m && gwAge !== null && gwAge < 15 ? lr.m.socPct : null,
+    reservePct: set && set.s && set.s.reserveSoc !== null && set.s.reserveSoc !== undefined ? Number(set.s.reserveSoc) : 11, rateP: rate,
+    date: localDate_(now), hhmm: Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm'), carState: zs && now - zs.t < 60 * 60e3 ? zs.state : null, carT: zs ? zs.t : null };
+  var d = notifyDecide_(parseJson_(p.getProperty('NOTIFY_STATE'), null), x);
+  p.setProperty('NOTIFY_STATE', JSON.stringify(d.state));
+  d.msgs.forEach(function (m) { notify_(m.title, m.body, m.tag); });
+}
+
+
 // ======== WebApp.gs ========
 /**
  * WebApp.gs - the dashboard. Deploy as a web app: execute as you, access only you.
@@ -11363,7 +11620,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -11526,6 +11783,7 @@ function dashboardBuild_() {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
   out.rateNowP = importRate_(new Date(now));
+  out.homePlugs = localPlugsFresh_(now);   // 18 Dec 2026: the plugs as read at home by the gateway, when under 5 minutes old
   try {   // the car's charging today: the zappi's hours only change hourly, so kept for 20 minutes (11 Dec 2026)
     var ctc = typeof CacheService !== 'undefined' ? CacheService.getScriptCache().get('carToday') : null;
     if (ctc) out.carToday = JSON.parse(ctc);
@@ -11723,6 +11981,9 @@ var SETTINGS = [
   { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
   { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
   { name: 'TAPO_CODE', label: 'Tapo verification code', group: 'Tapo plugs (optional)', secret: true, pattern: '^[0-9 ]{4,10}$', help: 'Only if Read the Tapo plugs says TP-Link has emailed a code: type it here, save, and press Read the Tapo plugs again. It is passed to GitHub once and then forgotten.' },
+  { name: 'TAPO_LOCAL_EMAIL', label: 'Tapo app email (for reading the plugs at home)', group: 'Tapo plugs (optional)', pattern: '^[^@\\s]+@[^@\\s]+$', help: 'The email you sign in to the Tapo app with. With the password below, campbell-gateway reads the four plugs over Dad\'s Wi-Fi every minute instead of TP-Link\'s cloud every hour. Read only: the gateway can only ask a plug for its power and energy.' },
+  { name: 'TAPO_LOCAL_PASSWORD', label: 'Tapo app password', group: 'Tapo plugs (optional)', secret: true, help: 'Stored privately, never shown again. Only a scrambled form (a hash the plugs check) is passed to the gateway, never the password itself.' },
+  { name: 'PLUG_IPS', label: 'Plug addresses on Dad\'s Wi-Fi', group: 'Tapo plugs (optional)', pattern: '^[^=,]{1,40}=\\d{1,3}(\\.\\d{1,3}){3}(\\s*,\\s*[^=,]{1,40}=\\d{1,3}(\\.\\d{1,3}){3}){0,7}$', help: 'Name=address pairs, as reserved in the Deco app. Set from Billy\'s screenshots on 18 Dec 2026.' },
   { name: 'CANDY_EMAIL', label: 'simply-Fi app email', group: 'Washing machine (optional)', help: 'The email you sign in to the Candy simply-Fi app with (the account the washer is on). Read only: the app can\'t start or stop the machine.' },
   { name: 'CANDY_PASSWORD', label: 'simply-Fi app password', group: 'Washing machine (optional)', secret: true, help: 'Stored privately, never shown again. Used once to sign in; after that a sign-in token is kept. Then press Test the washing machine in Tools.' },
   { name: 'TUYA_AUTO_REFRESH', label: 'Refresh the heater reading automatically', group: 'Summerhouse heater (optional)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'On unless you type off. Before each reading (every ' + CONFIG.readEveryMin + ' minutes) it re-sends the heater\'s own target temperature, unchanged, which makes the heater report its real room temperature. It is the only thing the app ever sends to the heater.' },

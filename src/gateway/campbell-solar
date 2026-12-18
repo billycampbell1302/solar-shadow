@@ -9,6 +9,9 @@
 # If the internet or the app is down, the queue keeps up to 2 days and is sent when they're back.
 #   campbell-solar        run (the service does this)
 #   campbell-solar -v     one full read and send now, showing the reply
+#   campbell-solar -p     read the Tapo plugs once and show the result
+# From 18 Dec 2026 it also reads Dad's four Tapo plugs on the home Wi-Fi once a minute (READ ONLY: the only request it can send a plug is
+# get_device_info + get_energy_usage).
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 CONF=/etc/campbell-solar
 [ -s "$CONF/conf" ] && [ -s "$CONF/key" ] || { echo "Not set up: run the installer"; exit 1; }
@@ -39,9 +42,60 @@ settings() { H=""; for B in 43007:24 43070:12 43110:9 43128:63 43291:2 43707:48;
 ms() { ping -c1 -W2 "$1" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -1; }
 net() {
   DEV=$(ubus call network.interface.wwan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null)
-  SIG=$([ -n "$DEV" ] && iwinfo "$DEV" info 2>/dev/null | sed -n 's/.*Signal: \(-[0-9]*\).*/\1/p' | head -1)
+  # the signal from the Wi-Fi driver's own link report (iw); iwinfo's figure read -14/-15 dBm on this box, which can't be right (18 Dec 2026)
+  SIG=$([ -n "$DEV" ] && { iw dev "$DEV" link 2>/dev/null | sed -n 's/.*signal: *\(-[0-9]*\).*/\1/p'; iwinfo "$DEV" info 2>/dev/null | sed -n 's/.*Signal: *\(-[0-9]*\) dBm.*/\1/p'; } | head -1)
   I=$(ms 1.1.1.1); [ -n "$I" ] || I=$(ms 8.8.8.8); L=$(ms "$LOGGER")
   printf '"i":%s,"l":%s,"s":%s' "${I:-null}" "${L:-null}" "${SIG:-null}"
+}
+
+# ---- Tapo plugs on the home Wi-Fi (18 Dec 2026), READ ONLY. The app tells the gateway which addresses to read (PLUG_IPS) and the login hash
+# for the plugs' local protocol (KLAP v2: sha256(sha1(email) + sha1(password)), worked out by the app from the Tapo login in Settings; the
+# password itself never comes here). Each plug gets one fixed request: get_device_info + get_energy_usage. Nothing here can switch a plug.
+TPD=/tmp/campbell-solar.tp
+hexf() { hexdump -ve '1/1 "%.2x"' "$1"; }
+unhex() { printf "$(echo "$1" | awk 'function h(c) { return index("0123456789abcdef", c) - 1 } { for (i = 1; i < length($0); i += 2) printf "\\%03o", h(substr($0, i, 1)) * 16 + h(substr($0, i + 1, 1)) }')"; }
+sha() { unhex "$1" > "$TPD/x"; sha256sum "$TPD/x" | cut -c1-64; }
+TP_ASK='{"method":"multipleRequest","params":{"requests":[{"method":"get_device_info"},{"method":"get_energy_usage"}]}}'
+tp_one() {   # $1 address: prints {"on":..,"mw":..,"wh":..} or {"e":"..."}
+  A=$(cat "$CONF/tapo" 2>/dev/null); [ ${#A} = 64 ] || { printf '{"e":"no login"}'; return; }
+  head -c 16 /dev/urandom > "$TPD/ls"; LS=$(hexf "$TPD/ls")
+  C=$(curl -s -m 6 -D "$TPD/h" -o "$TPD/r1" -w '%{http_code}' -H 'Content-Type: application/octet-stream' --data-binary @"$TPD/ls" "http://$1/app/handshake1")
+  [ "$C" = 200 ] || { printf '{"e":"handshake %s"}' "${C:-none}"; return; }
+  R=$(hexf "$TPD/r1"); [ ${#R} = 96 ] || { printf '{"e":"handshake reply %s bytes"}' "$((${#R} / 2))"; return; }
+  RS=$(echo "$R" | cut -c1-32); SV=$(echo "$R" | cut -c33-96)
+  CK=$(sed -n 's/^[Ss]et-[Cc]ookie: *\(TP_SESSIONID=[^;]*\).*/\1/p' "$TPD/h" | tr -d '\r' | head -1)
+  [ "$(sha "$LS$RS$A")" = "$SV" ] || { printf '{"e":"login not accepted"}'; return; }
+  unhex "$(sha "$RS$LS$A")" > "$TPD/h2"
+  C=$(curl -s -m 6 -o /dev/null -w '%{http_code}' -H "Cookie: $CK" -H 'Content-Type: application/octet-stream' --data-binary @"$TPD/h2" "http://$1/app/handshake2")
+  [ "$C" = 200 ] || { printf '{"e":"handshake2 %s"}' "${C:-none}"; return; }
+  K=$(sha "6c736b$LS$RS$A" | cut -c1-32); IVF=$(sha "6976$LS$RS$A"); G=$(sha "6c646b$LS$RS$A" | cut -c1-56)
+  IV=$(echo "$IVF" | cut -c1-24); SQ=$(( 0x$(echo "$IVF" | cut -c57-64) + 1 )); SQ=$((SQ & 0xffffffff)); SH=$(printf '%08x' "$SQ"); [ "$SQ" -gt 2147483647 ] && SQ=$((SQ - 4294967296))
+  printf '%s' "$TP_ASK" | openssl enc -aes-128-cbc -K "$K" -iv "$IV$SH" -out "$TPD/ct" 2>/dev/null || { printf '{"e":"no openssl"}'; return; }
+  { unhex "$(sha "$G$SH$(hexf "$TPD/ct")")"; cat "$TPD/ct"; } > "$TPD/rq"
+  C=$(curl -s -m 6 -o "$TPD/rp" -w '%{http_code}' -H "Cookie: $CK" -H 'Content-Type: application/octet-stream' --data-binary @"$TPD/rq" "http://$1/app/request?seq=$SQ")
+  [ "$C" = 200 ] || { printf '{"e":"request %s"}' "${C:-none}"; return; }
+  J=$(tail -c +33 "$TPD/rp" | openssl enc -d -aes-128-cbc -K "$K" -iv "$IV$SH" 2>/dev/null)
+  ON=$(echo "$J" | jsonfilter -e '@.result.responses[0].result.device_on' 2>/dev/null); MW=$(echo "$J" | jsonfilter -e '@.result.responses[1].result.current_power' 2>/dev/null); WH=$(echo "$J" | jsonfilter -e '@.result.responses[1].result.today_energy' 2>/dev/null)
+  [ -n "$ON$MW$WH" ] || { printf '{"e":"reply %s"}' "$(echo "$J" | jsonfilter -e '@.error_code' 2>/dev/null || echo unreadable)"; return; }
+  printf '{"on":%s,"mw":%s,"wh":%s}' "${ON:-null}" "${MW:-null}" "${WH:-null}"
+}
+plugs() {   # all plugs, as "ip":{...} pairs (needs openssl on the box: the installer adds it)
+  [ -s "$CONF/plugs" ] && [ -s "$CONF/tapo" ] || return 0
+  mkdir -p "$TPD"
+  O=""; for IP in $(cat "$CONF/plugs"); do case "$IP" in *[!0-9.]*) continue ;; esac; O="${O:+$O,}\"$IP\":$(tp_one "$IP")"; done; printf '%s' "$O"
+}
+# once a minute in the background, so a slow plug never holds up the inverter reads; the result goes in the next minute's record
+plugs_bg() { mkdir /tmp/campbell-solar.plk 2>/dev/null || return 0; ( P=$(plugs); printf '%s' "$P" > /tmp/campbell-solar.plugs.new; mv /tmp/campbell-solar.plugs.new /tmp/campbell-solar.plugs; rmdir /tmp/campbell-solar.plk ) >/dev/null 2>&1 & }
+plugs_take() { [ -s /tmp/campbell-solar.plugs ] && cat /tmp/campbell-solar.plugs && rm -f /tmp/campbell-solar.plugs; }
+# the app's reply carries the plug addresses and login hash (data only): kept on the box when they change
+plug_conf() {
+  [ -s /tmp/campbell-solar.reply ] || return 0
+  PI=$(jsonfilter -i /tmp/campbell-solar.reply -e '@.plugs' 2>/dev/null); TH=$(jsonfilter -i /tmp/campbell-solar.reply -e '@.tp' 2>/dev/null)
+  case "$PI" in *[!0-9.\ ]*) PI="" ;; esac
+  [ -n "$PI" ] && [ "$PI" != "$(cat "$CONF/plugs" 2>/dev/null)" ] && echo "$PI" > "$CONF/plugs"
+  case "$TH" in *[!0-9a-f]*) TH="" ;; esac
+  [ ${#TH} = 64 ] && [ "$TH" != "$(cat "$CONF/tapo" 2>/dev/null)" ] && { echo "$TH" > "$CONF/tapo"; chmod 600 "$CONF/tapo"; }
+  return 0
 }
 
 # quick read: solar, battery and house (33057-33150, one read) and the grid meter (33263/4)
@@ -61,15 +115,17 @@ send() {
      && grep -q '"ok":true' /tmp/campbell-solar.reply; then
     G=$(sed -n 's/.*"got":\([0-9]*\).*/\1/p' /tmp/campbell-solar.reply)
     [ -n "$G" ] && [ "$G" -gt 0 ] && sed -i "1,${G}d" "$Q"
+    plug_conf
   fi
   rm -f /tmp/campbell-solar.post; rmdir /tmp/campbell-solar.send
 }
 
-record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems, $5 settings registers, $6 network
-  printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"err":"%s"}\n' "$1" "$2" "$3" "$5" "$6" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
+record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems, $5 settings registers, $6 network, $7 plugs
+  printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"p":{%s},"err":"%s"}\n' "$1" "$2" "$3" "$5" "$6" "$7" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
   L=$(wc -l < "$Q"); [ "$L" -gt "$QMAX" ] && sed -i "1,$((L - QMAX))d" "$Q"
 }
 
+if [ "$1" = "-p" ]; then plugs; echo; exit 0; fi
 if [ "$1" = "-v" ]; then
   full; T=$(date +%s); record "$((T - T % 60))" "$F" "" "$ERR"
   [ -n "$ERR" ] && echo "Read problems: $ERR"
@@ -83,11 +139,11 @@ while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
 while true; do
   NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))
   sleep $((M - NOW))
-  full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net)
+  full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net); PL=$(plugs_take); plugs_bg
   for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
     QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }
   done
-  record "$M" "$F" "$S" "$ERR" "$H" "$N"
+  record "$M" "$F" "$S" "$ERR" "$H" "$N" "$PL"
   send
 done

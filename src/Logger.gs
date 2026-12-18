@@ -87,6 +87,8 @@ function installTriggers() {
   [6, 10, 15, 21].forEach(function (h) { ScriptApp.newTrigger('solcastFetch').timeBased().everyDays(1).atHour(h).nearMinute(5).create(); });   // Solcast forecasts (no-op without a key)
   ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(1).create(); PropertiesService.getScriptProperties().setProperty('TARIFF_TRIGGER', 'hourly');   // hourly check: re-runs the tariff comparison only when something it depends on changed
   ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
+  if (onServer_()) ScriptApp.newTrigger('helmReplan').timeBased().everyMinutes(5).create();           // Dad's server only: Helm re-plans from the gateway's live reading (dry run)
+  if (onServer_()) ScriptApp.newTrigger('notifyTick').timeBased().everyMinutes(5).create();          // Dad's server only: phone notifications (gateway, logger, battery, car)
   Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
 }
 
@@ -95,12 +97,14 @@ function log_(level, msg) { sheet_('Log').appendRow([new Date(), level, String(m
 function alert_(subject, body) {
   var to = prop_('ALERT_EMAIL');
   if (to) MailApp.sendEmail(to, '[Solar controller] ' + subject, body);
+  try { notify_(subject, String(body || '').split('\n')[0], 'alert'); } catch (en) { /* notifications are extra: the email has gone */ }   // 18 Dec 2026: on the server, a phone notification too
 }
 
 /** One-off settings Billy has confirmed (each runs once). 1 Dec 2026: Octopus pays for exporting grid-charged battery energy on Dad's tariff.
  *  2 Dec 2026: Billy asked for the summerhouse plug schedule to go on (the door switch works); standby measured at about 11-20 W, in use 26 W and up. */
 function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
   if (p.getProperty('ONCE_PREDBAT_RESET') !== '1') {   // 3 Dec 2026: the Predbat replay was reworked (battery selling, car pricing): forget the old results so the days are replayed
     p.setProperty('ONCE_PREDBAT_RESET', '1'); p.deleteProperty('PRED_ETA_SENT');
@@ -229,12 +233,17 @@ function maybeRefreshPrices_(now) {
   if (due) { var n = refreshPrices_(); if (n) log_('INFO', 'Prices: added ' + n + ' half hours'); }
 }
 
-function runPlan_(now, m, raw) {
-  try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
+/**
+ * The planner's inputs for now: 48 half hours of solar, house use, prices and the car, corrected for how the day is going. One source for the
+ * half-hourly plan (runPlan_, which also saves what it believed for the scoring) and Helm's 5-minute re-plan on the server (helmReplan, quick:
+ * nothing saved, and the half hour already under way counts only for the part still to come).
+ */
+function planInputs_(now, m, raw, quick) {
+  if (!quick) try { pvRangesUpdate_(now.getTime()); } catch (epr) { /* optional: the fixed solar cases stand */ }
   var p = plannerOverrides_();
   var socKwh = battKwhAtPct_(plannerParams_(p), m.socPct);   // along the learned gauge curve when there is one (Battery.gs)
-  var pv = solarForecast_(); logPvCheck_(now, pv, m);
-  try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
+  var pv = solarForecast_(); if (!quick) logPvCheck_(now, pv, m);
+  if (!quick) try { logRoofCheck_(now, pv, raw); } catch (erc) { /* roof learning is optional */ }
   var pvOurs = pv; try { pv = planPv_(pvOurs, now.getTime()); } catch (epb) { pv = pvOurs; }   // the planner runs on the blended forecast (Blend.gs)
   var loadAt = loadModel_(), pm = priceMap_(), typExp = typicalExport_(pm), axb = axleBonusFn_();
   var start = slotStart_(now), slots = [], hedge = learnedHedge_(), pvRaw = [], loadFc = [], carP = carPlan_(now.getTime());
@@ -250,15 +259,31 @@ function runPlan_(now, m, raw) {
   var pvRaw0 = pvRaw.slice(), loadFc0 = loadFc.slice();
   if (recent.length) slots = adaptiveCorrect(slots, recent, { maxPvRatio: 2.2 });
   slots.forEach(function (x) { x.load += (p.standbyKw || 0); });
+  if (quick) {   // part way through a half hour: only what is left of it (the battery % already holds the part that has gone)
+    var left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
+    slots[0].load *= left; slots[0].pv *= left; slots[0].car = (slots[0].car || 0) * left;
+  }
+  return { p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
+}
+
+function runPlan_(now, m, raw) {
+  var I = planInputs_(now, m, raw, false), p = I.p, socKwh = I.socKwh, pv = I.pv, pvOurs = I.pvOurs, start = I.start, slots = I.slots, hedge = I.hedge, carP = I.carP, recent = I.recent, pvRaw0 = I.pvRaw0, loadFc0 = I.loadFc0;
   try { PropertiesService.getScriptProperties().setProperty('PLAN_ADAPT', JSON.stringify({ t: now.getTime(), n: recent.length, dLoad: recent.length ? Math.round(recent.reduce(function (a, r) { return a + r.load - r.loadFc; }, 0) / recent.length * 100) / 100 : 0 })); } catch (epa) { /* optional */ }
   // Save exactly what we believed right now. The scoring engine replays from these, so it can never use hindsight.
   sheet_('Forecasts').appendRow([start, now, hedge, JSON.stringify(pvRaw0), JSON.stringify(loadFc0)]);   // before the in-day correction: the replay applies it itself
   try { var cpk = 0; slots.forEach(function (x) { cpk += (x.car || 0) * 0.5; }); PropertiesService.getScriptProperties().setProperty('CAR_PLAN', JSON.stringify(carP ? { t: now.getTime(), kwh: Math.round(cpk * 10) / 10, chance: Math.round(carP.chance * 100) / 100, usualKwh: Math.round(carP.nightKwh * 10) / 10, nights: carP.nights, basis: carP.basis, needKwh: carP.needKwh } : { t: now.getTime(), none: true })); } catch (ecp) { /* display only */ }
   try { saveRoofForecasts_(start, now, pv); } catch (esr) { /* roof forecasts are optional */ }
   try { saveBlend_(start, now, pvOurs); } catch (esb) { /* the blend is optional */ }
+  planFinish_(now, m, I, false);
+}
+
+/** The plan itself from planInputs_: the latest plan (PlanLatest), Helm's dry-run commands and safety record, and the status line. The half-hourly
+ *  plan also adds its row to Plans; the 5-minute re-plan doesn't, so that record stays one row a half hour. Returns the plan. */
+function planFinish_(now, m, I, quick) {
+  var p = I.p, socKwh = I.socKwh, pv = I.pv, slots = I.slots, hedge = I.hedge;
   var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
   var fc6 = 0; for (var i = 0; i < 12; i++) fc6 += slots[i].pv * 0.5;
-  sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
+  if (!quick) sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
   var rows = pl.slots.map(function (r, i) {
     return [new Date(r.t), classify(slots[i], r), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
   });
@@ -271,8 +296,33 @@ function runPlan_(now, m, raw) {
   PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({
     sell: sell,
     time: now.toISOString(), socPct: m.socPct, socKwh: socKwh, action: lab, battKw: first.b, gridKw: first.g,
-    costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge
+    costP: pl.costP, exportEnabled: p.exportEnabled, mode: 'SHADOW', pvCal: pv.__cal, hedge: hedge, replan: quick ? 'every 5 minutes (server)' : null
   }));
+  return { pl: pl, lab: lab };
+}
+
+/**
+ * Helm's re-plan every 5 minutes (18 Dec 2026), on Dad's server only, from the gateway's live reading: the same planner and the same dry-run
+ * safety check as the half-hourly plan, so the app's Helm page and plan stay current between half hours. Writes nothing to the inverter.
+ * Each run also records Helm's choice for now beside what the inverter (Solis AI) is actually doing (HelmVsInverter), to judge Helm before
+ * it is ever given control.
+ */
+function helmReplan() {
+  if (!onServer_()) return;
+  var now = new Date(), nowMs = now.getTime(), props = PropertiesService.getScriptProperties();
+  var lr = localRecent_(nowMs); if (!lr || lr.m.socPct === null || lr.m.socPct === undefined) return;   // no fresh gateway reading: the half-hourly plan carries on
+  if (nowMs - slotStart_(now) < 4 * 60e3) return;                                                    // the half-hourly plan has just run (or is about to)
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  try {
+    var I = planInputs_(now, lr.m, { source: 'campbell-gateway' }, true), r = planFinish_(now, lr.m, I, true);
+    props.setProperty('HELM_REPLAN', JSON.stringify({ at: nowMs, socPct: lr.m.socPct, action: r.lab }));
+    var sent = parseJson_(props.getProperty('HELM_SENT'), null), win = null;
+    ((sent && sent.windows) || []).forEach(function (w) { if (w.from <= nowMs && w.to > nowMs) win = w; });
+    var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null), S0 = st && st.s ? st.s : {};
+    var sh = sheet_('HelmVsInverter'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'soc_pct', 'helm_action', 'helm_batt_kw', 'helm_slot', 'inverter_mode', 'inverter_reserve_pct', 'actual_batt_kw', 'actual_grid_kw']);
+    sh.appendRow([now, lr.m.socPct, r.lab, Math.round(r.pl.slots[0].b * 100) / 100, win ? win.kind + (win.kw ? ' ' + win.kw + ' kW' : '') : 'self-use', S0.modeBits ? Object.keys(S0.modeBits).filter(function (k) { return S0.modeBits[k]; }).join(' + ') : '', S0.reserveSoc !== undefined ? S0.reserveSoc : '', lr.m.battKw, lr.m.gridKw]);
+  } catch (e) { try { log_('WARN', 'Helm re-plan: ' + String(e.message).slice(0, 160)); } catch (e2) { /* nothing more */ } }
+  finally { lock.releaseLock(); }
 }
 
 

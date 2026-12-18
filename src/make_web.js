@@ -76,3 +76,4 @@ fs.writeFileSync(path.join(out, 'next', 'index.html'), '<!DOCTYPE html><meta cha
 fs.writeFileSync(path.join(out, 'next', 'version.json'), JSON.stringify({ id: 'moved' }));
 if (!fs.existsSync(path.join(out, 'config.js'))) fs.writeFileSync(path.join(out, 'config.js'), "// The address of the Apps Script web app (ends in /exec). Not secret on its own: every call still needs a key.\nwindow.APP_CONFIG = { execUrl: '' };\n");
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
+fs.copyFileSync(path.join(__dirname, 'sw.js'), path.join(out, 'sw.js'));   // phone notifications only (18 Dec 2026); it caches nothing

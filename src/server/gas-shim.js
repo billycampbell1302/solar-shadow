@@ -399,6 +399,12 @@
     createTextOutput: function (t) { return new TextOutput(t); }
   };
 
+  // ------------------------------------------------------------------ phone notifications (server only; Apps Script has no ServerPush)
+  G.ServerPush = {
+    publicKey: function () { return H.pushPublic(); },
+    send: function (sub, msg) { return JSON.parse(H.push(JSON.stringify({ sub: sub, msg: msg }))); }
+  };
+
   // ------------------------------------------------------------------ result of a web call, for the server
   G.__serverOut = function (r) {
     if (r && r.__kind === 'text') return JSON.stringify({ kind: 'text', mime: r._m, body: r._t });
