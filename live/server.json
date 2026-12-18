@@ -1,32 +1,32 @@
 {
- "at": "2026-12-18T11:10:13.296Z",
+ "at": "2026-12-18T11:20:25.587Z",
  "mode": "watch",
- "build": "56995d3 ",
+ "build": "671df51 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 10,
+ "uptimeMin": 0,
  "load": [
-  0.12,
-  0.08,
+  0.09,
+  0.09,
   0.09
  ],
- "memFreeMb": 11192,
+ "memFreeMb": 11244,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 19,
  "triggers": [
-  {
-   "fn": "tick",
-   "next": "2026-12-18T11:16:13.092Z",
-   "last": null,
-   "ms": null,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-18T11:26:13.093Z",
    "last": null,
    "ms": null,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-18T11:26:15.310Z",
+   "last": "2026-12-18T11:16:15.310Z",
+   "ms": 2191,
    "err": null
   },
   {
@@ -88,51 +88,77 @@
  ],
  "runsLastDay": [
   {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 4,
+   "bad": 0,
+   "avgMs": 10,
+   "maxMs": 28
+  },
+  {
    "kind": "setup",
    "fn": "installTriggers",
    "n": 1,
    "bad": 0,
    "avgMs": 30,
    "maxMs": 30
+  },
+  {
+   "kind": "trigger",
+   "fn": "tick",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 2191,
+   "maxMs": 2191
   }
  ],
  "failuresLastDay": [],
- "blockedInWatchMode": [],
+ "blockedInWatchMode": [
+  {
+   "method": "POST",
+   "url": "https://account.candy-home.com/CandyApp/login",
+   "n": 1,
+   "last": 1797592577251
+  },
+  {
+   "method": "POST",
+   "url": "https://account.candy-home.com/CandyApp/services/oauth2/token",
+   "n": 1,
+   "last": 1797592576932
+  },
+  {
+   "method": "POST",
+   "url": "https://apigw.tuyaeu.com/v1.1/m/thing/60202510e868e7c64699/commands",
+   "n": 1,
+   "last": 1797592575471
+  },
+  {
+   "method": "PUT",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json",
+   "n": 1,
+   "last": 1797592576931
+  }
+ ],
  "lastReading": [
-  "2026-12-18T11:05:51.110Z",
+  "2026-12-18T11:16:15.474Z",
   64,
-  1.239,
-  1.239,
-  0.78,
+  0.535,
+  0.534,
+  0.93,
   0,
-  0.43,
-  0.7,
+  -0.491,
+  0.9,
   21.6,
   0,
-  14.2,
-  11.1,
+  14.3,
+  11.2,
   4.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T11:05:51.110Z",
+  "time": "2026-12-18T11:16:15.474Z",
   "soc": 64
  },
  "appLog": [
-  [
-   "2026-12-17T15:42:00.604Z",
-   "WARN",
-   "local copy: Address unavailable: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local"
-  ],
-  [
-   "2026-12-17T15:42:27.267Z",
-   "WARN",
-   "Presence: Adresse nicht verfügbar: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json"
-  ],
-  [
-   "2026-12-17T16:11:04.520Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
   [
    "2026-12-17T16:26:05.512Z",
    "WARN",
@@ -242,6 +268,21 @@
    "2026-12-18T11:05:55.369Z",
    "WARN",
    "Tapo copy: Adresse nicht verfügbar: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs.json"
+  ],
+  [
+   "2026-12-18T11:16:15.472Z",
+   "WARN",
+   "Heater refresh: Smart Life said: error (code undefined) (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-18T11:16:16.931Z",
+   "WARN",
+   "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
+  ],
+  [
+   "2026-12-18T11:16:17.252Z",
+   "WARN",
+   "Washer: Candy login did not reach the token step"
   ]
  ]
 }
