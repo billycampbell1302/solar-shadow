@@ -1,0 +1,11 @@
+{
+ "id": "c1-check-live",
+ "do": "shell",
+ "at": "2026-12-18T11:22:27.522Z",
+ "ok": true,
+ "out": {
+  "code": 0,
+  "stdout": "1\nactive\nactive\n{\"ok\":true,\"mode\":\"watch\",\"build\":\"671df51 \",\"at\":\"2026-12-18T11:22:27.506Z\"}\nevent: denied\ndata: {\"e\":\"Not allowed\"}\n\n",
+  "stderr": "fatal: detected dubious ownership in repository at '/opt/campbell-solar/repo'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /opt/campbell-solar/repo\n"
+ }
+}
