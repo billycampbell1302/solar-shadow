@@ -1,32 +1,32 @@
 {
- "at": "2026-12-18T12:31:22.251Z",
+ "at": "2026-12-18T12:41:56.447Z",
  "mode": "watch",
- "build": "91f53ac ",
+ "build": "1f6955f ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 30,
+ "uptimeMin": 0,
  "load": [
-  0.02,
-  0.05,
-  0.08
+  0.16,
+  0.17,
+  0.11
  ],
- "memFreeMb": 11135,
+ "memFreeMb": 11220,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 21,
  "triggers": [
   {
    "fn": "tick",
-   "next": "2026-12-18T12:36:36.766Z",
-   "last": "2026-12-18T12:26:36.766Z",
-   "ms": 4792,
+   "next": "2026-12-18T12:46:43.995Z",
+   "last": "2026-12-18T12:36:43.995Z",
+   "ms": 13740,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-18T12:39:15.203Z",
-   "last": "2026-12-18T12:09:15.203Z",
-   "ms": 53931,
+   "next": "2026-12-18T13:09:18.091Z",
+   "last": "2026-12-18T12:39:18.091Z",
+   "ms": 9855,
    "err": null
   },
   {
@@ -90,7 +90,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 396,
+   "n": 463,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 274
@@ -98,7 +98,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 36,
+   "n": 40,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 7
@@ -114,17 +114,17 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 8,
+   "n": 9,
    "bad": 0,
-   "avgMs": 7398,
-   "maxMs": 13711
+   "avgMs": 8103,
+   "maxMs": 13740
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 2,
+   "n": 3,
    "bad": 0,
-   "avgMs": 31547,
+   "avgMs": 24316,
    "maxMs": 53931
   },
   {
@@ -157,20 +157,32 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json",
-   "n": 8,
-   "last": 1797596800821
+   "n": 9,
+   "last": 1797597417267
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 7,
-   "last": 1797596801558
+   "n": 8,
+   "last": 1797597417735
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 6,
-   "last": 1797596574447
+   "n": 7,
+   "last": 1797597232188
+  },
+  {
+   "method": "PUT",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
+   "n": 4,
+   "last": 1797597416386
+  },
+  {
+   "method": "POST",
+   "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
+   "n": 3,
+   "last": 1797597416387
   },
   {
    "method": "POST",
@@ -179,22 +191,10 @@
    "last": 1797596191274
   },
   {
-   "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 3,
-   "last": 1797596200543
-  },
-  {
    "method": "POST",
    "url": "https://account.candy-home.com/CandyApp/login",
    "n": 2,
    "last": 1797594397821
-  },
-  {
-   "method": "POST",
-   "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 2,
-   "last": 1797595593802
   },
   {
    "method": "PUT",
@@ -210,40 +210,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T12:26:36.772Z",
-  63,
-  0.576,
-  0.575,
-  0.87,
+  "2026-12-18T12:36:44.001Z",
+  62,
+  0.755,
+  0.754,
+  0.85,
   0,
-  -0.339,
-  1.8,
+  -0.163,
+  1.9,
   21.6,
   0.1,
-  15.4,
+  15.5,
   11.2,
-  4.3
+  4.4
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T12:26:36.772Z",
-  "soc": 63
+  "time": "2026-12-18T12:36:44.001Z",
+  "soc": 62
  },
  "appLog": [
-  [
-   "2026-12-18T08:42:02.133Z",
-   "INFO",
-   "Gateway filled 1 missing readings (2026-12-18)"
-  ],
-  [
-   "2026-12-18T10:59:33.316Z",
-   "INFO",
-   "Predbat: sent 1"
-  ],
-  [
-   "2026-12-18T11:05:46.518Z",
-   "INFO",
-   "Oracle server connected, code 4BD416"
-  ],
   [
    "2026-12-18T11:05:55.369Z",
    "WARN",
@@ -351,6 +336,21 @@
   ],
   [
    "2026-12-18T12:26:40.821Z",
+   "WARN",
+   "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
+  ],
+  [
+   "2026-12-18T12:36:56.386Z",
+   "WARN",
+   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
+  ],
+  [
+   "2026-12-18T12:36:56.387Z",
+   "WARN",
+   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-18T12:36:57.268Z",
    "WARN",
    "Plug switching: GitHub write live/plugs-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script"
   ]
