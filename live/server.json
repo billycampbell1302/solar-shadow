@@ -1,0 +1,247 @@
+{
+ "at": "2026-12-18T11:10:13.296Z",
+ "mode": "watch",
+ "build": "56995d3 ",
+ "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
+ "host": "home-energy",
+ "url": "https://dad-79-72-79-201.sslip.io",
+ "uptimeMin": 10,
+ "load": [
+  0.12,
+  0.08,
+  0.09
+ ],
+ "memFreeMb": 11192,
+ "disk": "/dev/sda1        45G  5.6G   39G  13% /",
+ "dbMb": 19,
+ "triggers": [
+  {
+   "fn": "tick",
+   "next": "2026-12-18T11:16:13.092Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-18T11:26:13.093Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-18T11:39:13.092Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-18T15:05:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-18T21:05:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "closeDay",
+   "next": "2026-12-19T00:20:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-19T06:05:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "dailyChecks",
+   "next": "2026-12-19T06:40:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-19T10:05:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  },
+  {
+   "fn": "weeklyLearn",
+   "next": "2026-12-20T03:00:00.000Z",
+   "last": null,
+   "ms": null,
+   "err": null
+  }
+ ],
+ "runsLastDay": [
+  {
+   "kind": "setup",
+   "fn": "installTriggers",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 30,
+   "maxMs": 30
+  }
+ ],
+ "failuresLastDay": [],
+ "blockedInWatchMode": [],
+ "lastReading": [
+  "2026-12-18T11:05:51.110Z",
+  64,
+  1.239,
+  1.239,
+  0.78,
+  0,
+  0.43,
+  0.7,
+  21.6,
+  0,
+  14.2,
+  11.1,
+  4.1
+ ],
+ "lastReadingProp": {
+  "time": "2026-12-18T11:05:51.110Z",
+  "soc": 64
+ },
+ "appLog": [
+  [
+   "2026-12-17T15:42:00.604Z",
+   "WARN",
+   "local copy: Address unavailable: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local"
+  ],
+  [
+   "2026-12-17T15:42:27.267Z",
+   "WARN",
+   "Presence: Adresse nicht verfügbar: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json"
+  ],
+  [
+   "2026-12-17T16:11:04.520Z",
+   "INFO",
+   "Prices: added 48 half hours"
+  ],
+  [
+   "2026-12-17T16:26:05.512Z",
+   "WARN",
+   "Presence: GitHub write live/plugs-request.json HTTP 409: {\"message\":\"is at cadd2c002ce1bc4eddd2309ac9d972686acb29f0 but expected 8"
+  ],
+  [
+   "2026-12-17T20:11:56.181Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-17)"
+  ],
+  [
+   "2026-12-17T20:21:12.266Z",
+   "WARN",
+   "Engine check: The engine's nightly learning run did not succeed last night."
+  ],
+  [
+   "2026-12-17T20:41:53.570Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-17)"
+  ],
+  [
+   "2026-12-17T21:42:12.211Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-17)"
+  ],
+  [
+   "2026-12-17T22:41:55.360Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-17)"
+  ],
+  [
+   "2026-12-17T23:42:01.903Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-17)"
+  ],
+  [
+   "2026-12-18T02:42:05.160Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T03:41:58.866Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T04:42:04.136Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T05:42:11.726Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T06:41:58.876Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T06:44:17.504Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T06:45:02.394Z",
+   "INFO",
+   "Evening house-use correction x0.958 (last 3 evenings: 23.3 kWh used, 22.2 forecast)."
+  ],
+  [
+   "2026-12-18T06:45:10.100Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-18T06:45:12.306Z",
+   "INFO",
+   "Octopus export days: added 1 (meter 1545)"
+  ],
+  [
+   "2026-12-18T06:46:35.072Z",
+   "INFO",
+   "Daily job done in 156s: gateway gaps 20s (Filled 1 readings from the gateway), solis gaps 43s (no gaps), score missing 0s (scored 0), evening correction 1s, reconcile 5s, octopus days 2s, octopus expo"
+  ],
+  [
+   "2026-12-18T07:42:24.481Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T08:42:02.133Z",
+   "INFO",
+   "Gateway filled 1 missing readings (2026-12-18)"
+  ],
+  [
+   "2026-12-18T10:59:33.316Z",
+   "INFO",
+   "Predbat: sent 1"
+  ],
+  [
+   "2026-12-18T11:05:46.518Z",
+   "INFO",
+   "Oracle server connected, code 4BD416"
+  ],
+  [
+   "2026-12-18T11:05:55.369Z",
+   "WARN",
+   "Tapo copy: Adresse nicht verfügbar: https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs.json"
+  ]
+ ]
+}
