@@ -1,1 +1,1 @@
-{"id":"c7-backup","do":"backup"}
+{"id":"c9-gw-new","do":"sql","sql":"SELECT k, substr(v,1,700) v FROM props WHERE k IN ('LOCAL_NET','LOCAL_SETTINGS') UNION ALL SELECT 'netrows', COUNT(*) FROM cells WHERE sheet='GatewayNet' UNION ALL SELECT 'build', v FROM meta WHERE k='build'"}
