@@ -1,39 +1,39 @@
 {
- "at": "2026-12-18T23:17:00.832Z",
+ "at": "2026-12-18T23:32:02.384Z",
  "mode": "watch",
- "build": "d2b2bb7 ",
+ "build": "057ea6a ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 586,
+ "uptimeMin": 601,
  "load": [
-  0.26,
-  0.13,
-  0.1
+  0.02,
+  0.06,
+  0.08
  ],
- "memFreeMb": 11119,
+ "memFreeMb": 11126,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-18T23:35:27.682Z",
+   "last": "2026-12-18T23:25:27.682Z",
+   "ms": 1490,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-18T23:20:38.424Z",
-   "last": "2026-12-18T23:15:38.424Z",
-   "ms": 1332,
+   "next": "2026-12-18T23:35:42.288Z",
+   "last": "2026-12-18T23:30:42.288Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-18T23:20:44.761Z",
-   "last": "2026-12-18T23:15:44.761Z",
-   "ms": 813,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-18T23:25:25.838Z",
-   "last": "2026-12-18T23:15:25.838Z",
-   "ms": 7581,
+   "next": "2026-12-18T23:35:52.303Z",
+   "last": "2026-12-18T23:30:52.303Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 4783,
+   "n": 4889,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 407
@@ -112,7 +112,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 266,
+   "n": 295,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 7
@@ -120,25 +120,25 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 116,
+   "n": 119,
    "bad": 0,
-   "avgMs": 1142,
+   "avgMs": 1138,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 116,
+   "n": 119,
    "bad": 0,
-   "avgMs": 45,
-   "maxMs": 813
+   "avgMs": 51,
+   "maxMs": 815
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 72,
+   "n": 73,
    "bad": 0,
-   "avgMs": 5685,
+   "avgMs": 5627,
    "maxMs": 53840
   },
   {
@@ -214,14 +214,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 71,
-   "last": 1797635733418
+   "n": 72,
+   "last": 1797636329170
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 67,
-   "last": 1797635812328
+   "n": 68,
+   "last": 1797636472056
   },
   {
    "method": "PUT",
@@ -285,35 +285,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T23:15:25.844Z",
+  "2026-12-18T23:25:27.788Z",
   12,
   0,
   0,
-  0.585,
-  0.669,
+  0.589,
+  0.667,
   0,
   2.9,
-  24.6,
+  24.7,
   0.1,
-  26.3,
+  26.4,
   11.2,
   12
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T23:15:25.844Z",
+  "time": "2026-12-18T23:25:27.788Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-18T20:04:25.342Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-18T20:24:22.356Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-18T20:34:27.406Z",
    "WARN",
@@ -428,6 +418,16 @@
    "2026-12-18T23:15:32.537Z",
    "WARN",
    "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-18T23:25:27.787Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-18T23:25:28.802Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
