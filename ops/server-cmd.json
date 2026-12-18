@@ -1,1 +1,1 @@
-{"id":"c15-upd","do":"update"}
+{"id":"c16-chk","do":"shell","cmd":"cd /opt/campbell-solar/runtime && grep -c pushPrefs ../app/Code.gs; CS_DATA=/var/lib/campbell-solar ../node/bin/node --no-warnings -e \"const h=require('./host');h.open();console.log(JSON.stringify({trig:h.q(\\\"SELECT fn,last,lastMs,lastErr FROM triggers WHERE fn IN ('helmReplan','notifyTick')\\\").all(),plugIps:h.propGet('PLUG_IPS'),rows:h.q(\\\"SELECT COUNT(*) n FROM cells WHERE sheet='HelmVsInverter'\\\").get()}))\""}
