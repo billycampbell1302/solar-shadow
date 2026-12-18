@@ -92,4 +92,7 @@ const g2 = ctx.localGapsFill_(N); if (g2 !== 'no gaps') console.log(added.map(t 
 // prune keeps 14 days
 sheets.LocalMin = [['time'], row(N - 20 * 86400e3), row(N - 15 * 86400e3), row(N - 86400e3)];
 assert.strictEqual(ctx.localPrune_(N), 2); assert.strictEqual(sheets.LocalMin.length, 2);
+// the web app passes both gateway versions on (18 Dec: version 2 was refused as "Unknown call" because only version 1 was passed on)
+const web = fs.readFileSync(path.join(__dirname, '..', 'WebApp.gs'), 'utf8');
+assert(/b\.gw === 1 \|\| b\.gw === 2\) \{ var g; try \{ g = gatewayPost_\(b\)/.test(web), 'doPost passes gw 1 and gw 2 to gatewayPost_');
 console.log('local tests passed');

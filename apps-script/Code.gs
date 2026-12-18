@@ -3326,9 +3326,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '514';
-var BUILD_ID = '49acfd401c';
-var BUILD_TIME = '2026-12-17 19:26 UTC';
+var BUILD_NO = '515';
+var BUILD_ID = '444a4ecbaf';
+var BUILD_TIME = '2026-12-18 09:19 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -11169,7 +11169,7 @@ function apiTimes_() { try { return parseJson_(CacheService.getScriptCache().get
 function doPost(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return apiJson_({ ok: false, e: 'Bad request' }); }
-  if (b.gw === 1) { var g; try { g = gatewayPost_(b); } catch (eg) { g = { ok: false, e: String(eg.message).slice(0, 200) }; } return apiJson_(g); }   // campbell-gateway's once-a-minute local reading (Local.gs)
+  if (b.gw === 1 || b.gw === 2) { var g; try { g = gatewayPost_(b); } catch (eg) { g = { ok: false, e: String(eg.message).slice(0, 200) }; } return apiJson_(g); }   // campbell-gateway's once-a-minute local reading (Local.gs)
   return apiJson_(apiCall_(b.fn, b.args, b.o, b.nc === 1));
 }
 /** Script-tag route for browsers that block the normal request: GET ?api=1&fn=getX&a=<json args>&o=<owner key>&cb=<callback>. Read-only functions (get...) only. */
