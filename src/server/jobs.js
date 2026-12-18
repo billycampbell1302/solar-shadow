@@ -60,6 +60,7 @@ async function copyAll() {
   if (!p.ok) throw new Error('Settings copy failed: ' + (p.e || ''));
   host.tx(() => { db.exec('DELETE FROM props'); const ins = db.prepare('INSERT INTO props(k,v) VALUES(?,?)'); for (const [k, v] of Object.entries(p.props)) ins.run(k, String(v)); });
   if (p.ownerEmail) host.meta('owner_email', p.ownerEmail);
+  host.propSet('SRV_SELF_KEY', key()); host.propSet('SRV_APPS_URL', await appsUrl());   // the Settings buttons on this server forward to Apps Script
   host.meta('copied_at', new Date().toISOString()); host.meta('copied_rows', rowsDone);
   host.meta('import_state', 'Copied ' + rowsDone + ' rows from ' + list.sheets.length + ' sheets and ' + Object.keys(p.props).length + ' settings at ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
   log(host.meta('import_state'));
@@ -106,7 +107,8 @@ function report() {
     triggers: q('SELECT fn, next, last, lastMs, lastErr FROM triggers ORDER BY next').all().map(t => ({ fn: t.fn, next: new Date(t.next).toISOString(), last: t.last ? new Date(t.last).toISOString() : null, ms: t.lastMs, err: t.lastErr })),
     runsLastDay: runs, failuresLastDay: fails, blockedInWatchMode: blocked,
     lastReading, lastReadingProp: (() => { try { const lr = JSON.parse(host.propGet('LAST_READING')); return { time: lr.time, soc: lr.m && lr.m.socPct }; } catch (e) { return null; } })(),
-    appLog: lastLog
+    appLog: lastLog, liveSince: host.meta('live_since'),
+    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err')
   };
 }
 async function commands() {
@@ -124,6 +126,7 @@ async function commands() {
     else if (cmd.do === 'mode') { if (!/^(watch|live)$/.test(cmd.mode)) throw new Error('mode must be watch or live'); host.meta('mode', cmd.mode); out = 'mode ' + cmd.mode; }
     else if (cmd.do === 'run') { const x = run.exec(cmd.fn, cmd.args || [], { kind: 'command', timeoutMin: 30 }); ok = x.ok; out = { ms: x.ms, out: x.out && x.out.slice(0, 60000), error: x.error, logs: x.logs.slice(-50) }; }
     else if (cmd.do === 'sql') { if (!/^\s*(select|pragma|with)\b/i.test(cmd.sql)) throw new Error('read-only queries only'); out = host.q(cmd.sql).all().slice(0, 500); }
+    else if (cmd.do === 'backup') { await backup(true); out = host.meta('backup_last'); }
     else if (cmd.do === 'triggers') { const x = run.exec('installTriggers', [], { kind: 'command' }); ok = x.ok; out = x.error || host.q('SELECT fn, next FROM triggers').all(); }
     else if (cmd.do === 'shell') { out = await new Promise(res => execFile('/bin/bash', ['-c', cmd.cmd], { timeout: 120e3, maxBuffer: 4 << 20 }, (e, so, se) => res({ code: e ? e.code : 0, stdout: String(so).slice(-60000), stderr: String(se).slice(-20000) }))); }
     else throw new Error('unknown command ' + cmd.do);
@@ -132,7 +135,55 @@ async function commands() {
 }
 
 // ------------------------------------------------------------------ the loop
-let lastJoin = 0, lastReport = 0, lastCmd = 0, copyFailures = 0;
+let lastJoin = 0, lastReport = 0, lastCmd = 0, copyFailures = 0, lastState = 0, lastBackupTry = 0;
+
+// ------------------------------------------------------------------ hand-over: Apps Script's button decides who is in charge
+async function handover() {
+  const st = await apps({ srv: 'export', what: 'state' }, 60e3); if (!st.ok) return;
+  const m = host.mode();
+  if (st.handedOver && m === 'watch') {
+    log('handed over: copying the latest data and taking charge');
+    host.meta('import_state', 'Taking over from Apps Script...');
+    await copyAll();
+    host.q('DELETE FROM triggers').run(); host.meta('triggers_installed', '0');
+    host.meta('mode', 'live'); host.meta('live_since', new Date().toISOString());
+  } else if (!st.handedOver && m === 'live') {
+    log('handed back: Apps Script is in charge again, back to watch-only');
+    host.meta('mode', 'watch'); host.q('DELETE FROM triggers').run(); host.meta('triggers_installed', '0');
+  }
+}
+
+// ------------------------------------------------------------------ nightly backup (from 18 Dec 2026)
+// After 03:30 each night: a copy of the database WITHOUT any keys or passwords (the settings table is emptied; those stay in Apps Script),
+// compressed and kept as a file on a private GitHub release of the app's repo. The newest 7 are kept.
+function londonNow() { const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).forEach(p => { o[p.type] = p.value; }); return { day: o.year + '-' + o.month + '-' + o.day, hm: +o.hour * 60 + +o.minute }; }
+async function ghApi(method, url, body, headers) {
+  const g = gh(); if (!g.token) throw new Error('No GitHub access yet');
+  const r = await fetch(url.startsWith('http') ? url : 'https://api.github.com' + url, { method, headers: Object.assign({ Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'campbell-solar' }, headers || {}), body, signal: AbortSignal.timeout(300e3) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { }
+  return { status: r.status, json: j, text: t };
+}
+async function backup(force) {
+  const ln = londonNow();
+  if (!force && (host.meta('backup_day') === ln.day || ln.hm < 210)) return;
+  const zlib = require('zlib'), { DatabaseSync } = require('node:sqlite'), tmp = path.join(os.tmpdir(), 'cs-backup.db');
+  fs.rmSync(tmp, { force: true });
+  host.open().exec("VACUUM INTO '" + tmp + "'");
+  const b = new DatabaseSync(tmp); b.exec("DELETE FROM props; DELETE FROM cache; DELETE FROM locks; DELETE FROM meta WHERE k IN ('key'); VACUUM;"); b.close();
+  const gz = zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }); fs.rmSync(tmp, { force: true });
+  const repo = gh().repo, tag = 'server-backups';
+  let rel = await ghApi('GET', '/repos/' + repo + '/releases/tags/' + tag);
+  if (rel.status === 404) rel = await ghApi('POST', '/repos/' + repo + '/releases', JSON.stringify({ tag_name: tag, name: 'Dad\'s server backups', body: 'Nightly copies of Dad\'s Solar Shadow server database, without keys or passwords. Newest 7 kept.', prerelease: true }));
+  if (!rel.json || !rel.json.id) throw new Error('Backup release: ' + rel.status + ' ' + rel.text.slice(0, 120));
+  const name = 'campbell-solar-' + ln.day + '.db.gz';
+  for (const a of rel.json.assets || []) if (a.name === name) await ghApi('DELETE', '/repos/' + repo + '/releases/assets/' + a.id);
+  const up = await ghApi('POST', 'https://uploads.github.com/repos/' + repo + '/releases/' + rel.json.id + '/assets?name=' + encodeURIComponent(name), gz, { 'Content-Type': 'application/gzip' });
+  if (up.status >= 300) throw new Error('Backup upload: ' + up.status + ' ' + up.text.slice(0, 120));
+  const keep = (rel.json.assets || []).filter(a => a.name !== name).sort((a, b) => b.name.localeCompare(a.name)).slice(6);
+  for (const a of keep) await ghApi('DELETE', '/repos/' + repo + '/releases/assets/' + a.id);
+  host.meta('backup_day', ln.day); host.meta('backup_last', JSON.stringify({ day: ln.day, mb: Math.round(gz.length / 1048576 * 10) / 10, at: new Date().toISOString() })); host.meta('backup_err', null);
+  log('backup ' + name + ' ' + gz.length + ' bytes');
+}
 async function loop() {
   for (;;) {
     const now = Date.now(), m = host.mode();
@@ -147,6 +198,8 @@ async function loop() {
           if (!host.q('SELECT 1 FROM triggers LIMIT 1').get() && host.meta('triggers_installed') !== '1') { const x = run.exec('installTriggers', [], { kind: 'setup' }); host.meta('triggers_installed', x.ok ? '1' : '0'); log('installTriggers ' + (x.ok ? 'ok' : x.error)); }
           while (runDue()) { /* one at a time, until none are due */ }
         }
+        if (now - lastState > 300e3) { lastState = now; await handover().catch(e => log('handover check: ' + e.message)); }
+        if (now - lastBackupTry > 600e3) { lastBackupTry = now; await backup().catch(e => { host.meta('backup_err', e.message); log('backup: ' + e.message); }); }
         if (now - lastCmd > 120e3) { lastCmd = now; await commands().catch(e => log('commands: ' + e.message)); }
         if (now - lastReport > 900e3) { lastReport = now; await ghWrite('live/server.json', report(), 'Server health').catch(e => log('report: ' + e.message)); }
       }

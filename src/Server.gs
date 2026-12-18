@@ -8,9 +8,12 @@
  */
 var HUNTER_SHARE_MS_ = 10 * 60e3;
 
+/** True when this code runs on Dad's Oracle server rather than in Google Apps Script. */
+function onServer_() { try { return ScriptApp.getScriptId() === 'campbell-solar'; } catch (e) { return false; } }
+
 function serverPost_(b) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
-  if (b.srv === 'join' || b.srv === 'export' || b.srv === 'mail') return serverAuthed_(b, props, now);
+  if (b.srv === 'join' || b.srv === 'export' || b.srv === 'mail' || b.srv === 'handover' || b.srv === 'handback') return serverAuthed_(b, props, now);
   if (b.srv === 'hunter') {
     var st = {
       at: new Date(now).toISOString(), state: String(b.state || '').slice(0, 40), attempts: Number(b.attempts) || 0,
@@ -44,8 +47,11 @@ function serverAuthed_(b, props, now) {
     return { ok: false, pending: true, code: localCode_(hash) };
   }
   if (!want || hash !== want) return { ok: false, e: 'Not allowed' };
+  if (b.srv === 'export' && b.what === 'state') return { ok: true, handedOver: props.getProperty('HANDED_OVER') || null };
   if (b.srv === 'export') return serverExport_(b);
   if (b.srv === 'mail') return serverMail_(b.msg || {});
+  if (b.srv === 'handover') return { ok: true, msg: serverHandover_() };
+  if (b.srv === 'handback') return { ok: true, msg: serverHandback_() };
   return { ok: false, e: 'Unknown' };
 }
 
@@ -98,10 +104,44 @@ function serverConnect_() {
   return 'No server is waiting yet. The next one to ask in the next 15 minutes will be connected.';
 }
 
+/**
+ * Step 3, hand-over: Apps Script stops its own timed jobs and Dad's server takes over (it notices within 5 minutes, copies the latest data
+ * and goes live; the phone app switches to it by itself). Apps Script keeps answering, and sends the server's emails.
+ * Hand-back is the way back: Apps Script's timed jobs start again and the server goes back to watch-only. What the server recorded
+ * while it was in charge is not copied back; missing readings fill themselves from SolisCloud's history as usual.
+ */
+/** On Dad's server the two buttons ask Apps Script to do it (it owns the Apps Script timed jobs). */
+function serverForward_(what) {
+  var url = prop_('SRV_APPS_URL'), k = prop_('SRV_SELF_KEY');
+  if (!url || !k) return 'This server cannot reach Apps Script.';
+  var r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', payload: JSON.stringify({ srv: what, k: k }), muteHttpExceptions: true, followRedirects: true });
+  var j = parseJson_(r.getContentText(), null);
+  return j && j.msg ? j.msg : 'Apps Script did not answer (' + r.getResponseCode() + ').';
+}
+function serverHandover_() {
+  if (onServer_()) return serverForward_('handover');
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SRV_KEY_HASH')) return 'No server is connected yet.';
+  if (props.getProperty('HANDED_OVER')) return 'Already handed over (' + props.getProperty('HANDED_OVER') + '). Dad\'s server is in charge.';
+  var n = 0; ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); n++; });
+  props.setProperty('HANDED_OVER', new Date().toISOString());
+  log_('INFO', 'Handed over to Dad\'s server: ' + n + ' Apps Script timed jobs stopped');
+  return 'Handed over. Apps Script\'s ' + n + ' timed jobs are stopped. Within 5 minutes Dad\'s server copies the latest data and takes over, and the app switches to it by itself.';
+}
+function serverHandback_() {
+  if (onServer_()) return serverForward_('handback');
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('HANDED_OVER')) return 'Apps Script is already in charge.';
+  installTriggers();
+  props.deleteProperty('HANDED_OVER');
+  log_('INFO', 'Handed back to Apps Script: timed jobs restarted');
+  return 'Handed back. Apps Script\'s timed jobs are running again, and within 5 minutes Dad\'s server goes back to watch-only.';
+}
+
 /** Setup button: how the search for a free Oracle server is going. */
 function serverStatus_() {
   var props = PropertiesService.getScriptProperties(), h = props.getProperty('SRV_KEY_HASH'), p = parseJson_(props.getProperty('SRV_PENDING'), null);
-  if (h) return 'Server connected (code ' + localCode_(h) + '). Its progress is checked from its own reports.';
+  if (h) return 'Server connected (code ' + localCode_(h) + '). ' + (props.getProperty('HANDED_OVER') ? 'Handed over at ' + props.getProperty('HANDED_OVER').slice(0, 16).replace('T', ' ') + ' UTC: Dad\'s server is in charge.' : 'Watch-only: Apps Script is still in charge.');
   if (p && new Date().getTime() - p.at < 30 * 60e3) return 'A server is waiting to be connected (code ' + localCode_(p.h) + (p.host ? ', ' + p.host : '') + '). Press Connect the server.';
   var st = parseJson_(props.getProperty('HUNTER_STATUS'), null);
   if (!st) return 'No server has asked to connect yet.';

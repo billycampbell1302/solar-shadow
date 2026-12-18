@@ -328,7 +328,7 @@
     getUserTriggers: function () { return G.ScriptApp.getProjectTriggers(); },
     deleteTrigger: function (t) { H.trigDelete(t && t.getUniqueId ? t.getUniqueId() : String(t)); },
     getService: function () { return { getUrl: function () { return ENV.url; }, isEnabled: function () { return true; } }; },
-    getScriptId: function () { return 'campbell-solar'; }, getOAuthToken: function () { return ''; },
+    getScriptId: function () { return ENV.scriptId || 'campbell-solar'; }, getOAuthToken: function () { return ''; },
     invalidateAuth: function () { }, requireScopes: function () { }, requireAllScopes: function () { }
   };
 

@@ -10,7 +10,8 @@ function mkSheet(name) {
 const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, parseInt, isNaN,
   prop_: n => props[n] || '', log_: (l, m) => logs.push(m), parseJson_: (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } },
   msOf_: t => new Date(t).getTime(), sheet_: mkSheet, READINGS_HEAD: ['time'], scoreDay_: d => scored.push(d), dayCacheDrop_: () => {},
-  lastRows_: (name, nc, since) => (sheets[name] || []).slice(1).filter(r => new Date(r[0]).getTime() >= since).reverse(),
+  lastRows_: (name, nc, since) => (sheets[name] || []).slice(1).filter(r => new Date(r[0]).getTime() >= since),   // oldest first, like the real one
+  onServer_: () => false,
   sortHist_: () => { const h = sheets.ReadingsHist; const head = h.shift(); h.sort((a, b) => new Date(a[0]) - new Date(b[0])); h.unshift(head); }, localDate_: ms => new Date(ms).toISOString().slice(0, 10), ghWriteJson_: (p, o) => gh.push([p, o]),
   Utilities: { computeDigest: (a, s) => Array.from(crypto.createHash('sha256').update(s).digest()).map(b => b > 127 ? b - 256 : b), DigestAlgorithm: { SHA_256: 1 } },
   PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }, getProperty: k => props[k] === undefined ? null : props[k] }) },

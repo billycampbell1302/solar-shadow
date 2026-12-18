@@ -154,6 +154,8 @@ function watchBlocks(method, url) {
   if (method === 'GET' || method === 'HEAD') return /myenergi\.net$/.test(h) && /cgi-(zappi-mode|set|boost|eddi-mode)/.test(u.pathname);   // zappi commands are GETs
   if (/soliscloud\.com$/.test(h)) return /control|atWrite/i.test(u.pathname);   // Solis reads are POSTs
   if (/api\.octopus\.energy$/.test(h)) return false;                    // Octopus GraphQL reads and sign-in are POSTs
+  if (h === 'script.google.com' && method === 'POST') return false;     // the server's own hand-over / hand-back request to Apps Script
+  if (/candy-home\.com$/.test(h) && /login|oauth2\/token/i.test(u.pathname)) return false;   // the washer's sign-in (to read it)
   return true;                                                          // GitHub writes, Tuya/Tapo commands, Tessie commands, anything else
 }
 const fetched = new Map();   // response bytes, kept for this execution only (getContent / getBlob)

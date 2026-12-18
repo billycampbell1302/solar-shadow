@@ -3326,9 +3326,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '518';
-var BUILD_ID = 'd21b1473a4';
-var BUILD_TIME = '2026-12-18 11:13 UTC';
+var BUILD_NO = '519';
+var BUILD_ID = 'e0a195dc8a';
+var BUILD_TIME = '2026-12-18 11:57 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -4964,7 +4964,10 @@ function heartbeatIfDue_() {
   var last = parseJson_(p.getProperty('LAST_READING'), null), age = helmReadingAgeMin_(last, now), sh = parseJson_(p.getProperty('SH_CTRL'), null);
   var hb = { t: now, at: new Date(now).toISOString(), build: typeof BUILD_NO !== 'undefined' ? BUILD_NO : null, fails: Number(p.getProperty('FAILS') || 0),
     lastReading: last ? last.time : null, readingAgeMin: age === null ? null : Math.round(age), alertEmailSet: !!prop_('ALERT_EMAIL'),
-    heater: sh ? { block: sh.block || null, want: sh.want === undefined ? null : sh.want, state: sh.state || null } : null };
+    heater: sh ? { block: sh.block || null, want: sh.want === undefined ? null : sh.want, state: sh.state || null } : null,
+    // 18 Dec 2026: the gateway's newest reading, so the watchdog can say when it has gone quiet; and which machine wrote this
+    gatewayAgeMin: (function () { if (!p.getProperty('GW_KEY_HASH')) return null; var lr = parseJson_(p.getProperty('LOCAL_READING'), null); return lr && lr.time ? Math.round((now - msOf_(lr.time)) / 60000) : null; })(),
+    from: typeof onServer_ === 'function' && onServer_() ? 'server' : 'apps-script' };
   ghWriteJson_('live/heartbeat.json', hb, 'Heartbeat', true);
   p.setProperty('HEARTBEAT_AT', String(now));   // only after it landed: a failed write is tried again on the next reading
   return 'sent';
@@ -11006,7 +11009,7 @@ function localGapsFill_(now) {
   // cheap check first: any stretch of over 20 minutes with no reading (a missed 10-minute reading)? Only then read the gateway's minutes.
   var gap = false, prev = since; have.concat([now - 5 * 60e3]).forEach(function (t) { if (t >= since && t - prev > 20 * 60e3) gap = true; if (t > prev) prev = t; });
   if (!gap) return 'no gaps';
-  var mins = lastRows_('LocalMin', 13, since).reverse();
+  var mins = lastRows_('LocalMin', 13, since);   // oldest first, as lastRows_ returns them (18 Dec: a .reverse() here added one stray reading an hour)
   if (!mins.length) return 'no gateway minutes';
   var add = [], lastAdd = -Infinity, j = 0, today = localDate_(now), days = {};
   mins.forEach(function (r) {
@@ -11025,8 +11028,9 @@ function localGapsFill_(now) {
   return add.length ? 'Filled ' + add.length + ' readings from the gateway' : 'no gaps';
 }
 
-/** Keep 14 days of gateway minutes (about 20,000 rows). Daily job. */
+/** Keep 14 days of gateway minutes (about 20,000 rows) in Google Sheets. Dad's server keeps every minute for good. Daily job. */
 function localPrune_(now) {
+  if (onServer_()) return 0;
   var sh = sheet_('LocalMin'), last = sh.getLastRow(); if (last < 3) return 0;
   var cut = now - 14 * 86400e3, ts = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
   while (n < ts.length && new Date(ts[n][0]).getTime() < cut) n++;
@@ -11111,9 +11115,12 @@ function liveLast_(now, cloud) {
  */
 var HUNTER_SHARE_MS_ = 10 * 60e3;
 
+/** True when this code runs on Dad's Oracle server rather than in Google Apps Script. */
+function onServer_() { try { return ScriptApp.getScriptId() === 'campbell-solar'; } catch (e) { return false; } }
+
 function serverPost_(b) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime();
-  if (b.srv === 'join' || b.srv === 'export' || b.srv === 'mail') return serverAuthed_(b, props, now);
+  if (b.srv === 'join' || b.srv === 'export' || b.srv === 'mail' || b.srv === 'handover' || b.srv === 'handback') return serverAuthed_(b, props, now);
   if (b.srv === 'hunter') {
     var st = {
       at: new Date(now).toISOString(), state: String(b.state || '').slice(0, 40), attempts: Number(b.attempts) || 0,
@@ -11147,8 +11154,11 @@ function serverAuthed_(b, props, now) {
     return { ok: false, pending: true, code: localCode_(hash) };
   }
   if (!want || hash !== want) return { ok: false, e: 'Not allowed' };
+  if (b.srv === 'export' && b.what === 'state') return { ok: true, handedOver: props.getProperty('HANDED_OVER') || null };
   if (b.srv === 'export') return serverExport_(b);
   if (b.srv === 'mail') return serverMail_(b.msg || {});
+  if (b.srv === 'handover') return { ok: true, msg: serverHandover_() };
+  if (b.srv === 'handback') return { ok: true, msg: serverHandback_() };
   return { ok: false, e: 'Unknown' };
 }
 
@@ -11201,10 +11211,44 @@ function serverConnect_() {
   return 'No server is waiting yet. The next one to ask in the next 15 minutes will be connected.';
 }
 
+/**
+ * Step 3, hand-over: Apps Script stops its own timed jobs and Dad's server takes over (it notices within 5 minutes, copies the latest data
+ * and goes live; the phone app switches to it by itself). Apps Script keeps answering, and sends the server's emails.
+ * Hand-back is the way back: Apps Script's timed jobs start again and the server goes back to watch-only. What the server recorded
+ * while it was in charge is not copied back; missing readings fill themselves from SolisCloud's history as usual.
+ */
+/** On Dad's server the two buttons ask Apps Script to do it (it owns the Apps Script timed jobs). */
+function serverForward_(what) {
+  var url = prop_('SRV_APPS_URL'), k = prop_('SRV_SELF_KEY');
+  if (!url || !k) return 'This server cannot reach Apps Script.';
+  var r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', payload: JSON.stringify({ srv: what, k: k }), muteHttpExceptions: true, followRedirects: true });
+  var j = parseJson_(r.getContentText(), null);
+  return j && j.msg ? j.msg : 'Apps Script did not answer (' + r.getResponseCode() + ').';
+}
+function serverHandover_() {
+  if (onServer_()) return serverForward_('handover');
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SRV_KEY_HASH')) return 'No server is connected yet.';
+  if (props.getProperty('HANDED_OVER')) return 'Already handed over (' + props.getProperty('HANDED_OVER') + '). Dad\'s server is in charge.';
+  var n = 0; ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); n++; });
+  props.setProperty('HANDED_OVER', new Date().toISOString());
+  log_('INFO', 'Handed over to Dad\'s server: ' + n + ' Apps Script timed jobs stopped');
+  return 'Handed over. Apps Script\'s ' + n + ' timed jobs are stopped. Within 5 minutes Dad\'s server copies the latest data and takes over, and the app switches to it by itself.';
+}
+function serverHandback_() {
+  if (onServer_()) return serverForward_('handback');
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('HANDED_OVER')) return 'Apps Script is already in charge.';
+  installTriggers();
+  props.deleteProperty('HANDED_OVER');
+  log_('INFO', 'Handed back to Apps Script: timed jobs restarted');
+  return 'Handed back. Apps Script\'s timed jobs are running again, and within 5 minutes Dad\'s server goes back to watch-only.';
+}
+
 /** Setup button: how the search for a free Oracle server is going. */
 function serverStatus_() {
   var props = PropertiesService.getScriptProperties(), h = props.getProperty('SRV_KEY_HASH'), p = parseJson_(props.getProperty('SRV_PENDING'), null);
-  if (h) return 'Server connected (code ' + localCode_(h) + '). Its progress is checked from its own reports.';
+  if (h) return 'Server connected (code ' + localCode_(h) + '). ' + (props.getProperty('HANDED_OVER') ? 'Handed over at ' + props.getProperty('HANDED_OVER').slice(0, 16).replace('T', ' ') + ' UTC: Dad\'s server is in charge.' : 'Watch-only: Apps Script is still in charge.');
   if (p && new Date().getTime() - p.at < 30 * 60e3) return 'A server is waiting to be connected (code ' + localCode_(p.h) + (p.host ? ', ' + p.host : '') + '). Press Connect the server.';
   var st = parseJson_(props.getProperty('HUNTER_STATUS'), null);
   if (!st) return 'No server has asked to connect yet.';
@@ -11655,6 +11699,8 @@ var SETUP_ACTIONS = {
   plugPresenceLink: { label: 'Show the Alexa presence link', help: 'The link to paste into URL Switch, so the summerhouse door (via an Alexa routine) tells the app someone came in. Keep it private.' },
   gatewayConnect: { label: 'Connect the gateway', help: 'Accepts campbell-gateway\'s key (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the gateway. Reads only.' },
   serverConnect: { label: 'Connect the server', help: 'Accepts Dad\'s new Oracle server (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the server\'s own page. The server then copies the app\'s data.' },
+  serverHandover: { label: 'Hand over to the server', help: 'Stops Apps Script\'s timed jobs and lets Dad\'s Oracle server run the app. The app switches to it by itself within 5 minutes.' },
+  serverHandback: { label: 'Hand back to Apps Script', help: 'The way back: restarts Apps Script\'s timed jobs and puts Dad\'s server back to watch-only.' },
   serverStatus: { label: 'Server status', help: 'Whether Dad\'s Oracle server is waiting, connected or not seen yet. Reads only.' },
   gatewayStatus: { label: 'Gateway status', help: 'What campbell-gateway last read from the inverter. Reads only.' },
   testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
@@ -11753,6 +11799,8 @@ function runSetupAction(name) {
     else if (name === 'gatewayStatus') res = gatewayStatus_();
     else if (name === 'serverStatus') res = serverStatus_();
     else if (name === 'serverConnect') res = serverConnect_();
+    else if (name === 'serverHandover') res = serverHandover_();
+    else if (name === 'serverHandback') res = serverHandback_();
     else if (name === 'scoreToday') { scoreToday(); res = 'Scoreboard refreshed.'; }
     else if (name === 'checkRates') { checkRates(); var rc = parseJson_(PropertiesService.getScriptProperties().getProperty('RATES_CHECK'), null); res = rc ? rc.text : 'Checked.'; }
     else if (name === 'solcastFetch') res = solcastFetch();

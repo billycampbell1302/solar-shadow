@@ -22,7 +22,7 @@ let seq = 0;
 function exec(fnName, args, opts) {
   opts = opts || {};
   const execId = process.pid + '-' + (++seq) + '-' + Date.now(), logs = [], t0 = Date.now();
-  const env = { url: host.meta('public_url') || '', ownerEmail: host.meta('owner_email') || '', mode: host.mode() };
+  const env = { url: host.meta('public_url') || '', ownerEmail: host.meta('owner_email') || '', mode: host.mode(), scriptId: host.meta('script_id') || 'campbell-solar' };
   const ctx = vm.createContext({ __host: host.bridge(execId, env, logs) });
   let ok = true, out = null, error = null;
   try {

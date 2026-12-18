@@ -132,7 +132,7 @@ function localGapsFill_(now) {
   // cheap check first: any stretch of over 20 minutes with no reading (a missed 10-minute reading)? Only then read the gateway's minutes.
   var gap = false, prev = since; have.concat([now - 5 * 60e3]).forEach(function (t) { if (t >= since && t - prev > 20 * 60e3) gap = true; if (t > prev) prev = t; });
   if (!gap) return 'no gaps';
-  var mins = lastRows_('LocalMin', 13, since).reverse();
+  var mins = lastRows_('LocalMin', 13, since);   // oldest first, as lastRows_ returns them (18 Dec: a .reverse() here added one stray reading an hour)
   if (!mins.length) return 'no gateway minutes';
   var add = [], lastAdd = -Infinity, j = 0, today = localDate_(now), days = {};
   mins.forEach(function (r) {
@@ -151,8 +151,9 @@ function localGapsFill_(now) {
   return add.length ? 'Filled ' + add.length + ' readings from the gateway' : 'no gaps';
 }
 
-/** Keep 14 days of gateway minutes (about 20,000 rows). Daily job. */
+/** Keep 14 days of gateway minutes (about 20,000 rows) in Google Sheets. Dad's server keeps every minute for good. Daily job. */
 function localPrune_(now) {
+  if (onServer_()) return 0;
   var sh = sheet_('LocalMin'), last = sh.getLastRow(); if (last < 3) return 0;
   var cut = now - 14 * 86400e3, ts = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
   while (n < ts.length && new Date(ts[n][0]).getTime() < cut) n++;

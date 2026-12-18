@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '2a1e0f02ff', u = new URL(location.href);
+    var id = '72c18a8d2f', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -358,6 +358,15 @@
 
   // ------------------------------------------------------------ talking to the server (same calls as the old page)
   // Apps Script: google.script.run. Phone site: POST to the web app, with the last answer on this phone shown first.
+  /* 18 Dec 2026: once Dad's Oracle server has taken over (its /health says live), every call goes to it; until then, to Apps Script */
+  var srvLive = false; try { srvLive = localStorage.getItem('srvLive') === '1'; } catch (e) { }
+  function apiUrl(api) { return api.live && srvLive ? api.live.replace(/\/$/, '') + '/' : api.url; }
+  (function checkServer() {
+    var api = window.__API__; if (!api || !api.live || !window.fetch || window.__FIXTURE__) return;
+    fetch(api.live.replace(/\/$/, '') + '/health', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      srvLive = !!(j && j.mode === 'live'); try { localStorage.setItem('srvLive', srvLive ? '1' : '0'); } catch (e) { }
+    }).catch(function () { /* server unreachable: keep the last answer */ });
+  })();
   function gs(fn, args, ok, bad, opts) {
     bad = bad || function () {}; opts = opts || {};
     if (window.__FIXTURE__) { setTimeout(function () { var f = window.__FIXTURE__[fn]; if (f === undefined) bad('No sample for ' + fn); else ok(typeof f === 'function' ? f.apply(null, args) : JSON.parse(JSON.stringify(f))); }, 30); return; }
@@ -368,7 +377,7 @@
     var done = false, tries = 0, to = setTimeout(function () { if (!done) { done = true; if (!shown) bad('Timed out. Check the connection and refresh.'); } }, 90000);
     (function go() {
       tries++;
-      fetch(api.url, { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' }) })
+      fetch(apiUrl(api), { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' }) })
         .then(function (r) { return r.text(); })
         .then(function (t) { if (done) return; var j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
           done = true; clearTimeout(to);
@@ -1240,7 +1249,7 @@
   ];
   var SET_TOOLS = [[/^Solis/, ['testSolis', 'tick', 'solisFields', 'solisHistoryLoad']], [/^Octopus/, ['octopusDaysLoad', 'octopusExportLoad', 'checkRates']], [/^Axle/, ['axleTest']], [/^Tessie/, ['tessieNow']], [/^Zappi/, ['zappiNow']],
     [/^Solcast/, ['solcastFetch']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
-    [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverConnect', 'serverStatus']]];
+    [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverConnect', 'serverStatus', 'serverHandover', 'serverHandback']]];
   var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
   function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }
   function renderSettings() {

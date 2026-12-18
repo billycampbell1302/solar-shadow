@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 APP_LIMIT_MIN = 50       # heartbeat every 30 min, reading job every 10 min: 50 min means at least one heartbeat was missed
 READ_LIMIT_MIN = 60      # Solis readings every 10 min
 FAILS_LIMIT = 6          # an hour of failed reads (the app itself emails at 3)
+GATEWAY_LIMIT_MIN = 30   # campbell-gateway reads every 10 s (18 Dec 2026)
+SERVER_LIMIT_MIN = 50    # Dad's Oracle server reports every 15 min (live/server.json)
 LABEL = 'watchdog'
 OWNER = '@billycampbell1302'
 UK = ZoneInfo('Europe/London')
@@ -24,24 +26,32 @@ def uk(ms):
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).astimezone(UK).strftime('%a %d %b %H:%M')
 
 
-def problems(hb, now_ms):
+def problems(hb, now_ms, srv=None):
     """Pure: the list of things wrong, each a plain sentence. Empty when all is well."""
-    if not hb or not hb.get('t'):
-        return []   # no heartbeat yet (first deploy): nothing to judge
     out = []
+    if srv and srv.get('at'):
+        sa = (now_ms - datetime.fromisoformat(srv['at'].replace('Z', '+00:00')).timestamp() * 1000) / 60000
+        if sa > SERVER_LIMIT_MIN:
+            out.append('Dad\'s Oracle server has not reported for %d minutes (last at %s). The home-energy box may be down or restarting.' % (sa, uk(now_ms - sa * 60000)))
+    if not hb or not hb.get('t'):
+        return out   # no heartbeat yet (first deploy): nothing more to judge
     app_age = (now_ms - hb['t']) / 60000
     if app_age > APP_LIMIT_MIN:
         heater = hb.get('heater') or {}
         h = ''
         if heater.get('want') is not None:
             h = ' The summerhouse heater keeps its last setting until the app is back (it was on "%s", %s °C).' % (heater.get('block') or 'plan', heater.get('want'))
-        out.append('The app has not run for %d minutes (last at %s). Google has probably stopped it, for example because the daily runtime allowance ran out.%s' % (app_age, uk(hb['t']), h))
+        who = 'Dad\'s server has probably stopped it' if hb.get('from') == 'server' else 'Google has probably stopped it, for example because the daily runtime allowance ran out'
+        out.append('The app has not run for %d minutes (last at %s). %s.%s' % (app_age, uk(hb['t']), who, h))
         return out   # the other checks are meaningless while the app is not running
     ra = hb.get('readingAgeMin')
     if ra is not None and ra + app_age > READ_LIMIT_MIN:
         out.append('No good inverter reading for %d minutes. SolisCloud or the inverter\'s data logger may be down; the battery carries on with Solis AI.' % (ra + app_age))
     if (hb.get('fails') or 0) >= FAILS_LIMIT:
         out.append('%d inverter reads have failed in a row.' % hb['fails'])
+    ga = hb.get('gatewayAgeMin')
+    if ga is not None and ga + app_age > GATEWAY_LIMIT_MIN:
+        out.append('campbell-gateway has not sent a reading for %d minutes. It may have lost Dad\'s Wi-Fi or power; the app falls back to SolisCloud.' % (ga + app_age))
     return out
 
 
@@ -55,7 +65,11 @@ def main():
         hb = json.load(open('live/heartbeat.json'))
     except Exception:
         hb = None
-    found = problems(hb, now_ms)
+    try:
+        srv = json.load(open('live/server.json'))
+    except Exception:
+        srv = None
+    found = problems(hb, now_ms, srv)
     repo = os.environ['REPO']
     r = gh('issue', 'list', '-R', repo, '--label', LABEL, '--state', 'open', '--json', 'number', '-q', '.[0].number')
     open_no = (r.stdout or '').strip()
@@ -86,6 +100,13 @@ def test():
     noread = {'t': now - 10 * 60000, 'readingAgeMin': 70, 'fails': 7}
     p = problems(noread, now)
     assert len(p) == 2 and 'No good inverter reading for 80 minutes' in p[0] and '7 inverter reads' in p[1], p
+    gw = {'t': now - 10 * 60000, 'readingAgeMin': 5, 'fails': 0, 'gatewayAgeMin': 40}
+    p = problems(gw, now)
+    assert len(p) == 1 and 'campbell-gateway' in p[0], p
+    assert problems(dict(gw, gatewayAgeMin=2), now) == []
+    old = datetime.fromtimestamp((now - 90 * 60000) / 1000, tz=timezone.utc).isoformat().replace('+00:00', 'Z')
+    p = problems(ok, now, {'at': old})
+    assert len(p) == 1 and 'Oracle server has not reported for 90' in p[0], p
     print('watchdog tests ok')
 
 
