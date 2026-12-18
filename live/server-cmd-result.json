@@ -1,11 +1,16 @@
 {
- "id": "c1-check-live",
- "do": "shell",
- "at": "2026-12-18T11:22:27.522Z",
+ "id": "c2-live-check",
+ "do": "sql",
+ "at": "2026-12-18T11:32:37.169Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "1\nactive\nactive\n{\"ok\":true,\"mode\":\"watch\",\"build\":\"671df51 \",\"at\":\"2026-12-18T11:22:27.506Z\"}\nevent: denied\ndata: {\"e\":\"Not allowed\"}\n\n",
-  "stderr": "fatal: detected dubious ownership in repository at '/opt/campbell-solar/repo'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /opt/campbell-solar/repo\n"
- }
+ "out": [
+  {
+   "k": "LOCAL_LAST_T",
+   "v": "1797593460000"
+  },
+  {
+   "k": "LOCAL_READING",
+   "v": "{\"time\":\"2026-12-18T11:32:32.000Z\",\"m\":{\"socPct\":63,\"pvKw\":0.536,\"loadKw\":1.07,\"gridKw\":0,\"battKw\":-0.579,\"pvTodayKwh\":1,\"importTodayKwh\":21.6,\"exportTodayKwh\":0,\"loadTodayKwh\":14.6,\"chargeTodayKwh\":11.2,\"dischargeTodayKwh\":4.3},\"extra\":{\"clock\":\"2026-12-18 11"
+  }
+ ]
 }
