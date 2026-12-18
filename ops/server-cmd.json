@@ -1,1 +1,1 @@
-{"id":"c2-live-check","do":"sql","sql":"SELECT k, substr(v,1,260) v FROM props WHERE k IN ('LOCAL_READING','LOCAL_LAST_T','LOCAL_ERR')"}
+{"id":"c3-hist","do":"sql","sql":"SELECT r, v FROM cells WHERE sheet='ReadingsHist' ORDER BY r DESC LIMIT 12"}
