@@ -1,46 +1,46 @@
 {
- "at": "2026-12-18T23:47:03.656Z",
+ "at": "2026-12-19T00:02:04.869Z",
  "mode": "watch",
- "build": "2422704 ",
+ "build": "bafd60f ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 616,
+ "uptimeMin": 631,
  "load": [
-  0.05,
-  0.09,
+  0.11,
+  0.11,
   0.09
  ],
- "memFreeMb": 11116,
+ "memFreeMb": 11115,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-18T23:50:52.348Z",
-   "last": "2026-12-18T23:45:52.348Z",
-   "ms": 1074,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-18T23:50:53.423Z",
-   "last": "2026-12-18T23:45:53.423Z",
-   "ms": 11,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-18T23:55:31.965Z",
-   "last": "2026-12-18T23:45:31.965Z",
-   "ms": 2861,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-19T00:03:12.251Z",
    "last": "2026-12-18T23:03:12.251Z",
    "ms": 583,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-19T00:05:35.101Z",
+   "last": "2026-12-18T23:55:35.101Z",
+   "ms": 2672,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-19T00:05:59.791Z",
+   "last": "2026-12-19T00:00:59.791Z",
+   "ms": 5,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-19T00:05:59.796Z",
+   "last": "2026-12-19T00:00:59.796Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 4994,
+   "n": 5098,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 407
@@ -120,25 +120,25 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 122,
+   "n": 125,
    "bad": 0,
-   "avgMs": 1140,
+   "avgMs": 1132,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 122,
+   "n": 125,
    "bad": 0,
-   "avgMs": 50,
+   "avgMs": 49,
    "maxMs": 815
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 75,
+   "n": 76,
    "bad": 0,
-   "avgMs": 5571,
+   "avgMs": 5533,
    "maxMs": 53840
   },
   {
@@ -214,14 +214,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 74,
-   "last": 1797637534825
+   "n": 75,
+   "last": 1797638137773
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 69,
-   "last": 1797637132126
+   "n": 71,
+   "last": 1797638391608
   },
   {
    "method": "PUT",
@@ -285,35 +285,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-18T23:45:31.971Z",
+  "2026-12-18T23:55:35.196Z",
   12,
   0,
   0,
-  0.846,
-  0.924,
+  0.769,
+  0.847,
   0,
   2.9,
-  25,
+  25.1,
   0.1,
-  26.6,
+  26.7,
   11.2,
   12
  ],
  "lastReadingProp": {
-  "time": "2026-12-18T23:45:31.971Z",
+  "time": "2026-12-18T23:55:35.196Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-18T20:44:25.946Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
-  [
-   "2026-12-18T20:44:26.735Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-18T20:44:26.817Z",
    "WARN",
@@ -426,6 +416,16 @@
   ],
   [
    "2026-12-18T23:45:33.930Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-18T23:55:35.196Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-18T23:55:36.854Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
