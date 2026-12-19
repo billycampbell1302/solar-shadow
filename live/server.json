@@ -1,39 +1,39 @@
 {
- "at": "2026-12-19T09:18:34.624Z",
+ "at": "2026-12-19T09:33:37.566Z",
  "mode": "watch",
- "build": "55de602 ",
+ "build": "36f410f ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1188,
+ "uptimeMin": 1203,
  "load": [
-  0.05,
-  0.08,
-  0.08
+  0.13,
+  0.1,
+  0.09
  ],
- "memFreeMb": 11053,
+ "memFreeMb": 11068,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 23,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-19T09:21:06.419Z",
-   "last": "2026-12-19T09:16:06.419Z",
-   "ms": 1355,
+   "next": "2026-12-19T09:36:17.274Z",
+   "last": "2026-12-19T09:31:17.274Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-19T09:21:22.790Z",
-   "last": "2026-12-19T09:16:22.790Z",
-   "ms": 13,
+   "next": "2026-12-19T09:36:32.285Z",
+   "last": "2026-12-19T09:31:32.285Z",
+   "ms": 12,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-19T09:28:03.040Z",
-   "last": "2026-12-19T09:18:03.040Z",
-   "ms": 1356,
+   "next": "2026-12-19T09:38:05.642Z",
+   "last": "2026-12-19T09:28:05.642Z",
+   "ms": 3185,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8880,
+   "n": 8985,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 462
@@ -128,15 +128,15 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 235,
+   "n": 238,
    "bad": 0,
-   "avgMs": 1119,
+   "avgMs": 1115,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 235,
+   "n": 238,
    "bad": 0,
    "avgMs": 32,
    "maxMs": 815
@@ -144,9 +144,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 132,
+   "n": 133,
    "bad": 0,
-   "avgMs": 5114,
+   "avgMs": 5100,
    "maxMs": 53840
   },
   {
@@ -235,14 +235,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 131,
-   "last": 1797671884395
+   "n": 132,
+   "last": 1797672488827
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 122,
-   "last": 1797671331903
+   "n": 124,
+   "last": 1797672651900
   },
   {
    "method": "POST",
@@ -259,8 +259,8 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 20,
-   "last": 1797670705420
+   "n": 21,
+   "last": 1797672487408
   },
   {
    "method": "PUT",
@@ -324,35 +324,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T09:18:03.046Z",
+  "2026-12-19T09:28:05.647Z",
   73,
-  0.464,
-  0.464,
-  0.44,
-  0,
-  0,
-  0.2,
+  0.323,
+  0.323,
+  0.459,
+  -0.051,
+  -0.254,
+  0.3,
   17.4,
   0,
-  5.4,
+  5.5,
   13.4,
   2.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T09:18:03.046Z",
+  "time": "2026-12-19T09:28:05.647Z",
   "soc": 73
  },
  "appLog": [
-  [
-   "2026-12-19T07:07:32.614Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
-  [
-   "2026-12-19T07:07:34.926Z",
-   "WARN",
-   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
-  ],
   [
    "2026-12-19T07:07:35.442Z",
    "WARN",
@@ -465,6 +455,16 @@
   ],
   [
    "2026-12-19T09:08:15.406Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-19T09:28:07.409Z",
+   "WARN",
+   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
+  ],
+  [
+   "2026-12-19T09:28:07.834Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
