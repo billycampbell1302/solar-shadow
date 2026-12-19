@@ -1,39 +1,39 @@
 {
- "at": "2026-12-19T03:17:34.577Z",
+ "at": "2026-12-19T03:32:37.162Z",
  "mode": "watch",
- "build": "6936923 ",
+ "build": "b689a82 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 827,
+ "uptimeMin": 842,
  "load": [
-  0.03,
+  0.04,
   0.09,
   0.08
  ],
- "memFreeMb": 11087,
+ "memFreeMb": 11085,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-19T03:17:53.184Z",
-   "last": "2026-12-19T03:12:53.184Z",
-   "ms": 1357,
+   "next": "2026-12-19T03:33:00.061Z",
+   "last": "2026-12-19T03:28:00.061Z",
+   "ms": 1312,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-19T03:17:54.542Z",
-   "last": "2026-12-19T03:12:54.542Z",
-   "ms": 11,
+   "next": "2026-12-19T03:33:01.374Z",
+   "last": "2026-12-19T03:28:01.374Z",
+   "ms": 10,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-19T03:26:22.871Z",
-   "last": "2026-12-19T03:16:22.871Z",
-   "ms": 6669,
+   "next": "2026-12-19T03:36:25.661Z",
+   "last": "2026-12-19T03:26:25.661Z",
+   "ms": 1822,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 6437,
+   "n": 6542,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 462
@@ -128,7 +128,7 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 163,
+   "n": 166,
    "bad": 0,
    "avgMs": 1118,
    "maxMs": 5340
@@ -136,17 +136,17 @@
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 163,
+   "n": 166,
    "bad": 0,
-   "avgMs": 41,
+   "avgMs": 40,
    "maxMs": 815
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 96,
+   "n": 97,
    "bad": 0,
-   "avgMs": 5205,
+   "avgMs": 5170,
    "maxMs": 53840
   },
   {
@@ -222,14 +222,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 95,
-   "last": 1797650189539
+   "n": 96,
+   "last": 1797650787483
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 89,
-   "last": 1797650091608
+   "n": 90,
+   "last": 1797650691787
   },
   {
    "method": "PUT",
@@ -240,8 +240,8 @@
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 28,
-   "last": 1797650188643
+   "n": 29,
+   "last": 1797650786031
   },
   {
    "method": "PUT",
@@ -299,35 +299,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T03:16:22.878Z",
-  85,
+  "2026-12-19T03:26:25.666Z",
+  87,
   0,
   0,
-  0.701,
-  3.33,
+  0.807,
+  3.451,
   2.531,
   0,
-  13.6,
+  14.1,
   0,
-  1.8,
-  11.2,
+  1.9,
+  11.6,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T03:16:22.878Z",
-  "soc": 85
+  "time": "2026-12-19T03:26:25.666Z",
+  "soc": 87
  },
  "appLog": [
-  [
-   "2026-12-19T01:35:59.285Z",
-   "WARN",
-   "Solis 5-minute copy: GitHub write archive/solis5/2026-12-18.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is "
-  ],
-  [
-   "2026-12-19T01:45:59.639Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
   [
    "2026-12-19T01:46:00.783Z",
    "WARN",
@@ -442,6 +432,16 @@
    "2026-12-19T03:16:28.643Z",
    "WARN",
    "solar model: could not start the nightly run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-19T03:26:26.031Z",
+   "WARN",
+   "solar model: could not start the nightly run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-19T03:26:26.507Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
