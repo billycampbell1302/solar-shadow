@@ -1,53 +1,53 @@
 {
- "at": "2026-12-19T01:02:14.409Z",
+ "at": "2026-12-19T01:17:19.143Z",
  "mode": "watch",
- "build": "f70e991 ",
+ "build": "31c5ef1 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 692,
+ "uptimeMin": 707,
  "load": [
-  0.04,
-  0.06,
-  0.07
+  0.11,
+  0.09,
+  0.09
  ],
- "memFreeMb": 11112,
+ "memFreeMb": 11109,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-19T01:03:16.640Z",
-   "last": "2026-12-19T00:03:16.640Z",
-   "ms": 349,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-19T01:05:48.989Z",
-   "last": "2026-12-19T00:55:48.989Z",
-   "ms": 3133,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-19T01:06:39.354Z",
-   "last": "2026-12-19T01:01:39.354Z",
-   "ms": 5,
+   "next": "2026-12-19T01:21:48.011Z",
+   "last": "2026-12-19T01:16:48.011Z",
+   "ms": 1088,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-19T01:06:39.359Z",
-   "last": "2026-12-19T01:01:39.359Z",
-   "ms": 12,
+   "next": "2026-12-19T01:21:49.099Z",
+   "last": "2026-12-19T01:16:49.099Z",
+   "ms": 17,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-19T01:25:54.073Z",
+   "last": "2026-12-19T01:15:54.073Z",
+   "ms": 1232,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-19T01:12:53.597Z",
-   "last": "2026-12-19T00:42:53.597Z",
+   "next": "2026-12-19T01:42:58.560Z",
+   "last": "2026-12-19T01:12:58.560Z",
    "ms": 6,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-19T02:03:20.896Z",
+   "last": "2026-12-19T01:03:20.896Z",
+   "ms": 477,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 5506,
+   "n": 5611,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 462
@@ -120,7 +120,7 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 137,
+   "n": 140,
    "bad": 0,
    "avgMs": 1132,
    "maxMs": 5340
@@ -128,17 +128,17 @@
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 137,
+   "n": 140,
    "bad": 0,
-   "avgMs": 46,
+   "avgMs": 45,
    "maxMs": 815
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 82,
+   "n": 84,
    "bad": 0,
-   "avgMs": 5433,
+   "avgMs": 5372,
    "maxMs": 53840
   },
   {
@@ -152,25 +152,25 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 27,
+   "n": 28,
    "bad": 0,
-   "avgMs": 13215,
+   "avgMs": 12743,
    "maxMs": 56995
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 14,
+   "n": 15,
    "bad": 0,
-   "avgMs": 488,
+   "avgMs": 487,
    "maxMs": 893
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 8,
+   "n": 9,
    "bad": 0,
-   "avgMs": 3953,
+   "avgMs": 3967,
    "maxMs": 4820
   },
   {
@@ -222,14 +222,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 81,
-   "last": 1797641752122
+   "n": 83,
+   "last": 1797642955304
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 76,
-   "last": 1797641631884
+   "n": 78,
+   "last": 1797642892372
   },
   {
    "method": "PUT",
@@ -293,40 +293,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T00:55:49.003Z",
-  24,
+  "2026-12-19T01:15:54.079Z",
+  35,
   0,
   0,
-  0.348,
-  5.186,
-  4.625,
+  0.546,
+  5.366,
+  4.623,
   0,
-  2.5,
+  4.3,
   0,
-  0.5,
-  1.8,
+  0.7,
+  3.3,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T00:55:49.003Z",
-  "soc": 24
+  "time": "2026-12-19T01:15:54.079Z",
+  "soc": 35
  },
  "appLog": [
-  [
-   "2026-12-18T21:44:40.196Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-18T22:04:50.652Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
-  [
-   "2026-12-18T22:04:53.992Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-18T22:25:01.737Z",
    "WARN",
@@ -436,6 +421,21 @@
    "2026-12-19T00:45:48.090Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-19T01:05:51.100Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-19T01:05:54.716Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-19T01:15:54.631Z",
+   "WARN",
+   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
