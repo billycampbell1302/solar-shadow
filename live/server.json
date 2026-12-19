@@ -1,46 +1,46 @@
 {
- "at": "2026-12-19T01:47:21.057Z",
+ "at": "2026-12-19T02:02:24.272Z",
  "mode": "watch",
- "build": "a44500a ",
+ "build": "acaf484 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 737,
+ "uptimeMin": 752,
  "load": [
-  0.23,
-  0.14,
-  0.1
+  0.05,
+  0.11,
+  0.09
  ],
- "memFreeMb": 11068,
+ "memFreeMb": 11073,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 22,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-19T01:52:04.948Z",
-   "last": "2026-12-19T01:47:04.948Z",
-   "ms": 1089,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-19T01:52:06.037Z",
-   "last": "2026-12-19T01:47:06.037Z",
-   "ms": 11,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-19T01:55:59.549Z",
-   "last": "2026-12-19T01:45:59.549Z",
-   "ms": 2535,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-19T02:03:20.896Z",
    "last": "2026-12-19T01:03:20.896Z",
    "ms": 477,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-19T02:06:02.324Z",
+   "last": "2026-12-19T01:56:02.324Z",
+   "ms": 4229,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-19T02:07:14.057Z",
+   "last": "2026-12-19T02:02:14.057Z",
+   "ms": 4,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-19T02:07:14.061Z",
+   "last": "2026-12-19T02:02:14.061Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 5815,
+   "n": 5921,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 462
@@ -120,25 +120,25 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 146,
+   "n": 149,
    "bad": 0,
-   "avgMs": 1128,
+   "avgMs": 1122,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 146,
+   "n": 149,
    "bad": 0,
-   "avgMs": 44,
+   "avgMs": 43,
    "maxMs": 815
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 87,
+   "n": 88,
    "bad": 0,
-   "avgMs": 5295,
+   "avgMs": 5283,
    "maxMs": 53840
   },
   {
@@ -222,14 +222,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 86,
-   "last": 1797644762084
+   "n": 87,
+   "last": 1797645366552
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 80,
-   "last": 1797644212216
+   "n": 82,
+   "last": 1797645531842
   },
   {
    "method": "PUT",
@@ -280,16 +280,16 @@
    "last": 1797594397821
   },
   {
+   "method": "PUT",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
+   "n": 2,
+   "last": 1797645364412
+  },
+  {
    "method": "POST",
    "url": "https://account.candy-home.com/CandyApp/services/oauth2/token",
    "n": 1,
    "last": 1797592576932
-  },
-  {
-   "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
-   "n": 1,
-   "last": 1797644159285
   },
   {
    "method": "PUT",
@@ -299,30 +299,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T01:45:59.641Z",
-  51,
+  "2026-12-19T01:56:02.329Z",
+  55,
   0,
   0,
-  0.345,
-  5.182,
-  4.615,
+  0.58,
+  5.387,
+  4.627,
   0,
-  7,
+  7.9,
   0,
-  1,
-  5.6,
+  1.1,
+  6.4,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T01:45:59.641Z",
-  "soc": 51
+  "time": "2026-12-19T01:56:02.329Z",
+  "soc": 55
  },
  "appLog": [
-  [
-   "2026-12-18T23:05:24.243Z",
-   "ERROR",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
   [
    "2026-12-18T23:05:24.714Z",
    "WARN",
@@ -442,6 +437,11 @@
    "2026-12-19T01:46:00.783Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-19T01:56:04.413Z",
+   "WARN",
+   "Solis 5-minute copy: GitHub write archive/solis5/2026-12-18.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is "
   ]
  ],
  "liveSince": null,
