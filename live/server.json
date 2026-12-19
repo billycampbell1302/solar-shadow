@@ -1,48 +1,20 @@
 {
- "at": "2026-12-19T05:32:51.675Z",
+ "at": "2026-12-19T06:02:57.062Z",
  "mode": "watch",
- "build": "012ec4b ",
+ "build": "fb9c669 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 962,
+ "uptimeMin": 992,
  "load": [
-  0.25,
   0.12,
+  0.14,
   0.1
  ],
- "memFreeMb": 11062,
+ "memFreeMb": 11070,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 23,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-19T05:34:04.643Z",
-   "last": "2026-12-19T05:29:04.643Z",
-   "ms": 1451,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-19T05:34:21.109Z",
-   "last": "2026-12-19T05:29:21.109Z",
-   "ms": 11,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-19T05:36:58.627Z",
-   "last": "2026-12-19T05:26:58.627Z",
-   "ms": 3202,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-19T05:43:21.042Z",
-   "last": "2026-12-19T05:13:21.042Z",
-   "ms": 4133,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-19T06:03:32.741Z",
@@ -51,10 +23,38 @@
    "err": null
   },
   {
+   "fn": "helmReplan",
+   "next": "2026-12-19T06:04:20.008Z",
+   "last": "2026-12-19T05:59:20.008Z",
+   "ms": 1464,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-19T06:04:31.473Z",
+   "last": "2026-12-19T05:59:31.473Z",
+   "ms": 14,
+   "err": null
+  },
+  {
    "fn": "solcastFetch",
    "next": "2026-12-19T06:05:00.000Z",
    "last": null,
    "ms": null,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-19T06:07:09.608Z",
+   "last": "2026-12-19T05:57:09.608Z",
+   "ms": 3192,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-19T06:13:25.593Z",
+   "last": "2026-12-19T05:43:25.593Z",
+   "ms": 621,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7371,
+   "n": 7574,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 462
@@ -112,7 +112,7 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 321,
+   "n": 322,
    "bad": 0,
    "avgMs": 4,
    "maxMs": 28
@@ -128,33 +128,33 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 190,
+   "n": 196,
    "bad": 0,
-   "avgMs": 1112,
+   "avgMs": 1116,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 190,
+   "n": 196,
    "bad": 0,
-   "avgMs": 37,
+   "avgMs": 36,
    "maxMs": 815
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 109,
+   "n": 112,
    "bad": 0,
-   "avgMs": 5051,
+   "avgMs": 5016,
    "maxMs": 53840
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 36,
+   "n": 37,
    "bad": 0,
-   "avgMs": 10305,
+   "avgMs": 10044,
    "maxMs": 56995
   },
   {
@@ -222,20 +222,20 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 108,
-   "last": 1797658021828
+   "n": 111,
+   "last": 1797659832784
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 101,
-   "last": 1797657771714
+   "n": 104,
+   "last": 1797659752107
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 39,
-   "last": 1797656814089
+   "n": 40,
+   "last": 1797658624974
   },
   {
    "method": "PUT",
@@ -258,8 +258,8 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/state.json",
-   "n": 9,
-   "last": 1797647774072
+   "n": 10,
+   "last": 1797658624969
   },
   {
    "method": "PUT",
@@ -299,45 +299,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T05:26:58.632Z",
-  91,
+  "2026-12-19T05:57:09.614Z",
+  88,
   0,
   0,
-  0.321,
-  0.39,
+  0.636,
+  0.083,
+  -0.614,
   0,
+  17.3,
   0,
-  17.2,
-  0,
-  3.1,
+  3.4,
   13.4,
-  0
+  0.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T05:26:58.632Z",
-  "soc": 91
+  "time": "2026-12-19T05:57:09.614Z",
+  "soc": 88
  },
  "appLog": [
-  [
-   "2026-12-19T03:46:33.100Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-19T03:46:33.185Z",
-   "WARN",
-   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-19T03:56:37.354Z",
-   "WARN",
-   "Solis 5-minute copy: GitHub write archive/solis5/2026-12-18.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is "
-  ],
-  [
-   "2026-12-19T03:56:38.784Z",
-   "WARN",
-   "solar model: could not start the nightly run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
-  ],
   [
    "2026-12-19T04:06:41.544Z",
    "WARN",
@@ -442,6 +422,26 @@
    "2026-12-19T05:27:01.019Z",
    "WARN",
    "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-19T05:37:04.969Z",
+   "WARN",
+   "state share: GitHub write live/state.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against"
+  ],
+  [
+   "2026-12-19T05:37:04.974Z",
+   "WARN",
+   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-19T05:47:05.915Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-19T05:47:09.708Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
