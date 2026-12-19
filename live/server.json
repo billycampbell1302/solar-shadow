@@ -1,39 +1,39 @@
 {
- "at": "2026-12-19T08:18:26.303Z",
+ "at": "2026-12-19T08:33:30.455Z",
  "mode": "watch",
- "build": "2535bc4 ",
+ "build": "f02c1f9 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1128,
+ "uptimeMin": 1143,
  "load": [
-  0.14,
-  0.11,
+  0.12,
+  0.1,
   0.09
  ],
- "memFreeMb": 11044,
+ "memFreeMb": 11067,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 23,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-19T08:20:27.869Z",
-   "last": "2026-12-19T08:15:27.869Z",
-   "ms": 1068,
+   "next": "2026-12-19T08:35:39.874Z",
+   "last": "2026-12-19T08:30:39.874Z",
+   "ms": 4,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-19T08:20:48.958Z",
-   "last": "2026-12-19T08:15:48.958Z",
-   "ms": 12,
+   "next": "2026-12-19T08:35:59.895Z",
+   "last": "2026-12-19T08:30:59.895Z",
+   "ms": 13,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-19T08:27:49.273Z",
-   "last": "2026-12-19T08:17:49.273Z",
-   "ms": 2002,
+   "next": "2026-12-19T08:37:51.766Z",
+   "last": "2026-12-19T08:27:51.766Z",
+   "ms": 2409,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8484,
+   "n": 8578,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 462
@@ -128,15 +128,15 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 223,
+   "n": 226,
    "bad": 0,
-   "avgMs": 1121,
+   "avgMs": 1117,
    "maxMs": 5340
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 223,
+   "n": 226,
    "bad": 0,
    "avgMs": 33,
    "maxMs": 815
@@ -144,9 +144,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 126,
+   "n": 127,
    "bad": 0,
-   "avgMs": 4897,
+   "avgMs": 4877,
    "maxMs": 53840
   },
   {
@@ -235,14 +235,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 125,
-   "last": 1797668271274
+   "n": 126,
+   "last": 1797668874174
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 117,
-   "last": 1797668092139
+   "n": 118,
+   "last": 1797668751803
   },
   {
    "method": "POST",
@@ -324,35 +324,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T08:17:49.279Z",
-  78,
-  0.058,
-  0.058,
-  0.458,
+  "2026-12-19T08:27:51.865Z",
+  76,
+  0.097,
+  0.097,
+  0.613,
   0,
-  -0.355,
+  -0.682,
   0,
   17.4,
   0,
-  4.6,
+  4.8,
   13.4,
-  1.4
+  1.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T08:17:49.279Z",
-  "soc": 78
+  "time": "2026-12-19T08:27:51.865Z",
+  "soc": 76
  },
  "appLog": [
-  [
-   "2026-12-19T06:07:16.282Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-19T06:17:18.189Z",
-   "WARN",
-   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-19T06:27:18.329Z",
    "WARN",
@@ -465,6 +455,16 @@
   ],
   [
    "2026-12-19T08:07:53.721Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-19T08:27:51.863Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-19T08:27:52.705Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
