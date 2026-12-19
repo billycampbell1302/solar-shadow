@@ -1,39 +1,39 @@
 {
- "at": "2026-12-19T16:20:08.386Z",
+ "at": "2026-12-19T16:35:09.819Z",
  "mode": "watch",
- "build": "81258f5 ",
+ "build": "a06f6ff ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1610,
+ "uptimeMin": 1625,
  "load": [
-  0.07,
-  0.08,
-  0.08
+  0.3,
+  0.12,
+  0.1
  ],
- "memFreeMb": 11024,
+ "memFreeMb": 11055,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 23,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-19T16:39:47.718Z",
+   "last": "2026-12-19T16:29:47.718Z",
+   "ms": 1936,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-19T16:24:47.266Z",
-   "last": "2026-12-19T16:19:47.266Z",
-   "ms": 1083,
+   "next": "2026-12-19T16:39:53.437Z",
+   "last": "2026-12-19T16:34:53.437Z",
+   "ms": 1354,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-19T16:25:03.366Z",
-   "last": "2026-12-19T16:20:03.366Z",
-   "ms": 14,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-19T16:29:41.108Z",
-   "last": "2026-12-19T16:19:41.108Z",
-   "ms": 1153,
+   "next": "2026-12-19T16:40:09.803Z",
+   "last": "2026-12-19T16:35:09.803Z",
+   "ms": 15,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9806,
+   "n": 9799,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 462
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1195,
+   "avgMs": 1198,
    "maxMs": 21238
   },
   {
@@ -144,9 +144,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 4042,
+   "avgMs": 4023,
    "maxMs": 25788
   },
   {
@@ -224,25 +224,25 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 144,
-   "last": 1797697182260
+   "n": 143,
+   "last": 1797697789653
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 135,
-   "last": 1797697191778
+   "n": 134,
+   "last": 1797697851681
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 51,
+   "n": 50,
    "last": 1797696583298
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 28,
+   "n": 27,
    "last": 1797697181787
   },
   {
@@ -307,35 +307,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-19T16:19:41.113Z",
-  58,
+  "2026-12-19T16:29:47.809Z",
+  57,
   0,
   0,
-  0.69,
+  0.89,
   0,
-  -0.753,
+  -0.962,
   5.6,
   17.5,
   0.1,
-  12.6,
+  12.7,
   15,
-  6
+  6.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-19T16:19:41.113Z",
-  "soc": 58
+  "time": "2026-12-19T16:29:47.809Z",
+  "soc": 57
  },
  "appLog": [
-  [
-   "2026-12-19T14:39:16.074Z",
-   "WARN",
-   "state share: GitHub write live/state.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against"
-  ],
-  [
-   "2026-12-19T14:39:16.310Z",
-   "WARN",
-   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
-  ],
   [
    "2026-12-19T14:39:16.311Z",
    "WARN",
@@ -450,6 +440,16 @@
    "2026-12-19T16:19:41.787Z",
    "WARN",
    "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
+  ],
+  [
+   "2026-12-19T16:29:47.807Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-19T16:29:48.661Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
