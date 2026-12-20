@@ -1,11 +1,11 @@
 {
- "id": "c19-cmp",
+ "id": "c20-cmp",
  "do": "shell",
- "at": "2026-12-20T19:27:19.893Z",
+ "at": "2026-12-20T19:29:19.475Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "ERR TypeError: Cannot read properties of undefined (reading 'slice')\n    at /tmp/cmp2.js:21:88\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n",
+  "stdout": "{\"packDates\":{\"google\":[\"[object Ob\",\"[object Ob\",\"[object Ob\"],\"server\":[\"[object Ob\",\"[object Ob\",\"[object Ob\",\"[object Ob\",\"[object Ob\",\"[object Ob\",\"[object Ob\",\"[object Ob\"]},\"2026-12-19\":{\"g\":false,\"s\":true},\"readings\":{\"googleRows\":300,\"matchedWithin5min\":296,\"cols\":{\"soc_pct\":{\"meanAbs\":0.331,\"max\":3},\"pv_kw\":{\"meanAbs\":0.043,\"max\":1.52},\"ac_kw\":{\"meanAbs\":0.043,\"max\":1.52},\"load_kw\":{\"meanAbs\":0.203,\"max\":3.23},\"grid_kw\":{\"meanAbs\":0.088,\"max\":4.74},\"batt_kw\":{\"meanAbs\":0.233,\"max\":4.64},\"pv_today_kwh\":{\"meanAbs\":0.007,\"max\":0.2},\"import_today_kwh\":{\"meanAbs\":0.039,\"max\":0.5},\"export_today_kwh\":{\"meanAbs\":0.001,\"max\":0.1},\"load_today_kwh\":{\"meanAbs\":0.038,\"max\":0.2},\"charge_today_kwh\":{\"meanAbs\":0.029,\"max\":0.4},\"discharge_today_kwh\":{\"meanAbs\":0.021,\"max\":0.2}}}}\n",
   "stderr": ""
  }
 }
