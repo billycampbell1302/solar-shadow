@@ -1,11 +1,11 @@
 {
- "id": "c17-net",
+ "id": "c18-cmp",
  "do": "shell",
- "at": "2026-12-20T10:53:28.270Z",
+ "at": "2026-12-20T19:25:23.387Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "rows 1500 first { '$d': 1797670680000 } last { '$d': 1797763920000 }\n[[{\"$d\":1797729420000},6.755,\"\",-7],[{\"$d\":1797734820000},6.866,\"\",-7]]\n/opt/campbell-solar/runtime/host.js:35\nfunction q(sql) { return open().prepare(sql); }\n                                ^\n\nError: no such table: runs\n    at Object.q (/opt/campbell-solar/runtime/host.js:35:33)\n    at [eval]:1:439\n    at runScriptInThisContext (node:internal/vm:219:10)\n    at node:internal/process/execution:451:12\n    at [eval]-wrapper:6:24\n    at runScriptInContext (node:internal/process/execution:449:60)\n    at evalFunction (node:internal/process/execution:283:30)\n    at evalTypeScript (node:internal/process/execution:295:3)\n    at node:internal/main/eval_string:71:3 {\n  code: 'ERR_SQLITE_ERROR',\n  errcode: 1,\n  errstr: 'SQL logic error'\n}\n\nNode.js v24.24.0\n",
+  "stdout": "{\"sizes\":[[\"HelmVsInverter\",\"google\",0,\"server\",560],[\"LocalMin\",\"google\",4112,\"server\",4090],[\"HelmSafety\",\"google\",147,\"server\",176],[\"ZappiStatus\",\"google\",1321,\"server\",1329],[\"Plugs\",\"google\",3651,\"server\",3611],[\"ShControl\",\"google\",162,\"server\",220],[\"RoofCheck\",\"google\",1272,\"server\",1258],[\"InverterSettings\",\"google\",1966,\"server\",1955],[\"PVDetail\",\"google\",3324,\"server\",3319],[\"Readings\",\"google\",4240,\"server\",4214],[\"PVCheck\",\"google\",1419,\"server\",1405],[\"SolcastSnaps\",\"google\",107,\"server\",98],[\"Log\",\"google\",549,\"server\",1202],[\"DayPacks\",\"google\",104,\"server\",75],[\"Summerhouse\",\"google\",2678,\"server\",2527],[\"Runs\",\"google\",7535,\"server\",7591]],\"daily\":[[\"2026-12-14\",\"same\"],[\"2026-12-15\",\"same\"],[\"2026-12-16\",\"same\"],[\"2026-12-17\",\"same\"],[\"2026-12-18\",[[\"solis_cost_p\",327.4,332.4]]],[\"2026-12-19\",[[\"ours_cost_p\",187.6,197.6],[\"perfect_cost_p\",141.1,170.6],[\"plain_cost_p\",177.1,180.8],[\"eta_cal\",0.959,0.982]]]],\"Readings\":{\"googleRows\":320,\"since\":\"2026-12-18T16:10:50.831Z\",\"matchedOnServer\":0,\"notOnServer\":320,\"serverRowsSince\":306,\"numbersCompared\":0,\"differing\":0,\"worst\":null},\"Plans\":{\"googleRows\":120,\"since\":\"2026-12-18T08:00:49.456Z\",\"matchedOnServer\":7,\"notOnServer\":113,\"serverRowsSince\":119,\"numbersCompared\":49,\"differing\":0,\"worst\":null},\"ScoreLog\":{\"googleRows\":0,\"since\":null,\"matchedOnServer\":0,\"notOnServer\":0,\"serverRowsSince\":0,\"numbersCompared\":0,\"differing\":0,\"worst\":null},\"Scores\":{\"googleRows\":0,\"since\":null,\"matchedOnServer\":0,\"notOnServer\":0,\"serverRowsSince\":0,\"numbersCompared\":0,\"differing\":0,\"worst\":null}}\n",
   "stderr": ""
  }
 }
