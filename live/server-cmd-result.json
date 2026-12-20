@@ -1,11 +1,11 @@
 {
- "id": "c21-mail",
+ "id": "c22-gates",
  "do": "shell",
- "at": "2026-12-20T19:31:09.001Z",
+ "at": "2026-12-20T21:07:43.565Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "status 200 {\"ok\":true} to b…@gmail.com\n",
+  "stdout": "{\"keys\":[\"ok\",\"out\",\"ms\",\"logs\",\"error\"],\"picked\":{}}\n",
   "stderr": ""
  }
 }
