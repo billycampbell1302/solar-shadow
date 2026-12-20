@@ -1,39 +1,32 @@
 {
- "at": "2026-12-20T18:24:11.730Z",
+ "at": "2026-12-20T18:39:16.204Z",
  "mode": "watch",
- "build": "0500e3e ",
+ "build": "a58b864 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3174,
+ "uptimeMin": 3189,
  "load": [
-  0.24,
-  0.15,
-  0.1
+  0.02,
+  0.08,
+  0.08
  ],
- "memFreeMb": 11072,
+ "memFreeMb": 11066,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-20T18:25:42.466Z",
-   "last": "2026-12-20T18:20:42.466Z",
-   "ms": 1377,
+   "next": "2026-12-20T18:40:47.885Z",
+   "last": "2026-12-20T18:35:47.885Z",
+   "ms": 1584,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T18:25:58.858Z",
-   "last": "2026-12-20T18:20:58.858Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-20T18:26:20.874Z",
-   "last": "2026-12-20T18:16:20.874Z",
-   "ms": 3784,
+   "next": "2026-12-20T18:41:04.658Z",
+   "last": "2026-12-20T18:36:04.658Z",
+   "ms": 19,
    "err": null
   },
   {
@@ -41,6 +34,13 @@
    "next": "2026-12-20T18:46:06.121Z",
    "last": "2026-12-20T18:16:06.121Z",
    "ms": 14752,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-20T18:46:24.698Z",
+   "last": "2026-12-20T18:36:24.698Z",
+   "ms": 3670,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9242,
+   "n": 9223,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 9197
@@ -114,7 +114,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1134,
+   "avgMs": 1135,
    "maxMs": 1980
   },
   {
@@ -136,9 +136,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 6039,
+   "avgMs": 6002,
    "maxMs": 61264
   },
   {
@@ -232,20 +232,20 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 143,
-   "last": 1797790584657
+   "n": 144,
+   "last": 1797791788367
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 134,
-   "last": 1797791035504
+   "last": 1797791755107
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
    "n": 50,
-   "last": 1797789975589
+   "last": 1797791787437
   },
   {
    "method": "PUT",
@@ -274,8 +274,8 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/state.json",
-   "n": 7,
-   "last": 1797780945369
+   "n": 8,
+   "last": 1797791787432
   },
   {
    "method": "GET",
@@ -309,40 +309,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T18:16:20.880Z",
-  47,
+  "2026-12-20T18:36:24.703Z",
+  45,
   0,
   0,
-  0.667,
-  0.068,
-  -0.661,
+  0.924,
+  0,
+  -0.916,
   2.3,
   20.1,
   3.2,
-  13,
+  13.2,
   16.3,
-  11.9
+  12.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T18:16:20.880Z",
-  "soc": 47
+  "time": "2026-12-20T18:36:24.703Z",
+  "soc": 45
  },
  "appLog": [
-  [
-   "2026-12-20T16:05:54.046Z",
-   "WARN",
-   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
-  ],
-  [
-   "2026-12-20T16:05:54.047Z",
-   "WARN",
-   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
-  ],
-  [
-   "2026-12-20T16:05:54.131Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-20T16:25:47.328Z",
    "WARN",
@@ -452,6 +437,21 @@
    "2026-12-20T18:16:24.139Z",
    "WARN",
    "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T18:26:25.324Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T18:36:27.432Z",
+   "WARN",
+   "state share: GitHub write live/state.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against"
+  ],
+  [
+   "2026-12-20T18:36:27.437Z",
+   "WARN",
+   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
   ]
  ],
  "liveSince": null,
