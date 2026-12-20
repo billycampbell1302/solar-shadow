@@ -1,53 +1,39 @@
 {
- "at": "2026-12-20T02:51:53.111Z",
+ "at": "2026-12-20T03:06:54.924Z",
  "mode": "watch",
- "build": "acabc1a ",
+ "build": "4e2dc2f ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2241,
+ "uptimeMin": 2256,
  "load": [
-  0.22,
   0.14,
-  0.1
+  0.27,
+  0.2
  ],
- "memFreeMb": 11067,
+ "memFreeMb": 11075,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 24,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-20T02:52:22.425Z",
-   "last": "2026-12-20T02:42:22.425Z",
-   "ms": 1570,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-20T02:55:31.696Z",
-   "last": "2026-12-20T02:50:31.696Z",
-   "ms": 1340,
+   "next": "2026-12-20T03:07:07.713Z",
+   "last": "2026-12-20T03:02:07.713Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T02:55:33.036Z",
-   "last": "2026-12-20T02:50:33.036Z",
-   "ms": 15,
+   "next": "2026-12-20T03:07:07.718Z",
+   "last": "2026-12-20T03:02:07.718Z",
+   "ms": 14,
    "err": null
   },
   {
-   "fn": "weeklyLearn",
-   "next": "2026-12-20T03:00:00.000Z",
-   "last": null,
-   "ms": null,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-20T03:04:27.029Z",
-   "last": "2026-12-20T02:04:27.029Z",
-   "ms": 548,
+   "fn": "tick",
+   "next": "2026-12-20T03:12:27.976Z",
+   "last": "2026-12-20T03:02:27.976Z",
+   "ms": 4447,
    "err": null
   },
   {
@@ -55,6 +41,13 @@
    "next": "2026-12-20T03:14:56.876Z",
    "last": "2026-12-20T02:44:56.876Z",
    "ms": 649,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-20T04:04:27.637Z",
+   "last": "2026-12-20T03:04:27.637Z",
+   "ms": 937,
    "err": null
   },
   {
@@ -98,13 +91,20 @@
    "last": "2026-12-20T00:20:01.885Z",
    "ms": 19109,
    "err": null
+  },
+  {
+   "fn": "weeklyLearn",
+   "next": "2026-12-27T03:00:00.000Z",
+   "last": "2026-12-20T03:00:00.893Z",
+   "ms": 126819,
+   "err": null
   }
  ],
  "runsLastDay": [
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9729,
+   "n": 9719,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 443
@@ -120,15 +120,15 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 286,
+   "n": 285,
    "bad": 0,
-   "avgMs": 1190,
+   "avgMs": 1189,
    "maxMs": 21238
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 286,
+   "n": 285,
    "bad": 0,
    "avgMs": 20,
    "maxMs": 804
@@ -138,7 +138,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 4926,
+   "avgMs": 4923,
    "maxMs": 61264
   },
   {
@@ -162,15 +162,15 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 530,
-   "maxMs": 910
+   "avgMs": 550,
+   "maxMs": 937
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 14,
    "bad": 0,
-   "avgMs": 3897,
+   "avgMs": 3905,
    "maxMs": 4527
   },
   {
@@ -196,6 +196,14 @@
    "bad": 0,
    "avgMs": 28232,
    "maxMs": 28232
+  },
+  {
+   "kind": "trigger",
+   "fn": "weeklyLearn",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 126819,
+   "maxMs": 126819
   }
  ],
  "failuresLastDay": [
@@ -225,19 +233,19 @@
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
    "n": 143,
-   "last": 1797734543994
+   "last": 1797735752422
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 134,
-   "last": 1797734632502
+   "last": 1797735892364
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
    "n": 50,
-   "last": 1797734543126
+   "last": 1797735751412
   },
   {
    "method": "PUT",
@@ -261,7 +269,7 @@
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
    "n": 11,
-   "last": 1797733944924
+   "last": 1797735146965
   },
   {
    "method": "PUT",
@@ -307,50 +315,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T02:42:22.575Z",
-  58,
+  "2026-12-20T03:02:27.982Z",
+  68,
   0,
   0,
-  0.412,
-  6.473,
-  5.694,
+  0.443,
+  6.09,
+  5.382,
   0,
-  11.7,
+  13.8,
   3,
-  1.7,
-  10.2,
+  1.8,
+  12,
   4
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T02:42:22.575Z",
-  "soc": 58
+  "time": "2026-12-20T03:02:27.982Z",
+  "soc": 68
  },
  "appLog": [
-  [
-   "2026-12-20T00:11:51.237Z",
-   "WARN",
-   "state share: GitHub write live/state.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against"
-  ],
-  [
-   "2026-12-20T00:11:53.110Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-20T00:21:48.229Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-20T00:21:48.317Z",
-   "WARN",
-   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-20T00:39:22.550Z",
-   "WARN",
-   "Could not ask GitHub for a weather copy: GitHub write live/weather-request.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
-  ],
   [
    "2026-12-20T00:41:54.293Z",
    "WARN",
@@ -450,6 +433,31 @@
    "2026-12-20T02:42:23.211Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T02:52:26.966Z",
+   "WARN",
+   "Solis 5-minute copy: GitHub write archive/solis5/2026-12-18.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is "
+  ],
+  [
+   "2026-12-20T02:52:26.971Z",
+   "WARN",
+   "solar model: could not start the nightly run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-20T03:02:31.413Z",
+   "WARN",
+   "solar model: could not start the nightly run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-20T03:02:31.518Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T03:02:31.603Z",
+   "WARN",
+   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
