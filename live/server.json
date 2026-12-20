@@ -1,46 +1,39 @@
 {
- "at": "2026-12-20T13:38:29.639Z",
+ "at": "2026-12-20T13:53:31.708Z",
  "mode": "watch",
- "build": "481327e ",
+ "build": "f8fff9f ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2888,
+ "uptimeMin": 2903,
  "load": [
-  0.04,
-  0.06,
-  0.08
+  0.08,
+  0.1,
+  0.09
  ],
- "memFreeMb": 11036,
+ "memFreeMb": 11047,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 25,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T13:38:30.291Z",
-   "last": "2026-12-20T13:33:30.291Z",
-   "ms": 18,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-20T13:43:23.525Z",
-   "last": "2026-12-20T13:38:23.525Z",
-   "ms": 1110,
+   "next": "2026-12-20T13:53:42.146Z",
+   "last": "2026-12-20T13:48:42.146Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-20T13:45:05.553Z",
-   "last": "2026-12-20T13:35:05.553Z",
-   "ms": 15099,
+   "next": "2026-12-20T13:55:05.829Z",
+   "last": "2026-12-20T13:45:05.829Z",
+   "ms": 4762,
    "err": null
   },
   {
-   "fn": "scoreToday",
-   "next": "2026-12-20T13:45:42.324Z",
-   "last": "2026-12-20T13:15:42.324Z",
-   "ms": 10657,
+   "fn": "helmReplan",
+   "next": "2026-12-20T13:58:30.590Z",
+   "last": "2026-12-20T13:53:30.590Z",
+   "ms": 1118,
    "err": null
   },
   {
@@ -48,6 +41,13 @@
    "next": "2026-12-20T14:05:11.235Z",
    "last": "2026-12-20T13:05:11.235Z",
    "ms": 752,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-20T14:15:48.557Z",
+   "last": "2026-12-20T13:45:48.557Z",
+   "ms": 2112,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9706,
+   "n": 9699,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 9197
@@ -114,7 +114,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1191,
+   "avgMs": 1190,
    "maxMs": 21238
   },
   {
@@ -128,9 +128,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 5877,
+   "avgMs": 5905,
    "maxMs": 61264
   },
   {
@@ -146,7 +146,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 8598,
+   "avgMs": 8599,
    "maxMs": 57999
   },
   {
@@ -232,25 +232,25 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 144,
-   "last": 1797773720652
+   "n": 143,
+   "last": 1797774310590
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 134,
-   "last": 1797773454936
+   "last": 1797774715499
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 51,
+   "n": 50,
    "last": 1797773719641
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 24,
+   "n": 23,
    "last": 1797773719640
   },
   {
@@ -267,27 +267,27 @@
   },
   {
    "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/inbox/2026-12-18.json",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/state.json",
    "n": 8,
+   "last": 1797770120910
+  },
+  {
+   "method": "PUT",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/inbox/2026-12-18.json",
+   "n": 7,
    "last": 1797713078096
   },
   {
    "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/state.json",
-   "n": 8,
-   "last": 1797770120910
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/inbox/2026-12-19.json",
+   "n": 5,
+   "last": 1797774350066
   },
   {
    "method": "GET",
    "url": "https://api.solcast.com.au/rooftop_sites/ddfb-dea8-3a69-983b/forecasts?format=json&hours=48",
    "n": 4,
    "last": 1797761103610
-  },
-  {
-   "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/inbox/2026-12-19.json",
-   "n": 4,
-   "last": 1797770743534
   },
   {
    "method": "PUT",
@@ -321,35 +321,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T13:35:05.558Z",
-  69,
-  0.177,
-  0.176,
-  0.93,
+  "2026-12-20T13:45:05.834Z",
+  68,
+  0.205,
+  0.204,
+  0.84,
   0,
-  -0.818,
+  -0.718,
   1.7,
   19.9,
   3.1,
-  9.3,
+  9.4,
   16.3,
-  8.8
+  8.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T13:35:05.558Z",
-  "soc": 69
+  "time": "2026-12-20T13:45:05.834Z",
+  "soc": 68
  },
  "appLog": [
-  [
-   "2026-12-20T11:44:36.383Z",
-   "WARN",
-   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
-  ],
-  [
-   "2026-12-20T11:44:36.481Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-20T11:45:38.333Z",
    "WARN",
@@ -464,6 +454,16 @@
    "2026-12-20T13:35:19.642Z",
    "WARN",
    "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-20T13:45:09.540Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T13:45:50.066Z",
+   "WARN",
+   "Predbat send: GitHub write inbox/2026-12-19.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked a"
   ]
  ],
  "liveSince": null,
