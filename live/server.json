@@ -1,39 +1,39 @@
 {
- "at": "2026-12-20T01:21:42.640Z",
+ "at": "2026-12-20T01:36:43.568Z",
  "mode": "watch",
- "build": "79d6cd9 ",
+ "build": "6f6ed08 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2151,
+ "uptimeMin": 2166,
  "load": [
-  0.09,
-  0.09,
-  0.09
+  0.21,
+  0.15,
+  0.1
  ],
- "memFreeMb": 11039,
+ "memFreeMb": 11044,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 24,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-20T01:22:00.506Z",
-   "last": "2026-12-20T01:12:00.506Z",
-   "ms": 3390,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-20T01:24:41.294Z",
-   "last": "2026-12-20T01:19:41.294Z",
-   "ms": 1096,
+   "next": "2026-12-20T01:39:47.242Z",
+   "last": "2026-12-20T01:34:47.242Z",
+   "ms": 1088,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T01:24:42.390Z",
-   "last": "2026-12-20T01:19:42.390Z",
-   "ms": 14,
+   "next": "2026-12-20T01:39:48.330Z",
+   "last": "2026-12-20T01:34:48.330Z",
+   "ms": 17,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-20T01:42:08.336Z",
+   "last": "2026-12-20T01:32:08.336Z",
+   "ms": 6421,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9738,
+   "n": 9737,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 443
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1183,
+   "avgMs": 1187,
    "maxMs": 21238
   },
   {
@@ -138,7 +138,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 4802,
+   "avgMs": 4835,
    "maxMs": 61264
   },
   {
@@ -225,13 +225,13 @@
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
    "n": 143,
-   "last": 1797729123895
+   "last": 1797730334756
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 134,
-   "last": 1797729472186
+   "last": 1797730131653
   },
   {
    "method": "POST",
@@ -255,7 +255,7 @@
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
    "n": 12,
-   "last": 1797657417681
+   "last": 1797730333547
   },
   {
    "method": "PUT",
@@ -307,40 +307,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T01:12:00.512Z",
-  36,
+  "2026-12-20T01:32:08.341Z",
+  14,
   0,
   0,
-  0.85,
-  -5.935,
-  -7.317,
+  0.518,
+  6.567,
+  5.719,
   0,
-  3.7,
-  1.3,
-  0.8,
-  3.2,
-  1.9
+  4,
+  3,
+  1.1,
+  3.4,
+  4
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T01:12:00.512Z",
-  "soc": 36
+  "time": "2026-12-20T01:32:08.341Z",
+  "soc": 14
  },
  "appLog": [
-  [
-   "2026-12-19T22:11:17.265Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-19T22:31:21.658Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
-  [
-   "2026-12-19T22:31:28.106Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
   [
    "2026-12-19T22:31:28.191Z",
    "WARN",
@@ -450,6 +435,21 @@
    "2026-12-20T01:12:02.928Z",
    "WARN",
    "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T01:22:04.159Z",
+   "WARN",
+   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
+  ],
+  [
+   "2026-12-20T01:22:08.472Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T01:32:13.547Z",
+   "WARN",
+   "Solis 5-minute copy: GitHub write archive/solis5/2026-12-18.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is "
   ]
  ],
  "liveSince": null,
