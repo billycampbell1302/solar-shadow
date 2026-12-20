@@ -3376,9 +3376,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '524';
-var BUILD_ID = '3144d5b023';
-var BUILD_TIME = '2026-12-20 10:55 UTC';
+var BUILD_NO = '525';
+var BUILD_ID = '00de521aca';
+var BUILD_TIME = '2026-12-20 20:01 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -11100,7 +11100,8 @@ function gatewayPost_(b) {
   if (latest) {
     props.setProperty('LOCAL_READING', JSON.stringify(latest));
     // a comparison copy every 10 minutes (raw registers, what they decode to, and SolisCloud's latest), so the decoding can be checked
-    if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_) {
+    // once Dad's server is in charge only it writes the copy (20 Dec 2026: both were writing it after the hand-over)
+    if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_ && !(props.getProperty('HANDED_OVER') && !onServer_())) {
       props.setProperty('LOCAL_SHARED', String(now));
       try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
       catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
