@@ -1,53 +1,39 @@
 {
- "at": "2026-12-20T14:53:40.524Z",
+ "at": "2026-12-20T15:08:41.787Z",
  "mode": "watch",
- "build": "826afad ",
+ "build": "e3ee885 ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2963,
+ "uptimeMin": 2978,
  "load": [
-  0.04,
-  0.08,
-  0.08
+  0.09,
+  0.1,
+  0.09
  ],
- "memFreeMb": 11070,
+ "memFreeMb": 11094,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 25,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-20T14:53:55.956Z",
-   "last": "2026-12-20T14:48:55.956Z",
-   "ms": 1113,
+   "next": "2026-12-20T15:09:05.042Z",
+   "last": "2026-12-20T15:04:05.042Z",
+   "ms": 1097,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T14:54:07.077Z",
-   "last": "2026-12-20T14:49:07.077Z",
-   "ms": 15,
+   "next": "2026-12-20T15:09:16.386Z",
+   "last": "2026-12-20T15:04:16.386Z",
+   "ms": 14,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-20T14:55:21.937Z",
-   "last": "2026-12-20T14:45:21.937Z",
-   "ms": 3615,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-20T15:05:00.000Z",
-   "last": "2026-12-19T15:05:02.677Z",
-   "ms": 7,
-   "err": "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-20T15:05:21.033Z",
-   "last": "2026-12-20T14:05:21.033Z",
-   "ms": 478,
+   "next": "2026-12-20T15:15:30.441Z",
+   "last": "2026-12-20T15:05:30.441Z",
+   "ms": 8979,
    "err": null
   },
   {
@@ -55,6 +41,13 @@
    "next": "2026-12-20T15:15:50.568Z",
    "last": "2026-12-20T14:45:50.568Z",
    "ms": 2034,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-20T16:05:21.459Z",
+   "last": "2026-12-20T15:05:21.459Z",
+   "ms": 270,
    "err": null
   },
   {
@@ -93,6 +86,13 @@
    "err": "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-21T15:05:00.000Z",
+   "last": "2026-12-20T15:05:01.435Z",
+   "ms": 7,
+   "err": "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2026-12-27T03:00:00.000Z",
    "last": "2026-12-20T03:00:00.893Z",
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9580,
+   "n": 9545,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 9197
@@ -128,9 +128,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 5928,
+   "avgMs": 5967,
    "maxMs": 61264
   },
   {
@@ -162,7 +162,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 531,
+   "avgMs": 509,
    "maxMs": 937
   },
   {
@@ -170,7 +170,7 @@
    "fn": "tariffScanBg_",
    "n": 14,
    "bad": 0,
-   "avgMs": 4008,
+   "avgMs": 4019,
    "maxMs": 5050
   },
   {
@@ -208,6 +208,11 @@
  ],
  "failuresLastDay": [
   [
+   "2026-12-20T15:05:01.436Z",
+   "solcastFetch",
+   "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
+  ],
+  [
    "2026-12-20T10:05:03.604Z",
    "solcastFetch",
    "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
@@ -221,37 +226,32 @@
    "2026-12-19T21:05:03.882Z",
    "solcastFetch",
    "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
-  ],
-  [
-   "2026-12-19T15:05:02.678Z",
-   "solcastFetch",
-   "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
   ]
  ],
  "blockedInWatchMode": [
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 143,
-   "last": 1797777925551
+   "n": 144,
+   "last": 1797779139419
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 133,
-   "last": 1797778075437
+   "last": 1797778735197
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 50,
-   "last": 1797777326014
+   "n": 51,
+   "last": 1797779138786
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
    "n": 22,
-   "last": 1797776725502
+   "last": 1797778525605
   },
   {
    "method": "PUT",
@@ -287,7 +287,7 @@
    "method": "GET",
    "url": "https://api.solcast.com.au/rooftop_sites/ddfb-dea8-3a69-983b/forecasts?format=json&hours=48",
    "n": 4,
-   "last": 1797761103610
+   "last": 1797779101441
   },
   {
    "method": "PUT",
@@ -321,45 +321,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T14:45:22.046Z",
-  66,
-  0.439,
-  0.439,
-  0.98,
-  -0.13,
-  -0.592,
-  2.1,
+  "2026-12-20T15:05:30.446Z",
+  65,
+  0.212,
+  0.212,
+  1.11,
+  0,
+  -0.967,
+  2.2,
   19.9,
   3.1,
-  10.1,
+  10.4,
   16.3,
-  9.2
+  9.4
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T14:45:22.046Z",
-  "soc": 66
+  "time": "2026-12-20T15:05:30.446Z",
+  "soc": 65
  },
  "appLog": [
-  [
-   "2026-12-20T12:44:53.890Z",
-   "WARN",
-   "Heater refresh: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in). (will try again in 30 minutes)"
-  ],
-  [
-   "2026-12-20T12:44:54.406Z",
-   "WARN",
-   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
-  ],
-  [
-   "2026-12-20T12:45:43.534Z",
-   "WARN",
-   "Predbat send: GitHub write inbox/2026-12-19.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked a"
-  ],
-  [
-   "2026-12-20T13:05:10.554Z",
-   "WARN",
-   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
-  ],
   [
    "2026-12-20T13:05:10.554Z",
    "WARN",
@@ -464,6 +444,26 @@
    "2026-12-20T14:45:51.992Z",
    "WARN",
    "Predbat send: GitHub write inbox/2026-12-19.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked a"
+  ],
+  [
+   "2026-12-20T14:55:25.605Z",
+   "WARN",
+   "panel readings share: GitHub write live/pv-now.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked agains"
+  ],
+  [
+   "2026-12-20T14:55:26.232Z",
+   "WARN",
+   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T15:05:38.786Z",
+   "WARN",
+   "solar model: could not start the forecast run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
+  ],
+  [
+   "2026-12-20T15:05:38.886Z",
+   "WARN",
+   "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
