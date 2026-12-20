@@ -1,46 +1,46 @@
 {
- "at": "2026-12-20T05:07:08.442Z",
+ "at": "2026-12-20T05:22:12.298Z",
  "mode": "watch",
- "build": "804cfbe ",
+ "build": "7ade71f ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2377,
+ "uptimeMin": 2392,
  "load": [
-  0.1,
+  0.13,
   0.1,
   0.09
  ],
- "memFreeMb": 11069,
+ "memFreeMb": 11041,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 24,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-20T05:23:09.571Z",
+   "last": "2026-12-20T05:13:09.571Z",
+   "ms": 6036,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-20T05:08:35.091Z",
-   "last": "2026-12-20T05:03:35.091Z",
-   "ms": 5,
+   "next": "2026-12-20T05:23:43.156Z",
+   "last": "2026-12-20T05:18:43.156Z",
+   "ms": 931,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T05:08:35.097Z",
-   "last": "2026-12-20T05:03:35.097Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-20T05:13:08.089Z",
-   "last": "2026-12-20T05:03:08.089Z",
-   "ms": 11992,
+   "next": "2026-12-20T05:23:44.087Z",
+   "last": "2026-12-20T05:18:44.087Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-20T05:15:04.532Z",
-   "last": "2026-12-20T04:45:04.532Z",
-   "ms": 636,
+   "next": "2026-12-20T05:45:06.862Z",
+   "last": "2026-12-20T05:15:06.862Z",
+   "ms": 4039,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9705,
+   "n": 9706,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 443
@@ -114,7 +114,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1193,
+   "avgMs": 1189,
    "maxMs": 21238
   },
   {
@@ -130,7 +130,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 5079,
+   "avgMs": 5096,
    "maxMs": 61264
   },
   {
@@ -154,7 +154,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 8539,
+   "avgMs": 8537,
    "maxMs": 57154
   },
   {
@@ -233,13 +233,13 @@
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
    "n": 143,
-   "last": 1797743000081
+   "last": 1797743595607
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
    "n": 134,
-   "last": 1797742972106
+   "last": 1797743632003
   },
   {
    "method": "POST",
@@ -256,7 +256,7 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/weather-request.json",
-   "n": 16,
+   "n": 15,
    "last": 1797742113266
   },
   {
@@ -269,7 +269,7 @@
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
    "n": 11,
-   "last": 1797742387006
+   "last": 1797743593094
   },
   {
    "method": "PUT",
@@ -315,30 +315,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T05:03:08.095Z",
+  "2026-12-20T05:13:09.579Z",
   100,
   0,
   0,
-  0.48,
-  0.495,
+  0.248,
+  0.272,
   0,
   0,
   19.5,
   3,
-  2.9,
+  3,
   16.3,
   4
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T05:03:08.095Z",
+  "time": "2026-12-20T05:13:09.579Z",
   "soc": 100
  },
  "appLog": [
-  [
-   "2026-12-20T03:32:47.398Z",
-   "WARN",
-   "solar model: could not start the nightly run: HTTP 599 {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}"
-  ],
   [
    "2026-12-20T03:37:44.377Z",
    "WARN",
@@ -458,6 +453,11 @@
    "2026-12-20T05:03:19.262Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T05:13:13.095Z",
+   "WARN",
+   "Solis 5-minute copy: GitHub write archive/solis5/2026-12-18.json HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is "
   ]
  ],
  "liveSince": null,
