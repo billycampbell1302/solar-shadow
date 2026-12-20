@@ -1,11 +1,11 @@
 {
- "id": "c24-gates",
+ "id": "c25-gates",
  "do": "shell",
- "at": "2026-12-20T21:11:48.495Z",
+ "at": "2026-12-20T21:13:48.576Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "{\"keys\":[\"kind\",\"body\"],\"gates\":null,\"score\":null}\n",
+  "stdout": "{\"keys\":[\"askReady\",\"generated\",\"name\",\"passed\",\"total\",\"gates\",\"sections\",\"days\",\"todayPlan\",\"evening\",\"headline\",\"sub\"],\"gates\":[[\"beats\",\"ok\",\"Beats Solis AI\",\"Over 25 scored days Helm would have cost £50.80 against Solis AI's £59.78 (£8.98 less, 15% cheaper), cheaper on 24 days and dearer on 0. Needs 21 days, at least 5% cheaper overall and cheaper on 60% of days.\"],[\"solar\",\"wait\",\"Solar forecast accurate enough\",\"Typical day is 13% out (middle of 4 days, days under 1 kWh left out). Needs 30% or better over at least 7 days.\"],[\"load\",\"wait\",\"House use forecast accurate enough\",\"Typical day is 1% out (middle of 4 days). Needs 15% or better over at least 7 days.\"],[\"battery\",\"ok\",\"Battery model calibrated\",\"Learned from 32 finished days: 89% each way, 16.2 kWh usable. Needs 7 days.\"],[\"car\",\"ok\",\"Knows about the car\",\"Takes the car out of export and never plans to sell into it. Tonight: 4 kWh expected (usual (6 of the last 14 nights); needs 18.6 kWh (battery 71% to 100%)).\"],[\"safety\",\"warn\",\"Safety checks pass\",\"In the last 7 days: 21 plans had a command that would be refused and 1 would have handed back to Solis AI (see Safety below). Needs 14 clean days before control.\"],[\"control\",\"crit\",\"Can set the inverter\",\"Rehearsed: the exact SolisCloud settings are built and checked every half hour (Predbat's Solis settings map), but nothing is sent. Waiting for Solis to turn on API control for Dad's account.\"],[\"fallback\",\"crit\",\"Hands back to Solis AI if anything goes wrong\",\"Rehearsed: on any \\\"hand back\\\" safety check every Helm slot is switched off (plain self-use) and you are emailed to switch Solis AI back on (the API cannot). Untested until control access is granted.\"]],\"score\":null}\n",
   "stderr": ""
  }
 }
