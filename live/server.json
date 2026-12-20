@@ -1,46 +1,46 @@
 {
- "at": "2026-12-20T18:09:08.829Z",
+ "at": "2026-12-20T18:24:11.730Z",
  "mode": "watch",
- "build": "77005c4 ",
+ "build": "0500e3e ",
  "copied": "Copied 49682 rows from 58 sheets and 246 settings at 2026-12-18 11:10 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3159,
+ "uptimeMin": 3174,
  "load": [
+  0.24,
   0.15,
-  0.12,
-  0.09
+  0.1
  ],
- "memFreeMb": 11075,
+ "memFreeMb": 11072,
  "disk": "/dev/sda1        45G  5.6G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-20T18:10:31.430Z",
-   "last": "2026-12-20T18:05:31.430Z",
-   "ms": 1500,
+   "next": "2026-12-20T18:25:42.466Z",
+   "last": "2026-12-20T18:20:42.466Z",
+   "ms": 1377,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-20T18:10:47.947Z",
-   "last": "2026-12-20T18:05:47.947Z",
-   "ms": 14,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-20T18:16:02.960Z",
-   "last": "2026-12-20T17:46:02.960Z",
-   "ms": 2122,
+   "next": "2026-12-20T18:25:58.858Z",
+   "last": "2026-12-20T18:20:58.858Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-20T18:16:12.968Z",
-   "last": "2026-12-20T18:06:12.968Z",
-   "ms": 3583,
+   "next": "2026-12-20T18:26:20.874Z",
+   "last": "2026-12-20T18:16:20.874Z",
+   "ms": 3784,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-20T18:46:06.121Z",
+   "last": "2026-12-20T18:16:06.121Z",
+   "ms": 14752,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 9251,
+   "n": 9242,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 9197
@@ -136,9 +136,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 6021,
+   "avgMs": 6039,
    "maxMs": 61264
   },
   {
@@ -146,7 +146,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 8622,
+   "avgMs": 8639,
    "maxMs": 57999
   },
   {
@@ -232,14 +232,14 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 144,
-   "last": 1797789976551
+   "n": 143,
+   "last": 1797790584657
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 133,
-   "last": 1797789772285
+   "n": 134,
+   "last": 1797791035504
   },
   {
    "method": "POST",
@@ -290,12 +290,6 @@
    "last": 1797713078096
   },
   {
-   "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/plugs-request.json",
-   "n": 2,
-   "last": 1797704417589
-  },
-  {
    "method": "MAIL",
    "url": "Solar today 1.8 kWh (0.7-3.1), tomorrow 4.8",
    "n": 1,
@@ -315,30 +309,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-20T18:06:13.069Z",
-  48,
+  "2026-12-20T18:16:20.880Z",
+  47,
   0,
   0,
-  0.626,
-  0.084,
-  -0.61,
+  0.667,
+  0.068,
+  -0.661,
   2.3,
   20.1,
   3.2,
-  12.8,
+  13,
   16.3,
-  11.8
+  11.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-20T18:06:13.069Z",
-  "soc": 48
+  "time": "2026-12-20T18:16:20.880Z",
+  "soc": 47
  },
  "appLog": [
-  [
-   "2026-12-20T16:05:51.552Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
   [
    "2026-12-20T16:05:54.046Z",
    "WARN",
@@ -458,6 +447,11 @@
    "2026-12-20T18:06:15.697Z",
    "WARN",
    "Summerhouse: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
+  ],
+  [
+   "2026-12-20T18:16:24.139Z",
+   "WARN",
+   "Summerhouse plan: Smart Life said: token is expired (code 1010). The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in)."
   ]
  ],
  "liveSince": null,
