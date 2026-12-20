@@ -1,11 +1,11 @@
 {
- "id": "c18-cmp",
+ "id": "c19-cmp",
  "do": "shell",
- "at": "2026-12-20T19:25:23.387Z",
+ "at": "2026-12-20T19:27:19.893Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "{\"sizes\":[[\"HelmVsInverter\",\"google\",0,\"server\",560],[\"LocalMin\",\"google\",4112,\"server\",4090],[\"HelmSafety\",\"google\",147,\"server\",176],[\"ZappiStatus\",\"google\",1321,\"server\",1329],[\"Plugs\",\"google\",3651,\"server\",3611],[\"ShControl\",\"google\",162,\"server\",220],[\"RoofCheck\",\"google\",1272,\"server\",1258],[\"InverterSettings\",\"google\",1966,\"server\",1955],[\"PVDetail\",\"google\",3324,\"server\",3319],[\"Readings\",\"google\",4240,\"server\",4214],[\"PVCheck\",\"google\",1419,\"server\",1405],[\"SolcastSnaps\",\"google\",107,\"server\",98],[\"Log\",\"google\",549,\"server\",1202],[\"DayPacks\",\"google\",104,\"server\",75],[\"Summerhouse\",\"google\",2678,\"server\",2527],[\"Runs\",\"google\",7535,\"server\",7591]],\"daily\":[[\"2026-12-14\",\"same\"],[\"2026-12-15\",\"same\"],[\"2026-12-16\",\"same\"],[\"2026-12-17\",\"same\"],[\"2026-12-18\",[[\"solis_cost_p\",327.4,332.4]]],[\"2026-12-19\",[[\"ours_cost_p\",187.6,197.6],[\"perfect_cost_p\",141.1,170.6],[\"plain_cost_p\",177.1,180.8],[\"eta_cal\",0.959,0.982]]]],\"Readings\":{\"googleRows\":320,\"since\":\"2026-12-18T16:10:50.831Z\",\"matchedOnServer\":0,\"notOnServer\":320,\"serverRowsSince\":306,\"numbersCompared\":0,\"differing\":0,\"worst\":null},\"Plans\":{\"googleRows\":120,\"since\":\"2026-12-18T08:00:49.456Z\",\"matchedOnServer\":7,\"notOnServer\":113,\"serverRowsSince\":119,\"numbersCompared\":49,\"differing\":0,\"worst\":null},\"ScoreLog\":{\"googleRows\":0,\"since\":null,\"matchedOnServer\":0,\"notOnServer\":0,\"serverRowsSince\":0,\"numbersCompared\":0,\"differing\":0,\"worst\":null},\"Scores\":{\"googleRows\":0,\"since\":null,\"matchedOnServer\":0,\"notOnServer\":0,\"serverRowsSince\":0,\"numbersCompared\":0,\"differing\":0,\"worst\":null}}\n",
+  "stdout": "ERR TypeError: Cannot read properties of undefined (reading 'slice')\n    at /tmp/cmp2.js:21:88\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n",
   "stderr": ""
  }
 }
