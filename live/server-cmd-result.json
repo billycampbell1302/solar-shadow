@@ -1,11 +1,11 @@
 {
- "id": "c16-chk",
+ "id": "c17-net",
  "do": "shell",
- "at": "2026-12-18T13:46:57.756Z",
+ "at": "2026-12-20T10:53:28.270Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "2\n{\"trig\":[{\"fn\":\"helmReplan\",\"last\":1797601551283,\"lastMs\":1126,\"lastErr\":null},{\"fn\":\"notifyTick\",\"last\":1797601552409,\"lastMs\":6,\"lastErr\":null}],\"plugIps\":\"Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75\",\"rows\":{\"n\":4}}\n",
+  "stdout": "rows 1500 first { '$d': 1797670680000 } last { '$d': 1797763920000 }\n[[{\"$d\":1797729420000},6.755,\"\",-7],[{\"$d\":1797734820000},6.866,\"\",-7]]\n/opt/campbell-solar/runtime/host.js:35\nfunction q(sql) { return open().prepare(sql); }\n                                ^\n\nError: no such table: runs\n    at Object.q (/opt/campbell-solar/runtime/host.js:35:33)\n    at [eval]:1:439\n    at runScriptInThisContext (node:internal/vm:219:10)\n    at node:internal/process/execution:451:12\n    at [eval]-wrapper:6:24\n    at runScriptInContext (node:internal/process/execution:449:60)\n    at evalFunction (node:internal/process/execution:283:30)\n    at evalTypeScript (node:internal/process/execution:295:3)\n    at node:internal/main/eval_string:71:3 {\n  code: 'ERR_SQLITE_ERROR',\n  errcode: 1,\n  errstr: 'SQL logic error'\n}\n\nNode.js v24.24.0\n",
   "stderr": ""
  }
 }
