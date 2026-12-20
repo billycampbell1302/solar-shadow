@@ -1,11 +1,11 @@
 {
- "id": "c26-safety",
+ "id": "c27-fair",
  "do": "shell",
- "at": "2026-12-20T21:15:53.319Z",
+ "at": "2026-12-20T21:19:59.422Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "[{\"t\":\"Safety (read-only)\",\"intro\":\"Every half hour the commands Helm would send are checked against every limit, and the live system against the conditions that would hand control back to Solis AI. When control is built the same checks will stop a bad command and hand back on their own. Anything found is emailed once a day.\",\"items\":[[\"ok\",\"Control: off\",\"Solis AI is in charge. Helm sends nothing to the inverter; the checks below run on what it would send.\"],[\"na\",\"Limits checked\",\"Battery charge 157 A, discharge 157 A (from the inverter), export 6 kW (DNO), grid import 60 A, battery kept above 13%, at most 6 charge and 6 sell slots, settings changed at most 12 times a day. Hand back to Solis AI if readings stop for 30 minutes, SolisCloud fails 3 times, the battery falls 3 points below the reserve, or the import limit is passed for 15 minutes.\"],[\"ok\",\"Latest plan (21:11): every command passes\",\"8 slots checked; the slots changed 7 times today.\"],[\"ok\",\"Live system: nothing that would hand back\",\"Checked against the latest reading at every plan.\"]]}]\n",
+  "stdout": "[]\n",
   "stderr": ""
  }
 }
