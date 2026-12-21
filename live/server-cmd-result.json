@@ -1,11 +1,11 @@
 {
- "id": "c64-ask",
+ "id": "c65-ask",
  "do": "shell",
- "at": "2026-12-21T14:49:10.892Z",
+ "at": "2026-12-21T14:51:08.563Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "days [[\"2026-12-21\",null,null,null],[\"2026-12-20\",572.7,true,217],[\"2026-12-19\",241.6,false,241.6],[\"2026-12-18\",704.6,false,368.8]]\nsnap len 84406 now:26 timezone:15 live_now:582 money_and_days:29387 helm_page:20349 inverter_against_helm_today:3180 inverter_against_helm_yesterday:4784 appliances_and_plugs:15417 car:5782 summerhouse_heater_plan:2580 house_use_forecast:128 health:559 recent_warnings:1379\nnull\n",
+  "stdout": "{\"ok\":false,\"out\":null,\"ms\":33,\"logs\":[],\"error\":\"Code.gs:12486\\nfunction requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }\\n                                            ^\\n\\nError: Only the owner can do that\\n    at requireOwner_ (Code.gs:12486:51)\"}\n",
   "stderr": ""
  }
 }
