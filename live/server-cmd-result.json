@@ -1,11 +1,11 @@
 {
- "id": "c46-runs",
+ "id": "c47-runs",
  "do": "shell",
- "at": "2026-12-21T10:09:38.181Z",
+ "at": "2026-12-21T10:11:42.065Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "/opt/campbell-solar/runtime/host.js:35\nfunction q(sql) { return open().prepare(sql); }\n                                ^\n\nError: no such table: runs\n    at Object.q (/opt/campbell-solar/runtime/host.js:35:33)\n    at Object.<anonymous> (/tmp/runs.js:4:16)\n    at Module._compile (node:internal/modules/cjs/loader:1941:14)\n    at Object..js (node:internal/modules/cjs/loader:2072:10)\n    at Module.load (node:internal/modules/cjs/loader:1663:32)\n    at Module._load (node:internal/modules/cjs/loader:1453:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  code: 'ERR_SQLITE_ERROR',\n  errcode: 1,\n  errstr: 'SQL logic error'\n}\n\nNode.js v24.24.0\n",
+  "stdout": "/tmp/runs.js:4\nconst rows = h.q(\"SELECT * FROM runlog WHERE t > ? AND (fn LIKE \"%Helm%\" OR fn LIKE \"%Inverter%\" OR ok = 0) ORDER BY t DESC LIMIT 40\").all(Date.parse('2026-12-21T08:30Z'));\n                                                                  ^\n\nReferenceError: Helm is not defined\n    at Object.<anonymous> (/tmp/runs.js:4:67)\n    at Module._compile (node:internal/modules/cjs/loader:1941:14)\n    at Object..js (node:internal/modules/cjs/loader:2072:10)\n    at Module.load (node:internal/modules/cjs/loader:1663:32)\n    at Module._load (node:internal/modules/cjs/loader:1453:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47\n\nNode.js v24.24.0\n",
   "stderr": ""
  }
 }
