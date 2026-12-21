@@ -1,53 +1,39 @@
 {
- "at": "2026-12-21T09:52:50.816Z",
+ "at": "2026-12-21T10:07:51.476Z",
  "mode": "live",
- "build": "7ef045a ",
+ "build": "e7fc203 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 75,
+ "uptimeMin": 90,
  "load": [
-  0.54,
-  0.31,
-  0.25
+  0.18,
+  0.19,
+  0.18
  ],
- "memFreeMb": 11127,
+ "memFreeMb": 11113,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-21T09:54:26.427Z",
-   "last": "2026-12-21T09:44:26.427Z",
-   "ms": 14003,
-   "err": null
-  },
-  {
    "fn": "notifyTick",
-   "next": "2026-12-21T09:55:52.622Z",
-   "last": "2026-12-21T09:50:52.622Z",
-   "ms": 12,
+   "next": "2026-12-21T10:11:03.223Z",
+   "last": "2026-12-21T10:06:03.223Z",
+   "ms": 17,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T09:57:39.442Z",
-   "last": "2026-12-21T09:52:39.442Z",
-   "ms": 1364,
+   "next": "2026-12-21T10:12:45.067Z",
+   "last": "2026-12-21T10:07:45.067Z",
+   "ms": 1404,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-21T10:02:34.760Z",
-   "last": "2026-12-21T09:02:34.760Z",
-   "ms": 264,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-21T10:05:00.000Z",
-   "last": null,
-   "ms": null,
+   "fn": "tick",
+   "next": "2026-12-21T10:14:29.545Z",
+   "last": "2026-12-21T10:04:29.545Z",
+   "ms": 11010,
    "err": null
   },
   {
@@ -55,6 +41,13 @@
    "next": "2026-12-21T10:14:40.430Z",
    "last": "2026-12-21T09:44:40.430Z",
    "ms": 2761,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-21T11:02:35.292Z",
+   "last": "2026-12-21T10:02:35.292Z",
+   "ms": 1842,
    "err": null
   },
   {
@@ -93,6 +86,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-22T10:05:00.000Z",
+   "last": "2026-12-21T10:05:03.823Z",
+   "ms": 2360,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2026-12-27T03:00:00.000Z",
    "last": null,
@@ -104,10 +104,10 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7606,
+   "n": 7589,
    "bad": 0,
-   "avgMs": 32,
-   "maxMs": 18029
+   "avgMs": 47,
+   "maxMs": 76269
   },
   {
    "kind": "get",
@@ -118,11 +118,19 @@
    "maxMs": 7
   },
   {
+   "kind": "live",
+   "fn": "apiCall_",
+   "n": 288,
+   "bad": 0,
+   "avgMs": 5,
+   "maxMs": 8
+  },
+  {
    "kind": "trigger",
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1146,
+   "avgMs": 1145,
    "maxMs": 3010
   },
   {
@@ -134,19 +142,11 @@
    "maxMs": 806
   },
   {
-   "kind": "live",
-   "fn": "apiCall_",
-   "n": 280,
-   "bad": 0,
-   "avgMs": 5,
-   "maxMs": 8
-  },
-  {
    "kind": "trigger",
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 8482,
+   "avgMs": 8504,
    "maxMs": 34128
   },
   {
@@ -162,7 +162,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 732,
+   "avgMs": 794,
    "maxMs": 2132
   },
   {
@@ -174,6 +174,14 @@
    "maxMs": 4251
   },
   {
+   "kind": "call",
+   "fn": "getHelm",
+   "n": 8,
+   "bad": 0,
+   "avgMs": 334,
+   "maxMs": 351
+  },
+  {
    "kind": "command",
    "fn": "helmRealFill_",
    "n": 7,
@@ -182,36 +190,28 @@
    "maxMs": 75405
   },
   {
-   "kind": "call",
-   "fn": "getHelm",
-   "n": 6,
-   "bad": 0,
-   "avgMs": 330,
-   "maxMs": 339
-  },
-  {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
-   "bad": 2,
-   "avgMs": 1129,
+   "bad": 1,
+   "avgMs": 1717,
    "maxMs": 2392
   },
   {
    "kind": "call",
    "fn": "getInverterDay",
-   "n": 2,
+   "n": 3,
    "bad": 0,
-   "avgMs": 50,
-   "maxMs": 50
+   "avgMs": 52,
+   "maxMs": 58
   },
   {
    "kind": "command",
    "fn": "dashHist_",
-   "n": 1,
+   "n": 2,
    "bad": 0,
-   "avgMs": 185,
-   "maxMs": 185
+   "avgMs": 190,
+   "maxMs": 194
   },
   {
    "kind": "command",
@@ -251,36 +251,31 @@
    "2026-12-20T15:05:01.436Z",
    "solcastFetch",
    "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
-  ],
-  [
-   "2026-12-20T10:05:03.604Z",
-   "solcastFetch",
-   "Code.gs:4091\n  catch (e) { recordJob_(name, t0, false, e && e.message ? e.message : e); throw e; }\n                                                                           ^\n\nError: Solcast HTTP 599: {\"error\":\"Not sent: this server is in watch-only mode while it is checked against Apps Script\"}\n    at Code.gs:3845:46"
   ]
  ],
  "blockedInWatchMode": [
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 59,
+   "n": 57,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 55,
+   "n": 53,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 20,
+   "n": 19,
    "last": 1797795402367
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 19,
+   "n": 18,
    "last": 1797786958861
   },
   {
@@ -304,35 +299,30 @@
   {
    "method": "GET",
    "url": "https://api.solcast.com.au/rooftop_sites/ddfb-dea8-3a69-983b/forecasts?format=json&hours=48",
-   "n": 2,
+   "n": 1,
    "last": 1797779101441
   }
  ],
  "lastReading": [
-  "2026-12-21T09:44:26.700Z",
-  58,
-  0.141,
-  0.14,
-  0.81,
+  "2026-12-21T10:04:29.868Z",
+  54,
+  0.211,
+  0.211,
+  0.82,
   0,
-  -0.721,
-  0.2,
+  -0.685,
+  0.3,
   25.9,
   0,
-  16.9,
+  17.5,
   13.2,
-  4.9
+  5.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T09:44:26.700Z",
-  "soc": 58
+  "time": "2026-12-21T10:04:29.868Z",
+  "soc": 54
  },
  "appLog": [
-  [
-   "2026-12-20T06:45:38.710Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-20T06:45:40.362Z",
    "INFO",
@@ -452,6 +442,11 @@
    "2026-12-21T09:45:43.017Z",
    "INFO",
    "Helm's real cost worked out: 2026-11-28 half, 2026-11-26 half, 2026-11-27 half, 2026-11-25 half"
+  ],
+  [
+   "2026-12-21T10:01:43.514Z",
+   "INFO",
+   "Helm gap breakdown worked out for 2026-12-20."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
