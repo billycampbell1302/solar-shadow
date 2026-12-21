@@ -1,46 +1,39 @@
 {
- "at": "2026-12-21T02:28:55.247Z",
+ "at": "2026-12-21T02:43:55.660Z",
  "mode": "live",
- "build": "2cec0a9 ",
+ "build": "07e768b ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3658,
+ "uptimeMin": 3673,
  "load": [
-  0.09,
-  0.11,
+  0.06,
+  0.1,
   0.09
  ],
- "memFreeMb": 11021,
+ "memFreeMb": 11040,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T02:29:11.184Z",
-   "last": "2026-12-21T02:24:11.184Z",
-   "ms": 1098,
+   "next": "2026-12-21T02:44:18.877Z",
+   "last": "2026-12-21T02:39:18.877Z",
+   "ms": 1092,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-21T02:31:02.543Z",
-   "last": "2026-12-21T02:26:02.543Z",
+   "next": "2026-12-21T02:46:10.287Z",
+   "last": "2026-12-21T02:41:10.287Z",
    "ms": 15,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-21T02:32:12.797Z",
-   "last": "2026-12-21T02:22:12.797Z",
-   "ms": 10126,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-21T02:43:08.933Z",
-   "last": "2026-12-21T02:13:08.933Z",
-   "ms": 1834,
+   "next": "2026-12-21T02:52:15.366Z",
+   "last": "2026-12-21T02:42:15.366Z",
+   "ms": 7252,
    "err": null
   },
   {
@@ -48,6 +41,13 @@
    "next": "2026-12-21T03:02:14.418Z",
    "last": "2026-12-21T02:02:14.418Z",
    "ms": 1663,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-21T03:13:09.741Z",
+   "last": "2026-12-21T02:43:09.741Z",
+   "ms": 662,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8522,
+   "n": 8497,
    "bad": 0,
    "avgMs": 21,
    "maxMs": 18029
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 284,
    "bad": 0,
-   "avgMs": 1134,
+   "avgMs": 1137,
    "maxMs": 3010
   },
   {
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 6711,
+   "avgMs": 6769,
    "maxMs": 31646
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 8774,
+   "avgMs": 8605,
    "maxMs": 57999
   },
   {
@@ -243,19 +243,19 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 103,
+   "n": 101,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 96,
+   "n": 94,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 45,
+   "n": 43,
    "last": 1797795402367
   },
   {
@@ -272,15 +272,15 @@
   },
   {
    "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
-   "n": 10,
-   "last": 1797744810370
-  },
-  {
-   "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/inbox/2026-12-19.json",
    "n": 10,
    "last": 1797792369332
+  },
+  {
+   "method": "PUT",
+   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
+   "n": 9,
+   "last": 1797744810370
   },
   {
    "method": "PUT",
@@ -314,23 +314,23 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T02:22:13.043Z",
-  72,
+  "2026-12-21T02:42:15.690Z",
+  81,
   0,
   0,
-  2.48,
-  7.552,
-  4.837,
+  2.534,
+  4.967,
+  2.343,
   0,
-  13.3,
+  15.6,
   0,
-  4.7,
-  8.6,
+  5.5,
+  10,
   0.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T02:22:13.043Z",
-  "soc": 72
+  "time": "2026-12-21T02:42:15.690Z",
+  "soc": 81
  },
  "appLog": [
   [
