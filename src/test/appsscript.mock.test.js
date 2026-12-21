@@ -1340,7 +1340,7 @@ if (process.env.PERF) (function () {
     assert.ok(d9.why && d9.why.drivers[0].label === 'Bought at the day rate' && Math.abs(d9.why.drivers[0].p - Math.round(4 * 34.7)) <= 1, 'the extra 4 kWh at the day rate: ' + JSON.stringify(d9.why));
     assert.ok(Math.abs(d9.why.avgP - Math.round(usual)) <= 1, 'usual day');
     assert.ok(d9.why.context.some(x => x.label === 'Rest of the house'), 'what used it');
-    assert.ok(Math.abs(d10.dad_p - (usual - (40 - c.expOverP) - (c.battP + c.solarP))) < 0.2, 'inverter day: the car is not in the import, and the export it took is taken back out');
+    assert.ok(Math.abs(d10.dad_p - (usual - 40 - (c.battP + c.solarP))) < 0.2, 'inverter day: the car is not in the import, and the export figure already leaves out what the car took');
     assert.ok(!out[2].why && !out[2].car, 'an ordinary day');
   }
   console.log('ok  Results: Billy\'s car apart from Dad\'s share, and why a dear day cost more');

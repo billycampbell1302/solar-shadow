@@ -3542,9 +3542,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '532';
-var BUILD_ID = '323c36bc70';
-var BUILD_TIME = '2026-12-21 09:21 UTC';
+var BUILD_NO = '533';
+var BUILD_ID = '1528500cc4';
+var BUILD_TIME = '2026-12-21 09:51 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9374,10 +9374,10 @@ function logSplit_(rows, car, heater, tariffOf) {
     var nightKwh = isFinite(ch) ? ch : null, dayKwh = isFinite(imp) && isFinite(ch) ? imp - ch : null, exportP = r.export_p || 0, creditP = 0;
     if (c) {
       if (meter) { if (nightKwh !== null) nightKwh = Math.max(0, nightKwh - c.gridNightKwh); if (dayKwh !== null) dayKwh = Math.max(0, dayKwh - c.gridDayKwh); }
-      else exportP = Math.max(0, exportP - c.expOverP);   // the inverter counted the car's battery and solar power as export, but Octopus never paid for it
+      // 21 Dec 2026: export_p already leaves out what went into the car (the Daily row since 2 Dec, and Octopus's export meter), so it is not taken off again here
       creditP = c.battP + c.solarP;
       r.car = { kwh: c.kwh, p: Math.round(c.p), spans: c.spans, gridKwh: round_(c.gridNightKwh + c.gridDayKwh, 1), dayKwh: round_(c.gridDayKwh, 1), battKwh: round_(c.battKwh, 1), solarKwh: round_(c.solarKwh, 1) };
-      r.dad_p = r2(meter ? net - c.p : net + c.expOverP - creditP);
+      r.dad_p = r2(meter ? net - c.p : net - creditP);
     } else r.dad_p = r2(net);
     var h = heater && heater[r.date];
     r.parts = { nightKwh: nightKwh === null ? null : round_(nightKwh, 1), nightP: nightKwh === null ? null : r2(nightKwh * t.night), dayKwh: dayKwh === null ? null : round_(dayKwh, 1), dayP: dayKwh === null ? null : r2(dayKwh * t.day),
