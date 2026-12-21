@@ -104,6 +104,8 @@ console.log('audit.test.js: ' + n + ' checks passed');
   assert.ok(Math.abs(same.copy) < 10 && Math.abs(same.helm) < 10 && H.helmRealTol_(same.helm, 10) === 0, 'same actions: no saving ' + JSON.stringify(same));
   assert.ok(full.helm < -10 && full.helm > -45, 'a full battery on a day it ran out saves, but only what those units were worth ' + full.helm);
   assert.ok(low.helm > 30, 'a worse plan costs more ' + low.helm);
+  assert.ok(same.wearDiffKwh === 0, 'same actions: same battery wear ' + same.wearDiffKwh);   // 21 Dec 2026: wear from the same minute run
+  assert.ok(full.wearDiffKwh !== undefined && low.wearDiffKwh !== undefined, 'wear worked out for other plans too');
   // half-hour allowances: a run that copies the battery path but had no small draws is not a saving
   const A = real.half.map(v => Math.max(v, 20)), drip = imp.map(x => x > 10 ? 0.03 : 2), raw = { solis: 300, ours: 300 - 0.03 * 38 * (34.71 - 9.4 / 0.814), plain: 300, perfect: 250 };
   const hf = H.helmRealHalf_({ impP: imp, importKwh: drip, paths: { actual: A, ours: A, plain: A, perfect: A } }, raw);

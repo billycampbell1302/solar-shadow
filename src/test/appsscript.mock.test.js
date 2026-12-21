@@ -629,11 +629,6 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
         assert.ok(Hm.sections.some(x => /against Solis AI/.test(x.title)) && Hm.sections.some(x => /Forecasts/.test(x.title)) && Hm.sections.some(x => /calibrated/.test(x.title)), 'sections');
         const sc2 = run("helmScore_([{status:'ok',solis_cost_p:200,ours_cost_p:150,perfect_cost_p:100,plain_cost_p:220},{status:'ok',solis_cost_p:100,ours_cost_p:120,perfect_cost_p:80,plain_cost_p:130},{status:'partial',solis_cost_p:1,ours_cost_p:999}])");
         assert.strictEqual(sc2.n, 2); assert.strictEqual(sc2.wins, 1); assert.strictEqual(sc2.losses, 1); assert.ok(Math.abs(sc2.savePct - 10) < 1e-9);
-        { // 21 Dec 2026: battery wear per day, from each one's battery path
-          const w = JSON.parse(JSON.stringify(run("helmWearDay_({ capKwh: 16, paths: { actual: [50, 40, 60, 20], ours: [50, 45, 45, 30] } }, 3)")));
-          assert.deepStrictEqual(w, { solis: 24, helm: 9.6 }, '50% and 20% of 16 kWh given out, at 3p: ' + JSON.stringify(w));
-          assert.strictEqual(run("helmWearDay_({ capKwh: 16, paths: { actual: [1] } }, 3)"), null);
-        }
         { // 20 Dec 2026: the verdict allows for the battery each left at midnight; the money figures are untouched
           const pk = (d, a, o) => ({ date: d, capKwh: 16, impP: [9.4, 34.7], paths: { actual: [50, a], ours: [50, o] } });
           const sc3 = JSON.parse(JSON.stringify(run("helmScore_([{date:'a',status:'ok',solis_cost_p:200,ours_cost_p:190},{date:'b',status:'ok',solis_cost_p:100,ours_cost_p:100}], " + JSON.stringify([pk('a', 20, 10), pk('b', 12, 12)]) + ", 1)")));
