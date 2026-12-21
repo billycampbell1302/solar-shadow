@@ -1,7 +1,11 @@
 {
- "id": "c71-upd",
- "do": "update",
- "at": "2026-12-21T15:07:35.542Z",
+ "id": "c72-ask",
+ "do": "shell",
+ "at": "2026-12-21T15:09:37.276Z",
  "ok": true,
- "out": "update started"
+ "out": {
+  "code": 0,
+  "stdout": "started\n",
+  "stderr": ""
+ }
 }
