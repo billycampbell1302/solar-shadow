@@ -1,11 +1,11 @@
 {
- "id": "c54-fix",
+ "id": "c55-fix",
  "do": "shell",
- "at": "2026-12-21T14:18:27.024Z",
+ "at": "2026-12-21T14:20:29.815Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "{\"rows\":113,\"changed\":106,\"sample\":[[\"00:08\",\"DISCHARGE\",-0.49,\"->\",\"DISCHARGE\",-0.67],[\"00:13\",\"EXPORT\",-0.49,\"->\",\"DISCHARGE\",-0.67],[\"00:18\",\"DISCHARGE\",-0.24,\"->\",\"DISCHARGE\",-0.67],[\"00:23\",\"EXPORT\",-0.24,\"->\",\"DISCHARGE\",-0.67],[\"00:28\",\"HOLD\",0,\"->\",\"DISCHARGE\",-0.67],[\"00:38\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.36],[\"00:43\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.36],[\"00:48\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.36],[\"00:53\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.36],[\"00:58\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.36],[\"01:08\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.45],[\"01:13\",\"GRID_CHARGE\",7.49,\"->\",\"GRID_CHARGE\",10.45]]}\n",
+  "stdout": "{\"rewritten\":113,\"halfHours\":[[\"02:34\",\"GRID_CHARGE\",7.5],[\"03:04\",\"GRID_CHARGE\",5.34],[\"03:34\",\"GRID_CHARGE\",3.84],[\"04:04\",\"GRID_CHARGE\",3.87],[\"04:35\",\"GRID_CHARGE\",3.52],[\"05:05\",\"GRID_CHARGE\",3.56],[\"05:35\",\"DISCHARGE\",-1.18],[\"06:05\",\"DISCHARGE\",-1.19]]}\n",
   "stderr": ""
  }
 }
