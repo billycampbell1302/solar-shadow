@@ -1,27 +1,20 @@
 {
- "at": "2026-12-21T14:54:20.487Z",
+ "at": "2026-12-21T14:55:21.913Z",
  "mode": "live",
- "build": "ef8d258 ",
+ "build": "de561c0 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 377,
+ "uptimeMin": 0,
  "load": [
-  0.08,
-  0.12,
-  0.09
+  0.2,
+  0.14,
+  0.1
  ],
- "memFreeMb": 11092,
+ "memFreeMb": 11207,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-21T14:54:57.081Z",
-   "last": "2026-12-21T14:49:57.081Z",
-   "ms": 1128,
-   "err": null
-  },
   {
    "fn": "tick",
    "next": "2026-12-21T14:55:43.540Z",
@@ -34,6 +27,13 @@
    "next": "2026-12-21T14:59:20.472Z",
    "last": "2026-12-21T14:54:20.472Z",
    "ms": 15,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-21T15:00:01.949Z",
+   "last": "2026-12-21T14:55:01.949Z",
+   "ms": 1376,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7763,
+   "n": 7768,
    "bad": 0,
    "avgMs": 66,
    "maxMs": 76269
@@ -128,9 +128,9 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 284,
+   "n": 285,
    "bad": 0,
-   "avgMs": 1152,
+   "avgMs": 1153,
    "maxMs": 3010
   },
   {
