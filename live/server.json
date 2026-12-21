@@ -1,46 +1,39 @@
 {
- "at": "2026-12-21T03:29:07.520Z",
+ "at": "2026-12-21T03:44:12.221Z",
  "mode": "live",
- "build": "ef7d579 ",
+ "build": "c0f5979 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3718,
+ "uptimeMin": 3734,
  "load": [
-  0.18,
-  0.12,
-  0.09
+  0.04,
+  0.08,
+  0.08
  ],
- "memFreeMb": 11065,
+ "memFreeMb": 11042,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T03:29:43.615Z",
-   "last": "2026-12-21T03:24:43.615Z",
-   "ms": 1131,
+   "next": "2026-12-21T03:44:48.959Z",
+   "last": "2026-12-21T03:39:48.959Z",
+   "ms": 1094,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-21T03:31:40.076Z",
-   "last": "2026-12-21T03:26:40.076Z",
-   "ms": 16,
+   "next": "2026-12-21T03:46:50.312Z",
+   "last": "2026-12-21T03:41:50.312Z",
+   "ms": 13,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-21T03:32:23.154Z",
-   "last": "2026-12-21T03:22:23.154Z",
-   "ms": 7524,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-21T03:43:16.544Z",
-   "last": "2026-12-21T03:13:16.544Z",
-   "ms": 2590,
+   "next": "2026-12-21T03:52:30.555Z",
+   "last": "2026-12-21T03:42:30.555Z",
+   "ms": 6954,
    "err": null
   },
   {
@@ -48,6 +41,13 @@
    "next": "2026-12-21T04:02:18.656Z",
    "last": "2026-12-21T03:02:18.656Z",
    "ms": 403,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-21T04:13:17.536Z",
+   "last": "2026-12-21T03:43:17.536Z",
+   "ms": 624,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8426,
+   "n": 8399,
    "bad": 0,
    "avgMs": 22,
    "maxMs": 18029
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 284,
    "bad": 0,
-   "avgMs": 1148,
+   "avgMs": 1149,
    "maxMs": 3010
   },
   {
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 6908,
+   "avgMs": 7018,
    "maxMs": 31646
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 8773,
+   "avgMs": 8603,
    "maxMs": 57999
   },
   {
@@ -235,19 +235,19 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 97,
+   "n": 95,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 90,
+   "n": 89,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 39,
+   "n": 37,
    "last": 1797795402367
   },
   {
@@ -259,7 +259,7 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/weather-request.json",
-   "n": 12,
+   "n": 11,
    "last": 1797795378908
   },
   {
@@ -271,13 +271,13 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
-   "n": 7,
+   "n": 6,
    "last": 1797744810370
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/state.json",
-   "n": 6,
+   "n": 5,
    "last": 1797791787432
   },
   {
@@ -306,23 +306,23 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T03:22:23.411Z",
-  90,
+  "2026-12-21T03:42:30.825Z",
+  91,
   0,
   0,
-  2.386,
-  4.829,
-  2.342,
+  2.505,
+  3.644,
+  1.081,
   0,
-  18.8,
+  20.3,
   0,
-  7.1,
-  11.6,
+  7.9,
+  12.2,
   0.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T03:22:23.411Z",
-  "soc": 90
+  "time": "2026-12-21T03:42:30.825Z",
+  "soc": 91
  },
  "appLog": [
   [
@@ -453,9 +453,9 @@
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
  "backup": {
-  "day": "2026-12-20",
-  "mb": 2.3,
-  "at": "2026-12-20T03:32:33.979Z"
+  "day": "2026-12-21",
+  "mb": 2.4,
+  "at": "2026-12-21T03:38:21.959Z"
  },
  "backupError": null
 }
