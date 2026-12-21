@@ -1,46 +1,46 @@
 {
- "at": "2026-12-21T10:07:51.476Z",
+ "at": "2026-12-21T10:37:58.823Z",
  "mode": "live",
- "build": "e7fc203 ",
+ "build": "9ac887d ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 90,
+ "uptimeMin": 120,
  "load": [
-  0.18,
-  0.19,
+  0.14,
+  0.23,
   0.18
  ],
- "memFreeMb": 11113,
+ "memFreeMb": 11086,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
-   "fn": "notifyTick",
-   "next": "2026-12-21T10:11:03.223Z",
-   "last": "2026-12-21T10:06:03.223Z",
-   "ms": 17,
+   "fn": "helmReplan",
+   "next": "2026-12-21T10:38:00.111Z",
+   "last": "2026-12-21T10:33:00.111Z",
+   "ms": 4,
    "err": null
   },
   {
-   "fn": "helmReplan",
-   "next": "2026-12-21T10:12:45.067Z",
-   "last": "2026-12-21T10:07:45.067Z",
-   "ms": 1404,
+   "fn": "notifyTick",
+   "next": "2026-12-21T10:41:18.686Z",
+   "last": "2026-12-21T10:36:18.686Z",
+   "ms": 36,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-21T10:14:29.545Z",
-   "last": "2026-12-21T10:04:29.545Z",
-   "ms": 11010,
+   "next": "2026-12-21T10:44:35.363Z",
+   "last": "2026-12-21T10:34:35.363Z",
+   "ms": 30057,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-21T10:14:40.430Z",
-   "last": "2026-12-21T09:44:40.430Z",
-   "ms": 2761,
+   "next": "2026-12-21T10:44:41.821Z",
+   "last": "2026-12-21T10:14:41.821Z",
+   "ms": 7519,
    "err": null
   },
   {
@@ -104,9 +104,9 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7589,
+   "n": 7942,
    "bad": 0,
-   "avgMs": 47,
+   "avgMs": 58,
    "maxMs": 76269
   },
   {
@@ -120,7 +120,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 288,
+   "n": 311,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 8
@@ -128,7 +128,7 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 285,
+   "n": 284,
    "bad": 0,
    "avgMs": 1145,
    "maxMs": 3010
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 8504,
-   "maxMs": 34128
+   "avgMs": 8959,
+   "maxMs": 62350
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
    "n": 47,
    "bad": 0,
-   "avgMs": 7653,
+   "avgMs": 7642,
    "maxMs": 57999
   },
   {
@@ -257,25 +257,25 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 57,
+   "n": 54,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 53,
+   "n": 50,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 19,
+   "n": 18,
    "last": 1797795402367
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 18,
+   "n": 16,
    "last": 1797786958861
   },
   {
@@ -304,45 +304,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T10:04:29.868Z",
-  54,
-  0.211,
-  0.211,
-  0.82,
-  0,
-  -0.685,
-  0.3,
+  "2026-12-21T10:35:52.229Z",
+  52,
+  0.285,
+  0.285,
+  2.72,
+  -0.22,
+  -2.579,
+  0.4,
   25.9,
   0,
-  17.5,
+  17.9,
   13.2,
-  5.5
+  5.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T10:04:29.868Z",
-  "soc": 54
+  "time": "2026-12-21T10:35:52.229Z",
+  "soc": 52
  },
  "appLog": [
-  [
-   "2026-12-20T06:45:40.362Z",
-   "INFO",
-   "Octopus export days: added 1 (meter 1545)"
-  ],
-  [
-   "2026-12-20T06:45:58.908Z",
-   "INFO",
-   "Daily job done in 121s: gateway gaps 1s (no gaps), solis gaps 31s (no gaps), score missing 62s (scored 1), evening correction 1s, reconcile 4s, octopus days 2s, octopus export 1s, rates 1s, blend 3s, "
-  ],
-  [
-   "2026-12-20T09:45:21.407Z",
-   "INFO",
-   "Predbat: sent 1"
-  ],
-  [
-   "2026-12-20T11:43:45.806Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-19."
-  ],
   [
    "2026-12-20T12:43:33.589Z",
    "INFO",
@@ -447,6 +427,26 @@
    "2026-12-21T10:01:43.514Z",
    "INFO",
    "Helm gap breakdown worked out for 2026-12-20."
+  ],
+  [
+   "2026-12-21T10:24:33.413Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-21T10:24:33.889Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-21T10:25:33.750Z",
+   "INFO",
+   "Helm gap breakdown worked out for 2026-12-09."
+  ],
+  [
+   "2026-12-21T10:35:45.002Z",
+   "INFO",
+   "Helm gap breakdown worked out for 2026-12-08."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
