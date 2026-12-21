@@ -1,7 +1,12 @@
 {
- "id": "d1-upd",
- "do": "update",
- "at": "2026-12-21T09:32:55.978Z",
+ "id": "d2-fill",
+ "do": "run",
+ "at": "2026-12-21T09:35:00.874Z",
  "ok": true,
- "out": "update started"
+ "out": {
+  "ms": 2005,
+  "out": "{\"kind\":\"value\",\"body\":\"2026-12-20 min, 2026-12-19 min, 2026-12-18 min, 2026-12-17 min\"}",
+  "error": null,
+  "logs": []
+ }
 }
