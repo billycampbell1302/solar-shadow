@@ -96,7 +96,7 @@ function smHealthIfDue_(nowMs) {
   if (nowMs - Number(props.getProperty('SM_HEALTH_AT') || 0) < 3600e3) return;
   props.setProperty('SM_HEALTH_AT', String(nowMs));
   var runs = [], exp = {}, feeds = {};
-  var r = smFetch_('get', '/actions/runs?per_page=30', null, false);
+  var r = smFetch_('get', '/actions/runs?per_page=100', null, false);   // 21 Dec 2026: was 30, and by evening the half-hourly runs had pushed last night's learning run off the list (a false warning)
   if (r.getResponseCode() === 200) runs = JSON.parse(r.getContentText()).workflow_runs || [];
   var hd = r.getHeaders(), key = Object.keys(hd).filter(function (k) { return k.toLowerCase() === 'github-authentication-token-expiration'; })[0];
   exp.engine = key ? smTokenExpiry_(hd[key]) : null;

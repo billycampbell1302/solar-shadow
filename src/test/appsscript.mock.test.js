@@ -1884,6 +1884,12 @@ if (process.env.PERF) (function () {
   const keys = ctx.smHealthIssues_(now, runs.slice(1), { engine: now + 5 * 86400e3 }, { solar: iso(now - 5 * 3600e3) }).map(x => x.key).sort();
   assert.strictEqual(JSON.stringify(keys), '["feed","runs","token_engine"]', 'stale runs and feed, token soon');
   assert.ok(ctx.smHealthIssues_(now, runs.slice(0, 1), {}, {}).some(x => x.key === 'nightly'), 'no nightly success');
+  // 21 Dec 2026: late in the evening last night's learning run must still be in the list the app asks for (30 runs was too few: a false warning every evening)
+  const per = Number(/actions\/runs\?per_page=(\d+)/.exec(ctx.smHealthIfDue_.toString())[1]), late = Date.UTC(2026, 11, 13, 22, 20), all = [];
+  for (let t = Date.UTC(2026, 11, 13, 21, 32); t >= Date.UTC(2026, 11, 13, 5, 2); t -= 1800e3) all.push({ status: 'completed', conclusion: 'success', created_at: iso(t) });
+  const withNight = all.concat([{ status: 'completed', conclusion: 'success', created_at: iso(Date.UTC(2026, 11, 13, 2, 20)) }]);
+  assert.ok(!ctx.smHealthIssues_(late, withNight.slice(0, per), {}, {}).some(x => x.key === 'nightly'), 'no false nightly warning in the evening');
+  assert.ok(ctx.smHealthIssues_(late, all.slice(0, per), {}, {}).some(x => x.key === 'nightly'), 'a real nightly failure still warns');
   assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 UTC'), Date.UTC(2027, 2, 1));
   assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 +0000'), Date.UTC(2027, 2, 1));
   console.log('ok  engine health: stale runs, failed nightly, token expiry, stale feeds');
