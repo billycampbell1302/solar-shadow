@@ -157,6 +157,7 @@ function scoreTodayBody_() {
   if (!lock.tryLock(20000)) return;
   try {
     var now = new Date(), start = dayStartMs_(localDate_(now.getTime())), end = slotStart_(now);
+    try { helmRealFill_(now.getTime(), 2); } catch (ehr) { log_('WARN', 'Helm\'s real cost: ' + String(ehr.message).slice(0, 120)); }   // 21 Dec 2026: finished days re-run on what really happened
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
     if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
@@ -177,6 +178,10 @@ function scoreTodayBody_() {
       exportKwh: round_(res.exportKwh, 2), exportP: round_(res.exportIncomeP || 0, 1), socAtCheapEndPct: res.socAtCheapEndPct, loadDerived: res.loadDerived
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
+    try {   // Helm's cost so far made realistic (HelmReal.gs), the same as the day picture
+      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
+      if (fairT.fair) { ['ours', 'plain', 'perfect'].forEach(function (k) { var dl = fairT.costP[k] - pack.costP[k]; pack.costP[k] = fairT.costP[k]; if (typeof pack.gridP[k] === 'number') pack.gridP[k] = round_(pack.gridP[k] + dl, 1); if (pack.projP && typeof pack.projP[k] === 'number') { pack.projP[k] = round_(pack.projP[k] + dl, 1); if (pack.projP.parts[k]) pack.projP.parts[k].sofar = round_(pack.projP.parts[k].sofar + dl, 1); } }); }
+    } catch (eft) { /* the raw replay is shown */ }
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
     // no live Predbat comparison for now: the comparison is worked out once a day has finished
   } catch (e) { log_('ERROR', 'scoreToday: ' + e.message); }
@@ -224,6 +229,7 @@ function closeDayBody_() {
   try {
     var todayStart = dayStartMs_(localDate_(new Date().getTime())), yesterday = localDate_(todayStart - 3 * 3600e3);
     scoreDay_(yesterday);
+    try { helmRealFill_(new Date().getTime(), 1); } catch (ehr) { log_('WARN', 'Helm\'s real cost: ' + String(ehr.message).slice(0, 120)); }
     try { compareDay_(yesterday); } catch (e1) { log_('WARN', 'compareDay_: ' + e1.message); }
     // Predbat head-to-head (3 Dec 2026, reworked: battery selling allowed as for Helm, the car priced the same way): hand the finished day to the GitHub replay
     // the Predbat send runs from the daytime scoreboard job now (predbatSendOne_): about 2 minutes a day, too long here

@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '3225d21c8b', u = new URL(location.href);
+    var id = '40d70bcd79', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1154,7 +1154,7 @@
     [['Solis AI (real)', C.solis], ['Helm', C.ours], ['Hindsight', C.perfect]].forEach(function (x) { tiles.appendChild(el('div', { class: 'tile3' }, el('div', { class: 'k' }, x[0] + tag), el('div', { class: 'v' }, gbp(x[1])))); });
     host.appendChild(tiles);
     if (num(C.solis) && num(C.ours)) host.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, Math.abs(C.solis - C.ours) < 1 ? 'Helm and Solis AI came out the same.' : C.ours < C.solis ? 'Helm would have saved ' + gbp(C.solis - C.ours) + (isToday ? ' so far today.' : ' on this day.') : 'Helm would have cost ' + gbp(C.ours - C.solis) + ' more' + (isToday ? ' so far today.' : ' on this day.')));
-    host.appendChild(el('div', { class: 'tiny muted' }, 'Grid money plus battery wear, energy left in the battery valued. Hindsight knew the whole day in advance: nothing can beat it.'));
+    host.appendChild(el('div', { class: 'tiny muted' }, 'Electricity bought less sold, without the standing charge. Helm is re-run on what really happened, so the same actions cost the same; differences too small to be sure of count as the same. Hindsight knew the whole day in advance.'));
     // battery level: what Solis AI did, what Helm would have done, and hindsight (today: carried on to midnight from each one's plan)
     var n = 49, lab = halfHourLabels(P.startMs, n), A = (P.paths && P.paths.actual) || [], O = (P.paths && P.paths.ours) || [], H = (P.paths && P.paths.perfect) || [], R = P.todayRest;
     var arr = function (f) { var o = []; for (var i = 0; i < n; i++) { var v = f(i); o.push(num(v) ? Number(v) : null); } return o; };
@@ -1241,9 +1241,9 @@
     else if (M.__err) vp.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + M.__err));
     else {
       var days = (M.days || []).filter(function (d) { return !d.today && num(d.solisP) && num(d.oursP); });
-      var sS = 0, sH = 0, sP = 0, won = 0; days.forEach(function (d) { sS += d.solisP; sH += d.oursP; sP += num(d.perfectP) ? d.perfectP : 0; if (d.oursP < d.solisP - 0.5) won++; });
-      vp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days yet' : (sS - sH >= 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over the last ' + days.length + ' days'));
-      if (days.length) vp.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, 'Solis AI ' + gbp(sS) + ', Helm ' + gbp(sH) + ', hindsight ' + gbp(sP) + '. Helm was cheaper on ' + won + ' of ' + days.length + ' days.'));
+      var sS = 0, sH = 0, sB = 0, hB = 0, won = 0, lost = 0; days.forEach(function (d) { sS += d.solisP; sH += d.oursP; if (num(d.houseP)) { sB += d.houseP; hB++; } if (d.oursP < d.solisP - 0.5) won++; else if (d.oursP > d.solisP + 0.5) lost++; });
+      vp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days yet' : (Math.abs(sS - sH) < 1 ? 'Helm would have cost the same' : sS - sH > 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over the last ' + days.length + ' days'));
+      if (days.length) vp.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, (hB === days.length ? 'The house cost ' + gbp(sB) + ' with the standing charge; with Helm ' + gbp(sB + sH - sS) + '. ' : 'Without the standing charge: Solis AI ' + gbp(sS) + ', Helm ' + gbp(sH) + '. ') + 'Helm was cheaper on ' + won + ' days, dearer on ' + lost + ' and the same on ' + (days.length - won - lost) + '.'));
       vp.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'Solis AI runs the battery. Helm plans alongside it every half hour and controls nothing except the summerhouse heater.'));
       vp.appendChild(el('div', { class: 'gauge', style: 'margin:10px 0 4px' }, el('div', { style: 'width:' + (M.total ? M.passed / M.total * 100 : 0) + '%' })));
       var gd = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main' }, (M.headline || 'Checks') + ': ' + (M.passed || 0) + ' of ' + (M.total || 0) + ' checks passed'))), gb = el('div', { class: 'body' });
@@ -1300,14 +1300,14 @@
     if (M && M.days && M.days.length) {
       var ts = el('section', { class: 'sect' }, el('h2', null, 'Day by day')), tpn = el('div', { class: 'panel' }); ts.appendChild(tpn);
       var t = el('table', { class: 'daytbl' }), tb = el('tbody');
-      t.appendChild(el('thead', null, el('tr', null, ['Day', 'Solis', 'Helm', 'Hindsight', 'Saved'].map(function (h) { return el('th', null, h); }))));
+      t.appendChild(el('thead', null, el('tr', null, ['Day', 'Octopus bill', 'House share', 'With Helm', 'Helm'].map(function (h) { return el('th', null, h); }))));
       M.days.forEach(function (d) {
         if (d.today) return;
         var sv = num(d.solisP) && num(d.oursP) ? d.solisP - d.oursP : null;
-        tb.appendChild(el('tr', { class: d.date === ds ? 'sel' : '', onclick: function () { setSel(d.date); window.scrollTo(0, 0); } }, el('td', { style: 'white-space:nowrap' }, dayName(d.date)), el('td', null, gbp(d.solisP)), el('td', null, gbp(d.oursP)), el('td', null, gbp(d.perfectP)), el('td', { style: sv === null ? '' : sv >= 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, sv === null ? '–' : (sv >= 0 ? '' : '−') + gbp(Math.abs(sv)))));
+        tb.appendChild(el('tr', { class: d.date === ds ? 'sel' : '', onclick: function () { setSel(d.date); window.scrollTo(0, 0); } }, el('td', { style: 'white-space:nowrap' }, dayName(d.date)), el('td', null, num(d.octP) ? gbp(d.octP) : '–'), el('td', null, num(d.houseP) ? gbp(d.houseP) : '–'), el('td', null, num(d.houseP) && sv !== null ? gbp(d.houseP - sv) : '–'), el('td', { style: sv === null || Math.abs(sv) < 0.5 ? '' : sv > 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, sv === null ? '–' : Math.abs(sv) < 0.5 ? 'same' : gbp(Math.abs(sv)) + (sv > 0 ? ' less' : ' more'))));
       });
       t.appendChild(tb); tpn.appendChild(el('div', { class: 'scroll' }, t));
-      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Tap a day to see it above.'));
+      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Octopus bill: what Dad paid that day, with the standing charge and after export (– until the meter reading arrives). House share: the bill without Billy\'s car. Tap a day to see it above.'));
       body.appendChild(ts);
     }
     // 5. the detail, folded

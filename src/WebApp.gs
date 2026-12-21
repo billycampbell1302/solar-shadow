@@ -255,7 +255,7 @@ function dashboardBuild_() {
  *  kept in the cache for 3 hours and rebuilt after an update, a new day, or a change in the Daily, Octopus or Predbat sheets' length. */
 function dashHist_(now) {
   var key = [BUILD_NO, localDate_(now), Math.floor(Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) / 3)];
-  try { ['Daily', 'OctopusDays', 'Predbat'].forEach(function (n) { key.push(sheet_(n).getLastRow()); }); } catch (ek) { key.push('x'); }
+  try { key.push(PropertiesService.getScriptProperties().getProperty('HELMREAL_AT') || ''); ['Daily', 'OctopusDays', 'Predbat'].forEach(function (n) { key.push(sheet_(n).getLastRow()); }); } catch (ek) { key.push('x'); }
   key = key.join('|');
   var hit = cacheGetBig_('dashHist'); if (hit && hit.key === key) return hit;
   var H = dashHistBuild_(now); H.key = key;
@@ -276,6 +276,7 @@ function dashHistBuild_(now) {
       daily.push(o);
     });
   }
+  daily = helmRealApply_(daily);   // 21 Dec 2026: Helm's cost as it would really have been (HelmReal.gs)
   // Daily log: every finished day we hold (our own scored days, plus any loaded from SolisCloud history), costed as a real bill
   var logDays = {}, hist = lastRows_('SolisHistory', HIST_HEAD.length, 0);
   hist.forEach(function (r) {

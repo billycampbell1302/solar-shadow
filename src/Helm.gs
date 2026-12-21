@@ -23,7 +23,7 @@ function helmScore_(rows, packs, eta) {
   var ok = rows.filter(function (r) { return r.status === 'ok' && isFinite(Number(r.solis_cost_p)) && isFinite(Number(r.ours_cost_p)) && r.ours_cost_p !== '' && r.solis_cost_p !== ''; });
   var s = 0, o = 0, pf = 0, pl = 0, wins = 0, losses = 0, adj = 0, fWins = 0, fLosses = 0;
   ok.forEach(function (r) {
-    var a = Number(r.solis_cost_p), b = Number(r.ours_cost_p), e = endOf[r.date] || 0; s += a; o += b; adj += e; pf += Number(r.perfect_cost_p) || 0; pl += Number(r.plain_cost_p) || 0;
+    var a = Number(r.solis_cost_p), b = Number(r.ours_cost_p), e = r.fair ? 0 : endOf[r.date] || 0;   /* the realistic cost (HelmReal.gs) already allows for the battery left */ s += a; o += b; adj += e; pf += Number(r.perfect_cost_p) || 0; pl += Number(r.plain_cost_p) || 0;
     if (b < a - 1) wins++; else if (b > a + 1) losses++;
     if (b + e < a - 1) fWins++; else if (b + e > a + 1) fLosses++;
   });
@@ -59,8 +59,8 @@ function helmGates_(sc, acc, eta, car, G) {
   var winShare = sc.n ? sc.wins / sc.n : 0;
   var fWin = sc.n ? (sc.fairWins !== undefined ? sc.fairWins : sc.wins) / sc.n : 0, fPct = sc.fairSavePct !== undefined ? sc.fairSavePct : sc.savePct, fSave = sc.fairSaveP !== undefined ? sc.fairSaveP : sc.saveP;
   g.push({ key: 'beats', state: sc.n < G.minDays ? 'wait' : (fPct !== null && fPct >= G.minSavePct && fWin >= G.minWinShare ? 'ok' : 'warn'), head: 'Beats Solis AI',
-    text: sc.n ? 'Over ' + sc.n + ' scored days, money paid: Helm ' + gbp(sc.oursP) + ' against Solis AI\'s ' + gbp(sc.solisP) + '. Allowing for the battery each left at midnight (refilled at the night rate'
-      + (sc.endAdjP ? ', ' + (sc.endAdjP >= 0 ? '+' : '-') + gbp(Math.abs(sc.endAdjP)).replace('-', '') + ' for Helm' : '') + '): Helm ' + (fSave >= 0 ? gbp(fSave) + ' cheaper' : gbp(-fSave) + ' dearer') + (fPct !== null ? ' (' + f1(Math.abs(fPct)) + '%)' : '')
+    text: sc.n ? 'Over ' + sc.n + (sc.minute ? ' days checked minute by minute' : ' scored days') + ', money paid: Helm ' + gbp(sc.oursP) + ' against Solis AI\'s ' + gbp(sc.solisP) + '. ' + (sc.minute ? 'Each day is re-run minute by minute with the real house use, solar, battery and small grid draws; under 10p counts as the same (' + sc.ties + ' days)' : 'Allowing for the battery each left at midnight (refilled at the night rate')
+      + (sc.minute ? '' : (sc.endAdjP ? ', ' + (sc.endAdjP >= 0 ? '+' : '-') + gbp(Math.abs(sc.endAdjP)).replace('-', '') + ' for Helm' : '') + ')') + ': Helm ' + (fSave >= 0 ? gbp(fSave) + ' cheaper' : gbp(-fSave) + ' dearer') + (fPct !== null ? ' (' + f1(Math.abs(fPct)) + '%)' : '')
       + ', cheaper on ' + (sc.fairWins !== undefined ? sc.fairWins : sc.wins) + ' days and dearer on ' + (sc.fairLosses !== undefined ? sc.fairLosses : sc.losses) + '. Needs ' + G.minDays + ' days, at least ' + G.minSavePct + '% cheaper overall and cheaper on ' + Math.round(G.minWinShare * 100) + '% of days.' : 'No scored days yet.' });
   g.push({ key: 'solar', state: acc.pvN < 7 ? 'wait' : acc.pvMedErr <= G.solarErrPct ? 'ok' : 'warn', head: 'Solar forecast accurate enough',
     text: acc.pvN ? 'Typical day is ' + Math.round(acc.pvMedErr) + '% out (middle of ' + acc.pvN + ' days, days under 1 kWh left out). Needs ' + G.solarErrPct + '% or better over at least 7 days.' : 'Not enough finished days with a forecast yet.' });
@@ -95,6 +95,7 @@ function getHelm(key) {
   var rows = [], sh = sheet_('Daily'), last = sh.getLastRow();
   if (last > 1) sh.getRange(Math.max(2, last - 59), 1, Math.min(60, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) { var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); rows.push(o); });
   var seen = {}; rows = rows.reverse().filter(function (r) { if (seen[r.date]) return false; seen[r.date] = 1; return true; }).reverse().filter(function (r) { return r.date >= localDate_(now - 28 * 86400e3); });
+  rows = helmRealApply_(rows);   // 21 Dec 2026: what Helm would really have cost (HelmReal.gs)
   // day packs (last 28 days; 21 Dec 2026: read from the last 150 rows, as packs are rewritten out of date order and 41 rows missed most of them)
   var packs = [], dp = sheet_('DayPacks'), dl = dp.getLastRow(), ps = {};
   if (dl >= 2) dp.getRange(Math.max(2, dl - 150), 1, Math.min(151, dl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), p = parseJson_(r[2], null); if (p && ds >= localDate_(now - 28 * 86400e3)) { p.date = ds; ps[ds] = p; } });
@@ -106,11 +107,13 @@ function getHelm(key) {
     var dk = Object.keys(sv.days), nRef = dk.reduce(function (t, d) { return t + sv.days[d].refused; }, 0), nWd = dk.reduce(function (t, d) { return t + sv.days[d].watchdog; }, 0), fresh = sv.latest && now - sv.latest.at < 90 * 60e3;
     car.safety = { key: 'safety', state: !fresh ? 'wait' : nRef || nWd ? 'warn' : 'ok', head: 'Safety checks pass', text: !sv.latest ? 'The read-only safety check starts with the next plan.' : (nRef || nWd ? 'In the last 7 days: ' + nRef + ' plan' + (nRef === 1 ? '' : 's') + ' had a command that would be refused and ' + nWd + ' would have handed back to Solis AI (see Safety below).' : 'Every plan in the last 7 days passed: no command would have been refused and nothing would have handed back.') + ' Needs 14 clean days before control.' };
   }
-  var gates = helmGates_(sc, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
+  // control is judged only on days re-run minute by minute; older days are a rougher estimate
+  var scMin = helmScore_(rows.filter(function (r) { return r.fair === 'min'; }), packs, null); scMin.minute = true;
+  var gates = helmGates_(scMin, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
   var sections = [];
   // scoreboard
   var room = sc.solisP - sc.perfectP, got = room > 1 ? Math.round(sc.saveP / room * 100) : null;
-  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge), from the same readings. Hindsight is what a perfect run would have cost, knowing the whole day in advance: no plan can beat it. Saved is Helm against Solis AI. Predbat (when shown) is the open-source planner run on the same days with the same forecasts, as a second opinion. ' +
+  sections.push({ title: 'Day by day against Solis AI', intro: 'Grid money only (no standing charge). Helm\'s cost is what it would really have been: each day re-run with the real house use, solar, battery and the small amounts always drawn from the grid, so the same actions cost the same. Differences under 10p (25p before 12 December, when there were no minute readings) are too small to be sure of and count as the same. Hindsight is what a perfect run would have cost, knowing the whole day in advance: no plan can beat it. Saved is Helm against Solis AI. Predbat (when shown) is the open-source planner run on the same days with the same forecasts, as a second opinion. ' +
       (sc.n ? 'Over ' + sc.n + ' days: Solis AI ' + gbp(sc.solisP) + ', Helm ' + gbp(sc.oursP) + ', hindsight ' + gbp(sc.perfectP) + '. ' + (got !== null ? (got >= 0 ? 'Of the ' + gbp(room) + ' that could have been saved on Solis AI, Helm saved ' + got + '%.' : 'Hindsight could have saved ' + gbp(room) + ' on Solis AI; Helm cost ' + gbp(-sc.saveP) + ' more instead.') : '') : '') +
       ' Helm is only allowed plans the inverter can carry out (up to 6 charge and 6 export windows a day; holding the battery uses a charge window). Since 2 December every run is priced with the car in view: power sent into the car earns the import price, not the export price.',
     table: (function () {
@@ -198,7 +201,9 @@ function getHelm(key) {
   sections.push({ title: 'What it has calibrated', items: cal });
   sections.push({ title: 'The car', items: car.items });
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
-  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p) }; });
+  // what Dad really paid Octopus those days (smart meter, standing charge in, export off), and his share after Billy's car: the Money page's own figures
+  var bills = {}; try { (dashHist_(now).log || []).forEach(function (l) { if (l.actual_bill_p !== null && l.dad_p !== undefined) bills[l.date] = { octP: Math.round((l.actual_bill_p - (l.export_p || 0)) * 10) / 10, houseP: l.dad_p, src: l.src }; }); } catch (ebl) { bills = {}; }
+  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] && bills[r.date].src === 'meter' ? bills[r.date].octP : null, houseP: bills[r.date] ? bills[r.date].houseP : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
   return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };

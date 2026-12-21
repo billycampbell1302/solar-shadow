@@ -411,6 +411,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
     oursWindows: ours.windows, gaps: gaps,
+    slotImportKwh: slots.map(function (s) { return s.importKwh; }), slotImpP: slots.map(function (s) { return s.imp; }),   // for the small grid draws (HelmReal.gs)
     pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh, exportIncomeP: expIncomeP,
     socStartPct: act.socPct[0], socEndPct: act.socPct[n], coverage: act.coverage, loadDerived: act.loadDerived
   };

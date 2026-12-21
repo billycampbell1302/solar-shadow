@@ -442,7 +442,7 @@ function getInverterDay(key, dateStr) {
     var sh = sheet_('Daily'), last = sh.getLastRow();
     if (last > 1) sh.getRange(Math.max(2, last - 10), 1, Math.min(11, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) {
       var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
-      if (d === ds && r[1] === 'ok') out.money = { solisP: Number(r[DAILY_HEAD.indexOf('solis_cost_p')]), helmP: Number(r[DAILY_HEAD.indexOf('ours_cost_p')]) };
+      if (d === ds && r[1] === 'ok') { var mr = helmRealApply_([{ date: ds, solis_cost_p: r[DAILY_HEAD.indexOf('solis_cost_p')], ours_cost_p: r[DAILY_HEAD.indexOf('ours_cost_p')] }])[0]; out.money = { solisP: Number(mr.solis_cost_p), helmP: Number(mr.ours_cost_p) }; }
     });
   } catch (em) { /* money is extra */ }
   return out;

@@ -13,6 +13,7 @@ const ctx = { console, JSON, Math, Date: class extends Date { constructor(...a) 
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'WebApp.gs'), 'utf8').replace(/^function requireView_.*$/m, '').replace(/^function requireOwner_.*$/m, ''), ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Day.gs'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'HelmReal.gs'), 'utf8'), ctx);
 // the sheet layer, faked: rows keyed by date with a made time
 vm.runInContext(`var __rows = {};
 function dayCacheGet_(d) { var r = __rows[d]; return r ? { row: 2, made: r.made, pack: JSON.parse(r.json) } : null; }

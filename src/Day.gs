@@ -187,7 +187,7 @@ function dayGetCore_(dateStr) {
 /** The dashboard's day view. dateStr is yyyy-mm-dd; anything else (or a date out of range) becomes today or the nearest allowed day. */
 function getDay(key, dateStr) {
   requireView_(key);
-  return dayWithPlugs_(dayGetCore_(dateStr));
+  return dayWithPlugs_(helmRealPack_(dayGetCore_(dateStr)));
 }
 /** A day's picture with the Tapo plugs' hour-by-hour use beside it (for the 'What used power' chart). */
 function dayWithPlugs_(p) {
@@ -214,7 +214,7 @@ function getDays(key, dates) {
   var out = {};
   (Array.isArray(dates) ? dates : []).slice(0, 8).forEach(function (d) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return;
-    try { out[d] = dayGetCore_(d); } catch (e) {}
+    try { out[d] = helmRealPack_(dayGetCore_(d)); } catch (e) {}
   });
   return out;
 }
@@ -227,7 +227,7 @@ function getBoot(key, fresh, force) {
   if (!fresh) { var bs = cacheGetBig_('bootStale'); if (bs && bs.day && bs.day.date === localDate_(new Date().getTime())) { var d0 = cacheGetBig_('dash'); return { dash: d0 || dashLivePatch_(bs.dash), day: bs.day, live: '', stale: !d0 }; } }
   var live = '';
   if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
-  var out = { dash: getDashboard(key), day: dayWithPlugs_(dayGetCore_(null)), live: live };
+  var out = { dash: getDashboard(key), day: dayWithPlugs_(helmRealPack_(dayGetCore_(null))), live: live };
   try { cachePutBig_('bootStale', { dash: out.dash, day: out.day }, 21600); } catch (e) { /* optional */ }
   return out;
 }

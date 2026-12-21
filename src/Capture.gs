@@ -311,7 +311,7 @@ function sharedSettings_() {
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
-  var specs = { Daily: [40, 400], OctopusDays: [10, 90], OctopusExport: [5, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], ZappiStatus: [7, 150], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120] };
+  var specs = { Daily: [40, 400], OctopusDays: [10, 90], OctopusExport: [5, 90], ZappiHours: [4, 400], ZappiPaid: [4, 60], ZappiStatus: [7, 150], CarLog: [4, 200], Tuning: [5, 60], Reconcile: [5, 30], Rates: [7, 20], Notes: [4, 60], UsageDaily: [6, 60], Runs: [8, 100], ShControl: [6, 120], Plugs: [5, 300], Washer: [8, 200], BlendScores: [10, 30], PlugHours: [4, 120], HelmReal: [10, 60] };
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });

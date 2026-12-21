@@ -80,3 +80,37 @@ ok(ctx.smEngineMaxAgeMs_(Date.UTC(2026, 11, 16, 1, 30)) === 6 * 3600e3 && ctx.sm
   lv = ctx.helmLiveState_(P, now); ok(lv.age > 19 && lv.fails === 3, 'gateway quiet too: the counts stand');
 }
 console.log('audit.test.js: ' + n + ' checks passed');
+
+// ---- 21 Dec 2026: Helm's realistic cost (HelmReal.gs): the same actions cost the same, better ones save, worse ones cost more ----
+(function () {
+  const assert = require('assert'), fs = require('fs'), path = require('path');
+  const m = { exports: {} }; new Function('module', fs.readFileSync(path.join(__dirname, '..', 'HelmReal.gs'), 'utf8'))(m);
+  const H = m.exports, t0 = Date.UTC(2026, 11, 14), KC = 0.17, KD = 0.14, DRIP = 0.045;
+  // a made-up day: 0.8 kW house all day, filled from 00:30 to `fill` %, small draws from the grid all day, battery empty in the evening
+  function day(fill) {
+    const recs = []; let soc = 14, half = [];
+    for (let i = 0; i < 1440; i++) {
+      const h = i / 60, night = h >= 0.5 && h < 5.5, net = h > 12 ? 1.3 : 0.8; let b;
+      if (i % 30 === 0) half.push(Math.round(soc * 10) / 10);
+      if (night) b = soc < fill ? 5 : 0; else b = soc > 12 ? DRIP - net : 0;
+      recs.push({ dataTimestamp: String(t0 + i * 60000), familyLoadPower: net * 1000, pac: 0, pSum: -(net + b) * 1000, batteryCapacitySoc: soc });
+      soc = Math.max(12, Math.min(100, soc + b / 60 / (b > 0 ? KC : KD)));
+    }
+    half.push(soc); return { recs, half };
+  }
+  const imp = Array.from({ length: 48 }, (_, i) => i >= 1 && i < 11 ? 9.4 : 34.71), exp = imp.map(() => 15), acts = p => imp.map((x, i) => x < 10 ? (p[i + 1] > p[i] + 0.5 ? 'GRID_CHARGE' : 'HOLD') : 'SELF_USE');
+  const real = day(91), pk = (p, a) => ({ startMs: t0, fullDay: true, n: 48, impP: imp, expP: exp, carKw: [], oursActions: a || acts(p), paths: { ours: p, actual: real.half, plain: p, perfect: p } });
+  const same = H.helmRealDay_(pk(real.half), real.recs), full = H.helmRealDay_(pk(day(100).half), real.recs), low = H.helmRealDay_(pk(day(70).half), real.recs);
+  assert.ok(Math.abs(same.copy) < 10 && Math.abs(same.helm) < 10 && H.helmRealTol_(same.helm, 10) === 0, 'same actions: no saving ' + JSON.stringify(same));
+  assert.ok(full.helm < -10 && full.helm > -45, 'a full battery on a day it ran out saves, but only what those units were worth ' + full.helm);
+  assert.ok(low.helm > 30, 'a worse plan costs more ' + low.helm);
+  // half-hour allowances: a run that copies the battery path but had no small draws is not a saving
+  const A = real.half.map(v => Math.max(v, 20)), drip = imp.map(x => x > 10 ? 0.03 : 2), raw = { solis: 300, ours: 300 - 0.03 * 38 * (34.71 - 9.4 / 0.814), plain: 300, perfect: 250 };
+  const hf = H.helmRealHalf_({ impP: imp, importKwh: drip, paths: { actual: A, ours: A, plain: A, perfect: A } }, raw);
+  assert.ok(Math.abs(hf.helm) < 1, 'small draws put back ' + hf.helm);
+  // rows for the screens: the real cost is untouched, a day not worked out yet is no saving, and applying twice changes nothing
+  const row = { date: 'a', status: 'ok', solis_cost_p: 300, ours_cost_p: 200, plain_cost_p: 210, perfect_cost_p: 150 }, map = { a: { method: 'min', diff: -24, plainDiff: 0, perfDiff: -40 } };
+  const r1 = H.helmRealRows_([row], map), r2 = H.helmRealRows_(r1, map), r3 = H.helmRealRows_([row], {});
+  assert.deepStrictEqual([r1[0].solis_cost_p, r1[0].ours_cost_p, r1[0].plain_cost_p, r1[0].perfect_cost_p, r2[0].ours_cost_p, r3[0].ours_cost_p, row.ours_cost_p], [300, 276, 300, 260, 276, 300, 200]);
+  console.log('ok  Helm\'s realistic cost: same actions cost the same, better ones save, worse ones cost more');
+})();
