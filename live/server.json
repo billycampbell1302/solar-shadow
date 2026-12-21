@@ -1,14 +1,14 @@
 {
- "at": "2026-12-21T07:44:56.870Z",
+ "at": "2026-12-21T07:59:59.043Z",
  "mode": "live",
- "build": "f096974 ",
+ "build": "ac37681 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3974,
+ "uptimeMin": 3989,
  "load": [
-  0.05,
-  0.09,
+  0.06,
+  0.1,
   0.09
  ],
  "memFreeMb": 10981,
@@ -17,23 +17,9 @@
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T07:46:42.589Z",
-   "last": "2026-12-21T07:41:42.589Z",
-   "ms": 1210,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-21T07:49:06.620Z",
-   "last": "2026-12-21T07:44:06.620Z",
-   "ms": 14,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-21T07:53:39.038Z",
-   "last": "2026-12-21T07:43:39.038Z",
-   "ms": 6941,
+   "next": "2026-12-21T08:01:52.383Z",
+   "last": "2026-12-21T07:56:52.383Z",
+   "ms": 1313,
    "err": null
   },
   {
@@ -41,6 +27,20 @@
    "next": "2026-12-21T08:02:30.476Z",
    "last": "2026-12-21T07:02:30.476Z",
    "ms": 812,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-21T08:03:39.432Z",
+   "last": "2026-12-21T07:53:39.432Z",
+   "ms": 10657,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-21T08:04:13.987Z",
+   "last": "2026-12-21T07:59:13.987Z",
+   "ms": 13,
    "err": null
   },
   {
@@ -104,9 +104,9 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7906,
+   "n": 7899,
    "bad": 0,
-   "avgMs": 29,
+   "avgMs": 30,
    "maxMs": 18029
   },
   {
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1142,
+   "avgMs": 1149,
    "maxMs": 3010
   },
   {
@@ -136,7 +136,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 246,
+   "n": 280,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 8
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 7451,
+   "avgMs": 7505,
    "maxMs": 31646
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 48,
+   "n": 47,
    "bad": 0,
-   "avgMs": 8594,
+   "avgMs": 8764,
    "maxMs": 57999
   },
   {
@@ -230,13 +230,13 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 71,
+   "n": 70,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 66,
+   "n": 65,
    "last": 1797795715034
   },
   {
@@ -274,39 +274,28 @@
    "url": "https://api.solcast.com.au/rooftop_sites/ddfb-dea8-3a69-983b/forecasts?format=json&hours=48",
    "n": 2,
    "last": 1797779101441
-  },
-  {
-   "method": "MAIL",
-   "url": "Solar today 1.8 kWh (0.7-3.1), tomorrow 4.8",
-   "n": 1,
-   "last": 1797753225587
   }
  ],
  "lastReading": [
-  "2026-12-21T07:43:39.342Z",
-  75,
+  "2026-12-21T07:53:39.738Z",
+  73,
+  0.026,
+  0.025,
+  2.69,
   0,
-  0,
-  0.56,
-  0,
-  -0.614,
+  -2.787,
   0,
   25.9,
   0,
-  14.1,
+  14.5,
   13.2,
-  2.1
+  2.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T07:43:39.342Z",
-  "soc": 75
+  "time": "2026-12-21T07:53:39.738Z",
+  "soc": 73
  },
  "appLog": [
-  [
-   "2026-12-18T16:30:53.896Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
   [
    "2026-12-18T19:20:56.108Z",
    "WARN",
@@ -426,6 +415,11 @@
    "2026-12-21T06:40:08.082Z",
    "INFO",
    "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), evening correction 0s, reconcile 1s, octopus days 1s, octopus export 0s, rates 0s, blend 0s, arch"
+  ],
+  [
+   "2026-12-21T07:53:48.414Z",
+   "WARN",
+   "solar model: Email failed"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
