@@ -95,7 +95,7 @@ function getHelm(key) {
   var rows = [], sh = sheet_('Daily'), last = sh.getLastRow();
   if (last > 1) sh.getRange(Math.max(2, last - 59), 1, Math.min(60, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) { var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); rows.push(o); });
   var seen = {}; rows = rows.reverse().filter(function (r) { if (seen[r.date]) return false; seen[r.date] = 1; return true; }).reverse().filter(function (r) { return r.date >= localDate_(now - 28 * 86400e3); });
-  // day packs (last 28)
+  // day packs (last 28 days; 21 Dec 2026: read from the last 150 rows, as packs are rewritten out of date order and 41 rows missed most of them)
   var packs = [], dp = sheet_('DayPacks'), dl = dp.getLastRow(), ps = {};
   if (dl >= 2) dp.getRange(Math.max(2, dl - 150), 1, Math.min(151, dl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), p = parseJson_(r[2], null); if (p && ds >= localDate_(now - 28 * 86400e3)) { p.date = ds; ps[ds] = p; } });
   Object.keys(ps).sort().forEach(function (k) { packs.push(ps[k]); });
