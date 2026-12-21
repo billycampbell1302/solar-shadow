@@ -1,39 +1,39 @@
 {
- "at": "2026-12-21T14:23:35.693Z",
+ "at": "2026-12-21T14:38:40.125Z",
  "mode": "live",
- "build": "007139f ",
+ "build": "db2b011 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 346,
+ "uptimeMin": 361,
  "load": [
-  0.05,
-  0.08,
-  0.08
+  0.11,
+  0.12,
+  0.1
  ],
- "memFreeMb": 11082,
+ "memFreeMb": 11056,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T14:24:43.317Z",
-   "last": "2026-12-21T14:19:43.317Z",
-   "ms": 1135,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-21T14:25:34.592Z",
-   "last": "2026-12-21T14:15:34.592Z",
-   "ms": 7086,
+   "next": "2026-12-21T14:39:51.193Z",
+   "last": "2026-12-21T14:34:51.193Z",
+   "ms": 1090,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-21T14:28:25.630Z",
-   "last": "2026-12-21T14:23:25.630Z",
-   "ms": 55,
+   "next": "2026-12-21T14:43:35.105Z",
+   "last": "2026-12-21T14:38:35.105Z",
+   "ms": 14,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-21T14:45:39.424Z",
+   "last": "2026-12-21T14:35:39.424Z",
+   "ms": 14991,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7643,
+   "n": 7720,
    "bad": 0,
    "avgMs": 64,
    "maxMs": 76269
@@ -120,7 +120,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 303,
+   "n": 339,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 8
@@ -130,7 +130,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1149,
+   "avgMs": 1150,
    "maxMs": 3010
   },
   {
@@ -146,7 +146,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 9261,
+   "avgMs": 9323,
    "maxMs": 62350
   },
   {
@@ -176,10 +176,18 @@
   {
    "kind": "call",
    "fn": "getHelm",
-   "n": 8,
+   "n": 9,
    "bad": 0,
-   "avgMs": 334,
+   "avgMs": 333,
    "maxMs": 351
+  },
+  {
+   "kind": "call",
+   "fn": "getInverterDay",
+   "n": 7,
+   "bad": 0,
+   "avgMs": 48,
+   "maxMs": 58
   },
   {
    "kind": "command",
@@ -190,6 +198,14 @@
    "maxMs": 75405
   },
   {
+   "kind": "call",
+   "fn": "helmRealFill_",
+   "n": 6,
+   "bad": 0,
+   "avgMs": 765,
+   "maxMs": 1287
+  },
+  {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
@@ -198,20 +214,76 @@
    "maxMs": 2392
   },
   {
-   "kind": "call",
-   "fn": "getInverterDay",
-   "n": 3,
-   "bad": 0,
-   "avgMs": 52,
-   "maxMs": 58
-  },
-  {
    "kind": "command",
    "fn": "dashHist_",
    "n": 2,
    "bad": 0,
    "avgMs": 190,
    "maxMs": 194
+  },
+  {
+   "kind": "call",
+   "fn": "askSnapshot_",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 504,
+   "maxMs": 504
+  },
+  {
+   "kind": "call",
+   "fn": "getAppliances",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 68,
+   "maxMs": 68
+  },
+  {
+   "kind": "call",
+   "fn": "getCars",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 359,
+   "maxMs": 359
+  },
+  {
+   "kind": "call",
+   "fn": "getDashboard",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 32,
+   "maxMs": 32
+  },
+  {
+   "kind": "call",
+   "fn": "getHealth",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 828,
+   "maxMs": 828
+  },
+  {
+   "kind": "call",
+   "fn": "getLive",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 5,
+   "maxMs": 5
+  },
+  {
+   "kind": "call",
+   "fn": "getStatus",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 7,
+   "maxMs": 7
+  },
+  {
+   "kind": "call",
+   "fn": "getTariffs",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 9,
+   "maxMs": 9
   },
   {
    "kind": "command",
@@ -257,25 +329,25 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 32,
+   "n": 30,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 30,
+   "n": 28,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 11,
+   "n": 10,
    "last": 1797795402367
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/pv-now.json",
-   "n": 8,
+   "n": 7,
    "last": 1797786958861
   },
   {
@@ -287,7 +359,7 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/weather-request.json",
-   "n": 4,
+   "n": 3,
    "last": 1797795378908
   },
   {
@@ -304,60 +376,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T14:15:34.837Z",
-  40,
-  0.285,
-  0.285,
+  "2026-12-21T14:35:39.830Z",
+  38,
+  0.14,
+  0.139,
   1.1,
   0,
-  -0.906,
-  2.6,
+  -0.956,
+  2.7,
   26,
   0.1,
-  21.4,
+  21.8,
   13.4,
-  7.5
+  7.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T14:15:34.837Z",
-  "soc": 40
+  "time": "2026-12-21T14:35:39.830Z",
+  "soc": 38
  },
  "appLog": [
-  [
-   "2026-12-20T19:21:51.064Z",
-   "WARN",
-   "Engine check: The engine's nightly learning run did not succeed last night."
-  ],
-  [
-   "2026-12-20T19:36:46.033Z",
-   "INFO",
-   "Handed over to Dad's server: 10 Apps Script timed jobs stopped"
-  ],
-  [
-   "2026-12-21T06:40:03.202Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
-  [
-   "2026-12-21T06:40:03.651Z",
-   "INFO",
-   "Octopus export days: added 1 (meter 1545)"
-  ],
-  [
-   "2026-12-21T06:40:08.082Z",
-   "INFO",
-   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), evening correction 0s, reconcile 1s, octopus days 1s, octopus export 0s, rates 0s, blend 0s, arch"
-  ],
-  [
-   "2026-12-21T07:53:48.414Z",
-   "WARN",
-   "solar model: Email failed"
-  ],
-  [
-   "2026-12-21T08:03:56.449Z",
-   "WARN",
-   "solar model: Email failed"
-  ],
   [
    "2026-12-21T08:14:14.680Z",
    "WARN",
@@ -445,6 +482,41 @@
   ],
   [
    "2026-12-21T12:24:58.963Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-21T14:24:38.508Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-20 min, 2026-12-19 min"
+  ],
+  [
+   "2026-12-21T14:24:39.795Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-18 min, 2026-12-17 min"
+  ],
+  [
+   "2026-12-21T14:24:40.674Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-16 min, 2026-12-15 min"
+  ],
+  [
+   "2026-12-21T14:24:41.592Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-14 min, 2026-12-13 min"
+  ],
+  [
+   "2026-12-21T14:24:41.940Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-12 min"
+  ],
+  [
+   "2026-12-21T14:25:36.428Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-21T14:25:36.948Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ]
