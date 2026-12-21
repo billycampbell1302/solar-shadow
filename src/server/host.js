@@ -170,7 +170,7 @@ function fetchReq(req, execId) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csf-')), bodyF = path.join(dir, 'b'), hdrF = path.join(dir, 'h'), reqF = path.join(dir, 'r');
   // A POST with a body is left to curl (no -X), so a redirect is followed with GET as UrlFetchApp and browsers do. 21 Dec 2026: with -X POST and
   // --post302 the redirect from Apps Script's /exec to googleusercontent.com was re-POSTed and refused, so every email the server relayed failed.
-  const args = ['-sS', '--compressed', '-o', bodyF, '-D', hdrF, '-w', '%{http_code}', '--max-time', '60', '--connect-timeout', '20'];
+  const args = ['-sS', '--compressed', '-o', bodyF, '-D', hdrF, '-w', '%{http_code}', '--max-time', /^https:\/\/(generativelanguage\.googleapis\.com|api\.anthropic\.com)\//.test(req.url) ? '170' : '60', '--connect-timeout', '20'];  // Ask Helm's AI can think for over a minute
   if (!(req.method === 'POST' && req.bodyB64 !== undefined)) args.push('-X', req.method);
   if (req.follow) args.push('-L', '--max-redirs', '10');
   if (req.insecure) args.push('-k');
