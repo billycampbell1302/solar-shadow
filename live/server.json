@@ -1,53 +1,53 @@
 {
- "at": "2026-12-21T07:59:59.043Z",
+ "at": "2026-12-21T08:15:02.233Z",
  "mode": "live",
- "build": "ac37681 ",
+ "build": "0cc5a28 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3989,
+ "uptimeMin": 4004,
  "load": [
-  0.06,
-  0.1,
+  0.13,
+  0.11,
   0.09
  ],
- "memFreeMb": 10981,
+ "memFreeMb": 10985,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T08:01:52.383Z",
-   "last": "2026-12-21T07:56:52.383Z",
-   "ms": 1313,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-21T08:02:30.476Z",
-   "last": "2026-12-21T07:02:30.476Z",
-   "ms": 812,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-21T08:03:39.432Z",
-   "last": "2026-12-21T07:53:39.432Z",
-   "ms": 10657,
+   "next": "2026-12-21T08:17:02.154Z",
+   "last": "2026-12-21T08:12:02.154Z",
+   "ms": 1086,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-21T08:04:13.987Z",
-   "last": "2026-12-21T07:59:13.987Z",
-   "ms": 13,
+   "next": "2026-12-21T08:19:22.192Z",
+   "last": "2026-12-21T08:14:22.192Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-21T08:23:43.511Z",
+   "last": "2026-12-21T08:13:43.511Z",
+   "ms": 32438,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-21T08:13:45.979Z",
-   "last": "2026-12-21T07:43:45.979Z",
-   "ms": 625,
+   "next": "2026-12-21T08:44:15.950Z",
+   "last": "2026-12-21T08:14:15.950Z",
+   "ms": 6242,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-21T09:02:32.933Z",
+   "last": "2026-12-21T08:02:32.933Z",
+   "ms": 2132,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7899,
+   "n": 7864,
    "bad": 0,
    "avgMs": 30,
    "maxMs": 18029
@@ -112,7 +112,7 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 365,
+   "n": 360,
    "bad": 0,
    "avgMs": 4,
    "maxMs": 7
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 7505,
-   "maxMs": 31646
+   "avgMs": 7824,
+   "maxMs": 32438
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 8764,
+   "avgMs": 8711,
    "maxMs": 57999
   },
   {
@@ -162,8 +162,8 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 683,
-   "maxMs": 2044
+   "avgMs": 736,
+   "maxMs": 2132
   },
   {
    "kind": "trigger",
@@ -230,19 +230,19 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 70,
+   "n": 68,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 65,
+   "n": 64,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 24,
+   "n": 23,
    "last": 1797795402367
   },
   {
@@ -277,35 +277,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T07:53:39.738Z",
-  73,
-  0.026,
-  0.025,
-  2.69,
+  "2026-12-21T08:13:43.839Z",
+  70,
   0,
-  -2.787,
+  0,
+  0.93,
+  0,
+  -0.966,
   0,
   25.9,
   0,
-  14.5,
+  15,
   13.2,
-  2.5
+  3
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T07:53:39.738Z",
-  "soc": 73
+  "time": "2026-12-21T08:13:43.839Z",
+  "soc": 70
  },
  "appLog": [
-  [
-   "2026-12-18T19:20:56.108Z",
-   "WARN",
-   "Engine check: The engine's nightly learning run did not succeed last night."
-  ],
-  [
-   "2026-12-19T06:44:28.406Z",
-   "INFO",
-   "Evening house-use correction x1.011 (last 3 evenings: 25.1 kWh used, 22.5 forecast)."
-  ],
   [
    "2026-12-19T06:44:33.539Z",
    "INFO",
@@ -418,6 +408,16 @@
   ],
   [
    "2026-12-21T07:53:48.414Z",
+   "WARN",
+   "solar model: Email failed"
+  ],
+  [
+   "2026-12-21T08:03:56.449Z",
+   "WARN",
+   "solar model: Email failed"
+  ],
+  [
+   "2026-12-21T08:14:14.680Z",
    "WARN",
    "solar model: Email failed"
   ]
