@@ -10,6 +10,10 @@
 #   campbell-solar        run (the service does this)
 #   campbell-solar -v     one full read and send now, showing the reply
 #   campbell-solar -p     read the Tapo plugs once and show the result
+#   campbell-solar -u     check for a newer copy of this script now
+# Since 21 Dec 2026 (Billy asked for the install command to be automatic) it keeps itself up to date: four times a day it fetches the published
+# copy of this script from Billy's phone site, and only if it is different, is this script (marker campbell-solar-script) and passes a syntax
+# check does it swap it in, keeping the old copy. If the new copy hasn't had a reading accepted within 15 minutes, it puts the old one back.
 # From 18 Dec 2026 it also reads Dad's four Tapo plugs on the home Wi-Fi once a minute (READ ONLY: the only request it can send a plug is
 # get_device_info + get_energy_usage).
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -17,6 +21,8 @@ CONF=/etc/campbell-solar
 [ -s "$CONF/conf" ] && [ -s "$CONF/key" ] || { echo "Not set up: run the installer"; exit 1; }
 . "$CONF/conf"
 KEY=$(cat "$CONF/key")
+BASE=${BASE:-https://billycampbell1302.github.io/solar-shadow-web}
+SELF=/usr/bin/campbell-solar; PREV="$CONF/campbell-solar.prev"; MARK="$CONF/updated.at"
 Q=/tmp/campbell-solar.queue          # one JSON record per line, oldest first
 QMAX=2880                            # 2 days of minutes
 SEND_MAX=60                          # records per post
@@ -98,6 +104,27 @@ plug_conf() {
   return 0
 }
 
+# ---- keeping itself up to date (21 Dec 2026, Billy). Only this script is replaced; nothing else on the box changes.
+selfupdate() {
+  NEW=/tmp/campbell-solar.new
+  curl -sLf -m 30 -o "$NEW" "$BASE/gateway/campbell-solar" || { rm -f "$NEW"; return 0; }
+  head -1 "$NEW" | grep -q '^#!/bin/sh' && grep -q 'campbell-solar-script' "$NEW" && sh -n "$NEW" || { rm -f "$NEW"; logger -t campbell-solar 'Update skipped: the published copy did not check out'; return 0; }
+  SUM=$(md5sum "$NEW" | cut -d' ' -f1)
+  [ "$SUM" = "$(md5sum "$SELF" | cut -d' ' -f1)" ] && { rm -f "$NEW"; return 0; }                 # already running it
+  [ "$SUM" = "$(cat "$CONF/bad.md5" 2>/dev/null)" ] && { rm -f "$NEW"; return 0; }               # this copy failed before: wait for a fixed one
+  cp "$SELF" "$PREV" && date +%s > "$MARK" && mv "$NEW" "$SELF" && chmod +x "$SELF" || { rm -f "$NEW"; return 0; }
+  logger -t campbell-solar 'Updated itself from the published copy'
+  [ "$1" = manual ] && { echo 'Updated: restarting the service on the new copy.'; /etc/init.d/campbell-solar restart; return 0; }
+  exec "$SELF"
+}
+# the safety net: an update that hasn't had a reading accepted within 15 minutes is undone, and that copy is not tried again
+rollback_check() {
+  [ -f "$MARK" ] && [ -f "$PREV" ] || return 0
+  [ $(( $(date +%s) - $(cat "$MARK" 2>/dev/null || echo 0) )) -ge 900 ] || return 0
+  md5sum "$SELF" | cut -d' ' -f1 > "$CONF/bad.md5"
+  cp "$PREV" "$SELF" && chmod +x "$SELF" && rm -f "$MARK" && logger -t campbell-solar 'The update did not work: went back to the previous copy' && exec "$SELF"
+}
+
 # quick read: solar, battery and house (33057-33150, one read) and the grid meter (33263/4)
 quick() { join "$(rd 33057 94)" "$(rd 33263 2)"; }
 # send one quick read to the server for the live figures, in the background (never holds up the reads)
@@ -115,6 +142,7 @@ send() {
      && grep -q '"ok":true' /tmp/campbell-solar.reply; then
     G=$(sed -n 's/.*"got":\([0-9]*\).*/\1/p' /tmp/campbell-solar.reply)
     [ -n "$G" ] && [ "$G" -gt 0 ] && sed -i "1,${G}d" "$Q"
+    rm -f "$MARK"   # the app accepted a reading: this copy works
     plug_conf
   fi
   rm -f /tmp/campbell-solar.post; rmdir /tmp/campbell-solar.send
@@ -126,6 +154,7 @@ record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t
 }
 
 if [ "$1" = "-p" ]; then plugs; echo; exit 0; fi
+if [ "$1" = "-u" ]; then selfupdate manual; [ -f "$MARK" ] || echo "Already up to date."; exit 0; fi
 if [ "$1" = "-v" ]; then
   full; T=$(date +%s); record "$((T - T % 60))" "$F" "" "$ERR"
   [ -n "$ERR" ] && echo "Read problems: $ERR"
@@ -139,6 +168,8 @@ while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
 while true; do
   NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))
   sleep $((M - NOW))
+  rollback_check
+  [ $((M % 21600)) = 3900 ] && [ ! -f "$MARK" ] && selfupdate   # 01:05, 07:05, 13:05 and 19:05 UTC; never while an update is still on trial
   full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net); PL=$(plugs_take); plugs_bg
   for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
