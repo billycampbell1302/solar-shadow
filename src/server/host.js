@@ -168,8 +168,11 @@ function fetchReq(req, execId) {
     return { code: 599, text: '{"error":"Not sent: this server is in watch-only mode while it is checked against Apps Script"}', headers: { 'Content-Type': 'application/json' }, allHeaders: {}, id: '' };
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csf-')), bodyF = path.join(dir, 'b'), hdrF = path.join(dir, 'h'), reqF = path.join(dir, 'r');
-  const args = ['-sS', '--compressed', '-X', req.method, '-o', bodyF, '-D', hdrF, '-w', '%{http_code}', '--max-time', '60', '--connect-timeout', '20'];
-  if (req.follow) args.push('-L', '--post302', '--max-redirs', '10');
+  // A POST with a body is left to curl (no -X), so a redirect is followed with GET as UrlFetchApp and browsers do. 21 Dec 2026: with -X POST and
+  // --post302 the redirect from Apps Script's /exec to googleusercontent.com was re-POSTed and refused, so every email the server relayed failed.
+  const args = ['-sS', '--compressed', '-o', bodyF, '-D', hdrF, '-w', '%{http_code}', '--max-time', '60', '--connect-timeout', '20'];
+  if (!(req.method === 'POST' && req.bodyB64 !== undefined)) args.push('-X', req.method);
+  if (req.follow) args.push('-L', '--max-redirs', '10');
   if (req.insecure) args.push('-k');
   if (!Object.keys(req.headers).some(k => k.toLowerCase() === 'user-agent')) args.push('-H', 'User-Agent: Mozilla/5.0 (compatible; Google-Apps-Script; beanserver; campbell-solar)');
   for (const [k, v] of Object.entries(req.headers)) args.push('-H', k + ': ' + v);
@@ -237,7 +240,7 @@ function mail(msg) {
   if (!url || !key) return { error: 'Email is not set up on this server' };
   const r = fetchReq({ url, method: 'POST', headers: { 'Content-Type': 'text/plain' }, follow: true, bodyB64: Buffer.from(JSON.stringify({ srv: 'mail', k: key, msg })).toString('base64') }, 'mail');
   if (r.error) return r;
-  try { const j = JSON.parse(r.text); return j.ok ? { ok: true } : { error: 'Email failed: ' + (j.e || 'unknown') }; } catch (e) { return { error: 'Email failed' }; }
+  try { const j = JSON.parse(r.text); return j.ok ? { ok: true } : { error: 'Email failed: ' + (j.e || 'unknown') }; } catch (e) { return { error: 'Email failed: HTTP ' + r.code + ' ' + String(r.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 120) }; }
 }
 
 // ------------------------------------------------------------------ phone notifications (Web Push, RFC 8291 + VAPID RFC 8292), 18 Dec 2026

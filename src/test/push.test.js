@@ -94,3 +94,24 @@ eq([ctx.notifyWants_({ role: 'dad', prefs: {} }, 'paid'), ctx.notifyWants_({ rol
 eq([ctx.notifyWants_({ role: 'billy', prefs: { paid: true, dish: false } }, 'paid'), ctx.notifyWants_({ role: 'billy', prefs: { dish: false } }, 'dish'), ctx.notifyWants_({ role: 'dad', prefs: { dish: false } }, 'test')], [true, false, true], 'choices win; tests always arrive');
 eq(ctx.NOTIFY_TYPES_.length, 9);
 console.log('push tests: ' + n + ' checks passed');
+
+// ---- 21 Dec 2026: a POST that is redirected (Apps Script's /exec → googleusercontent.com) is followed with GET, as UrlFetchApp does. With
+// -X POST the server re-POSTed the redirect and every relayed email failed.
+{
+  const { spawn } = require('child_process');
+  const srv = spawn(process.execPath, ['-e', `require('http').createServer((q, s) => { let b = ''; q.on('data', d => b += d); q.on('end', () => {
+    if (q.url === '/exec') { s.writeHead(302, { Location: '/echo' }); return s.end(); }
+    s.writeHead(200, { 'Content-Type': 'application/json' }); s.end(JSON.stringify({ method: q.method, url: q.url, body: b })); }); }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`]);
+  let port = null; srv.stdout.on('data', d => { port = parseInt(String(d), 10); });
+  const wait = () => new Promise(r => { const t = setInterval(() => { if (port) { clearInterval(t); r(); } }, 20); });
+  module.exports.redirect = wait().then(() => {
+    host.meta('mode', 'live');
+    const r = host.fetchReq({ url: 'http://127.0.0.1:' + port + '/exec', method: 'POST', follow: true, headers: { 'Content-Type': 'text/plain' }, bodyB64: Buffer.from('{"srv":"mail"}').toString('base64') }, 't');
+    eq(JSON.parse(r.text).method, 'GET', 'a redirected POST is followed with GET'); eq(r.code, 200);
+    const r2 = host.fetchReq({ url: 'http://127.0.0.1:' + port + '/echo', method: 'POST', follow: true, headers: {}, bodyB64: Buffer.from('abc').toString('base64') }, 't');
+    eq([JSON.parse(r2.text).method, JSON.parse(r2.text).body], ['POST', 'abc'], 'a plain POST still posts its body');
+    const r3 = host.fetchReq({ url: 'http://127.0.0.1:' + port + '/echo', method: 'PUT', follow: false, headers: {}, bodyB64: Buffer.from('x').toString('base64') }, 't');
+    eq(JSON.parse(r3.text).method, 'PUT', 'other methods are kept');
+    srv.kill(); console.log('push tests (redirects): ' + n + ' checks passed');
+  });
+}
