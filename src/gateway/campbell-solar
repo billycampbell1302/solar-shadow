@@ -145,5 +145,7 @@ while true; do
     QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }
   done
   record "$M" "$F" "$S" "$ERR" "$H" "$N" "$PL"
-  send
+  # 21 Dec 2026: sent in the background. Sending in line made the loop miss the next minute whenever the post took over ~10 s (about a third of
+  # minutes on 21 Dec); send() keeps its own lock, so two never overlap, and anything not acknowledged stays queued for the next minute.
+  ( send ) >/dev/null 2>&1 &
 done

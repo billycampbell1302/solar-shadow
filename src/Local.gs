@@ -370,7 +370,9 @@ function invState_(pv, load, grid, batt, soc, floorPct) {
  * Changes at the same minute become one line. vBatt: battery volts, for the kW.
  */
 function invCommandsFrom_(rows, vBatt) {
-  var V = vBatt || 51.2, kw = function (a) { return Math.round(Number(a) * V / 100) / 10; }, byT = {}, order = [];
+  // 21 Dec 2026 (Billy: "the inverter is capped at 60 A"): these are the battery's own amps at about 51 V, not mains amps at 230 V, so the kW
+  // and the mains amps are both given (84 A of battery current is about 4.3 kW, about 19 A from the mains)
+  var V = vBatt || 51.2, kw0 = function (a) { return Math.round(Number(a) * V / 100) / 10; }, kw = function (a) { return kw0(a) + ' kW, about ' + Math.round(Number(a) * V / 230) + ' A from the mains'; }, byT = {}, order = [];
   rows.forEach(function (r) {
     var t = new Date(r[0]).getTime(), k = Math.floor(t / 60e3); if (!isFinite(t)) return;
     if (!byT[k]) { byT[k] = { t: t, f: {} }; order.push(k); }
@@ -381,10 +383,10 @@ function invCommandsFrom_(rows, vBatt) {
     var f = byT[k].f, w = [], en = f.batteryCDEnableSet, dir = f.batteryCDSet, cur = f.batteryCDISet;
     var dirName = function (v) { return String(v) === '1' ? 'sell/discharge' : 'charge'; };
     if (en && String(en.now) === '0') w.push('Solis AI ended its battery command');
-    else if (en && String(en.now) === '1') w.push('Solis AI started a ' + (dir ? dirName(dir.now) : 'battery') + ' command' + (cur ? ' at ' + Math.round(Number(cur.now)) + ' A (about ' + kw(cur.now) + ' kW)' : ''));
-    else if (dir) w.push('Solis AI switched to ' + dirName(dir.now) + (cur ? ' at ' + Math.round(Number(cur.now)) + ' A (about ' + kw(cur.now) + ' kW)' : ''));
-    else if (cur && Math.abs(Number(cur.now) - Number(cur.old)) >= 20) w.push('Solis AI set the battery to ' + Math.round(Number(cur.now)) + ' A (about ' + kw(cur.now) + ' kW)');
-    [['batteryCMaxiSet', 'charge'], ['batteryDMaxiSet', 'discharge']].forEach(function (m) { var x = f[m[0]]; if (x && Math.abs(Number(x.now) - Number(x.old)) >= 20) w.push('most ' + m[1] + ' current ' + Math.round(Number(x.old)) + ' → ' + Math.round(Number(x.now)) + ' A'); });
+    else if (en && String(en.now) === '1') w.push('Solis AI started a ' + (dir ? dirName(dir.now) : 'battery') + ' command' + (cur ? ' at ' + Math.round(Number(cur.now)) + ' A of battery current (about ' + kw(cur.now) + ')' : ''));
+    else if (dir) w.push('Solis AI switched to ' + dirName(dir.now) + (cur ? ' at ' + Math.round(Number(cur.now)) + ' A of battery current (about ' + kw(cur.now) + ')' : ''));
+    else if (cur && Math.abs(Number(cur.now) - Number(cur.old)) >= 20) w.push('Solis AI set the battery to ' + Math.round(Number(cur.now)) + ' A of battery current (about ' + kw(cur.now) + ')');
+    [['batteryCMaxiSet', 'charge'], ['batteryDMaxiSet', 'discharge']].forEach(function (m) { var x = f[m[0]]; if (x && Math.abs(Number(x.now) - Number(x.old)) >= 20) w.push('most battery ' + m[1] + ' current ' + Math.round(Number(x.old)) + ' → ' + Math.round(Number(x.now)) + ' A'); });
     Object.keys(f).forEach(function (n) { if (!/^battery(CDEnableSet|CDSet|CDISet|CMaxiSet|DMaxiSet|DischargeLimiting)$/.test(n)) w.push(n + ' ' + f[n].old + ' → ' + f[n].now); });
     if (w.length) out.push({ t: byT[k].t, what: w.join('; ') });
   });

@@ -203,7 +203,11 @@ function getHelm(key) {
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   // what Dad really paid Octopus those days (smart meter, standing charge in, export off), and his share after Billy's car: the Money page's own figures
   var bills = {}; try { (dashHist_(now).log || []).forEach(function (l) { if (l.actual_bill_p !== null && l.dad_p !== undefined) bills[l.date] = { octP: Math.round((l.actual_bill_p - (l.export_p || 0)) * 10) / 10, houseP: l.dad_p, src: l.src }; }); } catch (ebl) { bills = {}; }
-  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] && bills[r.date].src === 'meter' ? bills[r.date].octP : null, houseP: bills[r.date] ? bills[r.date].houseP : null }; });
+  // 21 Dec 2026 (Billy): battery wear as its own column, never added into the money: each one's discharged kWh (from its battery path) at wearPencePerKwh
+  var wearBy = {}, wpk = 3; try { wpk = plannerParams_(plannerOverrides_()).wearPencePerKwh || 3; } catch (ewp) { wpk = 3; }
+  packs.forEach(function (pk) { var w = helmWearDay_(pk, wpk); if (w) wearBy[pk.date] = w; });
+  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] && bills[r.date].src === 'meter' ? bills[r.date].octP : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
+    wearSolisP: wearBy[r.date] ? wearBy[r.date].solis : null, wearHelmP: wearBy[r.date] ? wearBy[r.date].helm : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
   return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
@@ -317,4 +321,12 @@ function helmVsInverter_(rows, last) {
   var runs = []; diffs.forEach(function (d) { var L = runs[runs.length - 1]; if (L && L.h === d.h && L.a === d.a && d.t - L.to <= 6 * 60e3) L.to = d.t; else runs.push({ from: d.t, to: d.t, h: d.h, a: d.a, soc: d.soc }); });
   return { title: 'Helm against Solis AI today (every 5 minutes)', intro: 'Each re-plan compares what Helm would do with the battery now against what it actually did under Solis AI. ' + n + ' check' + (n === 1 ? '' : 's') + ' today: the same ' + pct + '% of the time.' + (last && last.at ? ' Last re-plan ' + hm(last.at) + '.' : '') + ' Nothing is sent to the inverter.',
     items: runs.slice(-6).reverse().map(function (x) { return { state: 'na', head: hm(x.from) + (x.to > x.from ? '–' + hm(x.to) : ''), text: 'Helm: battery ' + x.h + '. Solis AI: battery ' + x.a + ' (battery at ' + x.soc + '%).' }; }).concat(runs.length ? [] : [{ state: 'ok', head: 'No differences yet', text: 'Helm and Solis AI have done the same with the battery all day.' }]) };
+}
+
+/** Pure (21 Dec 2026): battery wear for one day pack, pence: the kWh each battery path gave out (every fall in its %, of capKwh) at wearPerKwh.
+ *  Solis AI from the real battery %, Helm from its replayed path. Null without both paths. */
+function helmWearDay_(pk, wearPerKwh) {
+  var pa = pk && pk.paths, cap = pk && pk.capKwh; if (!pa || !cap || !pa.actual || !pa.ours) return null;
+  var drop = function (a) { var t = 0, prev = null; a.forEach(function (x) { if (typeof x !== 'number') return; if (prev !== null && x < prev) t += prev - x; prev = x; }); return t / 100 * cap; };
+  return { solis: Math.round(drop(pa.actual) * wearPerKwh * 10) / 10, helm: Math.round(drop(pa.ours) * wearPerKwh * 10) / 10 };
 }

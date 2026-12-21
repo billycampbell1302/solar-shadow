@@ -260,11 +260,10 @@ function planInputs_(now, m, raw, quick) {
   var pvRaw0 = pvRaw.slice(), loadFc0 = loadFc.slice();
   if (recent.length) slots = adaptiveCorrect(slots, recent, { maxPvRatio: 2.2 });
   slots.forEach(function (x) { x.load += (p.standbyKw || 0); });
+  // 21 Dec 2026: the current half hour is planned whole, also part way through it. Scaling it down to the part left (18-21 Dec) made the
+  // planner round the last few minutes of every half hour to "do nothing" (less energy than one battery step), so Helm looked as if it let the
+  // grid run the house at the day rate for 5 minutes in every half hour (Billy spotted it on the Helm page).
   var left = 1;
-  if (quick) {   // part way through a half hour: only what is left of it (the battery % already holds the part that has gone)
-    left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
-    slots[0].load *= left; slots[0].pv *= left; slots[0].car = (slots[0].car || 0) * left;
-  }
   return { left: left, p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
 }
 

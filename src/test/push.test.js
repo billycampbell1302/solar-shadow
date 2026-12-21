@@ -116,8 +116,8 @@ eq(ctx.invState_(0, 0.5, null, 1, 50), null, 'no grid reading: no state');
     [T(162), 'batteryCDISet', 86.4, 42], [T(332), 'batteryCDEnableSet', 1, 0], [T(332), 'batteryCDISet', 149.8, 0], [T(343), 'batteryCDEnableSet', 0, 1], [T(343), 'batteryCDSet', 0, 1],
     [T(343), 'batteryCDISet', 0, 157], [T(353), 'batteryCMaxiSet', 128.7, 157], [T(360), 'batteryCMaxiSet', 157, 154]];
   const c = ctx.invCommandsFrom_(rows, 51.2);
-  eq(c.map(x => x.what), ['Solis AI switched to charge at 84 A (about 4.3 kW)', 'Solis AI set the battery to 42 A (about 2.2 kW)', 'Solis AI ended its battery command',
-    'Solis AI started a sell/discharge command at 157 A (about 8 kW)', 'most charge current 129 → 157 A'], 'commands in words; small drifts left out');
+  eq(c.map(x => x.what), ['Solis AI switched to charge at 84 A of battery current (about 4.3 kW, about 19 A from the mains)', 'Solis AI set the battery to 42 A of battery current (about 2.2 kW, about 9 A from the mains)', 'Solis AI ended its battery command',
+    'Solis AI started a sell/discharge command at 157 A of battery current (about 8 kW, about 35 A from the mains)', 'most battery charge current 129 → 157 A'], 'commands in words (battery amps, kW and mains amps); small drifts left out');
   eq(c[0].t, T(41).getTime());
 }
 
