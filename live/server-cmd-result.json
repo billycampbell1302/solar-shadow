@@ -1,11 +1,7 @@
 {
- "id": "c70-read",
- "do": "shell",
- "at": "2026-12-21T15:05:31.686Z",
+ "id": "c71-upd",
+ "do": "update",
+ "at": "2026-12-21T15:07:35.542Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "{\"ok\":true,\"out\":\"{\\\"kind\\\":\\\"value\\\",\\\"body\\\":{\\\"ok\\\":false,\\\"e\\\":\\\"Ask Helm could not get an answer (HTTP 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.)\\\"}}\",\"ms\":2623,\"logs\":[],\"error\":null}\n2.70 s\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
