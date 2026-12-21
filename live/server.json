@@ -1,46 +1,39 @@
 {
- "at": "2026-12-21T09:37:48.459Z",
+ "at": "2026-12-21T09:52:50.816Z",
  "mode": "live",
- "build": "9a71cde ",
+ "build": "7ef045a ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 60,
+ "uptimeMin": 75,
  "load": [
-  0.15,
-  0.13,
-  0.1
+  0.54,
+  0.31,
+  0.25
  ],
- "memFreeMb": 11133,
+ "memFreeMb": 11127,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-21T09:54:26.427Z",
+   "last": "2026-12-21T09:44:26.427Z",
+   "ms": 14003,
+   "err": null
+  },
+  {
    "fn": "notifyTick",
-   "next": "2026-12-21T09:40:07.321Z",
-   "last": "2026-12-21T09:35:07.321Z",
-   "ms": 15,
+   "next": "2026-12-21T09:55:52.622Z",
+   "last": "2026-12-21T09:50:52.622Z",
+   "ms": 12,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T09:42:32.040Z",
-   "last": "2026-12-21T09:37:32.040Z",
-   "ms": 1401,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-21T09:44:06.137Z",
-   "last": "2026-12-21T09:34:06.137Z",
-   "ms": 12501,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-21T09:44:25.161Z",
-   "last": "2026-12-21T09:14:25.161Z",
-   "ms": 6756,
+   "next": "2026-12-21T09:57:39.442Z",
+   "last": "2026-12-21T09:52:39.442Z",
+   "ms": 1364,
    "err": null
   },
   {
@@ -55,6 +48,13 @@
    "next": "2026-12-21T10:05:00.000Z",
    "last": null,
    "ms": null,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-21T10:14:40.430Z",
+   "last": "2026-12-21T09:44:40.430Z",
+   "ms": 2761,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7633,
+   "n": 7606,
    "bad": 0,
    "avgMs": 32,
    "maxMs": 18029
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1148,
+   "avgMs": 1146,
    "maxMs": 3010
   },
   {
@@ -146,7 +146,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 8392,
+   "avgMs": 8482,
    "maxMs": 34128
   },
   {
@@ -154,7 +154,7 @@
    "fn": "scoreToday",
    "n": 47,
    "bad": 0,
-   "avgMs": 8752,
+   "avgMs": 7653,
    "maxMs": 57999
   },
   {
@@ -172,6 +172,14 @@
    "bad": 0,
    "avgMs": 3866,
    "maxMs": 4251
+  },
+  {
+   "kind": "command",
+   "fn": "helmRealFill_",
+   "n": 7,
+   "bad": 0,
+   "avgMs": 24799,
+   "maxMs": 75405
   },
   {
    "kind": "call",
@@ -199,11 +207,19 @@
   },
   {
    "kind": "command",
-   "fn": "helmRealFill_",
-   "n": 2,
+   "fn": "dashHist_",
+   "n": 1,
    "bad": 0,
-   "avgMs": 2451,
-   "maxMs": 2897
+   "avgMs": 185,
+   "maxMs": 185
+  },
+  {
+   "kind": "command",
+   "fn": "helmRealMap_",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 7,
+   "maxMs": 7
   },
   {
    "kind": "setup",
@@ -246,13 +262,13 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 60,
+   "n": 59,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 56,
+   "n": 55,
    "last": 1797795715034
   },
   {
@@ -270,13 +286,13 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/inbox/2026-12-19.json",
-   "n": 10,
+   "n": 9,
    "last": 1797792369332
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/weather-request.json",
-   "n": 7,
+   "n": 6,
    "last": 1797795378908
   },
   {
@@ -293,55 +309,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T09:34:06.483Z",
+  "2026-12-21T09:44:26.700Z",
   58,
-  0.248,
-  0.247,
-  0.62,
+  0.141,
+  0.14,
+  0.81,
   0,
-  -0.406,
+  -0.721,
   0.2,
   25.9,
   0,
-  16.8,
+  16.9,
   13.2,
-  4.8
+  4.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T09:34:06.483Z",
+  "time": "2026-12-21T09:44:26.700Z",
   "soc": 58
  },
  "appLog": [
-  [
-   "2026-12-19T11:46:55.680Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-18."
-  ],
-  [
-   "2026-12-19T13:45:40.433Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-14."
-  ],
-  [
-   "2026-12-19T16:31:03.099Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
-  [
-   "2026-12-19T19:31:35.129Z",
-   "WARN",
-   "Engine check: The engine's nightly learning run did not succeed last night."
-  ],
-  [
-   "2026-12-20T06:45:32.210Z",
-   "INFO",
-   "Scored missing day 2026-12-19"
-  ],
-  [
-   "2026-12-20T06:45:32.878Z",
-   "INFO",
-   "Evening house-use correction x0.998 (last 3 evenings: 22.1 kWh used, 22.6 forecast)."
-  ],
   [
    "2026-12-20T06:45:38.710Z",
    "INFO",
@@ -436,6 +422,36 @@
    "2026-12-21T09:37:05.542Z",
    "INFO",
    "Helm's real cost worked out: 2026-12-16 min, 2026-12-15 min, 2026-12-14 min, 2026-12-13 min"
+  ],
+  [
+   "2026-12-21T09:39:23.207Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-12 min, 2026-12-11 half, 2026-12-10 half, 2026-12-09 half"
+  ],
+  [
+   "2026-12-21T09:41:41.949Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-08 half, 2026-12-07 half, 2026-12-06 half, 2026-12-05 half"
+  ],
+  [
+   "2026-12-21T09:44:20.198Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-04 half, 2026-12-03 half, 2026-12-02 half, 2026-12-01 half"
+  ],
+  [
+   "2026-12-21T09:44:40.456Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-11-30 half, 2026-11-29 half"
+  ],
+  [
+   "2026-12-21T09:44:43.190Z",
+   "INFO",
+   "Predbat: sent 1"
+  ],
+  [
+   "2026-12-21T09:45:43.017Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-11-28 half, 2026-11-26 half, 2026-11-27 half, 2026-11-25 half"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
