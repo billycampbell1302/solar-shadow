@@ -1,39 +1,39 @@
 {
- "at": "2026-12-21T08:15:02.233Z",
+ "at": "2026-12-21T08:30:02.965Z",
  "mode": "live",
- "build": "0cc5a28 ",
+ "build": "2590dae ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 4004,
+ "uptimeMin": 4019,
  "load": [
-  0.13,
+  0.14,
   0.11,
   0.09
  ],
- "memFreeMb": 10985,
+ "memFreeMb": 11001,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T08:17:02.154Z",
-   "last": "2026-12-21T08:12:02.154Z",
-   "ms": 1086,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-21T08:19:22.192Z",
-   "last": "2026-12-21T08:14:22.192Z",
-   "ms": 12,
+   "next": "2026-12-21T08:32:11.292Z",
+   "last": "2026-12-21T08:27:11.292Z",
+   "ms": 1097,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-21T08:23:43.511Z",
-   "last": "2026-12-21T08:13:43.511Z",
-   "ms": 32438,
+   "next": "2026-12-21T08:33:47.556Z",
+   "last": "2026-12-21T08:23:47.556Z",
+   "ms": 21368,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-21T08:34:27.913Z",
+   "last": "2026-12-21T08:29:27.913Z",
+   "ms": 17,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 7864,
+   "n": 7828,
    "bad": 0,
    "avgMs": 30,
    "maxMs": 18029
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 7824,
+   "avgMs": 7955,
    "maxMs": 32438
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 48,
+   "n": 47,
    "bad": 0,
-   "avgMs": 8711,
+   "avgMs": 8761,
    "maxMs": 57999
   },
   {
@@ -230,13 +230,13 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 68,
+   "n": 67,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 64,
+   "n": 62,
    "last": 1797795715034
   },
   {
@@ -277,30 +277,25 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T08:13:43.839Z",
-  70,
+  "2026-12-21T08:23:47.827Z",
+  68,
+  0.059,
+  0.058,
+  2.82,
   0,
-  0,
-  0.93,
-  0,
-  -0.966,
+  -2.928,
   0,
   25.9,
   0,
-  15,
+  15.2,
   13.2,
-  3
+  3.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T08:13:43.839Z",
-  "soc": 70
+  "time": "2026-12-21T08:23:47.827Z",
+  "soc": 68
  },
  "appLog": [
-  [
-   "2026-12-19T06:44:33.539Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-19T06:44:35.030Z",
    "INFO",
@@ -418,6 +413,11 @@
   ],
   [
    "2026-12-21T08:14:14.680Z",
+   "WARN",
+   "solar model: Email failed"
+  ],
+  [
+   "2026-12-21T08:24:06.654Z",
    "WARN",
    "solar model: Email failed"
   ]
