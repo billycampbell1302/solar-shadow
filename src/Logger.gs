@@ -259,11 +259,12 @@ function planInputs_(now, m, raw, quick) {
   var pvRaw0 = pvRaw.slice(), loadFc0 = loadFc.slice();
   if (recent.length) slots = adaptiveCorrect(slots, recent, { maxPvRatio: 2.2 });
   slots.forEach(function (x) { x.load += (p.standbyKw || 0); });
+  var left = 1;
   if (quick) {   // part way through a half hour: only what is left of it (the battery % already holds the part that has gone)
-    var left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
+    left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
     slots[0].load *= left; slots[0].pv *= left; slots[0].car = (slots[0].car || 0) * left;
   }
-  return { p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
+  return { left: left, p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
 }
 
 function runPlan_(now, m, raw) {
@@ -320,7 +321,8 @@ function helmReplan() {
     ((sent && sent.windows) || []).forEach(function (w) { if (w.from <= nowMs && w.to > nowMs) win = w; });
     var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null), S0 = st && st.s ? st.s : {};
     var sh = sheet_('HelmVsInverter'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'soc_pct', 'helm_action', 'helm_batt_kw', 'helm_slot', 'inverter_mode', 'inverter_reserve_pct', 'actual_batt_kw', 'actual_grid_kw']);
-    sh.appendRow([now, lr.m.socPct, r.lab, Math.round(r.pl.slots[0].b * 100) / 100, win ? win.kind + (win.kw ? ' ' + win.kw + ' kW' : '') : 'self-use', S0.modeBits ? Object.keys(S0.modeBits).filter(function (k) { return S0.modeBits[k]; }).join(' + ') : '', S0.reserveSoc !== undefined ? S0.reserveSoc : '', lr.m.battKw, lr.m.gridKw]);
+    sh.appendRow([now, lr.m.socPct, r.lab, Math.round(r.pl.slots[0].b / (I.left || 1) * 100) / 100,   // 21 Dec 2026: as power (the first half hour is only the part still to come)
+       win ? win.kind + (win.kw ? ' ' + win.kw + ' kW' : '') : 'self-use', S0.modeBits ? Object.keys(S0.modeBits).filter(function (k) { return S0.modeBits[k]; }).join(' + ') : '', S0.reserveSoc !== undefined ? S0.reserveSoc : '', lr.m.battKw, lr.m.gridKw]);
   } catch (e) { try { log_('WARN', 'Helm re-plan: ' + String(e.message).slice(0, 160)); } catch (e2) { /* nothing more */ } }
   finally { lock.releaseLock(); }
 }

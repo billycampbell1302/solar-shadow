@@ -2386,11 +2386,12 @@ function planInputs_(now, m, raw, quick) {
   var pvRaw0 = pvRaw.slice(), loadFc0 = loadFc.slice();
   if (recent.length) slots = adaptiveCorrect(slots, recent, { maxPvRatio: 2.2 });
   slots.forEach(function (x) { x.load += (p.standbyKw || 0); });
+  var left = 1;
   if (quick) {   // part way through a half hour: only what is left of it (the battery % already holds the part that has gone)
-    var left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
+    left = Math.max(0.05, Math.min(1, (start + SLOT_MS - now.getTime()) / SLOT_MS));
     slots[0].load *= left; slots[0].pv *= left; slots[0].car = (slots[0].car || 0) * left;
   }
-  return { p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
+  return { left: left, p: p, socKwh: socKwh, pv: pv, pvOurs: pvOurs, start: start, slots: slots, hedge: hedge, carP: carP, recent: recent, pvRaw0: pvRaw0, loadFc0: loadFc0 };
 }
 
 function runPlan_(now, m, raw) {
@@ -2447,7 +2448,8 @@ function helmReplan() {
     ((sent && sent.windows) || []).forEach(function (w) { if (w.from <= nowMs && w.to > nowMs) win = w; });
     var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null), S0 = st && st.s ? st.s : {};
     var sh = sheet_('HelmVsInverter'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'soc_pct', 'helm_action', 'helm_batt_kw', 'helm_slot', 'inverter_mode', 'inverter_reserve_pct', 'actual_batt_kw', 'actual_grid_kw']);
-    sh.appendRow([now, lr.m.socPct, r.lab, Math.round(r.pl.slots[0].b * 100) / 100, win ? win.kind + (win.kw ? ' ' + win.kw + ' kW' : '') : 'self-use', S0.modeBits ? Object.keys(S0.modeBits).filter(function (k) { return S0.modeBits[k]; }).join(' + ') : '', S0.reserveSoc !== undefined ? S0.reserveSoc : '', lr.m.battKw, lr.m.gridKw]);
+    sh.appendRow([now, lr.m.socPct, r.lab, Math.round(r.pl.slots[0].b / (I.left || 1) * 100) / 100,   // 21 Dec 2026: as power (the first half hour is only the part still to come)
+       win ? win.kind + (win.kw ? ' ' + win.kw + ' kW' : '') : 'self-use', S0.modeBits ? Object.keys(S0.modeBits).filter(function (k) { return S0.modeBits[k]; }).join(' + ') : '', S0.reserveSoc !== undefined ? S0.reserveSoc : '', lr.m.battKw, lr.m.gridKw]);
   } catch (e) { try { log_('WARN', 'Helm re-plan: ' + String(e.message).slice(0, 160)); } catch (e2) { /* nothing more */ } }
   finally { lock.releaseLock(); }
 }
@@ -3380,9 +3382,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '529';
-var BUILD_ID = '088d792578';
-var BUILD_TIME = '2026-12-21 08:58 UTC';
+var BUILD_NO = '530';
+var BUILD_ID = 'd409d490f1';
+var BUILD_TIME = '2026-12-21 09:04 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -11147,6 +11149,12 @@ function gatewayPost_(b) {
   });
   if (netRows.length) { var nsh = sheet_('GatewayNet'); if (nsh.getLastRow() < 1) nsh.appendRow(['time', 'internet_ms', 'logger_ms', 'wifi_dbm']); nsh.getRange(nsh.getLastRow() + 1, 1, netRows.length, 4).setValues(netRows); }
   if (netLatest) props.setProperty('LOCAL_NET', JSON.stringify(netLatest));
+  if (settingsLatest && onServer_()) {   // 21 Dec 2026: every change to the inverter's settings is kept (server only): when Solis AI changes something, and what
+    try {
+      var prevSet = parseJson_(props.getProperty('LOCAL_SETTINGS'), null), chg = invSettingsDiff_(prevSet ? prevSet.s : null, settingsLatest.s, prevSet ? prevSet.raw : null, settingsLatest.raw);
+      if (chg.length) { var ish = sheet_('InverterSettings'); if (ish.getLastRow() < 1) ish.appendRow(['time', 'changed', 'settings']); ish.appendRow([new Date(settingsLatest.time), chg.join('; ').slice(0, 480), JSON.stringify(settingsLatest.s)]); }
+    } catch (eis) { /* the history is extra */ }
+  }
   if (settingsLatest) props.setProperty('LOCAL_SETTINGS', JSON.stringify(settingsLatest));
   if (plugsLatest) props.setProperty('LOCAL_PLUGS', JSON.stringify(plugsLatest));
   if (plugRows.length && onServer_()) { var psh = sheet_('LocalPlugMin'); if (psh.getLastRow() < 1) psh.appendRow(['time', 'plug', 'on', 'watts', 'today_wh']); psh.getRange(psh.getLastRow() + 1, 1, plugRows.length, 5).setValues(plugRows); }   // every minute: the server only
@@ -11345,6 +11353,105 @@ function localPlugsFresh_(now) {
   if (!lp || !lp.plugs || now - msOf_(lp.time) > 5 * 60e3) return null;
   var ok = lp.plugs.filter(function (x) { return !x.e; }); if (!ok.length) return null;
   return { time: lp.time, plugs: ok.map(function (x) { return { name: x.name, on: x.on, w: x.w, wh: x.wh }; }) };
+}
+
+// ---- what the inverter is doing, and what Helm would be doing (21 Dec 2026) ----
+// One set of names for both, so the two can be compared like for like on the Helm page (getInverterDay).
+var INV_STATES_ = {
+  grid_charge: 'Charging from the grid', solar_charge: 'Charging from solar', battery_house: 'Battery running the house',
+  sell: 'Selling from the battery', hold: 'Holding (the grid runs the house)', empty: 'Battery empty (the grid runs the house)', idle: 'Battery resting'
+};
+/**
+ * Pure: the battery's state from one reading (kW; grid + buying, battery + charging; the car is outside the inverter's meter, so not in grid).
+ * Charging: from the grid when the inverter is also buying, else from solar. Discharging: selling when more goes out to the grid than the solar
+ * surplus, else running the house. Neither: holding when the grid runs the house and the battery has charge to give, empty when it is at its floor.
+ */
+function invState_(pv, load, grid, batt, soc, floorPct) {
+  var n = function (v) { return v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v); };
+  pv = n(pv) || 0; load = n(load) || 0; grid = n(grid); batt = n(batt); soc = n(soc);
+  if (batt === null || grid === null) return null;
+  if (batt > 0.2) return grid > 0.2 ? 'grid_charge' : 'solar_charge';
+  if (batt < -0.2) return grid < -0.3 && -grid > Math.max(0, pv - load) + 0.3 ? 'sell' : 'battery_house';
+  if (grid > 0.2) return soc !== null && soc <= (floorPct || 12) + 1.5 ? 'empty' : 'hold';
+  return 'idle';
+}
+
+/** Pure: what changed between two readings of the inverter's settings (localSettings_), in words. raw: the registers, to spot anything else. */
+function invSettingsDiff_(a, b, rawA, rawB) {
+  if (!b) return [];
+  if (!a) return ['first reading: reserve ' + b.reserveSoc + '%, charge to ' + b.maxChargeSoc + '%, mode ' + invModeName_(b)];
+  var out = [], f = function (k, label, unit) { if (a[k] !== b[k] && !(a[k] === null && b[k] === undefined)) out.push(label + ' ' + a[k] + (unit || '') + ' → ' + b[k] + (unit || '')); };
+  f('reserveSoc', 'reserve', '%'); f('maxChargeSoc', 'charge to', '%'); f('forceChargeSoc', 'force charge at', '%'); f('backupSoc', 'backup', '%');
+  f('maxChargeA', 'charge current', ' A'); f('maxDischargeA', 'discharge current', ' A'); f('timeChargeA', 'timed charge current', ' A'); f('timeDischargeA', 'timed discharge current', ' A');
+  f('exportLimitW', 'export limit', ' W');
+  if (a.mode !== b.mode) out.push('mode ' + invModeName_(a) + ' → ' + invModeName_(b));
+  var sl = function (x) { return (x.slots || []).map(function (q) { return (q.charge ? 'charge ' + q.charge : '') + (q.charge && q.discharge ? ', ' : '') + (q.discharge ? 'sell ' + q.discharge : ''); }).join(' / ') || 'none'; };
+  if (sl(a) !== sl(b)) out.push('timed slots ' + sl(a) + ' → ' + sl(b));
+  // Solis AI's remote-control registers (43128–43136, not decoded yet): any change is noted, with the raw values
+  if (rawA && rawB) { var rc = []; for (var r = 43128; r <= 43136; r++) if (String(rawA[r]) !== String(rawB[r])) rc.push(r + ': ' + rawA[r] + '→' + rawB[r]); if (rc.length) out.push('remote control ' + rc.join(', ')); }
+  return out;
+}
+function invModeName_(s) {
+  var m = s && s.modeBits; if (!m) return String(s ? s.mode : '?');
+  var w = []; if (m.selfUse) w.push('self-use'); if (m.timed) w.push('timed'); if (m.offGrid) w.push('off-grid'); if (m.reserve) w.push('reserve'); if (m.gridCharge) w.push('grid charging'); if (m.feedInFirst) w.push('feed-in first');
+  return w.join(' + ') || String(s.mode);
+}
+
+/**
+ * Pure: one day in 5-minute cells. mins: LocalMin rows [time, soc, pv, ac, load, grid, batt]; helm: HelmVsInverter rows [time, soc, action, helm_batt_kw, ...];
+ * changes: InverterSettings rows [time, changed]. Each cell: the inverter's state (the most common over its minutes) and Helm's (its choice for that
+ * moment, on the same house and solar). Returns { cells: [{a, h}], agreePct, n, diffs: [{from, to, a, h}], changes: [{t, what}] }.
+ */
+function invDayPack_(startMs, nCells, mins, helm, changes, floorPct) {
+  var cells = [], i, CELL = 5 * 60e3;
+  for (i = 0; i < nCells; i++) cells.push({ a: null, h: null, cnt: {}, pv: 0, ld: 0, m: 0, soc: null });
+  mins.forEach(function (r) {
+    var k = Math.floor((new Date(r[0]).getTime() - startMs) / CELL); if (!(k >= 0 && k < nCells)) return;
+    var c = cells[k], st = invState_(r[2], r[4], r[5], r[6], r[1], floorPct);
+    if (st) c.cnt[st] = (c.cnt[st] || 0) + 1;
+    if (isFinite(Number(r[2])) && r[2] !== '' && isFinite(Number(r[4])) && r[4] !== '') { c.pv += Number(r[2]); c.ld += Number(r[4]); c.m++; }
+    if (r[1] !== '' && r[1] !== null && isFinite(Number(r[1]))) c.soc = Number(r[1]);
+  });
+  cells.forEach(function (c) { var best = 0; Object.keys(c.cnt).forEach(function (s) { if (c.cnt[s] > best) { best = c.cnt[s]; c.a = s; } }); });
+  helm.forEach(function (r) {
+    var k = Math.floor((new Date(r[0]).getTime() - startMs) / CELL); if (!(k >= 0 && k < nCells)) return;
+    var c = cells[k], b = Number(r[3]); if (r[3] === '' || r[3] === null || !isFinite(b) || !c.m) return;
+    var pv = c.pv / c.m, ld = c.ld / c.m;
+    c.h = invState_(pv, ld, ld - pv + b, b, c.soc !== null ? c.soc : r[1], floorPct);   // Helm's battery on the same house and solar
+  });
+  var n = 0, same = 0, diffs = [];
+  cells.forEach(function (c, k) {
+    if (!c.a || !c.h) return; n++;
+    if (c.a === c.h) { same++; return; }
+    var L = diffs[diffs.length - 1], t = startMs + k * CELL;
+    if (L && L.a === c.a && L.h === c.h && L.to === t) L.to = t + CELL; else diffs.push({ from: t, to: t + CELL, a: c.a, h: c.h });
+  });
+  return { cells: cells.map(function (c) { return { a: c.a, h: c.h }; }), n: n, agreePct: n ? Math.round(same / n * 100) : null, diffs: diffs,
+    changes: (changes || []).map(function (r) { return { t: new Date(r[0]).getTime(), what: String(r[1] || '') }; }).filter(function (x) { return x.t >= startMs && x.t < startMs + nCells * CELL; }) };
+}
+
+/** The Helm page's "Inverter against Helm" for one day (today by default): 5-minute cells, agreement, where they differ, and the inverter's setting changes. */
+function getInverterDay(key, dateStr) {
+  requireView_(key);
+  var now = new Date().getTime(), today = localDate_(now);
+  var ds = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) && String(dateStr) <= today ? String(dateStr) : today;
+  var start = dayStartMs_(ds), end = dayStartMs_(localDate_(start + 26 * 3600e3)), nCells = Math.round((end - start) / 300e3);
+  var within = function (r) { var t = new Date(r[0]).getTime(); return t >= start && t < end; };
+  var mins = lastRows_('LocalMin', 7, start).filter(within), helm = [], changes = [];
+  try { helm = lastRows_('HelmVsInverter', 9, start).filter(within); } catch (eh) { helm = []; }
+  try { changes = lastRows_('InverterSettings', 2, start).filter(within); } catch (ec) { changes = []; }
+  var floor = 12; try { floor = plannerParams_(plannerOverrides_()).floorPct || 12; } catch (ef) { floor = 12; }
+  var out = invDayPack_(start, nCells, mins, helm, changes, floor);
+  out.date = ds; out.startMs = start; out.names = INV_STATES_; out.generated = now; out.helmFrom = helm.length ? new Date(helm[0][0]).getTime() : null;
+  if (!helm.length) out.note = onServer_() ? 'Helm\'s 5-minute record starts on 18 Dec 2026.' : 'Helm\'s 5-minute record is kept on Dad\'s server.';
+  try {   // the day's money, once it is scored (Daily: money paid only)
+    var sh = sheet_('Daily'), last = sh.getLastRow();
+    if (last > 1) sh.getRange(Math.max(2, last - 10), 1, Math.min(11, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) {
+      var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
+      if (d === ds && r[1] === 'ok') out.money = { solisP: Number(r[DAILY_HEAD.indexOf('solis_cost_p')]), helmP: Number(r[DAILY_HEAD.indexOf('ours_cost_p')]) };
+    });
+  } catch (em) { /* money is extra */ }
+  return out;
 }
 
 
@@ -11752,7 +11859,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

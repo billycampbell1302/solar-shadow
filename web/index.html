@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '1c5b9241c9', u = new URL(location.href);
+    var id = '0e7753323d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1184,6 +1184,51 @@
       d.appendChild(b); host.appendChild(d);
     });
   }
+  // ---- the inverter against Helm (21 Dec 2026): what the battery was doing, and what Helm would have had it doing, in 5-minute steps
+  S.invDay = {}; S.invLoading = {};
+  var INV_COL = { grid_charge: '--grid', solar_charge: '--sun', battery_house: '--batt', sell: '--exp', hold: '--ink3', empty: '--bad', idle: '--line' };
+  function invDayCard(host, ds) {
+    var today = localDate(Date.now()), D = S.invDay[ds];
+    if ((!D || (ds === today && Date.now() - (D.at || 0) > 120e3)) && !S.invLoading[ds]) {
+      S.invLoading[ds] = 1;
+      gs('getInverterDay', [key(), ds === today ? '' : ds], function (r) { delete S.invLoading[ds]; r = r || {}; r.at = Date.now(); S.invDay[ds] = r; if (host.isConnected) invDayCard(host, ds); },
+        function (m) { delete S.invLoading[ds]; S.invDay[ds] = { error: m, at: Date.now() }; if (host.isConnected) invDayCard(host, ds); });
+    }
+    clear(host);
+    if (!D) { host.appendChild(el('div', { class: 'muted small' }, 'Loading…')); return; }
+    if (D.error) { host.appendChild(el('div', { class: 'muted small' }, 'Could not load: ' + D.error)); return; }
+    var names = D.names || {}, cells = D.cells || [], n = cells.length;
+    if (!n || !cells.some(function (c) { return c.a; })) { host.appendChild(el('div', { class: 'muted small' }, 'No readings from the gateway for this day.')); return; }
+    host.appendChild(el('div', { class: 'small', style: 'margin-bottom:8px' }, D.agreePct === null || D.agreePct === undefined ? (D.note || 'Nothing to compare yet.')
+      : 'Helm and Solis AI did the same with the battery ' + D.agreePct + '% of the time' + (D.n ? ' (' + Math.round(D.n * 5 / 60 * 10) / 10 + ' hours compared)' : '') + '. Nothing is sent to the inverter.'));
+    // two bands, one 5-minute cell per step, the same colours for the same state
+    var W = 300, L = 46, H = 18, gap = 6, top = 4, svg = sv('svg', { viewBox: '0 0 ' + (L + W) + ' ' + (top + 2 * H + gap + 22), width: '100%', role: 'img', 'aria-label': 'What the battery did, and what Helm would have done, through the day' });
+    var cw = W / n, band = function (y, key, label) {
+      svg.appendChild(sv('text', { x: 0, y: y + H * 0.7, 'font-size': 10, fill: css('--ink2') }, [label]));
+      cells.forEach(function (c, i) { var st = c[key]; if (!st) return;
+        var r = sv('rect', { x: L + i * cw, y: y, width: cw + 0.3, height: H, fill: css(INV_COL[st] || '--line') }); r.appendChild(sv('title', null, [hhmm(D.startMs + i * 300e3) + ' ' + label + ': ' + (names[st] || st)])); svg.appendChild(r); });
+    };
+    band(top, 'a', 'Solis AI'); band(top + H + gap, 'h', 'Helm');
+    (D.changes || []).forEach(function (x) { var i = (x.t - D.startMs) / 300e3; svg.appendChild(sv('path', { d: 'M' + (L + i * cw) + ' ' + (top - 3) + 'l-3 -1v2z', fill: css('--ink') })); svg.appendChild(sv('line', { x1: L + i * cw, x2: L + i * cw, y1: top, y2: top + H, stroke: css('--ink'), 'stroke-width': 0.8 })); });
+    var ty = top + 2 * H + gap + 13;
+    [0, 6, 12, 18, 24].forEach(function (hr) { var x = L + Math.min(W, hr * 12 * cw); svg.appendChild(sv('text', { x: x, y: ty, 'font-size': 9, fill: css('--ink3'), 'text-anchor': hr === 0 ? 'start' : hr === 24 ? 'end' : 'middle' }, [('0' + (hr % 24)).slice(-2) + ':00'])); });
+    host.appendChild(svg);
+    var used = {}; cells.forEach(function (c) { if (c.a) used[c.a] = 1; if (c.h) used[c.h] = 1; });
+    host.appendChild(el('div', { class: 'tiny', style: 'display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px' }, Object.keys(INV_COL).filter(function (k) { return used[k]; }).map(function (k) {
+      return el('span', null, el('span', { style: 'display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;background:' + css(INV_COL[k]) }), names[k] || k); })));
+    if (D.money && num(D.money.solisP) && num(D.money.helmP)) host.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'The day\'s money: Solis AI ' + gbp(D.money.solisP) + ', Helm ' + gbp(D.money.helmP) + ' (' + (D.money.helmP <= D.money.solisP ? gbp(D.money.solisP - D.money.helmP) + ' less' : gbp(D.money.helmP - D.money.solisP) + ' more') + ').'));
+    var dd = (D.diffs || []).filter(function (x) { return x.to - x.from >= 15 * 60e3; });
+    if (dd.length) {
+      var dl = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Where they differed (' + dd.length + ')'))), db = el('div', { class: 'body' });
+      dd.slice().reverse().forEach(function (x) { db.appendChild(row(hhmm(x.from) + '–' + hhmm(x.to), 'Solis AI: ' + (names[x.a] || x.a).toLowerCase() + '. Helm: ' + (names[x.h] || x.h).toLowerCase() + '.', null)); });
+      dl.appendChild(db); host.appendChild(dl);
+    }
+    if (D.changes && D.changes.length) {
+      var cl = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Inverter setting changes (' + D.changes.length + ')'))), cb = el('div', { class: 'body' });
+      D.changes.slice().reverse().forEach(function (x) { cb.appendChild(row(hhmm(x.t), x.what, null)); });
+      cl.appendChild(cb); host.appendChild(cl);
+    } else host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Setting changes are kept from 21 Dec 2026 (the gateway reads them every 10 minutes).'));
+  }
   function renderHelm() {
     dateBar($('hmBar'));
     var body = clear($('hmBody')), ds = selDate(), today = localDate(Date.now()), isToday = ds === today;
@@ -1212,6 +1257,7 @@
     else if (P.error) dp.appendChild(el('div', { class: 'msg' }, P.error));
     else helmDay(dp, P, isToday, M);
     wide.appendChild(dsec); body.appendChild(wide);
+    var isec = el('section', { class: 'sect' }, el('h2', null, 'Inverter against Helm')), ipn = el('div', { class: 'panel' }); isec.appendChild(ipn); body.appendChild(isec); invDayCard(ipn, ds);
     // 3. today: the plan for the rest of the day (what Helm would put on the inverter)
     if (isToday && M && M.todayPlan && M.todayPlan.windows) {
       var tp = el('section', { class: 'sect' }, el('h2', null, 'Helm\'s plan for the rest of today')), pp = el('div', { class: 'panel' }); tp.appendChild(pp);

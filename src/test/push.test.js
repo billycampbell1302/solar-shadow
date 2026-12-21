@@ -95,6 +95,30 @@ eq([ctx.notifyWants_({ role: 'billy', prefs: { paid: true, dish: false } }, 'pai
 eq(ctx.NOTIFY_TYPES_.length, 9);
 console.log('push tests: ' + n + ' checks passed');
 
+// ---- 21 Dec 2026: what the inverter is doing, and Helm on the same terms
+eq([ctx.invState_(0, 0.5, 7.9, 7.4, 40), ctx.invState_(4, 0.5, 0, 3.5, 40), ctx.invState_(0, 0.6, 0, -0.6, 40), ctx.invState_(0, 0.4, -5.6, -6, 60),
+  ctx.invState_(3, 0.5, -2.5, 0, 100), ctx.invState_(0, 0.6, 0.6, 0, 80), ctx.invState_(0, 0.6, 0.6, 0, 12), ctx.invState_(5, 0.5, -4.5, -0.1, 100)],
+  ['grid_charge', 'solar_charge', 'battery_house', 'sell', 'idle', 'hold', 'empty', 'idle'], 'states');
+eq(ctx.invState_(4, 0.5, -3.5, -0.3, 50), 'battery_house', 'solar exporting while the battery tops up the house is not selling');
+eq(ctx.invState_(0, 0.5, null, 1, 50), null, 'no grid reading: no state');
+{
+  const t0 = Date.UTC(2026, 11, 21, 0, 0), mins = [], helm = [];
+  for (let m = 0; m < 30; m++) mins.push([new Date(t0 + m * 60e3), 50, 0, 0, 0.5, m < 15 ? 7.9 : 0.5, m < 15 ? 7.4 : 0]);   // charging 00:00-00:15, then holding
+  helm.push([new Date(t0 + 60e3), 50, 'GRID_CHARGE', 7.4], [new Date(t0 + 16 * 60e3), 50, 'SELF_USE', -0.5], [new Date(t0 + 21 * 60e3), 50, 'SELF_USE', -0.5]);
+  const d = ctx.invDayPack_(t0, 288, mins, helm, [[new Date(t0 + 15 * 60e3), 'charge current 62.5 A → 0 A']], 12);
+  eq([d.cells[0].a, d.cells[0].h, d.cells[3].a, d.cells[3].h, d.cells[4].a, d.cells[4].h, d.cells[1].h], ['grid_charge', 'grid_charge', 'hold', 'battery_house', 'hold', 'battery_house', null]);
+  eq([d.n, d.agreePct], [3, 33], 'only cells with both are compared'); eq(d.diffs.length, 1); eq([d.diffs[0].from, d.diffs[0].to], [t0 + 15 * 60e3, t0 + 25 * 60e3]);
+  eq(d.changes[0].what, 'charge current 62.5 A → 0 A');
+}
+{
+  const a = { reserveSoc: 11, maxChargeSoc: 100, maxChargeA: 62.5, maxDischargeA: 62.5, exportLimitW: 6000, mode: 33, modeBits: { selfUse: true, gridCharge: true }, slots: [] };
+  eq(ctx.invSettingsDiff_(a, Object.assign({}, a)), [], 'nothing changed');
+  eq(ctx.invSettingsDiff_(a, Object.assign({}, a, { maxChargeA: 100, reserveSoc: 20 })), ['reserve 11% → 20%', 'charge current 62.5 A → 100 A']);
+  eq(ctx.invSettingsDiff_(a, Object.assign({}, a, { slots: [{ n: 1, charge: '00:30-05:30', discharge: null }] })), ['timed slots none → charge 00:30-05:30']);
+  eq(ctx.invSettingsDiff_(a, a, { 43132: 0, 43133: 0 }, { 43132: 1, 43133: 30 }), ['remote control 43132: 0→1, 43133: 0→30']);
+  ok(/^first reading: reserve 11%, charge to 100%, mode self-use \+ grid charging$/.test(ctx.invSettingsDiff_(null, a)[0]));
+}
+
 // ---- 21 Dec 2026: a POST that is redirected (Apps Script's /exec → googleusercontent.com) is followed with GET, as UrlFetchApp does. With
 // -X POST the server re-POSTed the redirect and every relayed email failed.
 {
