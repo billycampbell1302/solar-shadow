@@ -202,12 +202,16 @@ function getHelm(key) {
   sections.push({ title: 'The car', items: car.items });
   try { sections.push(brainSources_(props, now)); } catch (e7) { /* optional */ }
   // what Dad really paid Octopus those days (smart meter, standing charge in, export off), and his share after Billy's car: the Money page's own figures
-  var bills = {}; try { (dashHist_(now).log || []).forEach(function (l) { if (l.actual_bill_p !== null && l.dad_p !== undefined) bills[l.date] = { octP: Math.round((l.actual_bill_p - (l.export_p || 0)) * 10) / 10, houseP: l.dad_p, src: l.src }; }); } catch (ebl) { bills = {}; }
+  var bills = {}; try { (dashHist_(now).log || []).forEach(function (l) { if (l.actual_bill_p !== null && l.dad_p !== undefined) {
+    // 21 Dec 2026 (Billy): until Octopus publishes a day, its bill is estimated from the inverter's own import/export plus the grid power that went
+    // into the car (the inverter does not see the zappi), and is replaced by the meter's figure when it arrives
+    var meter = l.src === 'meter', net = l.actual_bill_p - (l.export_p || 0) + (!meter && l.car && l.car.gridP ? l.car.gridP : 0);
+    bills[l.date] = { octP: Math.round(net * 10) / 10, houseP: l.dad_p, src: l.src, est: !meter }; } }); } catch (ebl) { bills = {}; }
   // 21 Dec 2026 (Billy): battery wear as its own column, never added into the money. From the same minute-by-minute run as Helm's cost (HelmReal),
   // so a day Helm would have run like Solis AI shows the same wear too; '–' on days without minute records.
   var wpk = 3; try { wpk = plannerParams_(plannerOverrides_()).wearPencePerKwh || 3; } catch (ewp) { wpk = 3; }
   var hrm = {}; try { hrm = helmRealMap_(); } catch (ehr) { hrm = {}; }
-  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] && bills[r.date].src === 'meter' ? bills[r.date].octP : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
+  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] ? bills[r.date].octP : null, octEst: bills[r.date] ? bills[r.date].est : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
     wearSaveP: hrm[r.date] && hrm[r.date].method === 'min' && hrm[r.date].wear !== null ? Math.round(-hrm[r.date].wear * wpk * 10) / 10 : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
   return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,

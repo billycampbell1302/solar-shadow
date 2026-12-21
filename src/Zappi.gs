@@ -474,7 +474,7 @@ function logSplit_(rows, car, heater, tariffOf) {
       if (meter) { if (nightKwh !== null) nightKwh = Math.max(0, nightKwh - c.gridNightKwh); if (dayKwh !== null) dayKwh = Math.max(0, dayKwh - c.gridDayKwh); }
       // 21 Dec 2026: export_p already leaves out what went into the car (the Daily row since 2 Dec, and Octopus's export meter), so it is not taken off again here
       creditP = c.battP + c.solarP;
-      r.car = { kwh: c.kwh, p: Math.round(c.p), spans: c.spans, gridKwh: round_(c.gridNightKwh + c.gridDayKwh, 1), dayKwh: round_(c.gridDayKwh, 1), battKwh: round_(c.battKwh, 1), solarKwh: round_(c.solarKwh, 1) };
+      r.car = { kwh: c.kwh, p: Math.round(c.p), spans: c.spans, gridKwh: round_(c.gridNightKwh + c.gridDayKwh, 1), gridP: r2(c.gridNightKwh * t.night + c.gridDayKwh * t.day), dayKwh: round_(c.gridDayKwh, 1), battKwh: round_(c.battKwh, 1), solarKwh: round_(c.solarKwh, 1) };
       r.dad_p = r2(meter ? net - c.p : net - creditP);
     } else r.dad_p = r2(net);
     var h = heater && heater[r.date];
