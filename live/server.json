@@ -1,39 +1,39 @@
 {
- "at": "2026-12-21T06:14:35.978Z",
+ "at": "2026-12-21T06:29:36.794Z",
  "mode": "live",
- "build": "d512a7f ",
+ "build": "9a16a3a ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3884,
+ "uptimeMin": 3899,
  "load": [
-  0.09,
+  0.05,
   0.09,
   0.09
  ],
- "memFreeMb": 11052,
+ "memFreeMb": 11083,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T06:15:52.256Z",
-   "last": "2026-12-21T06:10:52.256Z",
-   "ms": 1141,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-21T06:18:26.108Z",
-   "last": "2026-12-21T06:13:26.108Z",
-   "ms": 13,
+   "next": "2026-12-21T06:30:59.963Z",
+   "last": "2026-12-21T06:25:59.963Z",
+   "ms": 1117,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-21T06:23:13.736Z",
-   "last": "2026-12-21T06:13:13.736Z",
-   "ms": 7367,
+   "next": "2026-12-21T06:33:16.273Z",
+   "last": "2026-12-21T06:23:16.273Z",
+   "ms": 1104,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-21T06:33:31.380Z",
+   "last": "2026-12-21T06:28:31.380Z",
+   "ms": 17,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8062,
+   "n": 8034,
    "bad": 0,
    "avgMs": 26,
    "maxMs": 18029
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 7299,
+   "avgMs": 7295,
    "maxMs": 31646
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 48,
+   "n": 47,
    "bad": 0,
-   "avgMs": 8683,
+   "avgMs": 8768,
    "maxMs": 57999
   },
   {
@@ -230,13 +230,13 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 80,
+   "n": 79,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 75,
+   "n": 73,
    "last": 1797795715034
   },
   {
@@ -289,23 +289,23 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T06:13:14.002Z",
-  88,
+  "2026-12-21T06:23:16.279Z",
+  87,
   0,
   0,
-  0.66,
-  0,
+  0.746,
+  0.082,
   -0.731,
   0,
   25.8,
   0,
-  12.6,
+  12.7,
   13.2,
-  0.6
+  0.7
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T06:13:14.002Z",
-  "soc": 88
+  "time": "2026-12-21T06:23:16.279Z",
+  "soc": 87
  },
  "appLog": [
   [
