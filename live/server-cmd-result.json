@@ -1,11 +1,7 @@
 {
- "id": "c62-sz",
- "do": "shell",
- "at": "2026-12-21T14:36:56.445Z",
+ "id": "c63-upd",
+ "do": "update",
+ "at": "2026-12-21T14:47:03.582Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "getDashboard true 69712 generated:13 tz:15 mode:11 sample:5 live:239 rateNowP:5 homePlugs:272 carToday:40 expNowP:4 axle:73 tariff:12 capKwh:18 exportEnabled:4 sell:522 plan:9249 planNow:125 today:1956 daily:15051 log:39233 carOwner:7 setupDone:4 predbatEnabled:4 predbatDays:2 forecast:1958 meter:20 tuning:155 solarBias:47 fixedLabel:33 quality:317\ngetHelm true 20162 askReady:4 generated:13 name:6 passed:1 total:1 gates:1950 sections:13118 days:2021 todayPlan:1850 evening:955 headline:28 sub:90\ngetAppliances true 15419 now:13 today:12 nightP:3 dayP:5 readAt:13 days:9414 dish:2808 washer:3080\ngetCars true 5782 enabled:4 owner:5 generated:13 minPct:2 targetPct:2 nightP:3 tariff:12 cars:475 plan:1263 months:257 log:659 dadOn:5 capKwh:2 chargerKw:1 nightHours:1 needKwhDay:4 exportCap:1 zappi:2667 zappiStatus:199\ngetTariffs true 158293 scan:158171 owner:5 postcode:8 generated:13 state:44\ngetHealth true 560 items:531 at:13\ngetInverterDay true 15054 cells:10261 n:3 agreePct:2 diffs:3348 changes:981 date:12 startMs:13 names:273 generated:13 helmFrom:13 money:26\ngetLive true 583 live:239 rateNowP:5 read:9 at:13 plugs:273\ngetStatus true 4001 sell:522 time:26 socPct:2 socKwh:6 action:11 battKw:17 gridKw:19 costP:17 exportEnabled:4 mode:8 pvCal:18 hedge:1 replan:4 plan:3199 fails:1\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
