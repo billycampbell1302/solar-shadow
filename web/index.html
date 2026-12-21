@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '451a8f96e5', u = new URL(location.href);
+    var id = '2f3862d289', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1300,16 +1300,16 @@
     if (M && M.days && M.days.length) {
       var ts = el('section', { class: 'sect' }, el('h2', null, 'Day by day')), tpn = el('div', { class: 'panel' }); ts.appendChild(tpn);
       var t = el('table', { class: 'daytbl' }), tb = el('tbody');
-      t.appendChild(el('thead', null, el('tr', null, ['Day', 'Octopus bill', 'House share', 'With Helm', 'Helm', 'Wear'].map(function (h) { return el('th', null, h); }))));
+      t.appendChild(el('thead', null, el('tr', null, ['Day', 'Octopus bill', 'House share', 'With Helm', 'Helm', 'Battery wear (Helm)'].map(function (h) { return el('th', null, h); }))));
       M.days.forEach(function (d) {
         if (d.today) return;
         var sv = num(d.solisP) && num(d.oursP) ? d.solisP - d.oursP : null;
         tb.appendChild(el('tr', { class: d.date === ds ? 'sel' : '', onclick: function () { setSel(d.date); window.scrollTo(0, 0); } }, el('td', { style: 'white-space:nowrap' }, dayName(d.date)), el('td', null, num(d.octP) ? gbp(d.octP) : '–'), el('td', null, num(d.houseP) ? gbp(d.houseP) : '–'), el('td', null, num(d.houseP) && sv !== null ? gbp(d.houseP - sv) : '–'), el('td', { style: sv === null || Math.abs(sv) < 0.5 ? '' : sv > 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, sv === null ? '–' : Math.abs(sv) < 0.5 ? 'same' : gbp(Math.abs(sv)) + (sv > 0 ? ' less' : ' more')),
           /* 21 Dec 2026: battery wear saved, apart from the money (+ = Helm would have worn the battery less) */
-          (function () { var wv = num(d.wearSaveP) ? d.wearSaveP : null; return el('td', { style: wv === null || Math.abs(wv) < 0.5 ? '' : wv > 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, wv === null ? '–' : Math.abs(wv) < 0.5 ? 'same' : gbp(Math.abs(wv)) + (wv > 0 ? ' less' : ' more')); })()));
+          (function () { var wv = num(d.wearSaveP) ? d.wearSaveP : null; return el('td', { style: wv === null || Math.abs(wv) < 0.5 ? '' : wv > 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, wv === null ? '–' : Math.abs(wv) < 0.5 ? 'same' : gbp(Math.abs(wv)) + (wv > 0 ? ' less wear' : ' more wear')); })()));
       });
       t.appendChild(tb); tpn.appendChild(el('div', { class: 'scroll' }, t));
-      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Octopus bill: what Dad paid that day, with the standing charge and after export (– until the meter reading arrives). House share: the bill without Billy\'s car. Wear: battery wear Helm would have saved, at ' + (M.wearPerKwhP || 3) + 'p for every kWh the battery gives out; it is not money paid, so it is never added to the bill. Tap a day to see it above.'));
+      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Octopus bill: what Dad paid that day, with the standing charge and after export (– until the meter reading arrives). House share: the bill without Billy\'s car. Battery wear (Helm): how much less (or more) the battery would have been worn with Helm, valued at ' + (M.wearPerKwhP || 3) + 'p for every kWh it gives out. It is completely separate from the money: not paid to anyone, never in the bill, and not part of Helm\'s saving. Tap a day to see it above.'));
       body.appendChild(ts);
     }
     // 5. the detail, folded
