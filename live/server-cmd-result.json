@@ -1,11 +1,7 @@
 {
- "id": "c55-fix",
- "do": "shell",
- "at": "2026-12-21T14:20:29.815Z",
+ "id": "c56-upd",
+ "do": "update",
+ "at": "2026-12-21T14:22:34.248Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "{\"rewritten\":113,\"halfHours\":[[\"02:34\",\"GRID_CHARGE\",7.5],[\"03:04\",\"GRID_CHARGE\",5.34],[\"03:34\",\"GRID_CHARGE\",3.84],[\"04:04\",\"GRID_CHARGE\",3.87],[\"04:35\",\"GRID_CHARGE\",3.52],[\"05:05\",\"GRID_CHARGE\",3.56],[\"05:35\",\"DISCHARGE\",-1.18],[\"06:05\",\"DISCHARGE\",-1.19]]}\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
