@@ -1191,10 +1191,10 @@
       dl.appendChild(db); host.appendChild(dl);
     }
     if (D.changes && D.changes.length) {
-      var cl = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Inverter setting changes (' + D.changes.length + ')'))), cb = el('div', { class: 'body' });
+      var cl = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Solis AI\'s commands (' + D.changes.length + ')'))), cb = el('div', { class: 'body' });
       D.changes.slice().reverse().forEach(function (x) { cb.appendChild(row(hhmm(x.t), x.what, null)); });
       cl.appendChild(cb); host.appendChild(cl);
-    } else host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Setting changes are kept from 21 Dec 2026 (the gateway reads them every 10 minutes).'));
+    } else host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'No commands from Solis AI recorded for this day.'));
   }
   function renderHelm() {
     dateBar($('hmBar'));

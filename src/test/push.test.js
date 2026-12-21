@@ -105,18 +105,20 @@ eq(ctx.invState_(0, 0.5, null, 1, 50), null, 'no grid reading: no state');
   const t0 = Date.UTC(2026, 11, 21, 0, 0), mins = [], helm = [];
   for (let m = 0; m < 30; m++) mins.push([new Date(t0 + m * 60e3), 50, 0, 0, 0.5, m < 15 ? 7.9 : 0.5, m < 15 ? 7.4 : 0]);   // charging 00:00-00:15, then holding
   helm.push([new Date(t0 + 60e3), 50, 'GRID_CHARGE', 7.4], [new Date(t0 + 16 * 60e3), 50, 'SELF_USE', -0.5], [new Date(t0 + 21 * 60e3), 50, 'SELF_USE', -0.5]);
-  const d = ctx.invDayPack_(t0, 288, mins, helm, [[new Date(t0 + 15 * 60e3), 'charge current 62.5 A → 0 A']], 12);
+  const d = ctx.invDayPack_(t0, 288, mins, helm, [{ t: t0 + 15 * 60e3, what: 'Solis AI ended its battery command' }, { t: t0 - 60e3, what: 'yesterday' }], 12);
   eq([d.cells[0].a, d.cells[0].h, d.cells[3].a, d.cells[3].h, d.cells[4].a, d.cells[4].h, d.cells[1].h], ['grid_charge', 'grid_charge', 'hold', 'battery_house', 'hold', 'battery_house', null]);
   eq([d.n, d.agreePct], [3, 33], 'only cells with both are compared'); eq(d.diffs.length, 1); eq([d.diffs[0].from, d.diffs[0].to], [t0 + 15 * 60e3, t0 + 25 * 60e3]);
-  eq(d.changes[0].what, 'charge current 62.5 A → 0 A');
+  eq(d.changes.map(x => x.what), ['Solis AI ended its battery command'], 'only the day\'s commands');
 }
-{
-  const a = { reserveSoc: 11, maxChargeSoc: 100, maxChargeA: 62.5, maxDischargeA: 62.5, exportLimitW: 6000, mode: 33, modeBits: { selfUse: true, gridCharge: true }, slots: [] };
-  eq(ctx.invSettingsDiff_(a, Object.assign({}, a)), [], 'nothing changed');
-  eq(ctx.invSettingsDiff_(a, Object.assign({}, a, { maxChargeA: 100, reserveSoc: 20 })), ['reserve 11% → 20%', 'charge current 62.5 A → 100 A']);
-  eq(ctx.invSettingsDiff_(a, Object.assign({}, a, { slots: [{ n: 1, charge: '00:30-05:30', discharge: null }] })), ['timed slots none → charge 00:30-05:30']);
-  eq(ctx.invSettingsDiff_(a, a, { 43132: 0, 43133: 0 }, { 43132: 1, 43133: 30 }), ['remote control 43132: 0→1, 43133: 0→30']);
-  ok(/^first reading: reserve 11%, charge to 100%, mode self-use \+ grid charging$/.test(ctx.invSettingsDiff_(null, a)[0]));
+{ // Solis AI's commands from SolisCloud's settings record (real rows from 21 Dec 2026)
+  const T = m => new Date(Date.UTC(2026, 11, 21, 0, 0) + m * 60e3);
+  const rows = [[T(41), 'batteryCDSet', 1, 0], [T(41), 'batteryCDISet', 141.3, 83.7], [T(41), 'batteryCMaxiSet', 135, 144.4], [T(51), 'batteryCDISet', 83.7, 83.3],
+    [T(162), 'batteryCDISet', 86.4, 42], [T(332), 'batteryCDEnableSet', 1, 0], [T(332), 'batteryCDISet', 149.8, 0], [T(343), 'batteryCDEnableSet', 0, 1], [T(343), 'batteryCDSet', 0, 1],
+    [T(343), 'batteryCDISet', 0, 157], [T(353), 'batteryCMaxiSet', 128.7, 157], [T(360), 'batteryCMaxiSet', 157, 154]];
+  const c = ctx.invCommandsFrom_(rows, 51.2);
+  eq(c.map(x => x.what), ['Solis AI switched to charge at 84 A (about 4.3 kW)', 'Solis AI set the battery to 42 A (about 2.2 kW)', 'Solis AI ended its battery command',
+    'Solis AI started a sell/discharge command at 157 A (about 8 kW)', 'most charge current 129 → 157 A'], 'commands in words; small drifts left out');
+  eq(c[0].t, T(41).getTime());
 }
 
 // ---- 21 Dec 2026: a POST that is redirected (Apps Script's /exec → googleusercontent.com) is followed with GET, as UrlFetchApp does. With
