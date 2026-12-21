@@ -1,11 +1,11 @@
 {
- "id": "c58-fix",
+ "id": "c59-fix",
  "do": "shell",
- "at": "2026-12-21T14:26:40.411Z",
+ "at": "2026-12-21T14:28:44.129Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "{\"rewritten\":113,\"halfHours\":[[\"02:34\",\"GRID_CHARGE\",7.5],[\"03:04\",\"GRID_CHARGE\",7.5],[\"03:34\",\"GRID_CHARGE\",7.5],[\"04:04\",\"GRID_CHARGE\",7.5],[\"04:35\",\"GRID_CHARGE\",7.5],[\"05:05\",\"GRID_CHARGE\",7.5],[\"05:35\",\"DISCHARGE\",-1.18],[\"06:05\",\"DISCHARGE\",-1.19]]}\n{\"agree\":55,\"diffs\":[[\"00:05\",\"00:30\",\"battery_house\",\"sell\"],[\"04:35\",\"05:00\",\"hold\",\"grid_charge\"],[\"05:05\",\"05:30\",\"hold\",\"grid_charge\"],[\"05:35\",\"06:00\",\"battery_house\",\"sell\"],[\"06:05\",\"06:30\",\"battery_house\",\"sell\"],[\"06:35\",\"07:00\",\"battery_house\",\"sell\"],[\"08:35\",\"09:00\",\"battery_house\",\"sell\"],[\"09:15\",\"09:30\",\"battery_house\",\"sell\"]]}\n",
+  "stdout": "{\"rewritten\":113,\"halfHours\":[[\"02:34\",\"GRID_CHARGE\",7.5],[\"03:04\",\"GRID_CHARGE\",5.34],[\"03:34\",\"GRID_CHARGE\",3.84],[\"04:04\",\"GRID_CHARGE\",3.87],[\"04:35\",\"GRID_CHARGE\",3.52],[\"05:05\",\"GRID_CHARGE\",3.56],[\"05:35\",\"DISCHARGE\",-1.18],[\"06:05\",\"DISCHARGE\",-1.19]]}\n{\"agree\":62,\"diffs\":[[\"04:35\",\"05:00\",\"hold\",\"grid_charge\"],[\"05:05\",\"05:30\",\"hold\",\"grid_charge\"],[\"05:35\",\"06:00\",\"battery_house\",\"sell\"],[\"06:05\",\"06:30\",\"battery_house\",\"sell\"],[\"08:35\",\"09:00\",\"battery_house\",\"sell\"],[\"09:15\",\"09:30\",\"battery_house\",\"sell\"]]}\n",
   "stderr": ""
  }
 }
