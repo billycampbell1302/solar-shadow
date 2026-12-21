@@ -3565,9 +3565,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '537';
-var BUILD_ID = 'cbb5d388ae';
-var BUILD_TIME = '2026-12-21 14:54 UTC';
+var BUILD_NO = '538';
+var BUILD_ID = '48f733951f';
+var BUILD_TIME = '2026-12-21 15:06 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -11206,10 +11206,14 @@ function askHelm(key, question) {
   var use = parseJson_(props.getProperty('ASK_USE'), { date: today, n: 0 }); if (use.date !== today) use = { date: today, n: 0 };
   var max = Number(prop_('ASK_DAILY_MAX', '30')) || 30; if (use.n >= max) throw new Error('Ask Helm has reached today\'s limit of ' + max + ' questions');
   var model, res, snap = askSnapshot_(nowMs, key);
+  var gem = function (m) { try { return UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
+    headers: { 'x-goog-api-key': prop_('GEMINI_API_KEY') }, payload: JSON.stringify(askGeminiBody_(q, snap)) }); } catch (e) { return null; } };
   if (provider === 'gemini') {
     model = prop_('GEMINI_MODEL', ASK_GEMINI_MODEL_DEFAULT) || ASK_GEMINI_MODEL_DEFAULT;
-    res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
-      headers: { 'x-goog-api-key': prop_('GEMINI_API_KEY') }, payload: JSON.stringify(askGeminiBody_(q, snap)) });
+    res = gem(model);
+    // 21 Dec 2026: a chosen Gemini model that is busy (503), failing (500) or too slow falls back once to the standard one
+    if ((!res || res.getResponseCode() >= 500) && model !== ASK_GEMINI_MODEL_DEFAULT) { model = ASK_GEMINI_MODEL_DEFAULT; res = gem(model); }
+    if (!res) throw new Error('Ask Helm: the free Gemini service did not answer in time. Try again in a minute.');
   } else {
     model = prop_('ASK_MODEL', ASK_MODEL_DEFAULT) || ASK_MODEL_DEFAULT;
     res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', muteHttpExceptions: true, contentType: 'application/json',
