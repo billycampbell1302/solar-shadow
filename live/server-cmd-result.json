@@ -1,11 +1,11 @@
 {
- "id": "c72-ask",
+ "id": "c73-read",
  "do": "shell",
- "at": "2026-12-21T15:09:37.276Z",
+ "at": "2026-12-21T15:13:39.893Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "started\n",
+  "stdout": "{\"ok\":true,\"out\":\"{\\\"kind\\\":\\\"value\\\",\\\"body\\\":{\\\"ok\\\":true,\\\"r\\\":{\\\"answer\\\":\\\"**Yesterday (Sunday 20 Dec) cost an estimated £5.73 in total: £2.17 for Dad’s house and £3.56 for Billy’s car.** *(Still an estimate from inverter and zappi readings — Octopus smart meter figures are only in up to 19 Dec.)*\\\\n\\\\n**Why yesterday cost what it did**\\\\n* **Billy’s car was the biggest cost (£3.56):** It drew 35.5 kWh overnight — 32.5 kWh from the cheap night grid (£3.06) plus 3.0 kWh from the house battery (50p).\\\\n* **Quiet house day (£2.17):** The summerhouse heater was off all day (0.05 kWh, ~1p), keeping total house use modest at 18.4 kWh (including 0.62 kWh / 21p for an evening dishwasher run).\\\\n* **Low day-rate buying:** Solar was low (2.3 kWh), but charging the battery to 100% overnight covered almost the whole day. Only 1.0 kWh (35p) was bought at the 34.71p day rate, alongside 19.6 kWh at the 9.4p night rate (£1.84), 52p standing charge, minus 4p export and the 50p battery credit from the car. *(Excluding standing charge and the car battery credit, grid energy for the house was £1.87.)*\\\\n\\\\n---\\\\n\\\\n**How Helm is doing against Solis AI this week**\\\\n* **Last 7 finished days (Mon 14 – Sun 20 Dec):** Helm is **64p (3.3%) cheaper** — **£18.64** vs Solis AI’s **£19.29** (grid money only, no standing charge; hindsight/perfect was £16.45). Helm beat Solis on 2 days (14 Dec by 24p, 18 Dec by 41p) and tied on the other 5 days, including yesterday at £1.87 each.\\\\n* **Today (Mon 21 Dec, start of the new week):** Level so far at **£2.53** each, with Helm projected to finish **34p cheaper** (£4.92 vs £5.25) after reaching 100% overnight instead of Solis AI’s 92%.\\\\n* **Takeover check:** Across all 9 minute-by-minute checked days (12–20 Dec), Helm is **76p (3.2%) cheaper** (£22.72 vs £23.48: cheaper on 3 days, dearer on 1, same on 5). That check is still waiting to pass, as it needs 21 days, at least 5% savings overall, and wins on 60% of days.\\\",\\\"model\\\":\\\"gemini-4-hydrogen\\\",\\\"provider\\\":\\\"gemini\\\",\\\"usedToday\\\":2,\\\"max\\\":20}}}\",\"ms\":31412,\"logs\":[],\"error\":null}\n31.53 s\n",
   "stderr": ""
  }
 }
