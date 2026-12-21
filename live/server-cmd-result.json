@@ -1,11 +1,7 @@
 {
- "id": "c33-mailt",
- "do": "shell",
- "at": "2026-12-21T08:35:40.358Z",
+ "id": "c34-upd",
+ "do": "update",
+ "at": "2026-12-21T08:37:35.415Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "1KB 200 {\"ok\":false,\"e\":\"No address\"}\n60KB 200 {\"ok\":false,\"e\":\"No address\"}\n200KB 200 {\"ok\":false,\"e\":\"No address\"}\n176:  if (req.bodyB64 !== undefined) { fs.writeFileSync(reqF, Buffer.from(req.bodyB64, 'base64')); args.push('--data-binary', '@' + reqF); }\n238:  const r = fetchReq({ url, method: 'POST', headers: { 'Content-Type': 'text/plain' }, follow: true, bodyB64: Buffer.from(JSON.stringify({ srv: 'mail', k: key, msg })).toString('base64') }, 'mail');\n271:  const r = fetchReq({ url: u.href, method: 'POST', follow: false, bodyB64: body.toString('base64'),\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
