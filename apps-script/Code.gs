@@ -2487,6 +2487,7 @@ function tickBody_() {
     try { prof_('archive', function () { archiveBackfillIfDue_(new Date()); }); } catch (eb) { log_('WARN', 'history copy: ' + String(eb.message).slice(0, 120)); }
     try { prof_('solis5', function () { solis5ArchiveIfDue_(new Date()); }); } catch (e5) { log_('WARN', 'Solis 5-minute copy: ' + String(e5.message).slice(0, 120)); }
     try { prof_('pvNow', function () { pvNowShareIfDue_(new Date()); }); } catch (ep) { log_('WARN', 'panel readings share: ' + String(ep.message).slice(0, 120)); }
+    octopusCatchUp_(new Date().getTime());   // 21 Dec 2026: yesterday's Octopus meter day, as soon as Octopus has it (never throws)
     try { prof_('solarModel', function () { solarModelIfDue_(new Date()); }); } catch (em2) { log_('WARN', 'solar model: ' + String(em2.message).slice(0, 160)); }
   } finally { lock.releaseLock(); }
 }
@@ -3299,6 +3300,25 @@ function octopusDaysLoad() {
 }
 
 /**
+ * 21 Dec 2026 (Billy: yesterday's Octopus bill was still blank): Octopus publishes a day's meter readings some time the next day, often after the
+ * 06:40 morning job. So from 07:00 to 22:00, while yesterday's import or export is missing, it is asked again every 2 hours. Never throws.
+ */
+function octopusCatchUp_(nowMs) {
+  try {
+    if (!prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) return;
+    var hr = Number(Utilities.formatDate(new Date(nowMs), CONFIG.tz, 'H')); if (hr < 7 || hr >= 22) return;
+    var props = PropertiesService.getScriptProperties(); if (nowMs - Number(props.getProperty('OCT_CATCHUP_AT') || 0) < 2 * 3600e3) return;
+    var yest = localDate_(dayStartMs_(localDate_(nowMs)) - 12 * 3600e3), dOf = function (r) { return r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); };
+    var haveImp = lastRows_('OctopusDays', OCT_HEAD.length, dayStartMs_(yest) - 3 * 86400e3).some(function (r) { return dOf(r) === yest; });
+    var haveExp = true; try { haveExp = lastRows_('OctopusExport', OCTX_HEAD.length, dayStartMs_(yest) - 3 * 86400e3).some(function (r) { return dOf(r) === yest; }); } catch (ex) { haveExp = true; }
+    if (haveImp && haveExp) return;
+    props.setProperty('OCT_CATCHUP_AT', String(nowMs));
+    if (!haveImp) octopusDaysLoad();
+    if (!haveExp) octopusExportLoad();
+  } catch (e) { try { log_('WARN', 'Octopus catch-up: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }
+}
+
+/**
  * How the Octopus meter's import compares with the inverter's own count, over the last 14 days both were read: meter / inverter.
  * The inverter has read 3-5% high every day since 22 Nov 2026, so live costs are scaled by this until the meter's own day arrives.
  * 1 when there is not enough to go on (fewer than 3 days) or the figure looks wrong (outside 0.85-1.10).
@@ -3542,9 +3562,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '533';
-var BUILD_ID = '1528500cc4';
-var BUILD_TIME = '2026-12-21 09:51 UTC';
+var BUILD_NO = '534';
+var BUILD_ID = '44e997a9bf';
+var BUILD_TIME = '2026-12-21 10:17 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
