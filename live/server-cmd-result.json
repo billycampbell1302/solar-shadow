@@ -1,11 +1,7 @@
 {
- "id": "c37-safe",
- "do": "shell",
- "at": "2026-12-21T08:57:57.945Z",
+ "id": "c38-upd",
+ "do": "update",
+ "at": "2026-12-21T09:06:24.176Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "{\"head\":[\"time\",\"refused\",\"warnings\",\"watchdog\"],\"n\":153,\"last\":[[\"2026-12-20T01:00\",\"\",\"\",\"watch: drawing 15.5 kW from the grid, over the 60 A limit\"],[\"2026-12-21T05:02\",\"not sent: the inverter has already been rewritten 12 times today (limit 12)\"],[\"2026-12-21T05:05\",\"not sent: the inverter has already been rewritten 12 times today (limit 12)\"],[\"2026-12-21T05:10\",\"not sent: the inverter has already been rewritten 12 times today (limit 12)\"],[\"2026-12-21T05:15\",\"not sent: the inverter has already been rewritten 12 times today (limit 12)\"],[\"2026-12-21T05:20\",\"not sent: the inverter has already been rewritten 12 times today (limit 12)\"],[\"2026-12-21T05:25\",\"not sent: the inverter has already been rewritten 12 times today (limit 12)\"]]}\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
