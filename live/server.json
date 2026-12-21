@@ -1,53 +1,53 @@
 {
- "at": "2026-12-21T02:59:00.312Z",
+ "at": "2026-12-21T03:14:04.400Z",
  "mode": "live",
- "build": "1f9a151 ",
+ "build": "d6abe6e ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3688,
+ "uptimeMin": 3703,
  "load": [
+  0.11,
   0.09,
-  0.12,
   0.09
  ],
- "memFreeMb": 11048,
+ "memFreeMb": 11030,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 26,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T02:59:31.203Z",
-   "last": "2026-12-21T02:54:31.203Z",
-   "ms": 1111,
+   "next": "2026-12-21T03:14:39.595Z",
+   "last": "2026-12-21T03:09:39.595Z",
+   "ms": 1365,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-21T03:01:22.573Z",
-   "last": "2026-12-21T02:56:22.573Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-21T03:02:14.418Z",
-   "last": "2026-12-21T02:02:14.418Z",
-   "ms": 1663,
+   "next": "2026-12-21T03:16:31.027Z",
+   "last": "2026-12-21T03:11:31.027Z",
+   "ms": 14,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-21T03:02:18.512Z",
-   "last": "2026-12-21T02:52:18.512Z",
-   "ms": 10493,
+   "next": "2026-12-21T03:22:21.278Z",
+   "last": "2026-12-21T03:12:21.278Z",
+   "ms": 7636,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-21T03:13:09.741Z",
-   "last": "2026-12-21T02:43:09.741Z",
-   "ms": 662,
+   "next": "2026-12-21T03:43:16.544Z",
+   "last": "2026-12-21T03:13:16.544Z",
+   "ms": 2590,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-21T04:02:18.656Z",
+   "last": "2026-12-21T03:02:18.656Z",
+   "ms": 403,
    "err": null
   },
   {
@@ -104,9 +104,9 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8480,
+   "n": 8445,
    "bad": 0,
-   "avgMs": 21,
+   "avgMs": 22,
    "maxMs": 18029
   },
   {
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 284,
    "bad": 0,
-   "avgMs": 1137,
+   "avgMs": 1142,
    "maxMs": 3010
   },
   {
@@ -146,15 +146,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 6814,
+   "avgMs": 6865,
    "maxMs": 31646
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 8774,
+   "avgMs": 8645,
    "maxMs": 57999
   },
   {
@@ -162,7 +162,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 632,
+   "avgMs": 610,
    "maxMs": 2044
   },
   {
@@ -170,7 +170,7 @@
    "fn": "tariffScanBg_",
    "n": 12,
    "bad": 0,
-   "avgMs": 4054,
+   "avgMs": 4049,
    "maxMs": 5050
   },
   {
@@ -212,14 +212,6 @@
    "bad": 0,
    "avgMs": 7186,
    "maxMs": 7186
-  },
-  {
-   "kind": "trigger",
-   "fn": "weeklyLearn",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 126819,
-   "maxMs": 126819
   }
  ],
  "failuresLastDay": [
@@ -243,19 +235,19 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 100,
+   "n": 98,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 93,
+   "n": 92,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 42,
+   "n": 40,
    "last": 1797795402367
   },
   {
@@ -279,7 +271,7 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/archive/solis5/2026-12-18.json",
-   "n": 8,
+   "n": 7,
    "last": 1797744810370
   },
   {
@@ -314,23 +306,23 @@
   }
  ],
  "lastReading": [
-  "2026-12-21T02:52:18.868Z",
-  84,
+  "2026-12-21T03:12:21.561Z",
+  88,
   0,
   0,
-  2.561,
-  4.984,
-  2.338,
+  2.262,
+  4.897,
+  2.342,
   0,
-  16.4,
+  18,
   0,
-  5.9,
-  10.4,
+  6.7,
+  11.2,
   0.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T02:52:18.868Z",
-  "soc": 84
+  "time": "2026-12-21T03:12:21.561Z",
+  "soc": 88
  },
  "appLog": [
   [
