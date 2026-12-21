@@ -1,39 +1,32 @@
 {
- "at": "2026-12-21T18:25:47.689Z",
+ "at": "2026-12-21T18:40:52.472Z",
  "mode": "live",
- "build": "a87c08f ",
+ "build": "4926c1f ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 211,
+ "uptimeMin": 226,
  "load": [
-  0.07,
+  0.11,
   0.07,
   0.08
  ],
- "memFreeMb": 11097,
+ "memFreeMb": 11117,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
- "dbMb": 26,
+ "dbMb": 27,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-21T18:26:09.120Z",
-   "last": "2026-12-21T18:21:09.120Z",
-   "ms": 16,
+   "next": "2026-12-21T18:41:19.354Z",
+   "last": "2026-12-21T18:36:19.354Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-21T18:26:44.162Z",
-   "last": "2026-12-21T18:21:44.162Z",
-   "ms": 1108,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-21T18:26:56.197Z",
-   "last": "2026-12-21T18:16:56.197Z",
-   "ms": 9520,
+   "next": "2026-12-21T18:41:49.570Z",
+   "last": "2026-12-21T18:36:49.570Z",
+   "ms": 1135,
    "err": null
   },
   {
@@ -41,6 +34,13 @@
    "next": "2026-12-21T18:46:06.199Z",
    "last": "2026-12-21T18:16:06.199Z",
    "ms": 13675,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-21T18:47:05.712Z",
+   "last": "2026-12-21T18:37:05.712Z",
+   "ms": 8298,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8157,
+   "n": 8190,
    "bad": 0,
    "avgMs": 66,
    "maxMs": 76269
@@ -130,7 +130,7 @@
    "fn": "helmReplan",
    "n": 284,
    "bad": 0,
-   "avgMs": 1128,
+   "avgMs": 1127,
    "maxMs": 3010
   },
   {
@@ -146,7 +146,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 10432,
+   "avgMs": 10503,
    "maxMs": 62350
   },
   {
@@ -350,19 +350,19 @@
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/heartbeat.json",
-   "n": 8,
+   "n": 6,
    "last": 1797795420553
   },
   {
    "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/local.json",
-   "n": 7,
+   "n": 6,
    "last": 1797795715034
   },
   {
    "method": "POST",
    "url": "https://api.github.com/repos/billycampbell1302/Solar-Model/actions/workflows/ingest.yml/dispatches",
-   "n": 3,
+   "n": 2,
    "last": 1797795402367
   },
   {
@@ -373,42 +373,31 @@
   },
   {
    "method": "PUT",
-   "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/state.json",
-   "n": 1,
-   "last": 1797791787432
-  },
-  {
-   "method": "PUT",
    "url": "https://api.github.com/repos/billycampbell1302/solar-shadow/contents/live/weather-request.json",
    "n": 1,
    "last": 1797795378908
   }
  ],
  "lastReading": [
-  "2026-12-21T18:16:56.203Z",
-  19,
+  "2026-12-21T18:37:05.718Z",
+  18,
   0,
   0,
-  0.835,
-  0.087,
-  -0.801,
+  0.845,
+  0.083,
+  -0.815,
   2.7,
   26.1,
   0.1,
-  26.1,
+  26.4,
   13.4,
-  12.2
+  12.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T18:16:56.203Z",
-  "soc": 19
+  "time": "2026-12-21T18:37:05.718Z",
+  "soc": 18
  },
  "appLog": [
-  [
-   "2026-12-21T09:35:00.873Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-20 min, 2026-12-19 min, 2026-12-18 min, 2026-12-17 min"
-  ],
   [
    "2026-12-21T09:37:05.542Z",
    "INFO",
@@ -528,6 +517,11 @@
    "2026-12-21T16:26:32.684Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-21T18:27:02.112Z",
+   "INFO",
+   "Octopus export days: added 1 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
