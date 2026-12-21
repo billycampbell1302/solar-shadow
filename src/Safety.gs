@@ -16,12 +16,33 @@ var HELM_SAFE = {
   staleReadingMin: 30,      // readings older than this: hand back
   failsInRow: 3,            // SolisCloud failures in a row: hand back
   importOverMin: 15,        // over the import limit for this long: hand back
-  socBelowMarginPct: 3      // the battery this far below the reserve: hand back
+  socBelowMarginPct: 3,     // the battery this far below the reserve: hand back
+  minWorthP: 5              // 20 Dec 2026: the inverter is only rewritten when the new plan is worth at least this much (pence, next 24 hours) over keeping what is on it
 };
 
 /**
+ * Pure (20 Dec 2026): what rewriting the inverter would save, in pence over the plan's next 24 hours: the slots now on the inverter against the new
+ * ones, both played out on the same forecast from the same battery level (charge slot: charge at its power; sell slot: sell at its power; hold: the grid
+ * carries the house; no slot: plain self-use), with the energy left at the end valued the same way for both. Positive = the new slots are cheaper.
+ */
+function helmChangeWorthP_(sent, wins, rows, soc0, p) {
+  function onInv(t) { for (var i = 0; i < (sent || []).length; i++) { var w = sent[i], d = ((t - w.from) % 86400e3 + 86400e3) % 86400e3; if (d < w.to - w.from) return w; } return null; }
+  function inNew(t) { for (var i = 0; i < wins.length; i++) if (wins[i].from <= t && t < wins[i].to) return wins[i]; return null; }
+  function run(at) {
+    var soc = soc0, cost = 0;
+    rows.forEach(function (s) {
+      var w = at(s.t), net = (s.load || 0) - (s.pv || 0), b;
+      if (!w) b = -net; else if (w.kind === 'charge') b = w.kw; else if (w.kind === 'hold') b = Math.max(0, -net); else b = -w.kw;
+      var r = applySlot(soc, b, s, p); soc = r.soc; cost += slotCostP_(s, r.g, p);
+    });
+    return cost - endValueP(soc, p);
+  }
+  return run(onInv) - run(inNew);
+}
+
+/**
  * Pure: check the would-send windows [{kind: charge|hold|export, from, to, kw, amps, socToPct}] against the limits.
- * L: { chargeA, dischargeA, exportMaxKw, importMaxKw, socMinPct, socMaxPct, maxWindowsEach, houseKw (typical), carKwAt(ms) }.
+ * L: { chargeA, dischargeA, exportMaxKw, importMaxKw (the inverter: house + battery), supplyMaxKw (main fuse, car included), socMinPct, socMaxPct, maxWindowsEach, houseKw (typical), carKwAt(ms) }.
  * Returns [{ level: 'refuse'|'warn', window (index or null), what }]. 'refuse' = this command would never be sent.
  */
 function helmCheckCommands_(wins, L) {
@@ -35,9 +56,11 @@ function helmCheckCommands_(wins, L) {
     if (w.kind === 'charge' && L.chargeA && w.amps > L.chargeA + 0.5) out.push({ level: 'refuse', window: i, what: label + ': ' + w.amps + ' A is over the inverter\'s charge limit of ' + Math.round(L.chargeA) + ' A' });
     if (w.kind === 'export' && L.dischargeA && w.amps > L.dischargeA + 0.5) out.push({ level: 'refuse', window: i, what: label + ': ' + w.amps + ' A is over the inverter\'s discharge limit of ' + Math.round(L.dischargeA) + ' A' });
     if (w.kind === 'export' && w.kw - (L.houseKw || 0) > L.exportMaxKw + 0.05) out.push({ level: 'warn', window: i, what: label + ': about ' + (Math.round((w.kw - (L.houseKw || 0)) * 10) / 10) + ' kW to the grid, over the ' + L.exportMaxKw + ' kW export limit (the inverter would cap it)' });
-    if (w.kind === 'charge' && L.importMaxKw) {
-      var car = L.carKwAt && !L.carYields ? Math.max(L.carKwAt(w.from), L.carKwAt(w.to - 1800e3)) : 0, tot = w.kw + (L.houseKw || 0) + car;
-      if (tot > L.importMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house + car ' + (Math.round(car * 10) / 10) + ' kW = ' + (Math.round(tot * 10) / 10) + ' kW, over the ' + Math.round(L.importMaxKw / 0.23) + ' A import limit' });
+    if (w.kind === 'charge') {   // 20 Dec 2026 (Billy): the inverter's 60 A is the house + battery only; the car counts only against the 80 A main fuse
+      var inv = w.kw + (L.houseKw || 0);
+      if (L.importMaxKw && inv > L.importMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house = ' + (Math.round(inv * 10) / 10) + ' kW, over the inverter\'s ' + Math.round(L.importMaxKw / 0.23) + ' A import limit' });
+      var car = L.carKwAt && !L.carYields ? Math.max(L.carKwAt(w.from), L.carKwAt(w.to - 1800e3)) : 0, tot = inv + car;
+      if (L.supplyMaxKw && tot > L.supplyMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house + car ' + (Math.round(car * 10) / 10) + ' kW = ' + (Math.round(tot * 10) / 10) + ' kW, over the ' + Math.round(L.supplyMaxKw / 0.23) + ' A main fuse' });
     }
     if (w.socToPct !== null && w.socToPct !== undefined && (w.socToPct < L.socMinPct - 0.5 || w.socToPct > L.socMaxPct + 0.5)) out.push({ level: 'refuse', window: i, what: label + ': battery would end at ' + w.socToPct + '%, outside ' + L.socMinPct + '–' + L.socMaxPct + '%' });
   });
@@ -49,7 +72,7 @@ function helmSafeHm_(ms) { var d = new Date(ms); return typeof Utilities !== 'un
 
 /**
  * Pure: the conditions that would hand control back to Solis AI right now.
- * S: { readingAgeMin, fails, socPct, socMinPct, importKw (whole supply, car included), importMaxKw, importOverMin, planSign (+1 charge, -1 discharge, 0), battKw, mismatchCount }.
+ * S: { readingAgeMin, fails, socPct, socMinPct, importKw (whole supply, car included), supplyMaxKw (main fuse), invImportKw (the inverter's side: house + battery), importMaxKw (the inverter's limit), importOverMin, planSign, battKw, mismatchCount }.
  * Returns [{ what, level: 'handback'|'watch' }].
  */
 function helmWatchdog_(S, K) {
@@ -57,7 +80,10 @@ function helmWatchdog_(S, K) {
   if (S.readingAgeMin === null || S.readingAgeMin > K.staleReadingMin) out.push({ level: 'handback', what: S.readingAgeMin === null ? 'no reading from the inverter' : 'no reading for ' + Math.round(S.readingAgeMin) + ' minutes' });
   if (S.fails >= K.failsInRow) out.push({ level: 'handback', what: 'SolisCloud failed ' + S.fails + ' times in a row' });
   if (S.socPct !== null && S.socPct < S.socMinPct - K.socBelowMarginPct) out.push({ level: 'handback', what: 'battery at ' + S.socPct + '%, below the ' + S.socMinPct + '% reserve' });
-  if (S.importMaxKw && S.importKw !== null && S.importKw > S.importMaxKw) out.push({ level: (S.importOverMin || 0) >= K.importOverMin ? 'handback' : 'watch', what: 'drawing ' + (Math.round(S.importKw * 10) / 10) + ' kW from the grid, over the ' + Math.round(S.importMaxKw / 0.23) + ' A limit' + (S.importOverMin ? ' for ' + Math.round(S.importOverMin) + ' min' : '') });
+  // 20 Dec 2026 (Billy): the inverter's own limit (60 A) is on the inverter's side only (house + battery); the whole supply, car included, is on the 80 A main fuse
+  var lvl = (S.importOverMin || 0) >= K.importOverMin ? 'handback' : 'watch', mins = S.importOverMin ? ' for ' + Math.round(S.importOverMin) + ' min' : '';
+  if (S.importMaxKw && S.invImportKw !== null && S.invImportKw !== undefined && S.invImportKw > S.importMaxKw) out.push({ level: lvl, what: 'the inverter drawing ' + (Math.round(S.invImportKw * 10) / 10) + ' kW from the grid, over its ' + Math.round(S.importMaxKw / 0.23) + ' A limit' + mins });
+  if (S.supplyMaxKw && S.importKw !== null && S.importKw !== undefined && S.importKw > S.supplyMaxKw) out.push({ level: lvl, what: 'the house drawing ' + (Math.round(S.importKw * 10) / 10) + ' kW from the grid with the car, over the ' + Math.round(S.supplyMaxKw / 0.23) + ' A main fuse' + mins });
   if (S.mismatchCount >= 2) out.push({ level: 'handback', what: 'the battery has done the opposite of the plan for ' + S.mismatchCount + ' readings in a row' });
   return out;
 }
@@ -111,8 +137,7 @@ function helmMismatchStep_(prev, onInv, m, nowMs) {
  */
 function helmWatchTick_(nowMs) {
   try {
-    var p = PropertiesService.getScriptProperties(), last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0);
-    var age = helmReadingAgeMin_(last, nowMs);
+    var p = PropertiesService.getScriptProperties(), lv = helmLiveState_(p, nowMs), fails = lv.fails, age = lv.age;
     var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: null, socMinPct: 0, importKw: null, importMaxKw: 0, mismatchCount: 0 });
     var prev = parseJson_(p.getProperty('HELM_WATCH'), null);
     p.setProperty('HELM_WATCH', JSON.stringify({ at: nowMs, fails: fails, ageMin: age === null ? null : Math.round(age), handback: wd.map(function (x) { return x.what; }) }));
@@ -130,6 +155,14 @@ function helmWatchTick_(nowMs) {
   } catch (e) { return []; }
 }
 
+/** 20 Dec 2026: the live-reading age and SolisCloud failure count the hand-back rules use. With the gateway reading the inverter directly, its reading
+ *  counts too, and SolisCloud failing while the gateway is fresh (under 5 minutes) is not a reason to hand back. */
+function helmLiveState_(p, nowMs) {
+  var last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0), age = helmReadingAgeMin_(last, nowMs);
+  var lr = parseJson_(p.getProperty('LOCAL_READING'), null), gw = lr && lr.time ? (nowMs - msOf_(lr.time)) / 60e3 : null;
+  if (gw !== null && gw >= 0) { age = age === null ? gw : Math.min(age, gw); if (gw < 5) fails = 0; }
+  return { age: age, fails: fails, gatewayAgeMin: gw };
+}
 /** Pure: minutes since the inverter's last reading: its own data time when SolisCloud gives one (so old data handed back as new still counts as old), else when it was fetched. */
 function helmReadingAgeMin_(last, nowMs) {
   if (!last) return null;
@@ -144,7 +177,7 @@ function helmSafetyRun_(nowMs, m, plan) {
     var rows = plan.map(function (r) { return { t: r.t, a: r.a, b: r.b, g: r.g, soc: r.soc, load: r.load, pv: r.pv, imp: r.imp, exp: r.exp }; });
     helmHoldRule_(rows, plannerParams_(po));
     var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
-    var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0,
+    var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0, supplyMaxKw: po.supplyMaxKw || 0,
       socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, carYields: !!po.carYields, nowMs: nowMs };
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
@@ -155,27 +188,35 @@ function helmSafetyRun_(nowMs, m, plan) {
     var axNow = axleActiveAt_(nowMs);   // Axle runs the battery during its events: Helm sends nothing then and picks up afterwards
     if (axNow) { dec = { send: false, diffAt: dec.diffAt || null }; issues.push({ level: 'info', window: null, what: 'Axle grid event until ' + helmSafeHm_(axNow.end) + ': Helm stands aside while Axle runs the battery' }); }
     var ch = parseJson_(p.getProperty('HELM_CHANGES'), { date: ds, n: 0 }); if (ch.date !== ds) ch = { date: ds, n: 0 };
+    // 20 Dec 2026: only rewrite when it is worth it (Helm used to reach the day's limit of 12 changes with small changes, 15 and 17 Dec)
+    if (dec.send && sentRec && sentRec.windows) {
+      try {
+        var pp = plannerParams_(po), worth = helmChangeWorthP_(sentRec.windows, wins, rows.slice(0, 48), battKwhAtPct_(pp, m.socPct), pp);
+        if (worth < HELM_SAFE.minWorthP) { dec = { send: false, diffAt: dec.diffAt }; issues.push({ level: 'info', window: null, what: 'kept the slots on the inverter: the new plan would save only ' + (Math.round(worth * 10) / 10) + 'p over the next 24 hours' }); }
+      } catch (ew) { /* without the estimate, the change goes ahead as before */ }
+    }
     dec = helmSendGate_(dec, issues, ch.n, HELM_SAFE);   // a refused command, or the day's change limit, stops the send: the inverter keeps what it has
     if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
     ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
     try { var onInvW = dec.send ? wins : ((parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || wins); controlRehearse_(nowMs, onInvW.filter(function (w) { return w.to > nowMs; }), dec.send); controlAccessProbe_(nowMs); } catch (ecr) { /* rehearsal is optional */ }
     // the live system
-    var last = parseJson_(p.getProperty('LAST_READING'), null), fails = Number(p.getProperty('FAILS') || 0), age = helmReadingAgeMin_(last, nowMs);
+    var lv = helmLiveState_(p, nowMs), fails = lv.fails, age = lv.age;
     var zs = null; try { zs = parseJson_(p.getProperty('ZAPPI_STATUS'), null); } catch (ez) { zs = null; }
     var imp = zs && zs.gridW !== null && nowMs - zs.t < 40 * 60e3 ? zs.gridW / 1000 : (m && m.gridKw !== null ? m.gridKw : null);   // the zappi's clamp sees the whole supply
     var ov = parseJson_(p.getProperty('HELM_IMPORT_OVER'), null);
-    if (L.importMaxKw && imp !== null && imp > L.importMaxKw) { if (!ov) ov = { since: nowMs }; } else ov = null;
+    var invImp = m && m.gridKw !== null && m.gridKw !== undefined ? Math.max(0, Number(m.gridKw)) : null;   // the inverter's own meter: house + battery, not the car
+    if ((L.importMaxKw && invImp !== null && invImp > L.importMaxKw) || (L.supplyMaxKw && imp !== null && imp > L.supplyMaxKw)) { if (!ov) ov = { since: nowMs }; } else ov = null;
     p.setProperty('HELM_IMPORT_OVER', JSON.stringify(ov));
     // the battery against what is on the inverter: did it charge in a sell slot, or sell in a charge slot? Counted in a row (HELM_MISMATCH). While Solis AI runs
     // the battery (control off) it is expected to differ, so it is recorded as 'watch' and never as a hand-back.
     var onInv = (parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || [], mm = helmMismatchStep_(parseJson_(p.getProperty('HELM_MISMATCH'), null), onInv, m, nowMs);
     p.setProperty('HELM_MISMATCH', JSON.stringify(mm));
-    var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: m ? m.socPct : null, socMinPct: L.socMinPct, importKw: imp, importMaxKw: L.importMaxKw, importOverMin: ov ? (nowMs - ov.since) / 60e3 : 0, mismatchCount: mm.n });
+    var wd = helmWatchdog_({ readingAgeMin: age, fails: fails, socPct: m ? m.socPct : null, socMinPct: L.socMinPct, importKw: imp, supplyMaxKw: L.supplyMaxKw, invImportKw: invImp, importMaxKw: L.importMaxKw, importOverMin: ov ? (nowMs - ov.since) / 60e3 : 0, mismatchCount: mm.n });
     // While Solis AI runs the battery (control off), what the battery does is Solis AI's doing, not Helm's: a battery against the plan, or the supply
     // over the import limit (10 Dec 2026: Solis AI charged the battery at full rate while the car charged, 14 kW, 61-63 A, for two hours) is recorded
     // as 'watch', never as a hand-back. With control on, Helm keeps battery + car + house under the limit, and these hand back.
-    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan|over the .* A limit/.test(x.what)) { x.level = 'watch'; if (/A limit/.test(x.what)) x.what += ' (Solis AI is running the battery)'; } });
+    if (String(prop_('HELM_CONTROL', 'off')) !== 'on') wd.forEach(function (x) { if (x.level === 'handback' && /opposite of the plan|over the .* A limit|over its .* A limit|main fuse/.test(x.what)) { x.level = 'watch'; if (/A limit|main fuse/.test(x.what)) x.what += ' (Solis AI is running the battery)'; } });
     var rec = { at: nowMs, windows: wins.length, refuse: issues.filter(function (x) { return x.level === 'refuse'; }), warn: issues.filter(function (x) { return x.level === 'warn'; }), watchdog: wd, changesToday: ch.n, limits: { chargeA: L.chargeA, dischargeA: L.dischargeA, exportMaxKw: L.exportMaxKw, importMaxA: po.importMaxA || null, socMinPct: L.socMinPct } };
     p.setProperty('HELM_SAFETY', JSON.stringify(rec));
     // a running record: one row per plan that had anything to say

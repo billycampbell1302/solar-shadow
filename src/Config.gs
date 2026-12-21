@@ -176,8 +176,10 @@ function plannerOverrides_() {
     if (ca > 20 && ca < 400) { o.maxChargeKw = Math.min(o.maxChargeKw, ca * BATTERY_V / 1000); o.batteryChargeA = ca; }
     if (da > 20 && da < 400) { o.maxDischargeKw = Math.min(o.maxDischargeKw, da * BATTERY_V / 1000); o.batteryDischargeA = da; }
   } catch (ecs) { /* the configured rates stand */ }
-  // the grid import limit the installer set for the 80 A supply (Settings): battery charging plus the car plus the house must stay under it
+  // 20 Dec 2026 (Billy): the installer's 60 A limit is the inverter's own (house + battery charging), NOT including the car charger; the whole
+  // supply, car included, is on the 80 A main fuse. importMaxKw = the inverter side, supplyMaxKw = everything.
   var ga = Number(prop_('GRID_IMPORT_A', '')); if (ga >= 20 && ga <= 100) { o.importMaxKw = ga * 0.23; o.importMaxA = ga; }
+  var fa = Number(prop_('SUPPLY_FUSE_A', '80')); if (fa >= 40 && fa <= 100) { o.supplyMaxKw = fa * 0.23; o.supplyMaxA = fa; }
   // 14 Dec 2026 (Billy): under that limit the battery charges at full power and the car gives way (the zappi's grid limit turns it down); CAR_YIELDS = off restores car first
   o.carYields = String(prop_('CAR_YIELDS', 'on')).toLowerCase() !== 'off';
   // 15 Dec 2026 (Billy): keep this much back when selling before the next cheap window (the plan sells as if the house will use it)

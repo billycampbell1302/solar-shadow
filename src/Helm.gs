@@ -10,15 +10,26 @@ var HELM_MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 function helmDay_(ds) { var p = String(ds).split('-'); return Number(p[2]) + ' ' + HELM_MON_[Number(p[1]) - 1]; }
 
 /** Pure: Helm against Solis AI from Daily rows [{date, status, solis_cost_p, ours_cost_p, perfect_cost_p, plain_cost_p}] (pence, grid money only). */
-function helmScore_(rows) {
+function helmScore_(rows, packs, eta) {
+  // 20 Dec 2026 (Billy: same actions must show the same price; is the comparison fair?): the costs stay money paid only, but the verdict also allows
+  // for the battery each one left at midnight. Each scored day starts from the real battery level, so a plan that ends the day lower got that energy
+  // for nothing; it is charged back at that day's cheapest import price over the charging efficiency (the energy it would take to refill).
+  var endOf = {}; (packs || []).forEach(function (pk) {
+    var pa = pk && pk.paths, last = function (a) { var v = null; (a || []).forEach(function (x) { if (typeof x === 'number') v = x; }); return v; };
+    if (!pk || !pk.date || !pa) return;
+    var a = last(pa.actual), o = last(pa.ours), imp = (pk.impP || []).filter(function (x) { return typeof x === 'number'; });
+    if (a !== null && o !== null && imp.length && pk.capKwh) endOf[pk.date] = (a - o) / 100 * pk.capKwh * Math.min.apply(null, imp) / (eta || 0.89);
+  });
   var ok = rows.filter(function (r) { return r.status === 'ok' && isFinite(Number(r.solis_cost_p)) && isFinite(Number(r.ours_cost_p)) && r.ours_cost_p !== '' && r.solis_cost_p !== ''; });
-  var s = 0, o = 0, pf = 0, pl = 0, wins = 0, losses = 0;
+  var s = 0, o = 0, pf = 0, pl = 0, wins = 0, losses = 0, adj = 0, fWins = 0, fLosses = 0;
   ok.forEach(function (r) {
-    var a = Number(r.solis_cost_p), b = Number(r.ours_cost_p); s += a; o += b; pf += Number(r.perfect_cost_p) || 0; pl += Number(r.plain_cost_p) || 0;
+    var a = Number(r.solis_cost_p), b = Number(r.ours_cost_p), e = endOf[r.date] || 0; s += a; o += b; adj += e; pf += Number(r.perfect_cost_p) || 0; pl += Number(r.plain_cost_p) || 0;
     if (b < a - 1) wins++; else if (b > a + 1) losses++;
+    if (b + e < a - 1) fWins++; else if (b + e > a + 1) fLosses++;
   });
   return { n: ok.length, solisP: s, oursP: o, perfectP: pf, plainP: pl, wins: wins, losses: losses, ties: ok.length - wins - losses,
-    saveP: s - o, savePct: Math.abs(s) > 1 ? (s - o) / Math.abs(s) * 100 : null, rows: ok };
+    saveP: s - o, savePct: Math.abs(s) > 1 ? (s - o) / Math.abs(s) * 100 : null, rows: ok,
+    endAdjP: adj, fairOursP: o + adj, fairSaveP: s - o - adj, fairSavePct: Math.abs(s) > 1 ? (s - o - adj) / Math.abs(s) * 100 : null, fairWins: fWins, fairLosses: fLosses };
 }
 
 /** Pure: forecast accuracy from day packs [{date, fullDay, pvKw, pvFcKw, loadKw, loadFcKw}] (kW per half hour). Errors are whole-day, as a share of what happened. */
@@ -46,8 +57,11 @@ function helmGates_(sc, acc, eta, car, G) {
   G = G || HELM_GATE_;
   var g = [], f1 = function (x) { return Math.round(x * 10) / 10; }, gbp = function (p) { return (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); };
   var winShare = sc.n ? sc.wins / sc.n : 0;
-  g.push({ key: 'beats', state: sc.n < G.minDays ? 'wait' : (sc.savePct !== null && sc.savePct >= G.minSavePct && winShare >= G.minWinShare ? 'ok' : 'warn'), head: 'Beats Solis AI',
-    text: sc.n ? 'Over ' + sc.n + ' scored days Helm would have cost ' + gbp(sc.oursP) + ' against Solis AI\'s ' + gbp(sc.solisP) + ' (' + (sc.saveP >= 0 ? gbp(sc.saveP) + ' less' : gbp(-sc.saveP) + ' more') + (sc.savePct !== null ? ', ' + f1(Math.abs(sc.savePct)) + '% ' + (sc.saveP >= 0 ? 'cheaper' : 'dearer') : '') + '), cheaper on ' + sc.wins + ' days and dearer on ' + sc.losses + '. Needs ' + G.minDays + ' days, at least ' + G.minSavePct + '% cheaper overall and cheaper on ' + Math.round(G.minWinShare * 100) + '% of days.' : 'No scored days yet.' });
+  var fWin = sc.n ? (sc.fairWins !== undefined ? sc.fairWins : sc.wins) / sc.n : 0, fPct = sc.fairSavePct !== undefined ? sc.fairSavePct : sc.savePct, fSave = sc.fairSaveP !== undefined ? sc.fairSaveP : sc.saveP;
+  g.push({ key: 'beats', state: sc.n < G.minDays ? 'wait' : (fPct !== null && fPct >= G.minSavePct && fWin >= G.minWinShare ? 'ok' : 'warn'), head: 'Beats Solis AI',
+    text: sc.n ? 'Over ' + sc.n + ' scored days, money paid: Helm ' + gbp(sc.oursP) + ' against Solis AI\'s ' + gbp(sc.solisP) + '. Allowing for the battery each left at midnight (refilled at the night rate'
+      + (sc.endAdjP ? ', ' + (sc.endAdjP >= 0 ? '+' : '-') + gbp(Math.abs(sc.endAdjP)).replace('-', '') + ' for Helm' : '') + '): Helm ' + (fSave >= 0 ? gbp(fSave) + ' cheaper' : gbp(-fSave) + ' dearer') + (fPct !== null ? ' (' + f1(Math.abs(fPct)) + '%)' : '')
+      + ', cheaper on ' + (sc.fairWins !== undefined ? sc.fairWins : sc.wins) + ' days and dearer on ' + (sc.fairLosses !== undefined ? sc.fairLosses : sc.losses) + '. Needs ' + G.minDays + ' days, at least ' + G.minSavePct + '% cheaper overall and cheaper on ' + Math.round(G.minWinShare * 100) + '% of days.' : 'No scored days yet.' });
   g.push({ key: 'solar', state: acc.pvN < 7 ? 'wait' : acc.pvMedErr <= G.solarErrPct ? 'ok' : 'warn', head: 'Solar forecast accurate enough',
     text: acc.pvN ? 'Typical day is ' + Math.round(acc.pvMedErr) + '% out (middle of ' + acc.pvN + ' days, days under 1 kWh left out). Needs ' + G.solarErrPct + '% or better over at least 7 days.' : 'Not enough finished days with a forecast yet.' });
   g.push({ key: 'load', state: acc.ldN < 7 ? 'wait' : acc.ldMedErr <= G.loadErrPct ? 'ok' : 'warn', head: 'House use forecast accurate enough',
@@ -86,7 +100,7 @@ function getHelm(key) {
   if (dl >= 2) dp.getRange(Math.max(2, dl - 40), 1, Math.min(41, dl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), p = parseJson_(r[2], null); if (p && ds >= localDate_(now - 28 * 86400e3)) { p.date = ds; ps[ds] = p; } });
   Object.keys(ps).sort().forEach(function (k) { packs.push(ps[k]); });
   var lf0 = null; try { lf0 = lossFit_(); } catch (el) { lf0 = null; }
-  var sc = helmScore_(rows), acc = helmAccuracy_(packs), eta = lf0, car = helmCar_(props, now);
+  var sc = helmScore_(rows, packs, (function () { try { return plannerParams_(plannerOverrides_()).etaCharge; } catch (e) { return null; } })()), acc = helmAccuracy_(packs), eta = lf0, car = helmCar_(props, now);
   var sv = null; try { sv = helmSafetyView_(now); } catch (esv) { sv = null; }
   if (sv) {
     var dk = Object.keys(sv.days), nRef = dk.reduce(function (t, d) { return t + sv.days[d].refused; }, 0), nWd = dk.reduce(function (t, d) { return t + sv.days[d].watchdog; }, 0), fresh = sv.latest && now - sv.latest.at < 90 * 60e3;
@@ -118,7 +132,7 @@ function getHelm(key) {
   try { var bc = plannerOverrides_().batteryCal; if (!(plannerOverrides_().batteryModel)) cal.push({ state: bc && bc.etaD ? 'ok' : 'wait', head: 'Battery matched to its gauge', text: bc && bc.etaD ? 'From ' + bc.n + ' days of the real battery gauge: ' + (Math.round(bc.kwhPerPctD * 1000) / 1000) + ' kWh to the house per 1% when draining, ' + (Math.round(bc.kwhPerPctC * 1000) / 1000) + ' kWh in per 1% when charging (' + Math.round(bc.etaD * 100) + '% and ' + Math.round(bc.etaC * 100) + '% at ' + plannerOverrides_().capKwh + ' kWh), floor ' + (bc.floorPct || 11) + '%. Each scored day also uses its own fit.' : 'Learning from the battery gauge: needs 5 scored days' + (bc && bc.floorPct ? ' (floor ' + bc.floorPct + '% already learned)' : '') + '.' }); } catch (ebc) { /* optional */ }
   try { var lf = lossFit_(); cal.push({ state: lf ? 'ok' : 'wait', head: 'Battery and inverter losses', text: lf ? 'Each way ' + Math.round(lf.eta * 100) + '%, usable ' + (Math.round(lf.capKwh * 10) / 10) + ' kWh, standby ' + Math.round(lf.standbyKw * 1000) + ' W, from ' + lf.days + ' days.' : 'Needs 5 clean days.' }); } catch (e4) { /* optional */ }
   try { var po = plannerOverrides_(); cal.push({ state: po.batteryChargeA ? 'ok' : 'wait', head: 'Battery charge and discharge limits', text: po.batteryChargeA ? 'The highest Solis AI has set: charge ' + Math.round(po.batteryChargeA) + ' A (about ' + (Math.round(po.maxChargeKw * 10) / 10) + ' kW), discharge ' + Math.round(po.batteryDischargeA || 0) + ' A (about ' + (Math.round(po.maxDischargeKw * 10) / 10) + ' kW), battery-side amps at ' + BATTERY_V + ' V. Solis AI turns these down and up all day, so Helm uses the highest it has set: the battery\'s real limit.' : 'Not read from the inverter yet; using ' + po.maxChargeKw + ' kW.' });
-    cal.push({ state: po.importMaxA ? 'ok' : 'warn', head: 'Grid import limit', text: po.importMaxA ? po.importMaxA + ' A (about ' + (Math.round(po.importMaxKw * 10) / 10) + ' kW): battery charging plus the car plus the house are kept under it.' : 'Not set. Enter the limit the installer sets for the 80 A supply in Settings (Plan assumptions, "Grid import limit").' }); } catch (epo) { /* optional */ }
+    cal.push({ state: po.importMaxA ? 'ok' : 'warn', head: 'Grid import limit', text: po.importMaxA ? 'The inverter: ' + po.importMaxA + ' A (about ' + (Math.round(po.importMaxKw * 10) / 10) + ' kW) for the house plus battery charging. The main fuse: ' + (po.supplyMaxA || 80) + ' A (about ' + (Math.round((po.supplyMaxKw || 18.4) * 10) / 10) + ' kW) for everything, the car included.' : 'Not set. Enter the inverter\'s import limit in Settings (Plan assumptions, "Grid import limit").' }); } catch (epo) { /* optional */ }
   try { var es = shEstScale_(); cal.push({ state: es.n >= 2 ? 'ok' : 'wait', head: 'Summerhouse heater estimate', text: es.n ? 'Night x' + (Math.round(es.night * 100) / 100) + ', day x' + (Math.round(es.day * 100) / 100) + ' from ' + es.n + ' measured days.' : 'Learning from 1 December.' }); } catch (e5) { /* optional */ }
   var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
   try { var lbv = parseJson_(props.getProperty('LOAD_BIAS'), null); if (lbv) cal.push({ state: lbv.days >= 2 ? 'ok' : 'wait', head: 'Evening house-use correction', text: 'x' + lbv.r + (lbv.days ? ' (last ' + lbv.days + ' evenings: ' + lbv.actual + ' kWh used, ' + lbv.forecast + ' kWh forecast)' : '') + '. Updated each morning, damped so it settles.' }); } catch (elbv) { /* optional */ }
@@ -257,9 +271,9 @@ function helmCommands_(rows, capKwh, L) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
     // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
     // by the safety check, 31 times 4-9 Dec: one slot spanning car and no-car hours took the full rate from the plan's busiest half hour)
-    if (w.kind === 'charge' && L && L.importMaxKw && L.carKwAt && !L.carYields) {   // with carYields the zappi makes room, so only the house counts
-      var car = 0; for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
-      var room = L.importMaxKw - (L.houseKw || 0) - car;
+    if (w.kind === 'charge' && L && (L.importMaxKw || L.supplyMaxKw)) {   // 20 Dec 2026: the inverter's limit counts the house only; the car counts only against the main fuse (and not at all with carYields)
+      var car = 0; if (L.carKwAt && !L.carYields) for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
+      var room = Math.min(L.importMaxKw ? L.importMaxKw - (L.houseKw || 0) : 1e9, L.supplyMaxKw ? L.supplyMaxKw - (L.houseKw || 0) - car : 1e9);
       if (w.kw > room + 0.05) { w.kw = Math.max(0.5, Math.floor(room * 10) / 10); w.amps = Math.round(w.kw * 1000 / V); w.capped = true; }
     }
   });

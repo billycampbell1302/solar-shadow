@@ -27,7 +27,8 @@ var PLANNER_DEFAULTS = {
   maxChargeKw: 5,          // CONFIRM against the inverter and battery settings
   maxDischargeKw: 5,
   exportLimitKw: 6,        // G99 limit
-  importMaxKw: 0,          // grid import limit (kW), 0 = none: battery charging plus the car plus the house stay under it
+  importMaxKw: 0,          // the inverter's import limit (kW), 0 = none: the house plus battery charging stay under it (the car is not on the inverter)
+  supplyMaxKw: 0,          // the main fuse (kW), 0 = none: the house, battery charging and the car together stay under it
   exportEnabled: false,    // false until Octopus approves Agile Outgoing
   brownExportOk: false,    // false: never export more than the solar surplus
   wearPencePerKwh: 3,      // battery wear cost per kWh discharged (estimate)
@@ -139,7 +140,7 @@ function plan(slots, soc0, over, constraint) {
       var b = powerFor_(dE, p);
       var g = gridFor_(s, b, p);
       q = d + downSteps;
-      moveOk[q] = (p.importMaxKw && b > 0 && g + (!p.carYields && s.car > 0 ? s.car : 0) > p.importMaxKw + 1e-9) ? 0 : 1;   // charging would take the supply over its limit (with carYields the car makes room)
+      moveOk[q] = (b > 0 && ((p.importMaxKw && g > p.importMaxKw + 1e-9) || (p.supplyMaxKw && !p.carYields && s.car > 0 && g + s.car > p.supplyMaxKw + 1e-9))) ? 0 : 1;   // charging would take the inverter over its limit, or the supply over the main fuse with the car (with carYields the car makes room)
       moveCost[q] = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0);
     }
     var next = (k + 1) * W;
@@ -314,7 +315,8 @@ function applySlot(soc, bWanted, slot, p) {
   var maxOut = Math.min(p.maxDischargeKw, Math.max(0, soc - p.reserveKwh) * p.etaDischarge / p.dt);
   if (b > maxIn) b = maxIn;
   if (b < -maxOut) b = -maxOut;
-  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv) - (!p.carYields && slot.car > 0 ? slot.car : 0)));   // the supply limit (with carYields the car makes room)
+  if (p.importMaxKw && b > 0) b = Math.min(b, Math.max(0, p.importMaxKw - (slot.load - slot.pv)));   // the inverter's own limit (house + battery)
+  if (p.supplyMaxKw && b > 0 && !p.carYields && slot.car > 0) b = Math.min(b, Math.max(0, p.supplyMaxKw - (slot.load - slot.pv) - slot.car));   // the main fuse, with the car (with carYields the car makes room)
   var g = gridFor_(slot, b, p);
   var dE = b >= 0 ? b * p.etaCharge * p.dt : b * p.dt / p.etaDischarge;
   return { soc: soc + dE, b: b, g: g, costP: slotCostP_(slot, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) };
@@ -378,10 +380,10 @@ function replayMPC(actual, soc0, over, forecastAt) {
     }
     prevKind = kind;
     var slotA = actual[k], carKw = null, carExtra = 0;
-    if (pp.carYields && pp.importMaxKw && ((actual[k].car || 0) > 0 || carDue.kwh > 1e-6)) {
-      // the battery charges first; the zappi turns the car down to what is left under the limit, and catches up later (at that later slot's price)
+    if (pp.carYields && (pp.supplyMaxKw || pp.importMaxKw) && ((actual[k].car || 0) > 0 || carDue.kwh > 1e-6)) {
+      // the battery charges first; the zappi turns the car down to what is left under the main fuse, and catches up later (at that later slot's price)
       var r0 = applySlot(soc, b, Object.assign({}, actual[k], { car: 0 }), pp), want = actual[k].car > 0 ? actual[k].car : 0;
-      var room = Math.max(0, pp.importMaxKw - r0.g), got = Math.min(want + carDue.kwh / pp.dt, Math.max(want, pp.carMaxKw || 7.4), room);
+      var room = Math.max(0, (pp.supplyMaxKw || pp.importMaxKw) - r0.g), got = Math.min(want + carDue.kwh / pp.dt, Math.max(want, pp.carMaxKw || 7.4), room);
       if (got < want) { carDue.kwh += (want - got) * pp.dt; carDue.p += (want - got) * pp.dt * actual[k].imp; }
       else if (got > want) { var back = (got - want) * pp.dt, avgP = carDue.kwh > 0 ? carDue.p / carDue.kwh : 0; carExtra = back * (actual[k].imp - avgP); carDue.p -= back * avgP; carDue.kwh -= back; if (carDue.kwh < 1e-6) { carDue.kwh = 0; carDue.p = 0; } }
       carKw = got; slotA = Object.assign({}, actual[k], { car: got });

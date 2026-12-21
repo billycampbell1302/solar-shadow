@@ -629,6 +629,13 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
         assert.ok(Hm.sections.some(x => /against Solis AI/.test(x.title)) && Hm.sections.some(x => /Forecasts/.test(x.title)) && Hm.sections.some(x => /calibrated/.test(x.title)), 'sections');
         const sc2 = run("helmScore_([{status:'ok',solis_cost_p:200,ours_cost_p:150,perfect_cost_p:100,plain_cost_p:220},{status:'ok',solis_cost_p:100,ours_cost_p:120,perfect_cost_p:80,plain_cost_p:130},{status:'partial',solis_cost_p:1,ours_cost_p:999}])");
         assert.strictEqual(sc2.n, 2); assert.strictEqual(sc2.wins, 1); assert.strictEqual(sc2.losses, 1); assert.ok(Math.abs(sc2.savePct - 10) < 1e-9);
+        { // 20 Dec 2026: the verdict allows for the battery each left at midnight; the money figures are untouched
+          const pk = (d, a, o) => ({ date: d, capKwh: 16, impP: [9.4, 34.7], paths: { actual: [50, a], ours: [50, o] } });
+          const sc3 = JSON.parse(JSON.stringify(run("helmScore_([{date:'a',status:'ok',solis_cost_p:200,ours_cost_p:190},{date:'b',status:'ok',solis_cost_p:100,ours_cost_p:100}], " + JSON.stringify([pk('a', 20, 10), pk('b', 12, 12)]) + ", 1)")));
+          assert.strictEqual(sc3.oursP, 290, 'money unchanged'); assert.ok(Math.abs(sc3.endAdjP - 0.1 * 16 * 9.4) < 1e-9, 'Helm left 1.6 kWh less: refilled at 9.4p');
+          assert.strictEqual(sc3.fairWins, 0); assert.ok(Math.abs(sc3.fairSaveP - (10 - 15.04)) < 1e-9, 'a 10p money win that left the battery 10% lower is really a loss');
+          assert.strictEqual(sc3.fairLosses, 1);
+        }
         const mk = (pv, fc) => { const a = [], f = []; for (let i = 0; i < 48; i++) { a.push(pv / 24); f.push(fc / 24); } return { fullDay: true, date: 'd', pvKw: a, pvFcKw: f, loadKw: a.map(() => 0.5), loadFcKw: a.map(() => 0.55) }; };
         const ac = run('helmAccuracy_(' + JSON.stringify([mk(10, 8), mk(4, 6), mk(0.5, 2)]) + ')');
         assert.strictEqual(ac.pvN, 2, 'days under 1 kWh of sun are left out'); assert.ok(Math.abs(ac.pvMedErr - 35) < 1e-6); assert.ok(Math.abs(ac.ldMedErr - 10) < 1e-6);
@@ -643,7 +650,11 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
           assert.ok(/over the inverter's charge limit/.test(w) && /overlaps/.test(w) && /outside 11/.test(w) && /export limit/.test(w), w);
           assert.ok(bad.filter(x => x.level === 'refuse').length >= 3);
           const withCar = JSON.parse(JSON.stringify(run('helmCheckCommands_(' + JSON.stringify([{ kind: 'charge', from: T, to: T + H, kw: 7.3, amps: 143, socToPct: 60 }]) + ', Object.assign(' + JSON.stringify(L) + ', { carKwAt: function () { return 7.4; } }))')));
-          assert.ok(withCar.length === 1 && /import limit/.test(withCar[0].what), 'battery + car over 65 A is refused');
+          assert.deepStrictEqual(withCar, [], 'the car is not on the inverter\'s limit (20 Dec 2026)');
+          const fuse = JSON.parse(JSON.stringify(run('helmCheckCommands_(' + JSON.stringify([{ kind: 'charge', from: T, to: T + H, kw: 7.3, amps: 143, socToPct: 60 }]) + ', Object.assign(' + JSON.stringify(L) + ', { supplyMaxKw: 14, carKwAt: function () { return 7.4; } }))')));
+          assert.ok(fuse.length === 1 && /main fuse/.test(fuse[0].what), 'battery + house + car over the main fuse is refused');
+          const inv = JSON.parse(JSON.stringify(run('helmCheckCommands_(' + JSON.stringify([{ kind: 'charge', from: T, to: T + H, kw: 7.3, amps: 143, socToPct: 60 }]) + ', Object.assign(' + JSON.stringify(L) + ', { importMaxKw: 7 }))')));
+          assert.ok(inv.length === 1 && /inverter's 30 A import limit/.test(inv[0].what), 'battery + house over the inverter\'s own limit is refused: ' + JSON.stringify(inv));
           const many = []; for (let i = 0; i < 7; i++) many.push({ kind: 'charge', from: T + i * H, to: T + i * H + 1800e3, kw: 3, amps: 59, socToPct: 50 });
           assert.ok(JSON.parse(JSON.stringify(run('helmCheckCommands_(' + JSON.stringify(many) + ', ' + JSON.stringify(L) + ')'))).some(x => /takes 6/.test(x.what)), 'seven charge slots refused');
           { // 15 Dec 2026: the evening selling check and the heater against the battery
@@ -668,17 +679,19 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
           assert.strictEqual(wd(Object.assign({}, base, { readingAgeMin: 45 }))[0].level, 'handback', 'readings stopped');
           assert.strictEqual(wd(Object.assign({}, base, { fails: 3 }))[0].level, 'handback');
           assert.strictEqual(wd(Object.assign({}, base, { socPct: 7 }))[0].level, 'handback', 'below the reserve');
-          assert.strictEqual(wd(Object.assign({}, base, { importKw: 16, importOverMin: 5 }))[0].level, 'watch', 'briefly over the import limit');
-          assert.strictEqual(wd(Object.assign({}, base, { importKw: 16, importOverMin: 20 }))[0].level, 'handback');
+          assert.strictEqual(wd(Object.assign({}, base, { invImportKw: 16, importOverMin: 5 }))[0].level, 'watch', 'briefly over the inverter\'s limit');
+          assert.strictEqual(wd(Object.assign({}, base, { invImportKw: 16, importOverMin: 20 }))[0].level, 'handback');
+          assert.deepStrictEqual(wd(Object.assign({}, base, { importKw: 16, invImportKw: 8, supplyMaxKw: 18.4 })), [], 'car + battery at 16 kW: under the main fuse, inverter under its limit');
+          assert.ok(/main fuse/.test(wd(Object.assign({}, base, { importKw: 19, invImportKw: 8, supplyMaxKw: 18.4 }))[0].what), 'over the main fuse');
           // audit: the planner itself never breaks a limit, over many random days
           const audit = JSON.parse(run("JSON.stringify((function(){ var seed=7, rnd=function(){ seed=(seed*1103515245+12345)%2147483648; return seed/2147483648; }, bad=[];\n" +
-            "for (var d=0; d<40; d++) { var o={capKwh:14.4,reserveFrac:0.11,maxChargeKw:7.0,maxDischargeKw:7.3,exportLimitKw:6,exportEnabled:true,brownExportOk:true,importMaxKw:65*0.23,wearPencePerKwh:1,terminalPencePerKwh:8,levels:96}, p=plannerParams_(o), s=[];\n" +
+            "for (var d=0; d<40; d++) { var o={capKwh:14.4,reserveFrac:0.11,maxChargeKw:7.0,maxDischargeKw:7.3,exportLimitKw:6,exportEnabled:true,brownExportOk:true,importMaxKw:65*0.23,supplyMaxKw:18.4,wearPencePerKwh:1,terminalPencePerKwh:8,levels:96}, p=plannerParams_(o), s=[];\n" +
             "  for (var k=0;k<48;k++) s.push({t:k, load:0.2+rnd()*3, pv:(k>14&&k<32)?rnd()*5:0, imp:(k>=1&&k<11)?9.4:34.7, exp:5+rnd()*25, car:(k>=1&&k<7&&rnd()<0.6)?7.4:0});\n" +
             "  var soc0=p.reserveKwh+rnd()*(14.4-p.reserveKwh), r=plan(s,soc0,o);\n" +
             "  r.slots.forEach(function(x,k){ var dE = k ? x.soc - r.slots[k-1].soc : x.soc - soc0;\n" +
             "    if (x.soc < p.reserveKwh - 1e-6) bad.push('reserve '+d+'/'+k); if (x.soc > 14.4 + 1e-6) bad.push('full '+d+'/'+k);\n" +
             "    if (x.b > o.maxChargeKw + 1e-6) bad.push('charge '+d+'/'+k); if (x.b < -o.maxDischargeKw - 1e-6) bad.push('discharge '+d+'/'+k);\n" +
-            "    if (-x.g > o.exportLimitKw + 1e-6) bad.push('export '+d+'/'+k); if (x.b > 0 && x.g + s[k].car > o.importMaxKw + 1e-6) bad.push('import '+d+'/'+k); }); }\n" +
+            "    if (-x.g > o.exportLimitKw + 1e-6) bad.push('export '+d+'/'+k); if (x.b > 0 && x.g > o.importMaxKw + 1e-6) bad.push('inverter import '+d+'/'+k); if (x.b > 0 && x.g + s[k].car > o.supplyMaxKw + 1e-6) bad.push('main fuse '+d+'/'+k); }); }\n" +
             "return bad; })())"));
           assert.deepStrictEqual(audit, [], 'planner broke a limit: ' + audit.slice(0, 5).join(', '));
           console.log('ok  Helm safety: commands refused when over any limit, hand-back conditions, planner audited over 40 random days');
@@ -1346,10 +1359,13 @@ if (process.env.PERF) (function () {
   { // a charge slot during the car's charge fits under the import limit instead of being refused
     const T0 = Date.UTC(2026, 11, 10, 0, 30), rows = [0, 1, 2, 3].map(i => ({ t: T0 + i * 1800e3, a: 'GRID_CHARGE', b: 7.5, soc: 3 + i * 3, load: 0.4, pv: 0, imp: 9.4, exp: 15 }));
     ctx.__carAt = t => (t >= T0 + 1800e3 ? 7.2 : 0);
-    const c = run('helmCommands_(' + JSON.stringify(rows) + ', 14.4, { importMaxKw: 13.8, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, nowMs: ' + T0 + ' })');
+    // 20 Dec 2026 (Billy): the 60 A is the inverter's (house + battery); the car counts against the 80 A main fuse. At 60 A / 80 A the full 7.5 kW fits
+    const c0 = run('helmCommands_(' + JSON.stringify(rows) + ', 14.4, { importMaxKw: 13.8, supplyMaxKw: 18.4, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, nowMs: ' + T0 + ' })');
+    assert.ok(!c0.send[0].capped && c0.send[0].kw === 7.5, 'full rate with the car at 60 A / 80 A: ' + JSON.stringify(c0.send[0]));
+    const c = run('helmCommands_(' + JSON.stringify(rows) + ', 14.4, { importMaxKw: 13.8, supplyMaxKw: 13.8, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, nowMs: ' + T0 + ' })');
     const w = c.send[0], tot = w.kw + 0.4 + 7.2;
-    assert.ok(w.capped && tot <= 13.8 + 1e-9, 'battery + house + car under 60 A: ' + JSON.stringify(w));
-    const iss = run('helmCheckCommands_(' + JSON.stringify(c.send) + ', { importMaxKw: 13.8, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, socMinPct: 11, socMaxPct: 100 })');
+    assert.ok(w.capped && tot <= 13.8 + 1e-9, 'battery + house + car under a 60 A main fuse: ' + JSON.stringify(w));
+    const iss = run('helmCheckCommands_(' + JSON.stringify(c.send) + ', { importMaxKw: 13.8, supplyMaxKw: 13.8, houseKw: 0.4, carKwAt: __carAt, exportMaxKw: 6, maxWindowsEach: 6, socMinPct: 11, socMaxPct: 100 })');
     assert.strictEqual(iss.filter(x => x.level === 'refuse').length, 0, 'nothing refused: ' + JSON.stringify(iss));
   }
   console.log('ok  Helm: holds by day when the evening export pays; the battery\'s real current limit');
@@ -1475,8 +1491,8 @@ if (process.env.PERF) (function () {
           assert.ok(rw.b.discharge <= 1 && rw.b.charge <= 1 && rw.b.refused > 0, 'limited to one of each: the rest refused (' + JSON.stringify(rw.b) + ')');
           assert.ok(rw.cb >= rw.ca - 1e-6, 'fewer windows never makes it cheaper');
           console.log('ok  Helm scored only on plans that fit the inverter\'s timed windows');
-          // the supply limit: battery charging plus the car plus the house stay under it
-          const lm = JSON.parse(run("JSON.stringify((function(){ var o={capKwh:14.4,maxChargeKw:7.5,maxDischargeKw:7.5,importMaxKw:65*0.23,wearPencePerKwh:1,terminalPencePerKwh:9}; var s=[]; for (var i=0;i<10;i++) s.push({t:i,load:0.5,pv:0,imp:i<6?9.4:34.7,exp:0,car:i<4?7.4:0}); var r=plan(s,2,o); var a=applySlot(2,7.5,{load:0.5,pv:0,car:7.4},plannerParams_(o)); return {mx:Math.max.apply(null,r.slots.map(function(x,i){return x.g+(s[i].car||0);})), ab:a.b}; })())"));
+          // the supply limit (20 Dec 2026: the main fuse, supplyMaxKw): battery charging plus the car plus the house stay under it
+          const lm = JSON.parse(run("JSON.stringify((function(){ var o={capKwh:14.4,maxChargeKw:7.5,maxDischargeKw:7.5,importMaxKw:60*0.23,supplyMaxKw:65*0.23,wearPencePerKwh:1,terminalPencePerKwh:9}; var s=[]; for (var i=0;i<10;i++) s.push({t:i,load:0.5,pv:0,imp:i<6?9.4:34.7,exp:0,car:i<4?7.4:0}); var r=plan(s,2,o); var a=applySlot(2,7.5,{load:0.5,pv:0,car:7.4},plannerParams_(o)); return {mx:Math.max.apply(null,r.slots.map(function(x,i){return x.g+(s[i].car||0);})), ab:a.b}; })())"));
           assert.ok(lm.mx <= 65 * 0.23 + 1e-6, 'never over 65 A: ' + lm.mx); assert.ok(Math.abs(lm.ab - (65 * 0.23 - 0.5 - 7.4)) < 1e-9, 'with the car on, the battery charges at what is left');
         }
         ctx.ghWriteJson_ = keepW; ctx.ghConfigured_ = keepC; delete store.PLUG_CONTROL; delete store.PLUG_AUTO; delete store.PLUG_ASK_AT; delete store.PLUG_LAST_CTL;

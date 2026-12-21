@@ -6,6 +6,7 @@ const ctx = { console, Math, JSON, Object, Number, String, Array, Date, isFinite
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, 'Planner.gs'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, 'Helm.gs'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(dir, 'Safety.gs'), 'utf8'), ctx);
 let n = 0;
 const ok = (c, msg) => { assert.ok(c, msg); n++; };
 
@@ -20,7 +21,7 @@ function slow(slots, soc0, over) {
     let best = 1e18;
     for (let j = Math.max(p.minLevel, i - dn); j <= Math.min(N, i + up); j++) {
       const dE = (j - i) * p.step, b = ctx.powerFor_(dE, p), g = ctx.gridFor_(slots[k], b, p);
-      if (p.importMaxKw && b > 0 && g + (!p.carYields && slots[k].car > 0 ? slots[k].car : 0) > p.importMaxKw + 1e-9) continue;
+      if (b > 0 && ((p.importMaxKw && g > p.importMaxKw + 1e-9) || (p.supplyMaxKw && !p.carYields && slots[k].car > 0 && g + slots[k].car > p.supplyMaxKw + 1e-9))) continue;   // 20 Dec 2026: inverter 60 A (house + battery), main fuse 80 A with the car
       const c = ctx.slotCostP_(slots[k], g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0) + V[(k + 1) * W + j];
       if (c < best) best = c;
     }
@@ -31,7 +32,7 @@ function slow(slots, soc0, over) {
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let t = 0; t < 12; t++) {
   const h = []; for (let k = 0; k < 48; k++) { const hr = k / 2; h.push({ t: k, imp: hr >= 0.5 && hr < 5.5 ? 9.4 : 34.71, exp: 5 + rnd() * 40, pv: hr > 8 && hr < 16 ? rnd() * 5 : 0, load: 0.3 + rnd() * 2, car: t % 2 && hr >= 1 && hr < 4 ? 7 : 0 }); }
-  const over = { capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, exportEnabled: true, brownExportOk: true, chargeSoonerPence: 0.01, importMaxKw: 13.8, carYields: t % 3 === 0 };
+  const over = { capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, exportEnabled: true, brownExportOk: true, chargeSoonerPence: 0.01, importMaxKw: 13.8, supplyMaxKw: t % 4 === 1 ? 14 : 18.4, carYields: t % 3 === 0 };
   const s0 = 3 + t; ok(Math.abs(ctx.plan(h, s0, over).value - slow(h, s0, over)) < 1e-9, 'fast plan() matches the plain search, case ' + t);
 }
 
@@ -58,4 +59,24 @@ ok(/slot = Math\.floor\(hourOf_\(t\) \* 2\) % 48/.test(fs.readFileSync(path.join
 vm.runInContext(fs.readFileSync(path.join(dir, 'SolarModel.gs'), 'utf8').replace(/^var [A-Z_]+ = .*$/mg, ''), ctx);
 ok(ctx.smEngineMaxAgeMs_(Date.UTC(2026, 11, 16, 1, 30)) === 6 * 3600e3 && ctx.smEngineMaxAgeMs_(Date.UTC(2026, 11, 16, 12, 0)) === 3 * 3600e3, 'engine feed age limit');
 
+// 20 Dec 2026: Helm only rewrites the inverter when the new slots are worth it, and the hand-back rules use the gateway's readings
+{
+  const p = ctx.plannerParams_({ capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, exportEnabled: true, brownExportOk: true });
+  const T0 = Date.UTC(2026, 11, 21, 0, 0), S = 1800e3, rows = [];
+  for (let k = 0; k < 48; k++) { const hr = k / 2; rows.push({ t: T0 + k * S, load: 0.5, pv: 0, imp: hr >= 0.5 && hr < 5.5 ? 9.4 : 34.7, exp: hr >= 16 && hr < 19 ? 30 : 12 }); }
+  const night = [{ kind: 'charge', from: T0 + 1 * S, to: T0 + 11 * S, kw: 7.5 }];
+  ok(Math.abs(ctx.helmChangeWorthP_(night, night, rows, 3, p)) < 1e-9, 'the same slots are worth nothing');
+  const shifted = [{ kind: 'charge', from: T0 + 1 * S, to: T0 + 10 * S, kw: 7.5 }];   // ends half an hour earlier: the battery is already full by then
+  ok(Math.abs(ctx.helmChangeWorthP_(night, shifted, rows, 3, p)) < 5, 'a small change is worth under 5p: ' + ctx.helmChangeWorthP_(night, shifted, rows, 3, p));
+  ok(ctx.helmChangeWorthP_([], night, rows, 3, p) > 100, 'adding the night charge is worth a lot: ' + ctx.helmChangeWorthP_([], night, rows, 3, p));
+  const props = {}, P = { getProperty: k => props[k] === undefined ? null : props[k] };
+  ctx.parseJson_ = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }; ctx.msOf_ = t => new Date(t).getTime();
+  const now = T0 + 20 * 60e3;
+  props.LAST_READING = JSON.stringify({ time: new Date(now - 40 * 60e3).toISOString(), m: {} }); props.FAILS = '3';
+  let lv = ctx.helmLiveState_(P, now); ok(lv.age > 39 && lv.fails === 3, 'without the gateway: SolisCloud decides');
+  props.LOCAL_READING = JSON.stringify({ time: new Date(now - 30e3).toISOString(), m: {} });
+  lv = ctx.helmLiveState_(P, now); ok(lv.age < 1 && lv.fails === 0, 'with the gateway fresh: no hand-back for a SolisCloud outage');
+  props.LOCAL_READING = JSON.stringify({ time: new Date(now - 20 * 60e3).toISOString(), m: {} });
+  lv = ctx.helmLiveState_(P, now); ok(lv.age > 19 && lv.fails === 3, 'gateway quiet too: the counts stand');
+}
 console.log('audit.test.js: ' + n + ' checks passed');
