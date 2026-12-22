@@ -1,1 +1,1 @@
-{"t":1797896302897,"at":"2026-12-21T23:38:22.897Z","build":"538","fails":0,"lastReading":"2026-12-21T23:38:16.035Z","readingAgeMin":1,"alertEmailSet":true,"heater":{"block":"Frost protection","want":12,"state":"holding"},"gatewayAgeMin":0,"loggerDownNowMin":0,"from":"server"}
+{"t":1797972237370,"at":"2026-12-22T20:43:57.370Z","build":"538","fails":0,"lastReading":"2026-12-22T20:43:50.019Z","readingAgeMin":1,"alertEmailSet":true,"heater":{"block":"Frost protection","want":12,"state":"holding"},"gatewayAgeMin":0,"loggerDownNowMin":0,"from":"server"}
