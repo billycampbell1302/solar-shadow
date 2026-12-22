@@ -1,88 +1,53 @@
 {
- "at": "2026-12-21T23:56:47.006Z",
+ "at": "2026-12-22T20:45:44.177Z",
  "mode": "live",
- "build": "9aef917 ",
+ "build": "c44de5c ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 542,
+ "uptimeMin": 1790,
  "load": [
   0.1,
-  0.08,
-  0.08
+  0.13,
+  0.11
  ],
- "memFreeMb": 11072,
+ "memFreeMb": 11037,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
- "dbMb": 27,
+ "dbMb": 29,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-21T23:58:19.621Z",
-   "last": "2026-12-21T23:48:19.621Z",
-   "ms": 7212,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-21T23:58:47.364Z",
-   "last": "2026-12-21T23:53:47.364Z",
-   "ms": 15,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-21T23:59:37.642Z",
-   "last": "2026-12-21T23:54:37.642Z",
-   "ms": 1349,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-22T00:03:13.456Z",
-   "last": "2026-12-21T23:03:13.456Z",
-   "ms": 324,
+   "next": "2026-12-22T20:46:16.102Z",
+   "last": "2026-12-22T20:41:16.102Z",
+   "ms": 1123,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-22T00:16:33.759Z",
-   "last": "2026-12-21T23:46:33.759Z",
-   "ms": 622,
+   "next": "2026-12-22T20:48:24.138Z",
+   "last": "2026-12-22T20:18:24.138Z",
+   "ms": 16099,
    "err": null
   },
   {
-   "fn": "closeDay",
-   "next": "2026-12-22T00:20:00.000Z",
-   "last": "2026-12-21T00:20:01.297Z",
-   "ms": 18800,
+   "fn": "notifyTick",
+   "next": "2026-12-22T20:50:23.908Z",
+   "last": "2026-12-22T20:45:23.908Z",
+   "ms": 18,
    "err": null
   },
   {
-   "fn": "solcastFetch",
-   "next": "2026-12-22T06:05:00.000Z",
-   "last": "2026-12-21T06:05:04.700Z",
-   "ms": 2109,
+   "fn": "tick",
+   "next": "2026-12-22T20:53:49.674Z",
+   "last": "2026-12-22T20:43:49.674Z",
+   "ms": 9151,
    "err": null
   },
   {
-   "fn": "dailyChecks",
-   "next": "2026-12-22T06:40:00.000Z",
-   "last": "2026-12-21T06:40:00.992Z",
-   "ms": 7091,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-22T10:05:00.000Z",
-   "last": "2026-12-21T10:05:03.823Z",
-   "ms": 2360,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-22T15:05:00.000Z",
-   "last": "2026-12-21T15:05:00.735Z",
-   "ms": 2437,
+   "fn": "tariffPeriodic",
+   "next": "2026-12-22T21:04:12.771Z",
+   "last": "2026-12-22T20:04:12.771Z",
+   "ms": 1957,
    "err": null
   },
   {
@@ -90,6 +55,41 @@
    "next": "2026-12-22T21:05:00.000Z",
    "last": "2026-12-21T21:05:00.104Z",
    "ms": 2831,
+   "err": null
+  },
+  {
+   "fn": "closeDay",
+   "next": "2026-12-23T00:20:00.000Z",
+   "last": "2026-12-22T00:20:00.795Z",
+   "ms": 36931,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-23T06:05:00.000Z",
+   "last": "2026-12-22T06:05:00.668Z",
+   "ms": 2667,
+   "err": null
+  },
+  {
+   "fn": "dailyChecks",
+   "next": "2026-12-23T06:40:00.000Z",
+   "last": "2026-12-22T06:40:02.619Z",
+   "ms": 6765,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-23T10:05:00.000Z",
+   "last": "2026-12-22T10:05:04.760Z",
+   "ms": 1881,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-23T15:05:00.000Z",
+   "last": "2026-12-22T15:05:01.568Z",
+   "ms": 2183,
    "err": null
   },
   {
@@ -104,392 +104,253 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 8743,
+   "n": 11926,
    "bad": 0,
-   "avgMs": 63,
-   "maxMs": 76269
+   "avgMs": 42,
+   "maxMs": 17552
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 382,
+   "n": 645,
    "bad": 0,
-   "avgMs": 6,
+   "avgMs": 5,
    "maxMs": 12
   },
   {
    "kind": "trigger",
-   "fn": "helmReplan",
+   "fn": "notifyTick",
    "n": 286,
    "bad": 0,
-   "avgMs": 1134,
-   "maxMs": 2991
+   "avgMs": 19,
+   "maxMs": 681
   },
   {
    "kind": "trigger",
-   "fn": "notifyTick",
+   "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 24,
-   "maxMs": 804
-  },
-  {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 175,
-   "bad": 0,
-   "avgMs": 4,
-   "maxMs": 7
+   "avgMs": 1173,
+   "maxMs": 3219
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10272,
-   "maxMs": 62350
+   "avgMs": 10308,
+   "maxMs": 58439
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 4723,
-   "maxMs": 17586
+   "avgMs": 8192,
+   "maxMs": 55140
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1012,
-   "maxMs": 2247
+   "avgMs": 1013,
+   "maxMs": 2370
+  },
+  {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 16,
+   "bad": 0,
+   "avgMs": 4,
+   "maxMs": 5
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
    "n": 12,
    "bad": 0,
-   "avgMs": 3985,
-   "maxMs": 4594
-  },
-  {
-   "kind": "call",
-   "fn": "getInverterDay",
-   "n": 7,
-   "bad": 0,
-   "avgMs": 48,
-   "maxMs": 58
-  },
-  {
-   "kind": "command",
-   "fn": "helmRealFill_",
-   "n": 7,
-   "bad": 0,
-   "avgMs": 24799,
-   "maxMs": 75405
-  },
-  {
-   "kind": "call",
-   "fn": "helmRealFill_",
-   "n": 6,
-   "bad": 0,
-   "avgMs": 765,
-   "maxMs": 1287
-  },
-  {
-   "kind": "call",
-   "fn": "getHelm",
-   "n": 5,
-   "bad": 0,
-   "avgMs": 368,
-   "maxMs": 487
-  },
-  {
-   "kind": "call",
-   "fn": "apiCall_",
-   "n": 4,
-   "bad": 0,
-   "avgMs": 66925,
-   "maxMs": 171745
+   "avgMs": 3846,
+   "maxMs": 4610
   },
   {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2434,
+   "avgMs": 2391,
    "maxMs": 2831
-  },
-  {
-   "kind": "call",
-   "fn": "askHelm",
-   "n": 2,
-   "bad": 2,
-   "avgMs": 20,
-   "maxMs": 33
-  },
-  {
-   "kind": "call",
-   "fn": "askSnapshot_",
-   "n": 2,
-   "bad": 0,
-   "avgMs": 1386,
-   "maxMs": 2268
-  },
-  {
-   "kind": "command",
-   "fn": "dashHist_",
-   "n": 2,
-   "bad": 0,
-   "avgMs": 190,
-   "maxMs": 194
-  },
-  {
-   "kind": "call",
-   "fn": "getAppliances",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 68,
-   "maxMs": 68
-  },
-  {
-   "kind": "call",
-   "fn": "getCars",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 359,
-   "maxMs": 359
-  },
-  {
-   "kind": "call",
-   "fn": "getDashboard",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 32,
-   "maxMs": 32
-  },
-  {
-   "kind": "call",
-   "fn": "getHealth",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 828,
-   "maxMs": 828
-  },
-  {
-   "kind": "call",
-   "fn": "getLive",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 5,
-   "maxMs": 5
-  },
-  {
-   "kind": "call",
-   "fn": "getStatus",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 7,
-   "maxMs": 7
-  },
-  {
-   "kind": "call",
-   "fn": "getTariffs",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 9,
-   "maxMs": 9
-  },
-  {
-   "kind": "command",
-   "fn": "helmRealMap_",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 7,
-   "maxMs": 7
   },
   {
    "kind": "trigger",
    "fn": "closeDay",
    "n": 1,
    "bad": 0,
-   "avgMs": 18800,
-   "maxMs": 18800
+   "avgMs": 36931,
+   "maxMs": 36931
   },
   {
    "kind": "trigger",
    "fn": "dailyChecks",
    "n": 1,
    "bad": 0,
-   "avgMs": 7091,
-   "maxMs": 7091
+   "avgMs": 6765,
+   "maxMs": 6765
   }
  ],
- "failuresLastDay": [
-  [
-   "2026-12-21T14:51:08.518Z",
-   "askHelm",
-   "Code.gs:12486\nfunction requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }\n                                            ^\n\nError: Only the owner can do that\n    at requireOwner_ (Code.gs:12486:51)"
-  ],
-  [
-   "2026-12-21T14:49:10.835Z",
-   "askHelm",
-   "Code.gs:12486\nfunction requireOwner_() { if (!isOwner_()) throw new Error('Only the owner can do that'); }\n                                            ^\n\nError: Only the owner can do that\n    at requireOwner_ (Code.gs:12486:51)"
-  ]
- ],
+ "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-21T23:48:19.862Z",
-  12,
+  "2026-12-22T20:43:50.019Z",
+  38,
   0,
   0,
-  0.514,
-  0.605,
-  0,
-  2.7,
-  29.7,
+  0.941,
+  0.091,
+  -0.92,
+  7.6,
+  27.1,
   0.1,
-  30.7,
-  13.4,
-  13.8
+  25.3,
+  17.2,
+  9.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-21T23:48:19.862Z",
-  "soc": 12
+  "time": "2026-12-22T20:43:50.019Z",
+  "soc": 38
  },
  "appLog": [
   [
-   "2026-12-21T09:37:05.542Z",
+   "2026-12-22T00:20:37.558Z",
    "INFO",
-   "Helm's real cost worked out: 2026-12-16 min, 2026-12-15 min, 2026-12-14 min, 2026-12-13 min"
+   "Helm's real cost worked out: 2026-12-21 half"
   ],
   [
-   "2026-12-21T09:39:23.207Z",
+   "2026-12-22T01:46:46.577Z",
    "INFO",
-   "Helm's real cost worked out: 2026-12-12 min, 2026-12-11 half, 2026-12-10 half, 2026-12-09 half"
+   "Helm's real cost worked out: 2026-12-21 min"
   ],
   [
-   "2026-12-21T09:41:41.949Z",
+   "2026-12-22T06:40:03.246Z",
    "INFO",
-   "Helm's real cost worked out: 2026-12-08 half, 2026-12-07 half, 2026-12-06 half, 2026-12-05 half"
+   "Evening house-use correction x0.964 (last 2 evenings: 14.2 kWh used, 15.2 forecast)."
   ],
   [
-   "2026-12-21T09:44:20.198Z",
+   "2026-12-22T06:40:04.700Z",
    "INFO",
-   "Helm's real cost worked out: 2026-12-04 half, 2026-12-03 half, 2026-12-02 half, 2026-12-01 half"
+   "Octopus meter days: added 0"
   ],
   [
-   "2026-12-21T09:44:40.456Z",
+   "2026-12-22T06:40:05.185Z",
    "INFO",
-   "Helm's real cost worked out: 2026-11-30 half, 2026-11-29 half"
+   "Octopus export days: added 0 (meter 1545)"
   ],
   [
-   "2026-12-21T09:44:43.190Z",
+   "2026-12-22T06:40:09.385Z",
+   "INFO",
+   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, rates 0s, blend 0s, arch"
+  ],
+  [
+   "2026-12-22T07:00:32.980Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-22T07:00:33.470Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-22T09:00:53.384Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-22T09:00:53.845Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-22T09:47:29.895Z",
    "INFO",
    "Predbat: sent 1"
   ],
   [
-   "2026-12-21T09:45:43.017Z",
+   "2026-12-22T10:48:27.507Z",
    "INFO",
-   "Helm's real cost worked out: 2026-11-28 half, 2026-11-26 half, 2026-11-27 half, 2026-11-25 half"
+   "Helm gap breakdown worked out for 2026-12-21."
   ],
   [
-   "2026-12-21T10:01:43.514Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-20."
-  ],
-  [
-   "2026-12-21T10:24:33.413Z",
+   "2026-12-22T11:01:36.322Z",
    "INFO",
    "Octopus meter days: added 0"
   ],
   [
-   "2026-12-21T10:24:33.889Z",
+   "2026-12-22T11:01:36.758Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ],
   [
-   "2026-12-21T10:25:33.750Z",
+   "2026-12-22T11:48:36.900Z",
    "INFO",
-   "Helm gap breakdown worked out for 2026-12-09."
+   "Helm gap breakdown worked out for 2026-12-07."
   ],
   [
-   "2026-12-21T10:35:45.002Z",
+   "2026-12-22T12:48:40.852Z",
    "INFO",
-   "Helm gap breakdown worked out for 2026-12-08."
+   "Helm gap breakdown worked out for 2026-12-06."
   ],
   [
-   "2026-12-21T12:24:58.510Z",
+   "2026-12-22T13:01:53.996Z",
    "INFO",
    "Octopus meter days: added 0"
   ],
   [
-   "2026-12-21T12:24:58.963Z",
+   "2026-12-22T13:01:54.456Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ],
   [
-   "2026-12-21T14:24:38.508Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-20 min, 2026-12-19 min"
-  ],
-  [
-   "2026-12-21T14:24:39.795Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-18 min, 2026-12-17 min"
-  ],
-  [
-   "2026-12-21T14:24:40.674Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-16 min, 2026-12-15 min"
-  ],
-  [
-   "2026-12-21T14:24:41.592Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-14 min, 2026-12-13 min"
-  ],
-  [
-   "2026-12-21T14:24:41.940Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-12 min"
-  ],
-  [
-   "2026-12-21T14:25:36.428Z",
+   "2026-12-22T15:02:47.878Z",
    "INFO",
    "Octopus meter days: added 0"
   ],
   [
-   "2026-12-21T14:25:36.948Z",
+   "2026-12-22T15:02:48.374Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ],
   [
-   "2026-12-21T16:06:24.233Z",
+   "2026-12-22T16:32:38.955Z",
    "INFO",
    "Prices: added 48 half hours"
   ],
   [
-   "2026-12-21T16:26:32.230Z",
+   "2026-12-22T17:02:52.796Z",
    "INFO",
-   "Octopus meter days: added 1"
+   "Octopus meter days: added 0"
   ],
   [
-   "2026-12-21T16:26:32.684Z",
+   "2026-12-22T17:02:53.260Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ],
   [
-   "2026-12-21T18:27:02.112Z",
+   "2026-12-22T19:03:25.030Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-22T19:03:25.489Z",
    "INFO",
    "Octopus export days: added 1 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
  "backup": {
-  "day": "2026-12-21",
-  "mb": 2.4,
-  "at": "2026-12-21T03:38:21.959Z"
+  "day": "2026-12-22",
+  "mb": 2.7,
+  "at": "2026-12-22T03:38:57.929Z"
  },
  "backupError": null
 }
