@@ -1,53 +1,32 @@
 {
- "at": "2026-12-23T15:01:11.509Z",
+ "at": "2026-12-23T15:16:15.401Z",
  "mode": "live",
- "build": "96f6bda ",
+ "build": "586834c ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 316,
+ "uptimeMin": 331,
  "load": [
-  0.16,
-  0.16,
-  0.15
+  0.22,
+  0.14,
+  0.1
  ],
- "memFreeMb": 11040,
+ "memFreeMb": 11024,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 31,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-23T15:02:54.103Z",
-   "last": "2026-12-23T14:57:54.103Z",
-   "ms": 15,
+   "next": "2026-12-23T15:18:06.688Z",
+   "last": "2026-12-23T15:13:06.688Z",
+   "ms": 20,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-23T15:04:10.433Z",
-   "last": "2026-12-23T14:59:10.433Z",
-   "ms": 1144,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-23T15:05:00.000Z",
-   "last": null,
-   "ms": null,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-23T15:05:16.639Z",
-   "last": "2026-12-23T14:55:16.639Z",
-   "ms": 11877,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-23T15:08:33.325Z",
-   "last": "2026-12-23T14:53:33.325Z",
-   "ms": 31893,
+   "next": "2026-12-23T15:19:16.814Z",
+   "last": "2026-12-23T15:14:16.814Z",
+   "ms": 1156,
    "err": null
   },
   {
@@ -55,6 +34,20 @@
    "next": "2026-12-23T15:22:27.253Z",
    "last": "2026-12-23T14:52:27.253Z",
    "ms": 639,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-23T15:23:38.153Z",
+   "last": "2026-12-23T15:08:38.153Z",
+   "ms": 31556,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-23T15:25:18.024Z",
+   "last": "2026-12-23T15:15:18.024Z",
+   "ms": 7098,
    "err": null
   },
   {
@@ -100,6 +93,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-24T15:05:00.000Z",
+   "last": "2026-12-23T15:05:00.297Z",
+   "ms": 2173,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2026-12-27T03:00:00.000Z",
    "last": null,
@@ -111,15 +111,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11414,
+   "n": 11410,
    "bad": 0,
-   "avgMs": 73,
+   "avgMs": 72,
    "maxMs": 72815
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 811,
+   "n": 806,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 27
@@ -130,14 +130,14 @@
    "n": 286,
    "bad": 0,
    "avgMs": 18,
-   "maxMs": 46
+   "maxMs": 48
   },
   {
    "kind": "trigger",
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1177,
+   "avgMs": 1180,
    "maxMs": 5014
   },
   {
@@ -145,13 +145,13 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 11869,
+   "avgMs": 11631,
    "maxMs": 64122
   },
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 49,
+   "n": 48,
    "bad": 0,
    "avgMs": 4,
    "maxMs": 7
@@ -167,17 +167,17 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 25,
+   "n": 24,
    "bad": 0,
-   "avgMs": 960,
+   "avgMs": 901,
    "maxMs": 2442
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 21,
+   "n": 22,
    "bad": 0,
-   "avgMs": 32991,
+   "avgMs": 32926,
    "maxMs": 74750
   },
   {
@@ -193,8 +193,8 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2028,
-   "maxMs": 2183
+   "avgMs": 2026,
+   "maxMs": 2173
   },
   {
    "kind": "call",
@@ -232,35 +232,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-23T14:55:16.884Z",
-  87,
-  0.293,
-  0.293,
-  1.87,
+  "2026-12-23T15:15:18.437Z",
+  86,
+  0.141,
+  0.139,
+  0.48,
   0,
-  -1.681,
+  -0.402,
   5.8,
   22.7,
   0.1,
-  18.9,
+  19.2,
   12.3,
-  4.1
+  4.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-23T14:55:16.884Z",
-  "soc": 87
+  "time": "2026-12-23T15:15:18.437Z",
+  "soc": 86
  },
  "appLog": [
-  [
-   "2026-12-22T17:02:53.260Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-22T19:03:25.030Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-22T19:03:25.489Z",
    "INFO",
@@ -373,6 +363,16 @@
   ],
   [
    "2026-12-23T13:14:52.280Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-23T15:15:19.526Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-23T15:15:20.020Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ]
