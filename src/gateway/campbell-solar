@@ -11,6 +11,7 @@
 #   campbell-solar -v     one full read and send now, showing the reply
 #   campbell-solar -p     read the Tapo plugs once and show the result
 #   campbell-solar -u     check for a newer copy of this script now
+#   campbell-solar -t     listen for Smart Life (Tuya) devices on the home Wi-Fi and show what they announce (sends nothing)
 # Since 21 Dec 2026 (Billy asked for the install command to be automatic) it keeps itself up to date: four times a day it fetches the published
 # copy of this script from Billy's phone site, and only if it is different, is this script (marker campbell-solar-script) and passes a syntax
 # check does it swap it in, keeping the old copy. If the new copy hasn't had a reading accepted within 15 minutes, it puts the old one back.
@@ -104,6 +105,39 @@ plug_conf() {
   return 0
 }
 
+# ---- Smart Life heater, step 1 (23 Dec 2026): LISTEN ONLY, nothing is sent to any device. Tuya devices (the summerhouse heater is one)
+# announce themselves on the home Wi-Fi every few seconds: UDP 6666 (oldest, plain), 6667 (protocol 3.3/3.4, encrypted with Tuya's published
+# broadcast key) or 7000 (3.5). This notes each device's id, address and protocol version, so the heater's Comfort setting can later be sent
+# to it directly. Runs in the background once an hour until it has heard the devices, then once a day.
+TUYA_UDP_KEY=6c1ec8e2bb9bb59ab50b0daf649b410a   # md5("yGAdlopoPVldABfn"), the key every Tuya device uses for these announcements
+tuya_decode() {   # $1 port, $2 UDP payload as hex: prints {"id":..,"ip":..,"v":..,"port":..} or nothing
+  P=$2; [ "${P:0:8}" = 000055aa ] || [ "${P:0:8}" = 00006699 ] || return 0
+  if [ "$1" = 7000 ]; then printf '{"port":7000,"v":"3.5"}'; return 0; fi
+  if [ "$1" = 6666 ]; then J=$(unhex "${P:40:$((${#P} - 56))}"); else
+    unhex "${P:40:$((${#P} - 56))}" > "$TPD/tu.ct"; J=$(openssl enc -d -aes-128-ecb -K "$TUYA_UDP_KEY" -in "$TPD/tu.ct" 2>/dev/null); fi
+  ID=$(echo "$J" | jsonfilter -e '@.gwId' 2>/dev/null); IPA=$(echo "$J" | jsonfilter -e '@.ip' 2>/dev/null); V=$(echo "$J" | jsonfilter -e '@.version' 2>/dev/null)
+  case "$ID$IPA$V" in *[!A-Za-z0-9.]*|'') return 0 ;; esac
+  printf '{"id":"%s","ip":"%s","v":"%s","port":%s}' "$ID" "$IPA" "$V" "$1"
+}
+tuya_listen() {
+  mkdir -p "$TPD"; command -v tcpdump >/dev/null 2>&1 || { printf '{"e":"no tcpdump"}'; return; }
+  DEVW=$(ubus call network.interface.wwan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null)
+  tcpdump -l -n -i "${DEVW:-any}" -c 12 -x 'udp and (dst port 6666 or dst port 6667 or dst port 7000)' 2>/dev/null > "$TPD/tu.raw" &
+  TPID=$!; I2=0; while [ $I2 -lt 40 ] && kill -0 $TPID 2>/dev/null; do sleep 1; I2=$((I2 + 1)); done; kill $TPID 2>/dev/null; wait $TPID 2>/dev/null
+  awk '/^[0-9:.]+ IP / { if (h != "") print port, h; h = ""; port = $5; sub(/.*\./, "", port); sub(/:$/, "", port); next }
+       /^[ \t]+0x[0-9a-f]+:/ { for (i = 2; i <= NF; i++) h = h $i } END { if (h != "") print port, h }' "$TPD/tu.raw" |
+  while read -r PORT HEX; do
+    IHL=$(( 0x${HEX:1:1} * 8 )); tuya_decode "$PORT" "${HEX:$((IHL + 16))}"; echo
+  done | grep . | sort -u | awk 'NR > 1 { printf "," } { printf "%s", $0 }'
+}
+tuya_bg() {
+  [ -s "$CONF/tuya" ] && [ $(( $(date +%s) - $(date -r "$CONF/tuya" +%s 2>/dev/null || echo 0) )) -lt 86400 ] && return 0
+  [ -f /tmp/campbell-solar.tutry ] && [ $(( $(date +%s) - $(date -r /tmp/campbell-solar.tutry +%s) )) -lt 3600 ] && return 0
+  mkdir /tmp/campbell-solar.tuk 2>/dev/null || return 0; touch /tmp/campbell-solar.tutry
+  ( T=$(tuya_listen); [ -n "$T" ] && { printf '%s' "$T" > "$CONF/tuya"; printf '%s' "$T" > /tmp/campbell-solar.tuya; }; rmdir /tmp/campbell-solar.tuk ) >/dev/null 2>&1 &
+}
+tuya_take() { [ -s /tmp/campbell-solar.tuya ] && cat /tmp/campbell-solar.tuya && rm -f /tmp/campbell-solar.tuya; }
+
 # ---- keeping itself up to date (21 Dec 2026, Billy). Only this script is replaced; nothing else on the box changes.
 selfupdate() {
   NEW=/tmp/campbell-solar.new
@@ -148,12 +182,13 @@ send() {
   rm -f /tmp/campbell-solar.post; rmdir /tmp/campbell-solar.send
 }
 
-record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems, $5 settings registers, $6 network, $7 plugs
-  printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"p":{%s},"err":"%s"}\n' "$1" "$2" "$3" "$5" "$6" "$7" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
+record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems, $5 settings registers, $6 network, $7 plugs, $8 Tuya devices heard
+  printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"p":{%s},"tu":[%s],"err":"%s"}\n' "$1" "$2" "$3" "$5" "$6" "$7" "$8" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
   L=$(wc -l < "$Q"); [ "$L" -gt "$QMAX" ] && sed -i "1,$((L - QMAX))d" "$Q"
 }
 
 if [ "$1" = "-p" ]; then plugs; echo; exit 0; fi
+if [ "$1" = "-t" ]; then echo "Listening 40 s for Smart Life devices (nothing is sent)..."; tuya_listen; echo; exit 0; fi
 if [ "$1" = "-u" ]; then selfupdate manual; [ -f "$MARK" ] || echo "Already up to date."; exit 0; fi
 if [ "$1" = "-v" ]; then
   full; T=$(date +%s); record "$((T - T % 60))" "$F" "" "$ERR"
@@ -170,12 +205,12 @@ while true; do
   sleep $((M - NOW))
   rollback_check
   [ $((M % 21600)) = 3900 ] && [ ! -f "$MARK" ] && selfupdate   # 01:05, 07:05, 13:05 and 19:05 UTC; never while an update is still on trial
-  full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net); PL=$(plugs_take); plugs_bg
+  full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net); PL=$(plugs_take); plugs_bg; TU=$(tuya_take); tuya_bg
   for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
     QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }
   done
-  record "$M" "$F" "$S" "$ERR" "$H" "$N" "$PL"
+  record "$M" "$F" "$S" "$ERR" "$H" "$N" "$PL" "$TU"
   # 21 Dec 2026: sent in the background. Sending in line made the loop miss the next minute whenever the post took over ~10 s (about a third of
   # minutes on 21 Dec); send() keeps its own lock, so two never overlap, and anything not acknowledged stays queued for the next minute.
   ( send ) >/dev/null 2>&1 &

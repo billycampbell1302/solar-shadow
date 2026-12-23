@@ -78,6 +78,26 @@ function localNetSummary_(now) {
   return { minutes: rows.length, internetDownMin: inetDown, loggerDownMin: loggerDown, loggerDownNowMin: run, wifiDbm: sig };
 }
 
+/** Pure: the Smart Life devices from a gateway record, cleaned, with the summerhouse heater marked (its device id matches TUYA_DEVICE_ID). */
+function localTuya_(list, heaterId) {
+  return (list || []).filter(function (d) { return d && typeof d === 'object'; }).map(function (d) {
+    var id = String(d.id || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 40), ip = String(d.ip || '').replace(/[^0-9.]/g, '').slice(0, 15), v = String(d.v || '').replace(/[^0-9.]/g, '').slice(0, 5);
+    return { id: id, ip: ip, v: v, port: Number(d.port) || null, heater: !!(heaterId && id && id === String(heaterId)) };
+  }).filter(function (d) { return d.ip || d.v; }).slice(0, 20);
+}
+
+/** Pure: why the gateway went quiet, from its own minute checks over the gap (they are queued on the box and arrive when it is back).
+ *  rows: [time, internet_ms, logger_ms, wifi_dbm] inside the gap; gapMin: how long it was quiet. Returns a sentence, or '' if nothing to say. */
+function gwGapCause_(rows, gapMin) {
+  var inet = 0, wifi = 0, have = 0;
+  (rows || []).forEach(function (r) { have++; var i = r[1] === '' || r[1] === null, l = r[2] === '' || r[2] === null; if (i && l) wifi++; else if (i) inet++; });
+  var missing = Math.max(0, Math.round(gapMin) - have), parts = [];
+  if (inet >= 2) parts.push('Dad\'s broadband was down for about ' + inet + ' min (the Wi-Fi and the inverter were fine)');
+  if (wifi >= 2) parts.push('Dad\'s Wi-Fi (the Deco) wasn\'t reachable for about ' + wifi + ' min');
+  if (missing >= 5) parts.push('the gateway kept no record for about ' + missing + ' min, so it probably had no power (a power cut, or its plug was off)');
+  return parts.length ? parts.join('; ') + '.' : '';
+}
+
 /** The 6-letter code shown on the gateway and in Setup, so Billy can see they match. */
 function localKeyHash_(key) {
   var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key)), s = '';
@@ -127,7 +147,7 @@ function gatewayPost_(b) {
   if (hash !== want) return { ok: false, e: 'Not allowed' };
   if (b.gw === 3) return gatewayQuick_(b, props, now);
   var recs = Array.isArray(b.recs) ? b.recs : (b.r ? [{ t: Math.floor(now / 60e3) * 60, r: b.r, s: [], err: b.err }] : []);
-  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null, plugsLatest = null, plugRows = [], ipNames = localPlugIps_();
+  var lastT = Number(props.getProperty('LOCAL_LAST_T') || 0), rows = [], latest = null, latestRaw = null, err = null, netRows = [], netLatest = null, settingsLatest = null, plugsLatest = null, plugRows = [], ipNames = localPlugIps_(), tuyaLatest = null;
   recs.forEach(function (rec) {
     var mn = localMinute_(rec);
     if (!mn) { err = { at: now, e: String((rec && rec.err) || 'no registers').slice(0, 200) }; return; }
@@ -136,6 +156,8 @@ function gatewayPost_(b) {
     latest = mn.live; latest.n = mn.n; latest.samples = mn.samples; latest.err = rec.err ? String(rec.err).slice(0, 200) : null; latestRaw = rec.r;
     // 18 Dec 2026: the gateway's broadband / logger / Wi-Fi check each minute, and the inverter's own settings every 10 minutes
     if (rec.net && typeof rec.net === 'object' && Object.keys(rec.net).length) { netRows.push([new Date(mn.t), localNum_(rec.net.i), localNum_(rec.net.l), localNum_(rec.net.s)]); netLatest = { time: new Date(mn.t).toISOString(), inetMs: localNum_(rec.net.i), loggerMs: localNum_(rec.net.l), signal: localNum_(rec.net.s) }; }
+    // 23 Dec 2026: Smart Life (Tuya) devices the gateway heard announcing themselves on the home Wi-Fi (it only listens): id, address, protocol
+    if (Array.isArray(rec.tu) && rec.tu.length) tuyaLatest = { time: new Date(mn.t).toISOString(), devices: localTuya_(rec.tu, prop_('TUYA_DEVICE_ID')) };
     if (rec.h && typeof rec.h === 'object' && Object.keys(rec.h).length) settingsLatest = { time: new Date(mn.t).toISOString(), s: localSettings_(rec.h), raw: rec.h };
     if (rec.p && typeof rec.p === 'object' && Object.keys(rec.p).length) { var pl = localPlugs_(rec.p, ipNames); plugsLatest = { time: new Date(mn.t).toISOString(), plugs: pl }; pl.forEach(function (x) { if (!x.e) plugRows.push([new Date(mn.t), x.name, x.on === null ? '' : (x.on ? 1 : 0), x.w === null ? '' : x.w, x.wh === null ? '' : x.wh]); }); }
   });
@@ -143,6 +165,7 @@ function gatewayPost_(b) {
   if (netLatest) props.setProperty('LOCAL_NET', JSON.stringify(netLatest));
   if (settingsLatest) props.setProperty('LOCAL_SETTINGS', JSON.stringify(settingsLatest));
   if (plugsLatest) props.setProperty('LOCAL_PLUGS', JSON.stringify(plugsLatest));
+  if (tuyaLatest && tuyaLatest.devices.length) { props.setProperty('LOCAL_TUYA', JSON.stringify(tuyaLatest)); log_('INFO', 'Gateway heard Smart Life devices: ' + tuyaLatest.devices.map(function (d) { return (d.heater ? 'the heater' : 'a device') + ' at ' + d.ip + ', protocol ' + d.v; }).join('; ')); }
   if (plugRows.length && onServer_()) { var psh = sheet_('LocalPlugMin'); if (psh.getLastRow() < 1) psh.appendRow(['time', 'plug', 'on', 'watts', 'today_wh']); psh.getRange(psh.getLastRow() + 1, 1, plugRows.length, 5).setValues(plugRows); }   // every minute: the server only
   if (rows.length) {
     var sh = sheet_('LocalMin'); if (sh.getLastRow() < 1) sh.appendRow(READINGS_HEAD);
@@ -292,6 +315,8 @@ function gatewayStatus_() {
   var lp = parseJson_(props.getProperty('LOCAL_PLUGS'), null);
   if (lp && lp.plugs) s += 'Plugs read at home (' + Math.round((now - msOf_(lp.time)) / 60000) + ' min ago): ' + lp.plugs.map(function (x) { return x.name + ' ' + (x.e ? '(' + x.e + ')' : (x.on ? 'on' : 'off') + (x.w !== null ? ', ' + x.w + ' W' : '') + (x.wh !== null ? ', ' + (x.wh / 1000).toFixed(2) + ' kWh today' : '')); }).join('; ') + '. ';
   else s += Object.keys(localPlugIps_()).length ? (localTapoHash_() ? 'Plugs: waiting for the gateway\'s first read (it needs the latest install). ' : 'Plugs: add the Tapo app email and password in Settings → Tapo plugs to read them at home. ') : '';
+  var tu = parseJson_(props.getProperty('LOCAL_TUYA'), null);
+  if (tu && tu.devices) s += 'Smart Life devices heard at home: ' + tu.devices.map(function (d) { return (d.heater ? 'summerhouse heater' : 'device') + ' ' + d.ip + ' (protocol ' + (d.v || '?') + ')'; }).join('; ') + '. ';
   var se = props.getProperty('LOCAL_SHARE_ERR'); if (se) s += 'Comparison copy failed: ' + se + '. ';
   s += 'Live figures from the gateway: ' + (prop_('LOCAL_LIVE') === 'true' ? 'on.' : 'off (SolisCloud is used).');
   return s;

@@ -44,6 +44,20 @@ r = ctx.notifyDecide_(st, Object.assign({}, base, { gwAgeMin: 16 })); eq(r.msgs.
 r = ctx.notifyDecide_(st, Object.assign({}, base, { gwAgeMin: 40 })); eq(r.msgs.length, 0, 'told once, not every 5 minutes'); st = r.state;
 r = ctx.notifyDecide_(st, base); eq(r.msgs[0].title, 'Gateway is back'); st = r.state;
 r = ctx.notifyDecide_(st, Object.assign({}, base, { loggerDownMin: 20 })); eq(r.msgs.map(m => m.tag), ['logger']); st = r.state;
+// 23 Dec 2026: the back message waits for the minutes the gateway queued while quiet, then says why it went quiet
+{
+  let s2 = null, q; const t0 = Date.parse('2026-12-23T10:00:00Z');
+  q = ctx.notifyDecide_(s2, Object.assign({}, base, { gwAgeMin: 20, nowMs: t0 })); s2 = q.state; eq(q.msgs[0].title, 'Gateway has gone quiet');
+  const cause = (from, to) => ctx.gwGapCause_([[0, '', 5], [0, '', 5], [0, '', 5], [0, null, null], [0, null, null]], (to - from) / 60e3);
+  q = ctx.notifyDecide_(s2, Object.assign({}, base, { gwAgeMin: 0.5, recAgeMin: 30, nowMs: t0 + 60 * 60e3, gapCause: cause })); s2 = q.state; eq(q.msgs.length, 0, 'back, but its queued minutes are still arriving: wait');
+  q = ctx.notifyDecide_(s2, Object.assign({}, base, { gwAgeMin: 0.5, recAgeMin: 1, nowMs: t0 + 62 * 60e3, gapCause: cause })); s2 = q.state;
+  eq(q.msgs[0].title, 'Gateway is back'); assert(/broadband was down for about 3 min/.test(q.msgs[0].body) && /Wi-Fi \(the Deco\)/.test(q.msgs[0].body) && /no power/.test(q.msgs[0].body), q.msgs[0].body);
+  eq(s2.gwDown, false);
+  q = ctx.notifyDecide_(null, Object.assign({}, base, { gwAgeMin: 20, nowMs: t0 })); s2 = q.state;
+  q = ctx.notifyDecide_(s2, Object.assign({}, base, { gwAgeMin: 0.5, recAgeMin: 30, nowMs: t0 + 30 * 60e3 })); s2 = q.state;
+  q = ctx.notifyDecide_(s2, Object.assign({}, base, { gwAgeMin: 0.5, recAgeMin: 25, nowMs: t0 + 41 * 60e3 })); eq(q.msgs[0].title, 'Gateway is back', 'never waits more than 10 minutes');
+  eq(ctx.gwGapCause_([], 3), '', 'a short gap with nothing to say');
+}
 r = ctx.notifyDecide_(st, Object.assign({}, base, { loggerDownMin: 0 })); eq(r.msgs.map(m => m.tag), ['logger']); st = r.state;
 r = ctx.notifyDecide_(st, Object.assign({}, base, { socPct: 12 })); eq(r.msgs.map(m => m.tag), ['battery'], 'battery at its reserve at the day rate'); ok(/34\.7p/.test(r.msgs[0].body)); st = r.state;
 r = ctx.notifyDecide_(st, Object.assign({}, base, { socPct: 11, hhmm: '19:10' })); eq(r.msgs.length, 0, 'once a day'); st = r.state;

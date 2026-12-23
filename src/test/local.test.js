@@ -111,4 +111,8 @@ res = ctx.gatewayPost_({ gw: 2, k: other, recs: [Object.assign(rec(0), { net: { 
 assert(res.ok && sheets.GatewayNet.length === 3, 'two network rows plus the header');
 assert.strictEqual(JSON.parse(props.LOCAL_SETTINGS).s.reserveSoc, 11); assert.strictEqual(JSON.parse(props.LOCAL_NET).signal, -62);
 const ns = ctx.localNetSummary_(Date.now()); assert(ns.internetDownMin === 1 && ns.loggerDownNowMin === 2, 'summary: one minute of broadband down, logger down for the last two');
+const tz = ctx.localTuya_([{ id: 'bf12ab', ip: '192.168.68.90', v: '3.4', port: 6667 }, { id: 'x"><y', ip: '10.0.0.1; rm', v: '3.3' }, null, 'junk'], 'bf12ab');
+assert(tz.length === 2 && tz[0].heater === true && tz[1].heater === false && tz[1].id === 'xy' && tz[1].ip === '10.0.0.1', 'Smart Life devices cleaned, heater marked');
+res = ctx.gatewayPost_({ gw: 2, k: other, recs: [Object.assign(rec(3), { tu: [{ id: 'abc', ip: '192.168.68.77', v: '3.3', port: 6667 }] })] });
+assert(res.ok && JSON.parse(props.LOCAL_TUYA).devices[0].ip === '192.168.68.77', 'heard devices are kept');
 console.log('local tests passed');
