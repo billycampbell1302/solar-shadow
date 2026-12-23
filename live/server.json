@@ -1,46 +1,32 @@
 {
- "at": "2026-12-23T00:01:10.042Z",
+ "at": "2026-12-23T00:16:14.757Z",
  "mode": "live",
- "build": "7378a36 ",
+ "build": "d609d68 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1986,
+ "uptimeMin": 2001,
  "load": [
-  0.16,
-  0.11,
-  0.09
+  0.27,
+  0.2,
+  0.12
  ],
- "memFreeMb": 11069,
+ "memFreeMb": 11013,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 30,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-23T00:02:00.903Z",
-   "last": "2026-12-22T23:57:00.903Z",
-   "ms": 17,
+   "next": "2026-12-23T00:17:09.668Z",
+   "last": "2026-12-23T00:12:09.668Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-23T00:02:46.219Z",
-   "last": "2026-12-22T23:57:46.219Z",
-   "ms": 1144,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-23T00:04:28.351Z",
-   "last": "2026-12-22T23:54:28.351Z",
-   "ms": 7215,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-23T00:05:14.533Z",
-   "last": "2026-12-22T23:05:14.533Z",
-   "ms": 384,
+   "next": "2026-12-23T00:17:54.726Z",
+   "last": "2026-12-23T00:12:54.726Z",
+   "ms": 1367,
    "err": null
   },
   {
@@ -55,6 +41,20 @@
    "next": "2026-12-23T00:20:00.000Z",
    "last": "2026-12-22T00:20:00.795Z",
    "ms": 36931,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-23T00:24:33.601Z",
+   "last": "2026-12-23T00:14:33.601Z",
+   "ms": 30906,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-23T01:05:17.651Z",
+   "last": "2026-12-23T00:05:17.651Z",
+   "ms": 357,
    "err": null
   },
   {
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 12002,
+   "n": 12011,
    "bad": 0,
    "avgMs": 41,
    "maxMs": 24541
@@ -112,7 +112,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 609,
+   "n": 610,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 12
@@ -122,7 +122,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1159,
+   "avgMs": 1154,
    "maxMs": 3219
   },
   {
@@ -136,9 +136,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10897,
+   "avgMs": 11017,
    "maxMs": 61075
   },
   {
@@ -154,7 +154,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 946,
+   "avgMs": 950,
    "maxMs": 2370
   },
   {
@@ -170,7 +170,7 @@
    "fn": "tariffScanBg_",
    "n": 12,
    "bad": 0,
-   "avgMs": 5346,
+   "avgMs": 5606,
    "maxMs": 21930
   },
   {
@@ -201,30 +201,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-22T23:54:28.584Z",
-  23,
+  "2026-12-23T00:14:33.838Z",
+  22,
   0,
   0,
-  0.386,
-  0.08,
-  -0.354,
-  7.6,
-  27.3,
+  0.533,
+  0.065,
+  -0.422,
+  0,
+  0,
+  0,
   0.1,
-  27.6,
-  17.2,
-  12.1
+  0,
+  0.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-22T23:54:28.584Z",
-  "soc": 23
+  "time": "2026-12-23T00:14:33.838Z",
+  "soc": 22
  },
  "appLog": [
-  [
-   "2026-12-22T01:46:46.577Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-21 min"
-  ],
   [
    "2026-12-22T06:40:03.246Z",
    "INFO",
@@ -344,6 +339,11 @@
    "2026-12-22T23:05:13.824Z",
    "ERROR",
    "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
+  ],
+  [
+   "2026-12-23T00:04:30.994Z",
+   "ERROR",
+   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
