@@ -1,46 +1,32 @@
 {
- "at": "2026-12-23T23:05:02.373Z",
+ "at": "2026-12-23T23:10:20.073Z",
  "mode": "live",
- "build": "1076347 ",
+ "build": "59dca03 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 391,
+ "uptimeMin": 0,
  "load": [
-  0.12,
-  0.13,
-  0.09
+  0.14,
+  0.14,
+  0.1
  ],
- "memFreeMb": 10997,
+ "memFreeMb": 11133,
  "disk": "/dev/sda1        45G  5.8G   39G  13% /",
  "dbMb": 31,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-23T23:05:43.197Z",
-   "last": "2026-12-23T23:00:43.197Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-23T23:06:27.481Z",
-   "last": "2026-12-23T22:36:27.481Z",
-   "ms": 17389,
+   "next": "2026-12-23T23:10:44.093Z",
+   "last": "2026-12-23T23:05:44.093Z",
+   "ms": 17,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-23T23:08:23.744Z",
-   "last": "2026-12-23T23:03:23.744Z",
-   "ms": 4,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-23T23:10:06.341Z",
-   "last": "2026-12-23T22:55:06.341Z",
-   "ms": 10,
+   "next": "2026-12-23T23:13:25.243Z",
+   "last": "2026-12-23T23:08:25.243Z",
+   "ms": 1667,
    "err": null
   },
   {
@@ -48,6 +34,20 @@
    "next": "2026-12-23T23:14:43.901Z",
    "last": "2026-12-23T23:04:43.901Z",
    "ms": 8461,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-23T23:25:07.060Z",
+   "last": "2026-12-23T23:10:07.060Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-23T23:36:29.136Z",
+   "last": "2026-12-23T23:06:29.136Z",
+   "ms": 653,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10594,
+   "n": 10593,
    "bad": 0,
    "avgMs": 71,
    "maxMs": 72815
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1209,
+   "avgMs": 1205,
    "maxMs": 5014
   },
   {
@@ -166,25 +166,25 @@
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 53,
+   "n": 54,
    "bad": 0,
-   "avgMs": 19432,
+   "avgMs": 19072,
    "maxMs": 74750
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6501,
+   "avgMs": 6379,
    "maxMs": 57245
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 25,
+   "n": 24,
    "bad": 0,
-   "avgMs": 1058,
+   "avgMs": 1086,
    "maxMs": 2530
   },
   {
