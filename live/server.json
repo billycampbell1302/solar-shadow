@@ -1,39 +1,39 @@
 {
- "at": "2026-12-23T09:35:00.244Z",
+ "at": "2026-12-23T09:45:00.627Z",
  "mode": "live",
- "build": "a11b8d2 ",
+ "build": "4cfa98e ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 120,
+ "uptimeMin": 0,
  "load": [
-  0.12,
-  0.09,
+  0.2,
+  0.11,
   0.09
  ],
- "memFreeMb": 10990,
+ "memFreeMb": 11176,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 30,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-23T09:36:39.592Z",
-   "last": "2026-12-23T09:31:39.592Z",
-   "ms": 18,
+   "next": "2026-12-23T09:46:46.885Z",
+   "last": "2026-12-23T09:41:46.885Z",
+   "ms": 45,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-23T09:37:08.485Z",
-   "last": "2026-12-23T09:27:08.485Z",
-   "ms": 12263,
+   "next": "2026-12-23T09:47:12.169Z",
+   "last": "2026-12-23T09:37:12.169Z",
+   "ms": 56335,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-23T09:38:14.914Z",
-   "last": "2026-12-23T09:33:14.914Z",
-   "ms": 5,
+   "next": "2026-12-23T09:48:22.201Z",
+   "last": "2026-12-23T09:43:22.201Z",
+   "ms": 1419,
    "err": null
   },
   {
@@ -104,15 +104,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11167,
+   "n": 11184,
    "bad": 0,
-   "avgMs": 48,
+   "avgMs": 49,
    "maxMs": 60029
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 463,
+   "n": 502,
    "bad": 0,
    "avgMs": 5,
    "maxMs": 12
@@ -120,7 +120,7 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 285,
+   "n": 286,
    "bad": 0,
    "avgMs": 1143,
    "maxMs": 3518
@@ -138,7 +138,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 11157,
+   "avgMs": 11489,
    "maxMs": 61075
   },
   {
@@ -201,23 +201,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-23T09:32:09.239Z",
-  88,
-  0.732,
-  0.732,
-  2.36,
+  "2026-12-23T09:37:12.440Z",
+  87,
+  0.74,
+  0.74,
+  2.62,
   0,
-  -1.709,
-  0.3,
+  -1.996,
+  0.4,
   22.7,
   0.1,
-  13.8,
+  14,
   10.5,
-  2.2
+  2.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-23T09:32:09.239Z",
-  "soc": 88
+  "time": "2026-12-23T09:37:12.440Z",
+  "soc": 87
  },
  "appLog": [
   [
