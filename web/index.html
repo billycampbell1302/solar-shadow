@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '881b947c62', u = new URL(location.href);
+    var id = '65c6b3cc99', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -471,7 +471,14 @@
   }
   setInterval(stamp, 30000);
   $('refresh').addEventListener('click', function () { if (screen === 'helm') S.helm = null; S.dayCache = {}; boot(true);   /* 17 Dec 2026: every loaded day is fetched again (the Energy screen kept a half-filled yesterday) */ if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
-  function showError(id, m) { var s = $(id); if (s.querySelector('.msg.err')) return; s.insertBefore(el('div', { class: 'msg err' }, 'Could not load: ' + m), s.firstChild); }
+  // 23 Dec 2026: a home-screen app keeps the owner key it was saved with, separately from Safari, so after a new owner link is made the old app is
+  // refused. Say what to do instead of a bare 'Not allowed'.
+  function errText(m) {
+    var ownerKey = !!(window.__ACCESS__ && window.__ACCESS__.owner);
+    if (String(m) === 'Not allowed' && ownerKey) return 'This saved app still has an old owner link, so the server refuses it. Open your newest owner link in Safari, tap Share → Add to Home Screen, then delete this old icon.';
+    return 'Could not load: ' + m;
+  }
+  function showError(id, m) { var s = $(id); if (s.querySelector('.msg.err')) return; s.insertBefore(el('div', { class: 'msg err' }, errText(m)), s.firstChild); }
 
   function render() {
     try {
@@ -1002,7 +1009,7 @@
   function carBill() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Billy\'s car')); var C = S.cars;
     if (!C) { sec.appendChild(el('div', { class: 'msg' }, 'Loading…')); return sec; }
-    if (C.__err) { sec.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + C.__err)); return sec; }
+    if (C.__err) { sec.appendChild(el('div', { class: 'msg err' }, errText(C.__err))); return sec; }
     var Z = C.zappi, p = el('div', { class: 'panel' }); sec.appendChild(p);
     if (!Z) { p.appendChild(el('div', { class: 'muted' }, C.zappiError ? 'Could not work this out: ' + C.zappiError : 'No charging read yet.')); return sec; }
     p.appendChild(el('div', { class: 'muted small' }, Z.owedP > 0 ? 'Billy owes Dad' : 'All paid up'));
@@ -1024,7 +1031,7 @@
   function tariffCard() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Is Dad on the best tariff?')), T = S.tariffs;
     if (!T) { gs('getTariffs', [key()], function (r) { S.tariffs = r; if (screen === 'money') renderMoney(); }, function (m) { S.tariffs = { __err: m }; if (screen === 'money') renderMoney(); }); sec.appendChild(el('div', { class: 'msg' }, 'Checking…')); return sec; }
-    var sc = T.scan; if (!sc || !sc.current || !sc.tariffs) { sec.appendChild(el('div', { class: 'msg' }, T.__err ? 'Could not load: ' + T.__err : 'No comparison yet.')); return sec; }
+    var sc = T.scan; if (!sc || !sc.current || !sc.tariffs) { sec.appendChild(el('div', { class: 'msg' }, T.__err ? errText(T.__err) : 'No comparison yet.')); return sec; }
     var cur = sc.current, best = sc.tariffs.filter(function (t) { return !t.blocked && num(t.netDayP || t.dayP); }).sort(function (a, b) { return (a.netDayP || a.dayP) - (b.netDayP || b.dayP); })[0];
     var p = el('div', { class: 'panel' }); sec.appendChild(p);
     var curDay = num(cur.netDayP) ? cur.netDayP : cur.dayP, bestDay = best ? (num(best.netDayP) ? best.netDayP : best.dayP) : null;
@@ -1044,7 +1051,7 @@
   function summerhouse() {
     var sec = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Summerhouse')), H = S.sh;
     if (!H) { sec.appendChild(el('div', { class: 'msg' }, 'Loading…')); return sec; }
-    if (H.__err) { sec.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + H.__err)); return sec; }
+    if (H.__err) { sec.appendChild(el('div', { class: 'msg err' }, errText(H.__err))); return sec; }
     if (!H.configured) { sec.appendChild(el('div', { class: 'msg' }, 'The summerhouse heater is not set up.')); return sec; }
     var L = H.latest || {}, PL = H.plan || {}, today = PL.today, cur = today && today.blocks ? today.blocks[PL.nowBlock] : null;
     var p = el('div', { class: 'panel' }); sec.appendChild(p);
@@ -1083,7 +1090,7 @@
   function charger() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Car charger')), C = S.cars;
     if (!C) { sec.appendChild(el('div', { class: 'msg' }, 'Loading…')); return sec; }
-    if (C.__err) { sec.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + C.__err)); return sec; }
+    if (C.__err) { sec.appendChild(el('div', { class: 'msg err' }, errText(C.__err))); return sec; }
     var z = C.zappiStatus && C.zappiStatus.now, n = C.zappiStatus && C.zappiStatus.night, p = el('div', { class: 'panel' }); sec.appendChild(p);
     p.appendChild(row(z ? (carKwNow() > 0.3 ? 'Charging at ' + kw(carKwNow()) : /^[BC]/.test(z.plug || '') ? 'Plugged in, not charging' : 'Not plugged in') : 'No reading yet', z ? 'zappi in ' + (z.mode || '') + ' mode' : '', null));
     if (n && num(n.kwh)) p.lastChild.appendChild(el('div', { class: 'v' }, fmt(n.kwh, 1) + ' kWh', el('small', null, 'last night')));
