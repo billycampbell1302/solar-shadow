@@ -1,46 +1,32 @@
 {
- "at": "2026-12-23T11:00:23.352Z",
+ "at": "2026-12-23T11:15:26.587Z",
  "mode": "live",
- "build": "b90e62b ",
+ "build": "455e68d ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 75,
+ "uptimeMin": 91,
  "load": [
-  0.1,
-  0.17,
-  0.18
+  0.14,
+  0.12,
+  0.14
  ],
- "memFreeMb": 10970,
+ "memFreeMb": 11018,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 30,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-23T11:00:32.657Z",
-   "last": "2026-12-23T10:55:32.657Z",
-   "ms": 16,
+   "next": "2026-12-23T11:15:40.602Z",
+   "last": "2026-12-23T11:10:40.602Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-23T11:01:38.072Z",
-   "last": "2026-12-23T10:56:38.072Z",
-   "ms": 1133,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-23T11:04:13.712Z",
-   "last": "2026-12-23T10:54:13.712Z",
-   "ms": 43909,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-23T11:08:03.055Z",
-   "last": "2026-12-23T10:53:03.055Z",
-   "ms": 30410,
+   "next": "2026-12-23T11:16:45.968Z",
+   "last": "2026-12-23T11:11:45.968Z",
+   "ms": 2918,
    "err": null
   },
   {
@@ -48,6 +34,20 @@
    "next": "2026-12-23T11:22:05.810Z",
    "last": "2026-12-23T10:52:05.810Z",
    "ms": 57245,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-23T11:23:05.400Z",
+   "last": "2026-12-23T11:08:05.400Z",
+   "ms": 29921,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-23T11:24:19.420Z",
+   "last": "2026-12-23T11:14:19.420Z",
+   "ms": 7116,
    "err": null
   },
   {
@@ -129,7 +129,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1153,
+   "avgMs": 1159,
    "maxMs": 5014
   },
   {
@@ -145,13 +145,13 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 12213,
+   "avgMs": 12244,
    "maxMs": 64122
   },
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 53,
+   "n": 51,
    "bad": 0,
    "avgMs": 4,
    "maxMs": 7
@@ -167,9 +167,9 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 25,
+   "n": 24,
    "bad": 0,
-   "avgMs": 1024,
+   "avgMs": 978,
    "maxMs": 2442
   },
   {
@@ -183,9 +183,9 @@
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 5,
+   "n": 6,
    "bad": 0,
-   "avgMs": 39194,
+   "avgMs": 37649,
    "maxMs": 74750
   },
   {
@@ -232,35 +232,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-23T10:54:14.118Z",
-  81,
-  0.693,
-  0.692,
-  3.33,
+  "2026-12-23T11:14:19.784Z",
+  80,
+  1.355,
+  1.354,
+  0.82,
   0,
-  -2.829,
-  1.6,
+  0.463,
+  1.9,
   22.7,
   0.1,
-  15.8,
+  16.3,
   10.8,
-  3.3
+  3.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-23T10:54:14.118Z",
-  "soc": 81
+  "time": "2026-12-23T11:14:19.784Z",
+  "soc": 80
  },
  "appLog": [
-  [
-   "2026-12-22T13:01:53.996Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-22T13:01:54.456Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-22T15:02:47.878Z",
    "INFO",
@@ -375,6 +365,16 @@
    "2026-12-23T10:53:03.054Z",
    "INFO",
    "Helm gap breakdown worked out for 2026-12-05."
+  ],
+  [
+   "2026-12-23T11:14:22.987Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-23T11:14:23.429Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
