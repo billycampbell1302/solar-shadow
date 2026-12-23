@@ -1,7 +1,64 @@
 {
- "id": "upd-bright",
- "do": "update",
- "at": "2026-12-23T16:33:52.054Z",
+ "id": "trig-bright",
+ "do": "triggers",
+ "at": "2026-12-23T16:37:55.058Z",
  "ok": true,
- "out": "update started"
+ "out": [
+  {
+   "fn": "tick",
+   "next": 1798044175056
+  },
+  {
+   "fn": "scoreToday",
+   "next": 1798045555056
+  },
+  {
+   "fn": "closeDay",
+   "next": 1798071600000
+  },
+  {
+   "fn": "dailyChecks",
+   "next": 1798094400000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798092300000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798106700000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798124700000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798059900000
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": 1798044715057
+  },
+  {
+   "fn": "weeklyLearn",
+   "next": 1798340400000
+  },
+  {
+   "fn": "helmReplan",
+   "next": 1798043935057
+  },
+  {
+   "fn": "notifyTick",
+   "next": 1798044115057
+  },
+  {
+   "fn": "brightTick",
+   "next": 1798044115057
+  },
+  {
+   "fn": "battery2Tick",
+   "next": 1798043935057
+  }
+ ]
 }
