@@ -1,11 +1,7 @@
 {
- "id": "tuya-info-1",
- "do": "shell",
- "at": "2026-12-23T15:50:49.392Z",
+ "id": "upd-tuya-listen",
+ "do": "update",
+ "at": "2026-12-23T15:56:59.976Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "{\"keys\":[\"active_time\",\"biz_type\",\"category\",\"create_time\",\"icon\",\"id\",\"ip\",\"lat\",\"local_key\",\"lon\",\"name\",\"online\",\"owner_id\",\"product_id\",\"product_name\",\"status\",\"sub\",\"time_zone\",\"uid\",\"update_time\",\"uuid\"],\"hasLocalKey\":true,\"localKeyLength\":16,\"safe\":{\"category\":\"qn\",\"product_id\":\"8UGflCDtNYJw1dZs\",\"product_name\":\"Smart heater\",\"online\":true,\"sub\":false,\"icon\":\"smart/icon/ay1515733470982l5jsJ/3731b903f260a96200be529805b89651.jpg\",\"time_zone\":\"+00:00\",\"active_time\":1742891300,\"create_time\":1742891300,\"update_time\":1742891300},\"status\":[\"switch=true\",\"temp_set=12\",\"temp_current=18\"]}\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
