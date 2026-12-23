@@ -1,11 +1,7 @@
 {
- "id": "c85-b4",
- "do": "shell",
- "at": "2026-12-23T10:25:42.542Z",
+ "id": "c86-upd",
+ "do": "update",
+ "at": "2026-12-23T10:27:45.413Z",
  "ok": true,
- "out": {
-  "code": 0,
-  "stdout": "BATT2_YEAR {\"made\":\"2026-12-23T10:22:21.733Z\",\"months\":[{\"ym\":\"2027-01\",\"days\":31,\"pvKwh\":8.6,\"loadKwh\":19.1,\"savedP\":53.1},{\"ym\":\"2027-02\",\"days\":28,\"pvKwh\":16.2,\"loadKwh\":17.6,\"savedP\":167.9},{\"ym\":\"2027-03\",\"days\":31,\"pvKwh\":27,\"loadKwh\":16.1,\"savedP\":139.5},{\"ym\":\"2027-04\",\"days\":30,\"pvKwh\":37.7,\"loadKwh\":\n[{\"t\":1798021341725,\"kind\":\"trigger\",\"fn\":\"battery2Tick\",\"ms\":74750,\"ok\":1,\"err\":null},{\"t\":1798020440310,\"kind\":\"trigger\",\"fn\":\"battery2Tick\",\"ms\":29874,\"ok\":1,\"err\":null},{\"t\":1798019539762,\"kind\":\"trigger\",\"fn\":\"battery2Tick\",\"ms\":30606,\"ok\":1,\"err\":null}]\nrows 3\n",
-  "stderr": ""
- }
+ "out": "update started"
 }
