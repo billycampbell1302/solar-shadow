@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '1191b4d8be', u = new URL(location.href);
+    var id = 'edded467c7', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());

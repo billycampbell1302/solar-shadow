@@ -35,7 +35,7 @@ if (/<\?!?=/.test(h)) throw new Error('make_web: template tag left in page');
 const updater = `<script>
 (function () {
   try {
-    var id = '__PAGE_ID__', u = new URL(location.href);
+    var id = '__PAGE_ID__', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
