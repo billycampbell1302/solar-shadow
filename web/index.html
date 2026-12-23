@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'd68fe9a92e', u = new URL(location.href);
+    var id = '868198fb55', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -471,7 +471,7 @@
     $('stampDot').className = 'dot' + (age > 40 ? ' bad' : age > 20 ? ' old' : '');
   }
   setInterval(stamp, 30000);
-  $('refresh').addEventListener('click', function () { if (screen === 'helm') S.helm = null; S.dayCache = {}; boot(true);   /* 17 Dec 2026: every loaded day is fetched again (the Energy screen kept a half-filled yesterday) */ if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
+  $('refresh').addEventListener('click', function () { if (screen === 'helm') S.helm = null; S.dayCache = {}; S.batt2 = null; boot(true);   /* 17 Dec 2026: every loaded day is fetched again (the Energy screen kept a half-filled yesterday) */ if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
   // 23 Dec 2026: a home-screen app keeps the owner key it was saved with, separately from Safari, so after a new owner link is made the old app is
   // refused. Say what to do instead of a bare 'Not allowed'.
   function errText(m) {
