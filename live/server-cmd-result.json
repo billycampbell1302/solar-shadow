@@ -1,7 +1,60 @@
 {
- "id": "c77-upd",
- "do": "update",
- "at": "2026-12-23T09:44:53.881Z",
+ "id": "c78-trig",
+ "do": "triggers",
+ "at": "2026-12-23T09:46:57.412Z",
  "ok": true,
- "out": "update started"
+ "out": [
+  {
+   "fn": "tick",
+   "next": 1798019637410
+  },
+  {
+   "fn": "scoreToday",
+   "next": 1798019517410
+  },
+  {
+   "fn": "closeDay",
+   "next": 1798071600000
+  },
+  {
+   "fn": "dailyChecks",
+   "next": 1798094400000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798092300000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798020300000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798038300000
+  },
+  {
+   "fn": "solcastFetch",
+   "next": 1798059900000
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": 1798019997411
+  },
+  {
+   "fn": "weeklyLearn",
+   "next": 1798340400000
+  },
+  {
+   "fn": "helmReplan",
+   "next": 1798019457411
+  },
+  {
+   "fn": "notifyTick",
+   "next": 1798019337411
+  },
+  {
+   "fn": "battery2Tick",
+   "next": 1798019517411
+  }
+ ]
 }
