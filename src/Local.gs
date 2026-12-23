@@ -412,9 +412,17 @@ function invDayPack_(startMs, nCells, mins, helm, changes, floorPct) {
   helm.forEach(function (r) {
     var k = Math.floor((new Date(r[0]).getTime() - startMs) / CELL); if (!(k >= 0 && k < nCells)) return;
     var c = cells[k], b = Number(r[3]); if (r[3] === '' || r[3] === null || !isFinite(b) || !c.m) return;
-    var pv = c.pv / c.m, ld = c.ld / c.m;
-    c.h = invState_(pv, ld, ld - pv + b, b, c.soc !== null ? c.soc : r[1], floorPct);   // Helm's battery on the same house and solar
+    var pv = c.pv / c.m, ld = c.ld / c.m, soc = c.soc !== null ? c.soc : r[1], cmd = String(r[4] || '');
+    // 23 Dec 2026: what Helm would have the inverter doing (its slot then), not the plan's figure for the half hour: a sell slot is selling for its whole
+    // length, rather than flickering between selling and running the house as the house's use goes up and down around the plan's average
+    if (/^charge/.test(cmd)) c.h = b > 0.2 ? 'grid_charge' : 'hold';
+    else if (/^hold/.test(cmd)) c.h = ld > pv + 0.2 ? 'hold' : invState_(pv, ld, 0, pv - ld, soc, floorPct);
+    else if (/^export/.test(cmd)) c.h = 'sell';
+    else if (/^self-use/.test(cmd)) c.h = soc !== null && soc !== '' && Number(soc) <= (floorPct || 12) + 1.5 && ld > pv + 0.2 ? 'empty' : invState_(pv, ld, 0, pv - ld, soc, floorPct);
+    else c.h = invState_(pv, ld, ld - pv + b, b, soc, floorPct);   // older rows: Helm's battery on the same house and solar
   });
+  // the half-hourly plan runs in the first minutes of each half hour, so the 5-minute re-plan skips them: carry Helm's state over that gap
+  for (i = 1; i < nCells; i++) if (!cells[i].h && cells[i].m && cells[i - 1].h && (i < 2 || cells[i - 2].h || true)) { if (cells[i - 1].hFill) continue; cells[i].h = cells[i - 1].h; cells[i].hFill = true; }
   var n = 0, same = 0, diffs = [];
   cells.forEach(function (c, k) {
     if (!c.a || !c.h) return; n++;

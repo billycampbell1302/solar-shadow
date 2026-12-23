@@ -106,8 +106,12 @@ eq(ctx.invState_(0, 0.5, null, 1, 50), null, 'no grid reading: no state');
   for (let m = 0; m < 30; m++) mins.push([new Date(t0 + m * 60e3), 50, 0, 0, 0.5, m < 15 ? 7.9 : 0.5, m < 15 ? 7.4 : 0]);   // charging 00:00-00:15, then holding
   helm.push([new Date(t0 + 60e3), 50, 'GRID_CHARGE', 7.4], [new Date(t0 + 16 * 60e3), 50, 'SELF_USE', -0.5], [new Date(t0 + 21 * 60e3), 50, 'SELF_USE', -0.5]);
   const d = ctx.invDayPack_(t0, 288, mins, helm, [{ t: t0 + 15 * 60e3, what: 'Solis AI ended its battery command' }, { t: t0 - 60e3, what: 'yesterday' }], 12);
-  eq([d.cells[0].a, d.cells[0].h, d.cells[3].a, d.cells[3].h, d.cells[4].a, d.cells[4].h, d.cells[1].h], ['grid_charge', 'grid_charge', 'hold', 'battery_house', 'hold', 'battery_house', null]);
-  eq([d.n, d.agreePct], [3, 33], 'only cells with both are compared'); eq(d.diffs.length, 1); eq([d.diffs[0].from, d.diffs[0].to], [t0 + 15 * 60e3, t0 + 25 * 60e3]);
+  eq([d.cells[0].a, d.cells[0].h, d.cells[3].a, d.cells[3].h, d.cells[4].a, d.cells[4].h, d.cells[1].h, d.cells[2].h], ['grid_charge', 'grid_charge', 'hold', 'battery_house', 'hold', 'battery_house', 'grid_charge', null], 'a gap of one cell (the half-hourly plan\'s minutes) carries Helm\'s state over; two do not');
+  eq([d.n, d.agreePct], [5, 40], 'only cells with both are compared');
+  // 23 Dec 2026: Helm's band follows its slot on the inverter: a sell slot is selling for its whole length
+  const h2 = [[new Date(t0 + 60e3), 50, 'EXPORT', -1, 'export 1.2 kW'], [new Date(t0 + 6 * 60e3), 50, 'DISCHARGE', -1, 'export 1.2 kW'], [new Date(t0 + 11 * 60e3), 50, 'GRID_CHARGE', 0, 'charge 7.4 kW'], [new Date(t0 + 16 * 60e3), 12.5, 'DISCHARGE', -0.5, 'self-use']];
+  const d2 = ctx.invDayPack_(t0, 288, mins, h2, [], 12);
+  eq([d2.cells[0].h, d2.cells[1].h, d2.cells[2].h, d2.cells[3].h], ['sell', 'sell', 'hold', 'battery_house'], 'sell slot, full charge slot holds, self-use'); eq(d.diffs.length, 1); eq([d.diffs[0].from, d.diffs[0].to], [t0 + 15 * 60e3, t0 + 30 * 60e3]);
   eq(d.changes.map(x => x.what), ['Solis AI ended its battery command'], 'only the day\'s commands');
 }
 { // Solis AI's commands from SolisCloud's settings record (real rows from 21 Dec 2026)

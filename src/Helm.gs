@@ -280,7 +280,9 @@ function helmCommands_(rows, capKwh, L) {
   // The inverter's time-of-use slots are clock times that repeat every day, so only the next 24 hours of the 48-hour plan can be put on it: anything later
   // would land on today's clock times. Windows are clipped at 24 hours from the current half hour (later ones go on as the plan rolls forward).
   var t0 = L && L.nowMs ? Math.floor(L.nowMs / 1800e3) * 1800e3 : null;
-  var wins = helmWindows_(t0 === null ? rows : rows.filter(function (r) { return r.t >= t0 && r.t < t0 + 86400e3; }), capKwh, 999);
+  var rr = t0 === null ? rows : rows.filter(function (r) { return r.t >= t0 && r.t < t0 + 86400e3; });
+  var wins = helmWindows_(rr, capKwh, 999);
+  if (!(L && L.raw)) wins = helmSmooth_(wins, rr, L || {}, capKwh);   // 23 Dec 2026 (Billy: smoother, fewer changes)
   wins.forEach(function (w) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
     // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
@@ -296,6 +298,66 @@ function helmCommands_(rows, capKwh, L) {
     if (mine.length > max) mine.slice().sort(function (a, b) { return a.kw * (a.to - a.from) - b.kw * (b.to - b.from) || a.from - b.from; }).slice(0, mine.length - max).forEach(function (w) { w.drop = true; });
   });
   return { send: wins.filter(function (w) { return !w.drop; }), dropped: wins.filter(function (w) { return w.drop; }) };
+}
+
+/**
+ * Pure (23 Dec 2026, Billy: "as efficient as possible, and smooth: the plan has too much going on"). The plan's windows as Helm would really set them:
+ *  1. The cheap night: every charge and hold window inside the cheap rate becomes one charge window from its start to its last charge, when the plan
+ *     fills the battery (95% or more). Same price for every kWh, so charging early and then sitting full costs the same, with one command instead of
+ *     charge, hold, charge.
+ *  2. A small charge window outside the cheap rate (under 0.5 kW) is left to self-use: that is solar the battery takes anyway.
+ *  3. Two windows of the same kind with one half hour between them become one (one command instead of three).
+ *  4. A trickle sale (a sell window under 2 kW, mostly the battery running the house with a little to spare) becomes self-use, and the same
+ *     energy is sold in the best-priced half hours of that stretch at a set power. Fewer commands, a better price, and the house is never cut short:
+ *     inside a sell window the battery gives only the set power, so a kettle or oven would be bought at the day rate.
+ * rows: the plan [{t, a, b, g, load, pv, imp, exp, soc}]; L: {exportMaxKw}. Windows keep {kind, from, to, kw, amps, socToPct}.
+ */
+function helmSmooth_(wins, rows, L, capKwh) {
+  if (!wins || !wins.length || !rows || !rows.length) return wins || [];
+  var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, H = 1800e3, at = {}, minImp = 1e9;
+  rows.forEach(function (r) { at[r.t] = r; if (r.imp < minImp) minImp = r.imp; });
+  var cheap = function (t) { var r = at[t]; return !!r && r.imp <= minImp * 1.02 + 0.01; };
+  var allCheap = function (w) { for (var t = w.from; t < w.to; t += H) if (!cheap(t)) return false; return true; };
+  var mk = function (kind, from, to, kw, socToPct) { kw = Math.round(kw * 10) / 10; return { kind: kind, from: from, to: to, kw: kw, amps: kind === 'hold' ? 1 : Math.round(kw * 1000 / V), socToPct: socToPct }; };
+  var out = wins.map(function (w) { return Object.assign({}, w); }).sort(function (a, b) { return a.from - b.from; });
+  // 1. the cheap night
+  var res = [], i = 0;
+  while (i < out.length) {
+    var w = out[i];
+    if ((w.kind === 'charge' || w.kind === 'hold') && allCheap(w)) {
+      var j = i, run = [w];
+      while (j + 1 < out.length && (out[j + 1].kind === 'charge' || out[j + 1].kind === 'hold') && out[j + 1].from === out[j].to && allCheap(out[j + 1])) { j++; run.push(out[j]); }
+      var ch = run.filter(function (x) { return x.kind === 'charge'; }), lastC = ch[ch.length - 1];
+      if (ch.length && run.length > 1 && lastC.socToPct !== null && lastC.socToPct >= 95) {
+        res.push(mk('charge', run[0].from, run[run.length - 1].to, Math.max.apply(null, ch.map(function (x) { return x.kw; })), lastC.socToPct));
+        i = j + 1; continue;
+      }
+    }
+    res.push(w); i++;
+  }
+  // 2. small charge windows outside the cheap rate
+  res = res.filter(function (w) { return !(w.kind === 'charge' && w.kw < 0.5 && !allCheap(w)); });
+  // 4. trickle sales -> the same energy sold in the best-priced half hours of that stretch
+  var exMax = Math.max(0.5, L.exportMaxKw || 6), out4 = [];
+  res.forEach(function (w) {
+    if (w.kind !== 'export' || w.kw >= 2) { out4.push(w); return; }
+    var sl = []; for (var t = w.from; t < w.to; t += H) if (at[t]) sl.push(at[t]);
+    var X = sl.reduce(function (a, r) { return a + Math.max(0, -(r.g || 0)) * 0.5; }, 0);
+    if (!sl.length || X < 0.3) return;   // almost nothing sold: self-use does the same
+    var n = Math.max(1, Math.min(sl.length, Math.ceil(X / (exMax * 0.5) - 1e-9))), best = 0, bestP = -1e9, k;
+    for (k = 0; k + n <= sl.length; k++) { var pr = 0; for (var q = k; q < k + n; q++) pr += sl[q].exp; if (pr > bestP + 1e-9) { bestP = pr; best = k; } }
+    var hk = 0; for (k = best; k < best + n; k++) hk += Math.max(0, (sl[k].load || 0) - (sl[k].pv || 0));
+    out4.push(mk('export', sl[best].t, sl[best].t + n * H, Math.min(exMax + hk / n, X / (n * 0.5) + hk / n), w.socToPct));
+  });
+  res = out4;
+  // 3. bridge one half hour between windows of the same kind
+  var out3 = [];
+  res.forEach(function (w) {
+    var p = out3[out3.length - 1];
+    if (p && p.kind === w.kind && w.from - p.to === H && w.kind !== 'hold') { p.to = w.to; p.kw = Math.max(p.kw, w.kw); p.amps = Math.round(p.kw * 1000 / V); p.socToPct = w.socToPct; return; }
+    out3.push(w);
+  });
+  return out3;
 }
 
 function helmWindows_(rows, capKwh, max) {

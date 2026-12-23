@@ -1653,7 +1653,7 @@ if (process.env.PERF) (function () {
   { // what Helm would send: sell slots kept inside the export limit, at most 6 of each kind (the smallest left out)
     const T0 = Date.UTC(2026, 11, 3, 0, 0), rows = [];
     for (let i = 0; i < 48; i++) rows.push({ t: T0 + i * 1800e3, a: i % 4 === 0 && i < 32 ? 'GRID_CHARGE' : i >= 33 && i < 36 ? 'EXPORT' : 'SELF_USE', b: i % 4 === 0 && i < 32 ? (i === 4 ? 0.3 : 3) : i >= 33 && i < 36 ? -6.9 : 0, soc: 8 });
-    const c = JSON.parse(JSON.stringify(run('helmCommands_(' + JSON.stringify(rows) + ', 14.4, { exportMaxKw: 6, houseKw: 0.4, maxWindowsEach: 6 })')));
+    const c = JSON.parse(JSON.stringify(run('helmCommands_(' + JSON.stringify(rows) + ', 14.4, { exportMaxKw: 6, houseKw: 0.4, maxWindowsEach: 6, raw: true })')));   // raw: the limits on their own (smoothing has its own test)
     assert.strictEqual(c.send.filter(w => w.kind === 'charge').length, 6, 'six charge slots kept'); assert.strictEqual(c.dropped.length, 2);
     assert.ok(c.dropped.some(w => w.kw === 0.3), 'the smallest is the one left out');
     const ex = c.send.filter(w => w.kind === 'export')[0]; assert.ok(ex.kw === 6.4 && ex.capped, 'sell slot asks for the export limit plus the house: ' + JSON.stringify(ex));

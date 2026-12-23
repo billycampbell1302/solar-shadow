@@ -144,3 +144,19 @@ console.log('audit.test.js: ' + n + ' checks passed');
   assert.ok(Math.abs(sh.load.reduce((a, v) => a + v, 0) - 1) < 1e-9 && sh.carNights === 1 && Math.abs(sh.carKwh - 28) < 1e-9, 'shapes');
   console.log('ok  second battery, typical days: solar shape, day length, two batteries no dearer (' + Math.round(one) + 'p vs ' + Math.round(two) + 'p)');
 })();
+
+// Helm's windows smoothed (23 Dec 2026)
+(function () {
+  const H = 1800e3, t0 = Date.UTC(2026, 11, 22, 0, 0), rows = [];
+  for (let i = 0; i < 48; i++) { const h = i / 2; rows.push({ t: t0 + i * H, imp: h >= 0.5 && h < 5.5 ? 9.4 : 34.7, exp: h >= 18 && h < 18.5 ? 30 : 15, load: 1, pv: 0, g: 0, b: 0 }); }
+  for (let i = 34; i < 44; i++) rows[i].g = -0.2;   // a trickle sale 17:00-22:00: 0.2 kW over the house, 1 kWh in all
+  const W = (kind, a, b, kw, soc) => ({ kind, from: t0 + a * H, to: t0 + b * H, kw, amps: 1, socToPct: soc });
+  const wins = [W('charge', 1, 5, 7.4, 80), W('hold', 5, 7, 0, 80), W('charge', 7, 11, 2.6, 100), W('charge', 22, 24, 0.3, 100), W('export', 34, 44, 1.2, 15), W('charge', 44, 45, 3, 20), W('charge', 46, 47, 3, 30)];
+  const s = ctx.helmSmooth_(wins, rows, { exportMaxKw: 6 }, 14.4);
+  const f = x => [x.kind, (x.from - t0) / H, (x.to - t0) / H, x.kw];
+  assert.strictEqual(JSON.stringify(s.map(f)), JSON.stringify([['charge', 1, 11, 7.4], ['export', 36, 37, 3], ['charge', 44, 47, 3]]));
+  // a night that does not fill the battery stays as planned
+  const s2 = ctx.helmSmooth_([W('charge', 1, 5, 7.4, 60), W('hold', 5, 11, 0, 60)], rows, { exportMaxKw: 6 }, 14.4);
+  assert.strictEqual(s2.length, 2);
+  console.log('ok  Helm\'s windows smoothed: one night charge, no tiny solar charge, a trickle sale sold in the best half hour, gaps bridged');
+})();
