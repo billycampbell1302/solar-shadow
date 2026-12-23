@@ -90,6 +90,9 @@ function smHealthIssues_(nowMs, runs, exp, feeds) {
   return out;
 }
 
+/** Pure: only the engine's own runs. One-off test jobs in the same repo aren't the engine (23 Dec 2026: three failed tests were reported as "3 engine runs failed"). */
+function smEngineRuns_(runs) { return (runs || []).filter(function (x) { return !x.path || /ingest\.yml/.test(x.path); }); }
+
 /** Hourly: checks the engine link and logs anything wrong once a day per problem; the morning email lists them at the top. */
 function smHealthIfDue_(nowMs) {
   var props = PropertiesService.getScriptProperties();
@@ -97,7 +100,7 @@ function smHealthIfDue_(nowMs) {
   props.setProperty('SM_HEALTH_AT', String(nowMs));
   var runs = [], exp = {}, feeds = {};
   var r = smFetch_('get', '/actions/runs?per_page=100', null, false);   // 21 Dec 2026: was 30, and by evening the half-hourly runs had pushed last night's learning run off the list (a false warning)
-  if (r.getResponseCode() === 200) runs = JSON.parse(r.getContentText()).workflow_runs || [];
+  if (r.getResponseCode() === 200) runs = smEngineRuns_(JSON.parse(r.getContentText()).workflow_runs);
   var hd = r.getHeaders(), key = Object.keys(hd).filter(function (k) { return k.toLowerCase() === 'github-authentication-token-expiration'; })[0];
   exp.engine = key ? smTokenExpiry_(hd[key]) : null;
   try {

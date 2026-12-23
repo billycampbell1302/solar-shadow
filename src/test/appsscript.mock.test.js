@@ -1940,6 +1940,8 @@ if (process.env.PERF) (function () {
   for (let t = Date.UTC(2026, 11, 13, 21, 32); t >= Date.UTC(2026, 11, 13, 5, 2); t -= 1800e3) all.push({ status: 'completed', conclusion: 'success', created_at: iso(t) });
   const withNight = all.concat([{ status: 'completed', conclusion: 'success', created_at: iso(Date.UTC(2026, 11, 13, 2, 20)) }]);
   assert.ok(!ctx.smHealthIssues_(late, withNight.slice(0, per), {}, {}).some(x => x.key === 'nightly'), 'no false nightly warning in the evening');
+  // 23 Dec 2026: one-off test jobs in the engine's repo aren't engine runs
+  assert.strictEqual(ctx.smEngineRuns_([{ path: '.github/workflows/ingest.yml' }, { path: '.github/workflows/quartz.yml' }, {}]).length, 2, 'only the engine\'s own runs are counted');
   assert.ok(ctx.smHealthIssues_(late, all.slice(0, per), {}, {}).some(x => x.key === 'nightly'), 'a real nightly failure still warns');
   assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 UTC'), Date.UTC(2027, 2, 1));
   assert.strictEqual(ctx.smTokenExpiry_('2027-03-01 00:00:00 +0000'), Date.UTC(2027, 2, 1));
