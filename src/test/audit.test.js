@@ -7,6 +7,7 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, 'Planner.gs'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, 'Helm.gs'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, 'Safety.gs'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(dir, 'Battery2.gs'), 'utf8'), ctx);
 let n = 0;
 const ok = (c, msg) => { assert.ok(c, msg); n++; };
 
@@ -115,4 +116,16 @@ console.log('audit.test.js: ' + n + ' checks passed');
   const r1 = H.helmRealRows_([row], map), r2 = H.helmRealRows_(r1, map), r3 = H.helmRealRows_([row], {});
   assert.deepStrictEqual([r1[0].solis_cost_p, r1[0].ours_cost_p, r1[0].plain_cost_p, r1[0].perfect_cost_p, r2[0].ours_cost_p, r3[0].ours_cost_p, row.ours_cost_p], [300, 276, 300, 260, 276, 300, 200]);
   console.log('ok  Helm\'s realistic cost: same actions cost the same, better ones save, worse ones cost more');
+})();
+
+// Second battery (23 Dec 2026): the verdict from replayed days
+(function () {
+  const rows = [{ date: '2026-12-02', savedP: 150, oneDis: 10, twoDis: 19 }, { date: '2026-12-01', savedP: 200, oneDis: 12, twoDis: 20 }, { date: '2026-12-03', savedP: NaN, oneDis: 0, twoDis: 0 }];
+  const s = ctx.battery2Summary_(rows, 252550, 10);
+  assert.strictEqual(s.n, 2); assert.strictEqual(s.from, '2026-12-01'); assert.strictEqual(s.avgP, 175);
+  assert.ok(Math.abs(s.paybackYears - 252550 / (175 * 365)) < 1e-9 && s.verdict === 'yes' && Math.abs(s.extraDisKwh - 8.5) < 1e-9);
+  assert.strictEqual(ctx.battery2Summary_([{ date: 'x', savedP: 20, oneDis: 0, twoDis: 0 }], 252550, 10).verdict, 'no');
+  assert.strictEqual(ctx.battery2Summary_([{ date: 'x', savedP: -5, oneDis: 0, twoDis: 0 }], 252550, 10).paybackYears, null);
+  assert.strictEqual(ctx.battery2Summary_([], 252550, 10).n, 0);
+  console.log('ok  second battery: average, payback and verdict from replayed days');
 })();

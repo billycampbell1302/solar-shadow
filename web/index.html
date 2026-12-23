@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'bbe3b75c41', u = new URL(location.href);
+    var id = '6c5ea2dff6', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1007,7 +1007,28 @@
     });
     var low = el('div', { class: 'grid2' }); body.appendChild(low);
     low.appendChild(el('section', { class: 'sect' }, el('h2', null, 'Day by day'), el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' }, list)));
-    low.appendChild(el('div', null, carBill(), tariffCard()));
+    low.appendChild(el('div', null, carBill(), tariffCard(), battery2Card()));
+  }
+  // 23 Dec 2026 (Billy, after Generate & Store's quote): would a second battery pay? Each finished day is replayed by Helm with one battery and with two
+  // (Battery2.gs, on Dad's server), on what really happened that day.
+  function battery2Card() {
+    var sec = el('section', { class: 'sect' }, el('h2', null, 'Is a second battery worth it?')), B = S.batt2;
+    if (!B) { gs('getBattery2', [key()], function (r) { S.batt2 = r; if (screen === 'money') renderMoney(); }, function (m) { S.batt2 = { __err: m }; if (screen === 'money') renderMoney(); }); S.batt2 = { loading: true }; B = S.batt2; }
+    if (B.loading) { sec.appendChild(el('div', { class: 'msg' }, 'Loading…')); return sec; }
+    if (B.__err) { sec.appendChild(el('div', { class: 'msg err' }, errText(B.__err))); return sec; }
+    var p = el('div', { class: 'panel' }); sec.appendChild(p);
+    if (!B.n) { p.appendChild(el('div', { class: 'muted' }, 'Working it out: each finished day is replayed with one battery and with two. The first days appear within the hour.')); return sec; }
+    var head = B.verdict === 'yes' ? 'Yes, on the days so far' : B.verdict === 'maybe' ? 'Borderline on the days so far' : 'Not on the days so far';
+    var col = B.verdict === 'yes' ? 'var(--good)' : B.verdict === 'maybe' ? 'var(--warn)' : 'var(--bad)';
+    p.appendChild(el('div', { style: 'font-size:22px;font-weight:800;color:' + col }, head));
+    p.appendChild(el('div', { style: 'margin-top:6px' }, el('b', null, 'About ' + gbp(B.avgP, true) + ' a day'), ' cheaper with two batteries, after battery wear (' + B.n + ' day' + (B.n === 1 ? '' : 's') + ', ' + dayName(B.from) + ' to ' + dayName(B.to) + ').'));
+    var rows = el('div', { class: 'rows', style: 'margin-top:6px' });
+    rows.appendChild(row('If every day were like these', 'about ' + gbp(B.yearP, true) + ' a year', null));
+    rows.appendChild(row('Pays back the ' + gbp(B.priceP, true) + ' in', num(B.paybackYears) ? fmt(B.paybackYears, 1) + ' years (battery life about ' + B.lifeYears + ')' : 'never at this rate', null));
+    rows.appendChild(row('Extra use of the batteries', fmt(B.extraDisKwh, 1) + ' kWh a day more taken out', null));
+    p.appendChild(rows);
+    p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'Each finished day is replayed by Helm twice on what really happened (sun, house use, the car, the prices as they were known): once with Dad\'s battery, once with a second one alongside it. The inverter stays 8 kW, and the cheap 00:30\u201305:30 window can fill both. Most of the gain is filling the second battery cheaply overnight, then running the house in the evening and selling the rest at Agile prices. ' + (B.months < 3 ? 'So far these are ' + (B.months < 2 ? 'days from one month' : 'winter days') + ': summer will differ, and the figure firms up as the months go by. ' : '') + 'Quote: ' + B.priceLabel + ' (Generate & Store, 21 Dec 2026).'));
+    return sec;
   }
   function carBill() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Billy\'s car')); var C = S.cars;

@@ -88,7 +88,8 @@ function installTriggers() {
   ScriptApp.newTrigger('tariffPeriodic').timeBased().everyHours(1).create(); PropertiesService.getScriptProperties().setProperty('TARIFF_TRIGGER', 'hourly');   // hourly check: re-runs the tariff comparison only when something it depends on changed
   ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
   if (onServer_()) ScriptApp.newTrigger('helmReplan').timeBased().everyMinutes(5).create();           // Dad's server only: Helm re-plans from the gateway's live reading (dry run)
-  if (onServer_()) ScriptApp.newTrigger('notifyTick').timeBased().everyMinutes(5).create();          // Dad's server only: phone notifications (gateway, logger, battery, car)
+  if (onServer_()) ScriptApp.newTrigger('notifyTick').timeBased().everyMinutes(5).create();
+  if (onServer_()) ScriptApp.newTrigger('battery2Tick').timeBased().everyMinutes(15).create();       // Dad's server only: replays finished days with a second battery (Battery2.gs)          // Dad's server only: phone notifications (gateway, logger, battery, car)
   Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
 }
 
