@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'e327e8950f', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '9edaba5232', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1451,7 +1451,7 @@
     { t: 'Emails and backups', d: '', re: /./ }
   ];
   var SET_TOOLS = [[/^Solis/, ['testSolis', 'tick', 'solisFields', 'solisHistoryLoad']], [/^Octopus/, ['octopusDaysLoad', 'octopusExportLoad', 'checkRates']], [/^Axle/, ['axleTest']], [/^Tessie/, ['tessieNow']], [/^Zappi/, ['zappiNow']],
-    [/^Solcast/, ['solcastFetch']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
+    [/^Solcast/, ['solcastFetch']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Bright/, ['brightTick']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
     [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverConnect', 'serverStatus', 'serverHandover', 'serverHandback']]];
   var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
   function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }

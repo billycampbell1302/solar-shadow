@@ -255,7 +255,7 @@ function dashboardBuild_() {
  *  kept in the cache for 3 hours and rebuilt after an update, a new day, or a change in the Daily, Octopus or Predbat sheets' length. */
 function dashHist_(now) {
   var key = [BUILD_NO, localDate_(now), Math.floor(Number(Utilities.formatDate(new Date(now), CONFIG.tz, 'H')) / 3)];
-  try { key.push(PropertiesService.getScriptProperties().getProperty('HELMREAL_AT') || ''); ['Daily', 'OctopusDays', 'Predbat'].forEach(function (n) { key.push(sheet_(n).getLastRow()); }); } catch (ek) { key.push('x'); }
+  try { key.push(PropertiesService.getScriptProperties().getProperty('HELMREAL_AT') || ''); ['Daily', 'OctopusDays', 'Predbat'].forEach(function (n) { key.push(sheet_(n).getLastRow()); }); key.push(PropertiesService.getScriptProperties().getProperty('BRIGHT_OK_AT') || ''); } catch (ek) { key.push('x'); }
   key = key.join('|');
   var hit = cacheGetBig_('dashHist'); if (hit && hit.key === key) return hit;
   var H = dashHistBuild_(now); H.key = key;
@@ -286,6 +286,8 @@ function dashHistBuild_(now) {
   daily.forEach(function (o) { logDays[o.date] = o; });
   var oct = {};
   lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
+  // 23 Dec 2026: a day Octopus hasn't published yet uses the same meter's readings from Bright, which arrive within hours (Bright.gs)
+  try { var bdays = brightImportDays_(); Object.keys(bdays).forEach(function (d) { if (!oct[d]) oct[d] = bdays[d]; }); } catch (ebr) { /* optional */ }
   var octx = octopusExportDays_();
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });

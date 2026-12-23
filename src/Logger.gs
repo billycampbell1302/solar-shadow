@@ -51,6 +51,7 @@ function setup() {
     Runs: RUNS_HEAD,
     OctopusDays: OCT_HEAD,
     OctopusExport: OCTX_HEAD,
+    BrightDays: BRIGHT_HEAD,
     Summerhouse: SH_HEAD,
     Reconcile: ['date', 'meter_import_kwh', 'solis_import_kwh', 'diff_pct', 'meter_cost_p'],
     Predbat: PREDBAT_HEAD,
@@ -89,6 +90,7 @@ function installTriggers() {
   ScriptApp.newTrigger('weeklyLearn').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create(); // self-tuning + tidy-up
   if (onServer_()) ScriptApp.newTrigger('helmReplan').timeBased().everyMinutes(5).create();           // Dad's server only: Helm re-plans from the gateway's live reading (dry run)
   if (onServer_()) ScriptApp.newTrigger('notifyTick').timeBased().everyMinutes(5).create();
+  if (onServer_()) ScriptApp.newTrigger('brightTick').timeBased().everyHours(1).create();          // Dad's server only: Bright smart-meter half-hours (Bright.gs; nothing without the login)
   if (onServer_()) ScriptApp.newTrigger('battery2Tick').timeBased().everyMinutes(15).create();       // Dad's server only: replays finished days with a second battery (Battery2.gs)          // Dad's server only: phone notifications (gateway, logger, battery, car)
   Logger.log('Triggers installed: read every ' + CONFIG.readEveryMin + ' min, scoreboard every 30 min, plus daily and weekly jobs.');
 }

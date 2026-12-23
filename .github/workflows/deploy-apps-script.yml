@@ -31,7 +31,7 @@ jobs:
           cmp -s apps-script/App.html src/App.html || { echo "::error::apps-script/App.html differs from src/App.html"; exit 1; }
       - name: Unit tests
         run: |
-          for t in planner api cache learn audit local server push pages; do node src/test/$t.test.js > /tmp/$t.txt 2>&1 || { tail -30 /tmp/$t.txt; echo "::error::$t tests failed"; exit 1; }; done
+          for t in planner api cache learn audit local server push pages bright; do node src/test/$t.test.js > /tmp/$t.txt 2>&1 || { tail -30 /tmp/$t.txt; echo "::error::$t tests failed"; exit 1; }; done
       - name: Whole-app tests (failure paths included)
         run: node src/test/appsscript.mock.test.js > /tmp/mock.txt 2>&1 || { tail -40 /tmp/mock.txt; echo "::error::app tests failed"; exit 1; }
       - name: Watchdog logic
