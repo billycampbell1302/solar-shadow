@@ -1470,8 +1470,9 @@
   // GitHub); Update now fetches the newest page whatever the phone has kept.
   function appVersionPanel() {
     var p = el('div', { class: 'panel', style: 'margin-bottom:12px' }), V = S.ver;
+    if (!V && !owner()) V = S.ver = { note: 'build shown on the owner link' };
     if (!V) { S.ver = { loading: true }; gs('getAppVersion', [], function (r) { S.ver = r; if (screen === 'settings') renderSettings(); }, function (m) { S.ver = { note: 'Could not check: ' + m }; if (screen === 'settings') renderSettings(); }); V = S.ver; }
-    var no = V.liveNo && V.liveNo !== '__BUILD_NO__' ? 'Build ' + V.liveNo : 'Build ?';
+    var no = V.liveNo && V.liveNo !== '__BUILD_NO__' ? 'Build ' + V.liveNo : 'App version';
     var state = V.loading ? 'checking…' : V.state === 'current' ? 'the latest' : V.state === 'pending' ? 'build ' + (V.latestNo || V.latest) + ' is on its way' : (V.note || 'could not tell');
     var col = V.state === 'current' ? 'var(--good)' : V.state === 'pending' ? 'var(--warn)' : 'var(--ink2)';
     p.appendChild(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap' },
@@ -1492,8 +1493,8 @@
   }
   function renderSettings() {
     var body = clear($('stBody'));
-    if (!owner()) { body.appendChild(el('div', { class: 'panel' }, 'Settings are only on Billy\'s link.')); return; }
-    body.appendChild(appVersionPanel());   // first, so Update now works even when the settings cannot load
+    body.appendChild(appVersionPanel());   // first, for everyone, so Update now works even when the settings cannot load or this link is not the owner's
+    if (!owner()) { body.appendChild(el('div', { class: 'panel' }, 'The other settings are only on Billy\'s owner link.')); return; }
     if (!S.setup) { body.appendChild(el('div', { class: 'msg' }, 'Loading settings…')); gs('getSetup', [], function (r) { S.setup = r; if (screen === 'settings') renderSettings(); }, function (m) { S.setup = null; var lo = body.querySelector('.msg'); if (lo) lo.remove(); body.appendChild(el('div', { class: 'msg err' }, 'Could not load the settings: ' + m)); }, { fresh: true }); return; }
     var st = S.setup, open = S.setOpen = S.setOpen || {}, q = (S.setQ || '').toLowerCase().trim();
     var search = el('input', { class: 'setsearch', type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', autocomplete: 'off' }); search.value = S.setQ || '';
