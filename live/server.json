@@ -1,17 +1,17 @@
 {
- "at": "2026-12-23T07:32:27.690Z",
+ "at": "2026-12-23T07:34:53.296Z",
  "mode": "live",
- "build": "2f15985 ",
+ "build": "ea4d04d ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2437,
+ "uptimeMin": 0,
  "load": [
-  0.13,
-  0.13,
+  0.08,
+  0.11,
   0.09
  ],
- "memFreeMb": 11008,
+ "memFreeMb": 11166,
  "disk": "/dev/sda1        45G  5.7G   39G  13% /",
  "dbMb": 30,
  "triggers": [
@@ -104,7 +104,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 12062,
+   "n": 12064,
    "bad": 0,
    "avgMs": 41,
    "maxMs": 24541
@@ -120,15 +120,15 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 286,
+   "n": 285,
    "bad": 0,
-   "avgMs": 1145,
+   "avgMs": 1149,
    "maxMs": 3013
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 286,
+   "n": 285,
    "bad": 0,
    "avgMs": 17,
    "maxMs": 33
@@ -352,5 +352,6 @@
   "mb": 3,
   "at": "2026-12-23T03:35:37.166Z"
  },
- "backupError": null
+ "backupError": null,
+ "ownerKeySynced": "2026-12-23T07:34:53.075Z"
 }
