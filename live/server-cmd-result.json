@@ -1,7 +1,11 @@
 {
- "id": "c80-upd",
- "do": "update",
- "at": "2026-12-23T10:09:15.463Z",
+ "id": "c81-b3",
+ "do": "shell",
+ "at": "2026-12-23T10:11:17.000Z",
  "ok": true,
- "out": "update started"
+ "out": {
+  "code": 0,
+  "stdout": "started\n",
+  "stderr": ""
+ }
 }
