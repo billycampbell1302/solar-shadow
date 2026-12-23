@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a702459205', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '9abbc1d018', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2037,7 +2037,7 @@
 
   var logBench = 'cap'; try { logBench = localStorage.getItem('logBench') || 'cap'; } catch (e) { logBench = 'cap'; }
   function renderLog() {
-    var BENCH = [{ key: 'cap', f: 'cap_bill_p', name: 'Ofgem price cap', short: 'Price cap', phrase: 'the Ofgem price cap', note: 'the house\'s own use bought at the Ofgem cap (26.32p a unit, 54.83p a day; no VAT until March 2027), no solar or battery' },
+    var BENCH = [{ key: 'cap', f: 'cap_bill_p', name: 'Ofgem price cap', short: 'Price cap', phrase: 'the Ofgem price cap', note: 'the house\'s own use bought at the Ofgem cap in force that day (26.32p a unit and 54.83p a day to 31 December 2026, then 32.69p and 54.77p; no VAT until 30 June 2027), no solar or battery' },
       { key: 'fixed', f: 'fixed_bill_p', name: 'Best fixed rate', short: 'Fixed rate', phrase: 'the best fixed rate', note: D.fixedLabel ? 'the house\'s own use at ' + D.fixedLabel : 'not set: add a rate in Setup under "Daily log comparison"' },
       { key: 'nosolar', f: 'nosolar_bill_p', name: 'Same tariff, no solar or battery', short: 'No solar', phrase: 'the same tariff with no solar or battery', note: 'the house\'s own use at the same tariff that day, with no solar and no battery. Only days our own readings cover' }];
     var rows = (D.log || []).filter(function (r) { return r.actual_bill_p !== null; });
