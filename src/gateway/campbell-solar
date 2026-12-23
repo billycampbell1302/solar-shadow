@@ -15,8 +15,10 @@
 # Since 21 Dec 2026 (Billy asked for the install command to be automatic) it keeps itself up to date: four times a day it fetches the published
 # copy of this script from Billy's phone site, and only if it is different, is this script (marker campbell-solar-script) and passes a syntax
 # check does it swap it in, keeping the old copy. If the new copy hasn't had a reading accepted within 15 minutes, it puts the old one back.
-# From 18 Dec 2026 it also reads Dad's four Tapo plugs on the home Wi-Fi once a minute (READ ONLY: the only request it can send a plug is
-# get_device_info + get_energy_usage).
+# From 18 Dec 2026 it also reads Dad's four Tapo plugs on the home Wi-Fi once a minute (get_device_info + get_energy_usage).
+# From 23 Dec 2026 (Billy asked, with Alexa kept as the backup) it can also switch the summerhouse desk and TV plugs on or off, when the
+# server's reply asks: only plugs it already reads, never one whose own name says heater, dishwasher, fridge, freezer, boiler, pump, alarm or
+# medical, and the only requests are the fixed on / off / read ones below. It checks each plug really changed and reports back.
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 CONF=/etc/campbell-solar
 [ -s "$CONF/conf" ] && [ -s "$CONF/key" ] || { echo "Not set up: run the installer"; exit 1; }
@@ -63,25 +65,32 @@ hexf() { hexdump -ve '1/1 "%.2x"' "$1"; }
 unhex() { printf "$(echo "$1" | awk 'function h(c) { return index("0123456789abcdef", c) - 1 } { for (i = 1; i < length($0); i += 2) printf "\\%03o", h(substr($0, i, 1)) * 16 + h(substr($0, i + 1, 1)) }')"; }
 sha() { unhex "$1" > "$TPD/x"; sha256sum "$TPD/x" | cut -c1-64; }
 TP_ASK='{"method":"multipleRequest","params":{"requests":[{"method":"get_device_info"},{"method":"get_energy_usage"}]}}'
-tp_one() {   # $1 address: prints {"on":..,"mw":..,"wh":..} or {"e":"..."}
-  A=$(cat "$CONF/tapo" 2>/dev/null); [ ${#A} = 64 ] || { printf '{"e":"no login"}'; return; }
+TP_INFO='{"method":"get_device_info"}'
+TP_ON='{"method":"set_device_info","params":{"device_on":true}}'
+TP_OFF='{"method":"set_device_info","params":{"device_on":false}}'
+TP_NEVER='heat|dish|fridge|freez|boiler|pump|alarm|medical'
+tp_req() {   # $1 address, $2 one of the fixed requests above: prints the plug's decrypted reply, or "E:<problem>" (and returns 1)
+  A=$(cat "$CONF/tapo" 2>/dev/null); [ ${#A} = 64 ] || { echo "E:no login"; return 1; }
   head -c 16 /dev/urandom > "$TPD/ls"; LS=$(hexf "$TPD/ls")
   C=$(curl -s -m 6 -D "$TPD/h" -o "$TPD/r1" -w '%{http_code}' -H 'Content-Type: application/octet-stream' --data-binary @"$TPD/ls" "http://$1/app/handshake1")
-  [ "$C" = 200 ] || { printf '{"e":"handshake %s"}' "${C:-none}"; return; }
-  R=$(hexf "$TPD/r1"); [ ${#R} = 96 ] || { printf '{"e":"handshake reply %s bytes"}' "$((${#R} / 2))"; return; }
+  [ "$C" = 200 ] || { echo "E:handshake ${C:-none}"; return 1; }
+  R=$(hexf "$TPD/r1"); [ ${#R} = 96 ] || { echo "E:handshake reply $((${#R} / 2)) bytes"; return 1; }
   RS=$(echo "$R" | cut -c1-32); SV=$(echo "$R" | cut -c33-96)
   CK=$(sed -n 's/^[Ss]et-[Cc]ookie: *\(TP_SESSIONID=[^;]*\).*/\1/p' "$TPD/h" | tr -d '\r' | head -1)
-  [ "$(sha "$LS$RS$A")" = "$SV" ] || { printf '{"e":"login not accepted"}'; return; }
+  [ "$(sha "$LS$RS$A")" = "$SV" ] || { echo "E:login not accepted"; return 1; }
   unhex "$(sha "$RS$LS$A")" > "$TPD/h2"
   C=$(curl -s -m 6 -o /dev/null -w '%{http_code}' -H "Cookie: $CK" -H 'Content-Type: application/octet-stream' --data-binary @"$TPD/h2" "http://$1/app/handshake2")
-  [ "$C" = 200 ] || { printf '{"e":"handshake2 %s"}' "${C:-none}"; return; }
+  [ "$C" = 200 ] || { echo "E:handshake2 ${C:-none}"; return 1; }
   K=$(sha "6c736b$LS$RS$A" | cut -c1-32); IVF=$(sha "6976$LS$RS$A"); G=$(sha "6c646b$LS$RS$A" | cut -c1-56)
   IV=$(echo "$IVF" | cut -c1-24); SQ=$(( 0x$(echo "$IVF" | cut -c57-64) + 1 )); SQ=$((SQ & 0xffffffff)); SH=$(printf '%08x' "$SQ"); [ "$SQ" -gt 2147483647 ] && SQ=$((SQ - 4294967296))
-  printf '%s' "$TP_ASK" | openssl enc -aes-128-cbc -K "$K" -iv "$IV$SH" -out "$TPD/ct" 2>/dev/null || { printf '{"e":"no openssl"}'; return; }
+  printf '%s' "$2" | openssl enc -aes-128-cbc -K "$K" -iv "$IV$SH" -out "$TPD/ct" 2>/dev/null || { echo "E:no openssl"; return 1; }
   { unhex "$(sha "$G$SH$(hexf "$TPD/ct")")"; cat "$TPD/ct"; } > "$TPD/rq"
   C=$(curl -s -m 6 -o "$TPD/rp" -w '%{http_code}' -H "Cookie: $CK" -H 'Content-Type: application/octet-stream' --data-binary @"$TPD/rq" "http://$1/app/request?seq=$SQ")
-  [ "$C" = 200 ] || { printf '{"e":"request %s"}' "${C:-none}"; return; }
-  J=$(tail -c +33 "$TPD/rp" | openssl enc -d -aes-128-cbc -K "$K" -iv "$IV$SH" 2>/dev/null)
+  [ "$C" = 200 ] || { echo "E:request ${C:-none}"; return 1; }
+  tail -c +33 "$TPD/rp" | openssl enc -d -aes-128-cbc -K "$K" -iv "$IV$SH" 2>/dev/null
+}
+tp_one() {   # $1 address: prints {"on":..,"mw":..,"wh":..} or {"e":"..."}
+  J=$(tp_req "$1" "$TP_ASK") || { printf '{"e":"%s"}' "${J#E:}"; return; }
   ON=$(echo "$J" | jsonfilter -e '@.result.responses[0].result.device_on' 2>/dev/null); MW=$(echo "$J" | jsonfilter -e '@.result.responses[1].result.current_power' 2>/dev/null); WH=$(echo "$J" | jsonfilter -e '@.result.responses[1].result.today_energy' 2>/dev/null)
   [ -n "$ON$MW$WH" ] || { printf '{"e":"reply %s"}' "$(echo "$J" | jsonfilter -e '@.error_code' 2>/dev/null || echo unreadable)"; return; }
   printf '{"on":%s,"mw":%s,"wh":%s}' "${ON:-null}" "${MW:-null}" "${WH:-null}"
@@ -103,6 +112,41 @@ plug_conf() {
   case "$TH" in *[!0-9a-f]*) TH="" ;; esac
   [ ${#TH} = 64 ] && [ "$TH" != "$(cat "$CONF/tapo" 2>/dev/null)" ] && { echo "$TH" > "$CONF/tapo"; chmod 600 "$CONF/tapo"; }
   return 0
+}
+
+# ---- Switching the summerhouse desk and TV plugs (23 Dec 2026). The server's reply to a live post may carry
+# "sw":"<id> <1|0> <address> [<address>...]" (id: the server's time in ms). Done at most once per id, only if under 60 s old, only for plugs
+# this box already reads, at most 4 plugs, one request at a time. The result goes back with the next live post as "ps":"<id> <address>=<result> ..."
+# until the server answers "psgot":"<id>". If the server hears nothing it falls back to Alexa by itself.
+sw_one() {   # $1 address, $2 1 (on) or 0 (off): prints ok or what went wrong
+  J=$(tp_req "$1" "$TP_INFO") || { echo "${J#E:}"; return; }
+  NM=$(echo "$J" | jsonfilter -e '@.result.nickname' 2>/dev/null | openssl base64 -d -A 2>/dev/null | tr -cd 'A-Za-z0-9 ')
+  [ -n "$NM" ] || { echo "refused: plug name unreadable"; return; }
+  echo "$NM" | grep -qiE "$TP_NEVER" && { echo "refused: $NM"; return; }
+  if [ "$2" = 1 ]; then RQ=$TP_ON; W=true; else RQ=$TP_OFF; W=false; fi
+  J=$(tp_req "$1" "$RQ") || { echo "${J#E:}"; return; }
+  EC=$(echo "$J" | jsonfilter -e '@.error_code' 2>/dev/null); [ "$EC" = 0 ] || { echo "plug answered ${EC:-nothing}"; return; }
+  J=$(tp_req "$1" "$TP_INFO") || { echo "check ${J#E:}"; return; }
+  [ "$(echo "$J" | jsonfilter -e '@.result.device_on' 2>/dev/null)" = "$W" ] && echo ok || echo "not confirmed"
+}
+sw_take() {   # $1 the server's reply (a file)
+  C=$(jsonfilter -i "$1" -e '@.sw' 2>/dev/null); [ -n "$C" ] || return 0
+  case "$C" in *[!0-9.\ ]*) return 0 ;; esac
+  set -- $C; [ $# -ge 3 ] || return 0
+  ID=$1; ON=$2; shift 2
+  [ "$ON" = 1 ] || [ "$ON" = 0 ] || return 0
+  AGE=$(( $(date +%s) - ID / 1000 )); [ "$AGE" -ge -60 ] && [ "$AGE" -le 60 ] || return 0
+  [ "$ID" = "$(cat /tmp/campbell-solar.swid 2>/dev/null)" ] && return 0
+  mkdir /tmp/campbell-solar.swk 2>/dev/null || return 0
+  echo "$ID" > /tmp/campbell-solar.swid
+  ( TPD=/tmp/campbell-solar.tps; mkdir -p "$TPD"; O="$ID"; N=0; OK=" $(cat "$CONF/plugs" 2>/dev/null) "
+    for IP in "$@"; do
+      N=$((N + 1)); [ "$N" -le 4 ] || break
+      case "$OK" in *" $IP "*) RS=$(sw_one "$IP" "$ON") ;; *) RS="not a plug this box reads" ;; esac
+      O="$O $IP=$(echo "$RS" | tr -cd 'A-Za-z0-9 :.-' | tr ' ' '_' | cut -c1-40)"
+    done
+    printf '%s' "$O" > /tmp/campbell-solar.swres.new; mv /tmp/campbell-solar.swres.new /tmp/campbell-solar.swres
+    logger -t campbell-solar "Plug switch: $O"; rmdir /tmp/campbell-solar.swk )
 }
 
 # ---- Smart Life heater, step 1 (23 Dec 2026): LISTEN ONLY, nothing is sent to any device. Tuya devices (the summerhouse heater is one)
@@ -162,8 +206,15 @@ rollback_check() {
 # quick read: solar, battery and house (33057-33150, one read) and the grid meter (33263/4)
 quick() { join "$(rd 33057 94)" "$(rd 33263 2)"; }
 # send one quick read to the server for the live figures, in the background (never holds up the reads)
+# (23 Dec 2026) it carries any plug-switch result back, and the server's reply may ask for a plug switch (sw_take)
 live() { [ -n "${LIVE_URL:-}" ] && [ -n "$2" ] || return 0
-  ( printf '{"gw":3,"k":"%s","t":%s,"r":{%s}}' "$KEY" "$1" "$2" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o /dev/null "$LIVE_URL" ) >/dev/null 2>&1 & }
+  ( PS=""; [ -s /tmp/campbell-solar.swres ] && PS=$(cat /tmp/campbell-solar.swres); LR=/tmp/campbell-solar.lr.$1
+    printf '{"gw":3,"k":"%s","t":%s,"r":{%s}%s}' "$KEY" "$1" "$2" "${PS:+,\"ps\":\"$PS\"}" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o "$LR" "$LIVE_URL"
+    if [ -s "$LR" ]; then
+      G=$(jsonfilter -i "$LR" -e '@.psgot' 2>/dev/null); [ -n "$PS" ] && [ "$G" = "${PS%% *}" ] && rm -f /tmp/campbell-solar.swres
+      sw_take "$LR"
+    fi
+    rm -f "$LR" ) >/dev/null 2>&1 & }
 
 send() {
   [ -s "$Q" ] || return 0

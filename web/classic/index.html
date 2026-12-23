@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '2dfce6e3b4', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = 'a702459205', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -3015,7 +3015,7 @@
     r.appendChild(l);
     if (C2.owner) {
       var bb = el('div', { class: 'plbtn' });
-      [[true, 'On'], [false, 'Off']].forEach(function (x) { var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitchAll', [(window.__ACCESS__ || {}).key || '', x[0]], function (res) { b.disabled = false; b.textContent = x[1]; note.textContent = res && res.how === 'alexa' ? 'Alexa is switching them ' + (x[0] ? 'on' : 'off') + ' now.' : 'Asked GitHub to switch them ' + (x[0] ? 'on' : 'off') + ' (1–2 minutes).'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); }; bb.appendChild(b); });
+      [[true, 'On'], [false, 'Off']].forEach(function (x) { var b = el('button', { class: 'btn', type: 'button' }, x[1]); b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; gs('plugSwitchAll', [(window.__ACCESS__ || {}).key || '', x[0]], function (res) { b.disabled = false; b.textContent = x[1]; note.textContent = res && res.how === 'gateway' ? 'The gateway is switching them ' + (x[0] ? 'on' : 'off') + ' now (Alexa if it can\'t).' : res && res.how === 'alexa' ? 'Alexa is switching them ' + (x[0] ? 'on' : 'off') + ' now.' : 'Asked GitHub to switch them ' + (x[0] ? 'on' : 'off') + ' (1–2 minutes).'; }, function (e) { b.disabled = false; b.textContent = x[1]; note.textContent = 'Could not switch: ' + e; }); }; bb.appendChild(b); });
       r.appendChild(bb);
     }
     rows.appendChild(r); box.appendChild(rows);

@@ -272,11 +272,21 @@ function gatewayQuick_(b, props, now) {
   var raw = b.r && typeof b.r === 'object' ? b.r : {}; if (!Object.keys(raw).length) return { ok: false, e: 'No registers' };
   var t = Number(b.t) * 1000; if (!(t > now - 120e3 && t < now + 60e3)) t = now;
   var prev = parseJson_(props.getProperty('LOCAL_READING'), null);
-  if (prev && msOf_(prev.time) >= t) return { ok: true, old: true };
+  if (prev && msOf_(prev.time) >= t) return gatewayPlugReply_({ ok: true, old: true }, b, props, now);
   var m = localDecode_(raw).m;
   if (prev && prev.m) Object.keys(prev.m).forEach(function (k) { if (m[k] === null || m[k] === undefined) m[k] = prev.m[k]; });
   props.setProperty('LOCAL_READING', JSON.stringify({ time: new Date(t).toISOString(), m: m, extra: prev ? prev.extra : null, n: Object.keys(raw).length, samples: prev ? prev.samples : null, quick: true }));
-  return { ok: true };
+  return gatewayPlugReply_({ ok: true }, b, props, now);
+}
+
+/** 23 Dec 2026: the plug switching that rides on the live posts (Plugs.gs): take the gateway's report, then hand it any request waiting. */
+function gatewayPlugReply_(out, b, props, now) {
+  try {
+    if (b.ps) { plugGwCheck_(String(b.ps).slice(0, 400)); var id = String(b.ps).match(/^\d{10,16}/); if (id) out.psgot = id[0]; }
+    else if (props.getProperty('GW_PLUG_SW')) plugGwCheck_(null);
+    var c = plugGwCmd_(parseJson_(props.getProperty('GW_PLUG_SW'), null), now); if (c) out.sw = c;
+  } catch (e) { /* the reading still counts */ }
+  return out;
 }
 
 /** The newest local reading, if fresh and local live figures are switched on. Else null. */

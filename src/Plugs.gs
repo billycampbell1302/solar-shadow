@@ -264,6 +264,7 @@ function plugAsk_(control, why) {
 
 /** Every reading: the automatic rules. Never throws. */
 function plugCtlTick_() {
+  plugGwCheck_(null);   // a gateway switch that was never confirmed falls back here too, if the gateway has gone quiet
   try {
     var cfg = plugCtlCfg_(); if (!cfg.names.length || !cfg.auto || !ghConfigured_()) return;
     var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), ds = localDate_(now);
@@ -299,6 +300,7 @@ function plugSwitch(key, name, on) {
   requireView_(key); requireOwner_();
   var cfg = plugCtlCfg_(), want = on === true || on === 'true', names = name === '*' ? cfg.names : [String(name)];
   names.forEach(function (n) { if (cfg.names.indexOf(n) < 0) throw new Error(n + ' is not on the list the app may switch (Settings)'); });
+  if (plugGwSend_(names, want, 'button in the app', name === '*' ? 'all' : 'one')) { plugLog_(new Date().getTime(), names, want, 'button in the app (gateway)'); return { asked: true, names: names, on: want, how: 'gateway' }; }
   plugAsk_(names.map(function (n) { return { name: n, on: want, why: 'button in the app' }; }), 'Plugs ' + (want ? 'on' : 'off') + ' (button)');
   plugLog_(new Date().getTime(), names, want, 'button in the app');
   return { asked: true, names: names, on: want };
@@ -374,10 +376,79 @@ function plugPresenceLink() {
     '\n\nFor the motion sensor (when you add it), make a second switch called Summerhouse movement:\nON URL:\n' + u + '?presence=motion&k=' + k + '\nOFF URL:\n' + u + '?presence=reset&k=' + k;
 }
 
-/** Switch all the named plugs on or off: through Alexa when its link is set (seconds), else the GitHub job. Returns how. */
-function plugSwitchAll_(on, why) {
+/*
+ * Switching through campbell-gateway on Dad's Wi-Fi (23 Dec 2026, Billy: "with the Alexa as a back up if [the gateway] doesn't work").
+ * Tried first only when it can work: on Dad's server (the gateway's live posts go only there), the gateway posting live readings in the last
+ * 30 s, and every plug to switch read by the gateway without a problem in the last 5 minutes. The request rides on the server's reply to the
+ * gateway's next live post (every 10 s): GW_PLUG_SW {id, on, ips, names, kind, why}. The gateway switches each plug, checks it changed and
+ * reports back. Anything not confirmed within PLUG_GW_WAIT_MS falls back: all plugs -> Alexa (else GitHub); one plug -> the GitHub job, as before.
+ * The gateway itself refuses any plug whose own name says heater, dishwasher, fridge, freezer, boiler, pump, alarm or medical.
+ */
+var PLUG_GW_WAIT_MS = 45e3;
+/** Pure: can the gateway switch these plugs now? Returns the addresses in order, or null. */
+function plugGwIps_(names, ipNames, localPlugs, lastLiveMs, nowMs) {
+  if (!names.length || !(nowMs - lastLiveMs <= 30e3) || !localPlugs || !localPlugs.plugs || !(nowMs - msOf_(localPlugs.time) <= 5 * 60e3)) return null;
+  var byName = {}; Object.keys(ipNames).forEach(function (ip) { byName[ipNames[ip]] = ip; });
+  var ok = {}; localPlugs.plugs.forEach(function (x) { if (!x.e && x.on !== null) ok[x.ip] = 1; });
+  var ips = names.map(function (n) { return byName[n] && ok[byName[n]] && !PLUG_NEVER.test(n) ? byName[n] : null; });
+  return ips.every(function (x) { return x; }) ? ips : null;
+}
+/** Ask the gateway to switch these plugs. False when it can't be tried (the caller then uses the old way). */
+function plugGwSend_(names, on, why, kind) {
+  try {
+    if (!onServer_() || prop_('PLUG_NO_GATEWAY') === 'true') return false;
+    var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), lr = parseJson_(p.getProperty('LOCAL_READING'), null);
+    var ips = plugGwIps_(names, localPlugIps_(), parseJson_(p.getProperty('LOCAL_PLUGS'), null), lr ? msOf_(lr.time) : 0, now);
+    if (!ips) return false;
+    p.setProperty('GW_PLUG_SW', JSON.stringify({ id: now, on: !!on, ips: ips, names: names, kind: kind, why: String(why || '').slice(0, 80) }));
+    return true;
+  } catch (e) { return false; }
+}
+/** Pure: the request the gateway's reply carries, "<id> <1|0> <address>...", while one is waiting and fresh. Else null. */
+function plugGwCmd_(sw, nowMs) { return sw && !sw.done && nowMs - sw.id < PLUG_GW_WAIT_MS ? sw.id + ' ' + (sw.on ? 1 : 0) + ' ' + sw.ips.join(' ') : null; }
+/** Pure: the gateway's report "<id> <address>=<result> ..." -> {id, res: {address: result}}, or null. */
+function plugGwParse_(ps) {
+  var m = String(ps || '').match(/^(\d{10,16})((?: \d{1,3}(?:\.\d{1,3}){3}=[A-Za-z0-9:._-]{0,40})+)$/); if (!m) return null;
+  var res = {}; m[2].trim().split(' ').forEach(function (kv) { var i = kv.indexOf('='); res[kv.slice(0, i)] = kv.slice(i + 1).replace(/_/g, ' '); });
+  return { id: Number(m[1]), res: res };
+}
+/** Pure: what to do with a waiting request. 'wait', 'done' (all confirmed), or {fallback: [names not confirmed], why}. */
+function plugGwDecide_(sw, nowMs) {
+  if (!sw || sw.done) return 'idle';
+  if (sw.res) {
+    var bad = sw.names.filter(function (n, i) { return sw.res[sw.ips[i]] !== 'ok'; });
+    return bad.length ? { fallback: bad, why: sw.ips.filter(function (ip, i) { return sw.res[ip] !== 'ok'; }).map(function (ip) { return ip + ': ' + (sw.res[ip] || 'no answer'); }).join('; ') } : 'done';
+  }
+  return nowMs - sw.id >= PLUG_GW_WAIT_MS ? { fallback: sw.names, why: 'no answer from the gateway in ' + Math.round(PLUG_GW_WAIT_MS / 1000) + ' s' } : 'wait';
+}
+/** From the gateway's live post (ps: its report) and the plug tick: confirm, or fall back. Never throws. */
+function plugGwCheck_(ps) {
+  try {
+    var p = PropertiesService.getScriptProperties(), now = new Date().getTime(), sw = parseJson_(p.getProperty('GW_PLUG_SW'), null); if (!sw || sw.done) return;
+    var rep = plugGwParse_(ps); if (rep && rep.id === sw.id) sw.res = rep.res;
+    var d = plugGwDecide_(sw, now); if (d === 'wait' || d === 'idle') { if (rep && rep.id === sw.id) p.setProperty('GW_PLUG_SW', JSON.stringify(sw)); return; }
+    sw.done = now; p.setProperty('GW_PLUG_SW', JSON.stringify(sw));   // marked first, so a fallback never runs twice
+    if (d === 'done') {
+      if (sw.kind === 'all') p.setProperty('PLUG_FAST', JSON.stringify({ at: now, on: sw.on }));
+      log_('INFO', 'Plugs ' + (sw.on ? 'on' : 'off') + ' through the gateway: ' + sw.names.join(', ') + ' (' + Math.round((now - sw.id) / 1000) + ' s)');
+      return;
+    }
+    log_('WARN', 'Gateway didn\'t switch ' + d.fallback.join(', ') + ' ' + (sw.on ? 'on' : 'off') + ' (' + d.why + '): using ' + (sw.kind === 'all' ? 'Alexa' : 'GitHub') + ' instead');
+    if (sw.kind === 'all') plugSwitchAll_(sw.on, sw.why + ' (after the gateway)', true);
+    else { plugAsk_(d.fallback.map(function (n) { return { name: n, on: sw.on, why: sw.why }; }), 'Plugs ' + (sw.on ? 'on' : 'off') + ' (after the gateway)'); plugLog_(now, d.fallback, sw.on, sw.why + ' (GitHub, after the gateway)'); }
+  } catch (e) { try { log_('WARN', 'Gateway plug check: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }
+}
+
+/** Switch all the named plugs on or off: through the gateway when it can (seconds, confirmed), else through Alexa when its link is set
+ *  (seconds), else the GitHub job. noGw: skip the gateway (the fallback after it). Returns how. */
+function plugSwitchAll_(on, why, noGw) {
   var cfg = plugCtlCfg_(), url = prop_(on ? 'ALEXA_ON_URL' : 'ALEXA_OFF_URL', ''), p = PropertiesService.getScriptProperties(), now = new Date().getTime(), how = 'github';
   if (!cfg.names.length) throw new Error('No plugs are named in Settings');
+  if (!noGw && plugGwSend_(cfg.names, on, why, 'all')) {
+    p.setProperty('PLUG_LAST_CTL', JSON.stringify({ at: now, list: cfg.names.map(function (n) { return { name: n, on: on }; }), how: 'gateway' }));
+    plugLog_(now, cfg.names, on, why + ' (gateway)');
+    return 'gateway';
+  }
   if (/^https:\/\//.test(url)) {
     try { var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true }); if (r.getResponseCode() < 300) how = 'alexa'; } catch (e) { how = 'github'; }
   }

@@ -1445,6 +1445,38 @@ if (process.env.PERF) (function () {
         ctx.plugShutNow_ = keepShut;
         assert.ok(/movement seen 5 min/.test(run("shEmptyDecide_({kind:'morning'}, true, 10, {idle:true,maxW:3}, 5 * 60e3, 5 * 60e3, 'motion')").why), 'movement keeps the heater on');
         assert.ok(/presence=motion/.test(run('plugPresenceLink()')), 'Settings gives the motion link too');
+        { // 23 Dec 2026: switching through the gateway first, Alexa (all) or GitHub (one plug) if it isn't confirmed
+          const keepSrv = ctx.onServer_; ctx.onServer_ = () => true; const N = run('new Date().getTime()'), A = '192.168.68.65', B = '192.168.68.66';
+          store.PLUG_IPS = 'Summerhouse desk=' + A + ', Summerhouse TV=' + B + ', Summerhouse Heater=192.168.68.57';
+          const fresh = (e) => { const iso = new Date(run('new Date().getTime()')).toISOString(); store.LOCAL_READING = JSON.stringify({ time: iso, m: { socPct: 50 } }); store.LOCAL_PLUGS = JSON.stringify({ time: iso, plugs: [{ name: 'Summerhouse desk', ip: A, on: true, w: 40 }, { name: 'Summerhouse TV', ip: B, on: true, w: e ? null : 9, e: e || null }] }); };
+          const reply = (b) => JSON.parse(run('JSON.stringify(gatewayPlugReply_({ ok: true }, ' + JSON.stringify(b) + ', PropertiesService.getScriptProperties(), Date.now()))'));
+          fresh(); hit = []; asked = [];
+          assert.strictEqual(run("plugSwitchAll_(false, 'test')"), 'gateway', 'the gateway goes first when it reads both plugs'); assert.deepStrictEqual(hit, [], 'Alexa not used yet');
+          let sw = JSON.parse(store.GW_PLUG_SW), r1 = reply({});
+          assert.strictEqual(r1.sw, sw.id + ' 0 ' + A + ' ' + B, 'the request rides on the reply to the live post');
+          let r2 = reply({ ps: sw.id + ' ' + A + '=ok ' + B + '=ok' });
+          assert.strictEqual(r2.psgot, String(sw.id)); assert.ok(!r2.sw, 'confirmed: not asked again'); assert.ok(JSON.parse(store.GW_PLUG_SW).done);
+          assert.strictEqual(JSON.parse(store.PLUG_FAST).on, false); assert.deepStrictEqual(hit, [], 'confirmed: Alexa never used'); assert.strictEqual(asked.length, 0);
+          fresh(); run("plugSwitchAll_(true, 'test')"); sw = JSON.parse(store.GW_PLUG_SW);
+          reply({ ps: sw.id + ' ' + A + '=ok ' + B + '=handshake_403' });
+          assert.deepStrictEqual(hit, ['https://trigger.example/on-secret'], 'one plug failed: Alexa switches them'); assert.ok(!reply({}).sw, 'and the gateway is not asked again');
+          fresh(); hit = []; run("plugSwitchAll_(false, 'test')"); sw = JSON.parse(store.GW_PLUG_SW); sw.id -= 50e3; store.GW_PLUG_SW = JSON.stringify(sw);
+          assert.ok(!reply({}).sw, 'a stale request is never handed over'); assert.deepStrictEqual(hit, ['https://trigger.example/off-secret'], 'no answer in 45 s: Alexa');
+          hit = []; run("plugSwitchAll_(true, 'test')"); sw = JSON.parse(store.GW_PLUG_SW); sw.id -= 50e3; store.GW_PLUG_SW = JSON.stringify(sw); run('plugGwCheck_(null)');
+          assert.deepStrictEqual(hit, ['https://trigger.example/on-secret'], 'gateway gone quiet: the plug tick falls back too'); run('plugGwCheck_(null)'); assert.strictEqual(hit.length, 1, 'only once');
+          fresh('login not accepted'); hit = []; delete store.GW_PLUG_SW;
+          assert.strictEqual(run("plugSwitchAll_(false, 'test')"), 'alexa', 'the gateway can\'t read a plug: straight to Alexa'); assert.ok(!store.GW_PLUG_SW);
+          fresh(); store.PLUG_NO_GATEWAY = 'true'; assert.strictEqual(run("plugSwitchAll_(false, 'test')"), 'alexa', 'setting: skip the gateway'); delete store.PLUG_NO_GATEWAY;
+          ctx.onServer_ = () => false; assert.strictEqual(run("plugSwitchAll_(false, 'test')"), 'alexa', 'on Apps Script (no live posts): Alexa'); ctx.onServer_ = () => true;
+          store.LOCAL_READING = JSON.stringify({ time: new Date(N - 60e3).toISOString(), m: {} }); assert.strictEqual(run("plugSwitchAll_(false, 'test')"), 'alexa', 'no live post for a minute: Alexa');
+          fresh(); asked = []; assert.strictEqual(run("plugGwSend_(['Summerhouse TV'], true, 'button', 'one')"), true); sw = JSON.parse(store.GW_PLUG_SW);
+          reply({ ps: sw.id + ' ' + B + '=not_confirmed' });
+          assert.deepStrictEqual(JSON.parse(JSON.stringify(asked[0].control.map(c => [c.name, c.on]))), [['Summerhouse TV', true]], 'one plug not confirmed: the GitHub job, for that plug only');
+          assert.strictEqual(run("JSON.stringify(plugGwIps_(['Summerhouse Heater'], localPlugIps_(), JSON.parse(PropertiesService.getScriptProperties().getProperty('LOCAL_PLUGS')), Date.now(), Date.now()))"), 'null', 'never the heater');
+          assert.strictEqual(run("JSON.stringify(plugGwParse_('1798047028000 1.2.3.4=ok; reboot'))"), 'null', 'a malformed report is ignored');
+          ['GW_PLUG_SW', 'PLUG_IPS', 'LOCAL_READING', 'LOCAL_PLUGS'].forEach(k => delete store[k]); ctx.onServer_ = keepSrv;
+          console.log('ok  desk and TV plugs: through the gateway first, confirmed; Alexa or GitHub when it fails or goes quiet');
+        }
         ctx.UrlFetchApp = keepF; ['ALEXA_ON_URL', 'ALEXA_OFF_URL', 'PLUG_FAST', 'TAPO_STATE', 'PRESENCE_AT', 'PRESENCE_SRC', 'MOTION_AT', 'PLUG_DOOR'].forEach(k => delete store[k]);
         console.log('ok  desk and TV plugs: instant through Alexa when linked, door presence switches them on once');
         { // car charging logged as export (zappi outside the inverter's grid sensor): 30 Nov real figures
