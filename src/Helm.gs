@@ -161,7 +161,7 @@ function getHelm(key) {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
     helmHoldRule_(prows, plannerParams_(plannerOverrides_()));   // as in the replay: a hold on the cheap rate, or by day when a later export pays for it
-    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge }), wins = cmd1.send;
+    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge, lowPower: helmLowPower_(), socNowKwh: prows.length ? prows[0].soc - prows[0].b * 0.5 : undefined, etaCharge: plannerParams_(po1).etaCharge }), wins = cmd1.send;
     var sentR = parseJson_(props.getProperty('HELM_SENT'), null), chR = parseJson_(props.getProperty('HELM_CHANGES'), {});
     if (sentR && sentR.windows) wins = sentR.windows.filter(function (w) { return w.to > now; });   // what would be on the inverter: only rewritten at the point of difference
     var dEnd = dayStartMs_(localDate_(now)) + 86400e3;
@@ -312,10 +312,13 @@ function helmCommands_(rows, capKwh, L) {
  *     inside a sell window the battery gives only the set power, so a kettle or oven would be bought at the day rate.
  * rows: the plan [{t, a, b, g, load, pv, imp, exp, soc}]; L: {exportMaxKw}. Windows keep {kind, from, to, kw, amps, socToPct}.
  */
+/** HELM_LOW_POWER (default on, 23 Dec 2026): the cheap-night charge only as fast as it needs to be (rule 1b in helmSmooth_). */
+function helmLowPower_() { return String(prop_('HELM_LOW_POWER', 'on')).toLowerCase() !== 'off'; }
+
 function helmSmooth_(wins, rows, L, capKwh) {
   if (!wins || !wins.length || !rows || !rows.length) return wins || [];
   var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, H = 1800e3, at = {}, minImp = 1e9;
-  rows.forEach(function (r) { at[r.t] = r; if (r.imp < minImp) minImp = r.imp; });
+  rows.forEach(function (r, i) { at[r.t] = Object.assign({}, r, { socStart: i ? rows[i - 1].soc : (L.socNowKwh !== undefined ? L.socNowKwh : NaN) }); if (r.imp < minImp) minImp = r.imp; });
   var cheap = function (t) { var r = at[t]; return !!r && r.imp <= minImp * 1.02 + 0.01; };
   var allCheap = function (w) { for (var t = w.from; t < w.to; t += H) if (!cheap(t)) return false; return true; };
   var mk = function (kind, from, to, kw, socToPct) { kw = Math.round(kw * 10) / 10; return { kind: kind, from: from, to: to, kw: kw, amps: kind === 'hold' ? 1 : Math.round(kw * 1000 / V), socToPct: socToPct }; };
@@ -329,7 +332,14 @@ function helmSmooth_(wins, rows, L, capKwh) {
       while (j + 1 < out.length && (out[j + 1].kind === 'charge' || out[j + 1].kind === 'hold') && out[j + 1].from === out[j].to && allCheap(out[j + 1])) { j++; run.push(out[j]); }
       var ch = run.filter(function (x) { return x.kind === 'charge'; }), lastC = ch[ch.length - 1];
       if (ch.length && run.length > 1 && lastC.socToPct !== null && lastC.socToPct >= 95) {
-        res.push(mk('charge', run[0].from, run[run.length - 1].to, Math.max.apply(null, ch.map(function (x) { return x.kw; })), lastC.socToPct));
+        var kwMax = Math.max.apply(null, ch.map(function (x) { return x.kw; })), from = run[0].from, to = run[run.length - 1].to;
+        // 1b (23 Dec 2026, from Predbat's low-power charging): charge only as fast as needed to be full 30 minutes before the cheap rate ends, with a
+        // fifth to spare. Same price per kWh; it leaves the main fuse clear for the cars overnight and is gentler on the battery.
+        if (L.lowPower && capKwh && at[from] && isFinite(at[from].socStart)) {
+          var needKwh = Math.max(0, (lastC.socToPct / 100) * capKwh - at[from].socStart), hrs = (to - from) / 3600e3 - 0.5, eta = L.etaCharge || 0.92;
+          if (hrs >= 1) kwMax = Math.min(kwMax, Math.max(1.5, needKwh / eta / hrs * 1.2));
+        }
+        res.push(mk('charge', from, to, kwMax, lastC.socToPct));
         i = j + 1; continue;
       }
     }

@@ -3733,9 +3733,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '543';
-var BUILD_ID = 'f9d533bbbc';
-var BUILD_TIME = '2026-12-23 10:57 UTC';
+var BUILD_NO = '545';
+var BUILD_ID = '656c9e5cdf';
+var BUILD_TIME = '2026-12-23 11:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5032,7 +5032,7 @@ function getHelm(key) {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
     helmHoldRule_(prows, plannerParams_(plannerOverrides_()));   // as in the replay: a hold on the cheap rate, or by day when a later export pays for it
-    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge }), wins = cmd1.send;
+    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge, lowPower: helmLowPower_(), socNowKwh: prows.length ? prows[0].soc - prows[0].b * 0.5 : undefined, etaCharge: plannerParams_(po1).etaCharge }), wins = cmd1.send;
     var sentR = parseJson_(props.getProperty('HELM_SENT'), null), chR = parseJson_(props.getProperty('HELM_CHANGES'), {});
     if (sentR && sentR.windows) wins = sentR.windows.filter(function (w) { return w.to > now; });   // what would be on the inverter: only rewritten at the point of difference
     var dEnd = dayStartMs_(localDate_(now)) + 86400e3;
@@ -5183,10 +5183,13 @@ function helmCommands_(rows, capKwh, L) {
  *     inside a sell window the battery gives only the set power, so a kettle or oven would be bought at the day rate.
  * rows: the plan [{t, a, b, g, load, pv, imp, exp, soc}]; L: {exportMaxKw}. Windows keep {kind, from, to, kw, amps, socToPct}.
  */
+/** HELM_LOW_POWER (default on, 23 Dec 2026): the cheap-night charge only as fast as it needs to be (rule 1b in helmSmooth_). */
+function helmLowPower_() { return String(prop_('HELM_LOW_POWER', 'on')).toLowerCase() !== 'off'; }
+
 function helmSmooth_(wins, rows, L, capKwh) {
   if (!wins || !wins.length || !rows || !rows.length) return wins || [];
   var V = typeof BATTERY_V !== 'undefined' ? BATTERY_V : 51.2, H = 1800e3, at = {}, minImp = 1e9;
-  rows.forEach(function (r) { at[r.t] = r; if (r.imp < minImp) minImp = r.imp; });
+  rows.forEach(function (r, i) { at[r.t] = Object.assign({}, r, { socStart: i ? rows[i - 1].soc : (L.socNowKwh !== undefined ? L.socNowKwh : NaN) }); if (r.imp < minImp) minImp = r.imp; });
   var cheap = function (t) { var r = at[t]; return !!r && r.imp <= minImp * 1.02 + 0.01; };
   var allCheap = function (w) { for (var t = w.from; t < w.to; t += H) if (!cheap(t)) return false; return true; };
   var mk = function (kind, from, to, kw, socToPct) { kw = Math.round(kw * 10) / 10; return { kind: kind, from: from, to: to, kw: kw, amps: kind === 'hold' ? 1 : Math.round(kw * 1000 / V), socToPct: socToPct }; };
@@ -5200,7 +5203,14 @@ function helmSmooth_(wins, rows, L, capKwh) {
       while (j + 1 < out.length && (out[j + 1].kind === 'charge' || out[j + 1].kind === 'hold') && out[j + 1].from === out[j].to && allCheap(out[j + 1])) { j++; run.push(out[j]); }
       var ch = run.filter(function (x) { return x.kind === 'charge'; }), lastC = ch[ch.length - 1];
       if (ch.length && run.length > 1 && lastC.socToPct !== null && lastC.socToPct >= 95) {
-        res.push(mk('charge', run[0].from, run[run.length - 1].to, Math.max.apply(null, ch.map(function (x) { return x.kw; })), lastC.socToPct));
+        var kwMax = Math.max.apply(null, ch.map(function (x) { return x.kw; })), from = run[0].from, to = run[run.length - 1].to;
+        // 1b (23 Dec 2026, from Predbat's low-power charging): charge only as fast as needed to be full 30 minutes before the cheap rate ends, with a
+        // fifth to spare. Same price per kWh; it leaves the main fuse clear for the cars overnight and is gentler on the battery.
+        if (L.lowPower && capKwh && at[from] && isFinite(at[from].socStart)) {
+          var needKwh = Math.max(0, (lastC.socToPct / 100) * capKwh - at[from].socStart), hrs = (to - from) / 3600e3 - 0.5, eta = L.etaCharge || 0.92;
+          if (hrs >= 1) kwMax = Math.min(kwMax, Math.max(1.5, needKwh / eta / hrs * 1.2));
+        }
+        res.push(mk('charge', from, to, kwMax, lastC.socToPct));
         i = j + 1; continue;
       }
     }
@@ -5444,7 +5454,8 @@ function helmSafetyRun_(nowMs, m, plan) {
     helmHoldRule_(rows, plannerParams_(po));
     var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
     var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0, supplyMaxKw: po.supplyMaxKw || 0,
-      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, carYields: !!po.carYields, nowMs: nowMs };
+      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, carYields: !!po.carYields, nowMs: nowMs, lowPower: helmLowPower_(), etaCharge: plannerParams_(po).etaCharge };
+    try { L.socNowKwh = battKwhAtPct_(plannerParams_(po), m.socPct); } catch (esn) { /* no low-power sizing without the battery level */ }
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
     if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });
@@ -12712,6 +12723,7 @@ var SETTINGS = [
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old by day, 6 hours overnight).' },
+  { name: 'HELM_LOW_POWER', label: 'Helm charges overnight only as fast as it needs to', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'on (default): one gentle charge across the cheap night, full 30 minutes before it ends, leaving the main fuse clear for the cars. off: full power, then sit full.' },
   { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The inverter\'s own import limit the installer set (60 A): the house plus battery charging, not counting the car charger. Empty = no limit.' },

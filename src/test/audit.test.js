@@ -160,3 +160,15 @@ console.log('audit.test.js: ' + n + ' checks passed');
   assert.strictEqual(s2.length, 2);
   console.log('ok  Helm\'s windows smoothed: one night charge, no tiny solar charge, a trickle sale sold in the best half hour, gaps bridged');
 })();
+
+// Low-power overnight charge (23 Dec 2026, from Predbat): only as fast as needed, full 30 minutes before the cheap rate ends
+(function () {
+  const H = 1800e3, t0 = Date.UTC(2026, 11, 22, 0, 0), rows = [];
+  for (let i = 0; i < 48; i++) { const h = i / 2; rows.push({ t: t0 + i * H, imp: h >= 0.5 && h < 5.5 ? 9.4 : 34.7, exp: 15, load: 1, pv: 0, g: 0, b: 0, soc: 2 }); }
+  const W = (kind, a, b, kw, soc) => ({ kind, from: t0 + a * H, to: t0 + b * H, kw, amps: 1, socToPct: soc });
+  const wins = [W('charge', 1, 5, 7.4, 100), W('hold', 5, 11, 0, 100)];
+  const fast = ctx.helmSmooth_(wins, rows, { exportMaxKw: 6 }, 14.4), slow = ctx.helmSmooth_(wins, rows, { exportMaxKw: 6, lowPower: true, socNowKwh: 2, etaCharge: 0.92 }, 14.4);
+  assert.strictEqual(fast[0].kw, 7.4);
+  assert.ok(slow.length === 1 && slow[0].kw < 4 && slow[0].kw >= 3, 'about (14.4 - 2) / 0.92 / 4.5 h x 1.2 = 3.6 kW: ' + slow[0].kw);
+  console.log('ok  low-power overnight charge: ' + slow[0].kw + ' kW instead of 7.4 kW, full before the cheap rate ends');
+})();
