@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '65c6b3cc99', u = new URL(location.href);
+    var id = '7ad2f4cf3d', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -475,6 +475,8 @@
   // refused. Say what to do instead of a bare 'Not allowed'.
   function errText(m) {
     var ownerKey = !!(window.__ACCESS__ && window.__ACCESS__.owner);
+    var noKey = window.__ACCESS__ && !window.__ACCESS__.owner && !window.__ACCESS__.key;
+    if (String(m) === 'Not allowed' && noKey) return 'This app has no link saved. Open your owner link (or Dad\'s link) in Safari, tap Share → Add to Home Screen, then delete this icon.';
     if (String(m) === 'Not allowed' && ownerKey) return 'This saved app still has an old owner link, so the server refuses it. Open your newest owner link in Safari, tap Share → Add to Home Screen, then delete this old icon.';
     return 'Could not load: ' + m;
   }

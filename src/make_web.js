@@ -58,8 +58,11 @@ const write = (dir, html, manifest) => {
 };
 const up = x => x.replace(/href="icon-/g, 'href="../icon-').replace(/src="icon-/g, 'src="../icon-').replace('<script src="config.js"></script>', '<script src="../config.js"></script>');
 // the old page, one folder down
-write(path.join(out, 'classic'), up(h), { name: 'Solar (classic)', short_name: 'Solar', start_url: './', scope: './', display: 'standalone', background_color: '#0b0b0c', theme_color: '#0b0b0c',
+write(path.join(out, 'classic'), up(h), { name: 'Solar (classic)', short_name: 'Solar', scope: './', display: 'standalone', background_color: '#0b0b0c', theme_color: '#0b0b0c',
   icons: [{ src: '../icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '../icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] });
+// 23 Dec 2026: no start_url in the manifests. With start_url './' a home-screen app opened without the ?o= / ?k= key from the link it was
+// saved from, and its own storage starts empty (iOS keeps it apart from Safari's), so it was refused. Without start_url the saved address is the
+// page's own, key included.
 // the new app at the top
 let a = fs.readFileSync(path.join(__dirname, 'App.html'), 'utf8');
 if (!a.includes('<?!= access ?>')) throw new Error('make_web: App.html has no access tag');
@@ -68,7 +71,7 @@ a = a.replace('<base target="_top">\n', '').replace('<meta name="viewport" conte
 a = a.replace('<script>window.__ACCESS__ = <?!= access ?>;</script>', boot);
 if (/<\?!?=/.test(a)) throw new Error('make_web: template tag left in App.html');
 a = a.replace('<meta name="viewport"', updater + '\n<meta name="viewport"');
-write(out, a, { name: 'Home energy', short_name: 'Energy', start_url: './', scope: './', display: 'standalone', background_color: '#EDF1F4', theme_color: '#EDF1F4',
+write(out, a, { name: 'Home energy', short_name: 'Energy', scope: './', display: 'standalone', background_color: '#EDF1F4', theme_color: '#EDF1F4',
   icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] });
 // next/ was the test address on 11 Dec: send it to the top, keeping the key in the link
 fs.mkdirSync(path.join(out, 'next'), { recursive: true });

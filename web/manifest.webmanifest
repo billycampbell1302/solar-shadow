@@ -1,7 +1,6 @@
 {
   "name": "Home energy",
   "short_name": "Energy",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#EDF1F4",

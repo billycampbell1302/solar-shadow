@@ -1,7 +1,6 @@
 {
   "name": "Solar (classic)",
   "short_name": "Solar",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b0b0c",
