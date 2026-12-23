@@ -120,7 +120,7 @@ function report() {
     runsLastDay: runs, failuresLastDay: fails, blockedInWatchMode: blocked,
     lastReading, lastReadingProp: (() => { try { const lr = JSON.parse(host.propGet('LAST_READING')); return { time: lr.time, soc: lr.m && lr.m.socPct }; } catch (e) { return null; } })(),
     appLog: lastLog, liveSince: host.meta('live_since'),
-    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err')
+    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err'), ownerKeySynced: host.meta('owner_key_synced') || null
   };
 }
 async function commands() {
@@ -147,7 +147,7 @@ async function commands() {
 }
 
 // ------------------------------------------------------------------ the loop
-let lastJoin = 0, lastReport = 0, lastCmd = 0, copyFailures = 0, lastState = 0, lastBackupTry = 0;
+let lastKeySync = 0, lastJoin = 0, lastReport = 0, lastCmd = 0, copyFailures = 0, lastState = 0, lastBackupTry = 0;
 
 // ------------------------------------------------------------------ hand-over: Apps Script's button decides who is in charge
 async function handover() {
@@ -163,6 +163,18 @@ async function handover() {
     log('handed back: Apps Script is in charge again, back to watch-only');
     host.meta('mode', 'watch'); host.q('DELETE FROM triggers').run(); host.meta('triggers_installed', '0');
   }
+}
+
+// ------------------------------------------------------------------ owner link (23 Dec 2026)
+// A new owner link can only be made in Apps Script (makePhoneOwnerLink). The server copied the owner key once, at the hand-over, so a link
+// made after that was refused here ('Not allowed'). Every 5 minutes the server takes Apps Script's current owner key. Only that one setting;
+// the key itself is never logged or reported, only when it last changed.
+async function ownerKeySync() {
+  const p = await apps({ srv: 'export', what: 'props' }, 120e3); if (!p || !p.ok || !p.props) return;
+  const want = p.props.OWNER_KEY ? String(p.props.OWNER_KEY) : '';
+  if (want.length < 32 || host.propGet('OWNER_KEY') === want) return;
+  host.propSet('OWNER_KEY', want); host.meta('owner_key_synced', new Date().toISOString());
+  log('owner link: took the newer owner key from Apps Script');
 }
 
 // ------------------------------------------------------------------ nightly backup (from 18 Dec 2026)
@@ -205,6 +217,7 @@ async function loop() {
           while (runDue()) { /* one at a time, until none are due */ }
         }
         if (now - lastState > 300e3) { lastState = now; await handover().catch(e => log('handover check: ' + e.message)); }
+        if (now - lastKeySync > 300e3) { lastKeySync = now; await ownerKeySync().catch(e => log('owner key check: ' + e.message)); }
         if (now - lastBackupTry > 600e3) { lastBackupTry = now; await backup().catch(e => { host.meta('backup_err', e.message); log('backup: ' + e.message); }); }
         if (now - lastCmd > 120e3) { lastCmd = now; await commands().catch(e => log('commands: ' + e.message)); }
         if (now - lastReport > 900e3) { lastReport = now; await ghWrite('live/server.json', report(), 'Server health').catch(e => log('report: ' + e.message)); }

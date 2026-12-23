@@ -344,15 +344,30 @@
     var done = false, tries = 0, to = setTimeout(function () { if (!done) { done = true; if (!shown) bad('Timed out. Check the connection and refresh.'); } }, 90000);
     (function go() {
       tries++;
-      fetch(apiUrl(api, opts.server), { method: 'POST', redirect: 'follow', cache: 'no-store', body: JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' }) })
-        .then(function (r) { return r.text(); })
-        .then(function (t) { if (done) return; var j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
-          done = true; clearTimeout(to);
-          if (!j) { if (!shown) bad('The server sent something unexpected.'); return; }
-          if (!j.ok) { if (!shown) bad(j.e || 'The server said no'); return; }
-          if (ck) { try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r: j.r })); } catch (e) { /* phone storage full */ } }
-          ok(j.r, false); })
-        .catch(function () { if (done) return; if (tries < 2) { setTimeout(go, 1200); return; } done = true; clearTimeout(to); if (!shown) bad('Could not reach the server.'); });
+      var urls = [apiUrl(api, opts.server)];
+      if (!opts.server && urls[0] !== api.url) urls.push(api.url); // retry Apps Script if Oracle has an out-of-date owner key
+      var payload = JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' });
+      function ask(n) {
+        fetch(urls[n], { method: 'POST', redirect: 'follow', cache: 'no-store', body: payload })
+          .then(function (r) { return r.text(); })
+          .then(function (t) {
+            if (done) return;
+            var j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
+            if (j && !j.ok && j.e === 'Not allowed' && n + 1 < urls.length) { ask(n + 1); return; }
+            done = true; clearTimeout(to);
+            if (!j) { if (!shown) bad('The server sent something unexpected.'); return; }
+            if (!j.ok) { if (!shown) bad(j.e || 'The server said no'); return; }
+            if (ck) { try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r: j.r })); } catch (e) { /* phone storage full */ } }
+            ok(j.r, false);
+          })
+          .catch(function () {
+            if (done) return;
+            if (n + 1 < urls.length) { ask(n + 1); return; }
+            if (tries < 2) { setTimeout(go, 1200); return; }
+            done = true; clearTimeout(to); if (!shown) bad('Could not reach the server.');
+          });
+      }
+      ask(0);
     })();
   }
 
@@ -1276,7 +1291,7 @@
           (function () { var wv = num(d.wearSaveP) ? d.wearSaveP : null; return el('td', { style: wv === null || Math.abs(wv) < 0.5 ? '' : wv > 0 ? 'color:var(--ok, inherit)' : 'color:var(--bad, inherit)' }, wv === null ? '–' : Math.abs(wv) < 0.5 ? 'same' : gbp(Math.abs(wv)) + (wv > 0 ? ' less wear' : ' more wear')); })()));
       });
       t.appendChild(tb); tpn.appendChild(el('div', { class: 'scroll' }, t));
-      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Octopus bill: what Dad paid that day, with the standing charge and after export. Until Octopus sends the meter reading (usually a day or two), it shows our own estimate from the inverter and the car charger, marked est, and is replaced by the meter's figure when it arrives. House share: the bill without Billy\'s car. Battery wear (Helm): how much less (or more) the battery would have been worn with Helm, valued at ' + (M.wearPerKwhP || 3) + 'p for every kWh it gives out. It is completely separate from the money: not paid to anyone, never in the bill, and not part of Helm\'s saving. Tap a day to see it above.'));
+      tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Octopus bill: what Dad paid that day, with the standing charge and after export. Until Octopus sends the meter reading (usually a day or two), it shows our own estimate from the inverter and the car charger, marked est, and is replaced by the meter\'s figure when it arrives. House share: the bill without Billy\'s car. Battery wear (Helm): how much less (or more) the battery would have been worn with Helm, valued at ' + (M.wearPerKwhP || 3) + 'p for every kWh it gives out. It is completely separate from the money: not paid to anyone, never in the bill, and not part of Helm\'s saving. Tap a day to see it above.'));
       body.appendChild(ts);
     }
     // 5. the detail, folded
