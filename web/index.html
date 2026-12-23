@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '7ad2f4cf3d', u = new URL(location.href);
+    var id = 'bbe3b75c41', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -165,6 +165,7 @@
   .fld .lb { display: flex; align-items: center; gap: 10px; } .fld .lb b { flex: 1; font-weight: 600; font-size: 14.5px; }
   .fld .hp { font-size: 12.5px; color: var(--ink2); margin-top: 3px; line-height: 1.4; }
   .fld .in { display: flex; gap: 8px; margin-top: 8px; }
+  .calf input, .calf select { font: inherit; font-size: 16px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); min-height: 40px; }
   .fld input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); }
   .fld .ok { font-size: 12.5px; color: var(--good); margin-top: 5px; } .fld .ok:empty { display: none; } .fld .ok.bad { color: var(--bad); }
   .tag { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--sunk); color: var(--ink2); white-space: nowrap; }
@@ -1067,6 +1068,7 @@
       p.appendChild(el('div', { class: 'ticks' }, el('span', null, '00:00'), el('span', null, '06:00'), el('span', null, '12:00'), el('span', null, '18:00'), el('span', null, '24:00')));
       p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, (today.workday === false ? 'Day off: frost cover only. ' : '') + 'Warmed overnight on cheap power, then held through the day.'));
     }
+    sec.appendChild(shCalendar(PL));
     // last days
     var A = Array.isArray(H.actual) ? H.actual : (H.actual && H.actual.days) || [];
     if (A.length) {
@@ -1087,6 +1089,58 @@
       sec.appendChild(pp);
     }
     return sec;
+  }
+  // 23 Dec 2026 (Billy): the summerhouse calendar from the classic app. Days off: no heating, desk plugs kept off. Days in: heated and powered like
+  // a working day, even at a weekend or on a bank holiday. Same server calls (shCalAdd / shCalRemove); the form survives the app re-drawing.
+  var CAL = { kind: 'off', from: '', to: '', until: '', msg: '' };
+  function shCalendar(PL) {
+    var list = (PL && PL.calendar) || [], own = owner(), p = el('div', { class: 'panel' });
+    var nice = function (d) { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+    var again = function (m) { CAL.msg = m || ''; S.sh = null; render(); lazy('sh', 'getSummerhouse', [key()], true); };
+    p.appendChild(el('div', { style: 'font-weight:700' }, 'Time off'));
+    p.appendChild(el('div', { class: 'small muted' }, 'Days off: no heating, desk plugs kept off. Days in: heated and powered like a working day, even at a weekend or on a bank holiday. Weekends and bank holidays are off already.'));
+    var rows = el('div', { class: 'rows' });
+    list.forEach(function (w) {
+      var r = row(nice(w.from) + (w.to !== w.from ? ' – ' + nice(w.to) : ''), w.kind === 'off' ? 'Day off' : 'Day in' + (w.until ? ', warm until ' + hm(w.until) : ''), null);
+      if (own) {
+        var x = el('button', { class: 'btn sm ghost', type: 'button' }, 'Cancel');
+        x.addEventListener('click', function () { x.disabled = true; gs('shCalRemove', [key(), w.id], function () { again('Cancelled.'); }, function (e) { x.disabled = false; CAL.msg = 'Could not cancel: ' + e; render(); }); });
+        r.appendChild(x);
+      }
+      rows.appendChild(r);
+    });
+    if (!list.length) rows.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'Nothing booked.'));
+    p.appendChild(rows);
+    if (own) {
+      var f = el('div', { class: 'calf', style: 'display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px' });
+      var seg = el('div', { class: 'seg', role: 'tablist', 'aria-label': 'Day off or day in' });
+      [['off', 'Day off'], ['in', 'Day in']].forEach(function (o) {
+        var b = el('button', { type: 'button', role: 'tab', class: CAL.kind === o[0] ? 'on' : '', 'aria-selected': CAL.kind === o[0] ? 'true' : 'false' }, o[1]);
+        b.addEventListener('click', function () { CAL.kind = o[0]; render(); });
+        seg.appendChild(b);
+      });
+      var lab = function (t, inp) { return el('label', { style: 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)' }, el('span', null, t), inp); };
+      var d1 = el('input', { type: 'date', value: CAL.from, 'aria-label': 'From' }), d2 = el('input', { type: 'date', value: CAL.to, 'aria-label': 'To' });
+      d1.addEventListener('change', function () { CAL.from = d1.value; }); d2.addEventListener('change', function () { CAL.to = d2.value; });
+      f.appendChild(seg); f.appendChild(lab('From', d1)); f.appendChild(lab('To (empty for one day)', d2));
+      if (CAL.kind === 'in') {
+        var un = el('select', { 'aria-label': 'Keep warm until' }); un.appendChild(el('option', { value: '' }, 'Normal hours (until 17:00)'));
+        for (var hh = 18; hh <= 24; hh++) un.appendChild(el('option', { value: String(hh) }, 'Keep warm until ' + hm(hh)));
+        un.value = CAL.until; un.addEventListener('change', function () { CAL.until = un.value; });
+        f.appendChild(lab('Hours', un));
+      }
+      var go = el('button', { class: 'btn', type: 'button' }, 'Add');
+      go.addEventListener('click', function () {
+        if (!CAL.from) { CAL.msg = 'Pick a start date.'; render(); return; }
+        go.disabled = true;
+        gs('shCalAdd', [key(), CAL.from, CAL.to || CAL.from, CAL.kind, CAL.kind === 'in' ? CAL.until : ''], function () { CAL.from = CAL.to = CAL.until = ''; again('Added.'); },
+          function (e) { go.disabled = false; CAL.msg = 'Could not add: ' + e; render(); });
+      });
+      f.appendChild(go);
+      p.appendChild(f);
+    }
+    if (CAL.msg) p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px', role: 'status' }, CAL.msg));
+    return p;
   }
   function hm(h) { var m = Math.round(h * 60); return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
   function charger() {
