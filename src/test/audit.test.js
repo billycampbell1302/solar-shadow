@@ -129,3 +129,18 @@ console.log('audit.test.js: ' + n + ' checks passed');
   assert.strictEqual(ctx.battery2Summary_([], 252550, 10).n, 0);
   console.log('ok  second battery: average, payback and verdict from replayed days');
 })();
+
+// Second battery, typical days (23 Dec 2026): solar shape adds up, and on a winter-like day two batteries cost no more than one
+(function () {
+  const pv = ctx.battery2SolarShape_(6, 11, 51.8), kwh = pv.reduce((a, v) => a + v * 0.5, 0);
+  assert.ok(Math.abs(kwh - 6) < 1e-6 && pv[0] === 0 && pv[24] > 0, 'solar shape');
+  const D = ctx.battery2Daylight_(5, 51.8), W = ctx.battery2Daylight_(11, 51.8); assert.ok(D.hours > 16 && W.hours < 8.5, 'day length');
+  const day = []; for (let i = 0; i < 48; i++) { const h = i / 2; day.push({ t: Date.UTC(2027, 0, 15) + i * 1800e3, load: h >= 7 && h < 23 ? 1.1 : 0.4, pv: ctx.battery2SolarShape_(3, 0, 51.8)[i], imp: h >= 0.5 && h < 5.5 ? 9.4 : 34.7, exp: h >= 16 && h < 19 ? 30 : 12, car: h >= 1 && h < 5 ? 7 : 0 }); }
+  const over = Object.assign({}, ctx.plannerOverrides_ ? {} : {}, { windows: ctx.INVERTER_WINDOWS, exportEnabled: true, supplyMaxKw: 18.4, importMaxKw: 13.8, carYields: true });
+  const p = ctx.plannerParams_(over), cap = p.capKwh, eta2 = p.etaCharge * p.etaDischarge;
+  const one = ctx.battery2TypicalDay_(day, over, cap, eta2, 9.4), two = ctx.battery2TypicalDay_(day, Object.assign({}, over, { capKwh: cap * 2 }), cap * 2, eta2, 9.4);
+  assert.ok(two <= one + 1, 'two batteries no dearer: ' + one + ' vs ' + two);
+  const sh = ctx.battery2Shapes_([day, day.map(x => Object.assign({}, x, { car: 0 }))]);
+  assert.ok(Math.abs(sh.load.reduce((a, v) => a + v, 0) - 1) < 1e-9 && sh.carNights === 1 && Math.abs(sh.carKwh - 28) < 1e-9, 'shapes');
+  console.log('ok  second battery, typical days: solar shape, day length, two batteries no dearer (' + Math.round(one) + 'p vs ' + Math.round(two) + 'p)');
+})();

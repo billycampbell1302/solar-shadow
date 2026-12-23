@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '6c5ea2dff6', u = new URL(location.href);
+    var id = 'd68fe9a92e', u = new URL(location.href);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1018,16 +1018,28 @@
     if (B.__err) { sec.appendChild(el('div', { class: 'msg err' }, errText(B.__err))); return sec; }
     var p = el('div', { class: 'panel' }); sec.appendChild(p);
     if (!B.n) { p.appendChild(el('div', { class: 'muted' }, 'Working it out: each finished day is replayed with one battery and with two. The first days appear within the hour.')); return sec; }
-    var head = B.verdict === 'yes' ? 'Yes, on the days so far' : B.verdict === 'maybe' ? 'Borderline on the days so far' : 'Not on the days so far';
+    var Y = B.year && B.year.months ? B.year : null;
+    var head = (B.verdict === 'yes' ? 'Yes' : B.verdict === 'maybe' ? 'Borderline' : 'Not at this price') + (Y ? ', over a typical year' : ', on the days so far');
     var col = B.verdict === 'yes' ? 'var(--good)' : B.verdict === 'maybe' ? 'var(--warn)' : 'var(--bad)';
     p.appendChild(el('div', { style: 'font-size:22px;font-weight:800;color:' + col }, head));
-    p.appendChild(el('div', { style: 'margin-top:6px' }, el('b', null, 'About ' + gbp(B.avgP, true) + ' a day'), ' cheaper with two batteries, after battery wear (' + B.n + ' day' + (B.n === 1 ? '' : 's') + ', ' + dayName(B.from) + ' to ' + dayName(B.to) + ').'));
     var rows = el('div', { class: 'rows', style: 'margin-top:6px' });
-    rows.appendChild(row('If every day were like these', 'about ' + gbp(B.yearP, true) + ' a year', null));
-    rows.appendChild(row('Pays back the ' + gbp(B.priceP, true) + ' in', num(B.paybackYears) ? fmt(B.paybackYears, 1) + ' years (battery life about ' + B.lifeYears + ')' : 'never at this rate', null));
-    rows.appendChild(row('Extra use of the batteries', fmt(B.extraDisKwh, 1) + ' kWh a day more taken out', null));
+    if (Y) {
+      p.appendChild(el('div', { style: 'margin-top:6px' }, el('b', null, 'About ' + gbp(Y.yearP, true) + ' a year'), ' cheaper with two batteries, after battery wear, with each month\'s own sun and house use.'));
+      var ch = el('div', { class: 'chart', style: 'margin-top:10px' }); p.appendChild(el('div', { class: 'small muted', style: 'margin-top:10px' }, 'Saving a day, by month'));
+      p.appendChild(ch);
+      setTimeout(function () { barChart(ch, { labels: Y.months.map(function (m) { return new Date(m.ym + '-15T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }); }),
+        series: [{ name: 'Saving a day', color: css('--good'), values: Y.months.map(function (m) { return Math.max(0, m.savedP) / 100; }) }], neg: [{ name: 'Costs more', color: css('--bad'), values: Y.months.map(function (m) { return Math.min(0, m.savedP) / 100; }) }],
+        h: 150, yFmt: function (v) { return '£' + fmt(v, 2); } }); }, 0);
+      rows.appendChild(row('Pays back the ' + gbp(B.priceP, true) + ' in', num(B.paybackYears) ? fmt(B.paybackYears, 1) + ' years (battery life about ' + B.lifeYears + ')' : 'never at this rate', null));
+      rows.appendChild(row('Real days so far', B.n ? 'about ' + gbp(B.avgP, true) + ' a day on ' + B.n + ' replayed day' + (B.n === 1 ? '' : 's') + ' (' + dayName(B.from) + ' to ' + dayName(B.to) + ')' : 'being replayed', null));
+      rows.appendChild(row('Cars', 'charging every night, about ' + fmt(Y.carKwhNight, 1) + ' kWh a night (the size of an average charging night so far)', null));
+    } else {
+      p.appendChild(el('div', { style: 'margin-top:6px' }, el('b', null, 'About ' + gbp(B.avgP, true) + ' a day'), ' cheaper with two batteries, after battery wear (' + B.n + ' day' + (B.n === 1 ? '' : 's') + ', ' + dayName(B.from) + ' to ' + dayName(B.to) + '). The typical-year figure is worked out once a day.'));
+      rows.appendChild(row('Pays back the ' + gbp(B.priceP, true) + ' in', num(B.paybackYears) ? fmt(B.paybackYears, 1) + ' years if every day were like these' : 'never at this rate', null));
+    }
+    if (B.n) rows.appendChild(row('Extra use of the batteries', fmt(B.extraDisKwh, 1) + ' kWh a day more taken out (real days)', null));
     p.appendChild(rows);
-    p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'Each finished day is replayed by Helm twice on what really happened (sun, house use, the car, the prices as they were known): once with Dad\'s battery, once with a second one alongside it. The inverter stays 8 kW, and the cheap 00:30\u201305:30 window can fill both. Most of the gain is filling the second battery cheaply overnight, then running the house in the evening and selling the rest at Agile prices. ' + (B.months < 3 ? 'So far these are ' + (B.months < 2 ? 'days from one month' : 'winter days') + ': summer will differ, and the figure firms up as the months go by. ' : '') + 'Quote: ' + B.priceLabel + ' (Generate & Store, 21 Dec 2026).'));
+    p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'Helm plans each day twice: once with Dad\'s battery, once with a second one alongside it. Real days use what really happened (sun, house use, the cars, prices as they were known). The typical year uses each month\'s sun and house use from the tariff projection, on dull, normal and bright days, with the export prices, house pattern and cars from the last 14 days. Both include the car charger, the 80 A main fuse and the inverter\'s limits: the inverter stays 8 kW, and when the cars and the batteries both want power overnight, the car charger is taken to turn down to stay within the fuse, as Helm\'s plan assumes. Export prices are winter ones until more months are recorded. Quote: ' + B.priceLabel + ' (Generate & Store, 21 Dec 2026).'));
     return sec;
   }
   function carBill() {
