@@ -139,10 +139,10 @@ console.log('audit.test.js: ' + n + ' checks passed');
   const over = Object.assign({}, ctx.plannerOverrides_ ? {} : {}, { windows: ctx.INVERTER_WINDOWS, exportEnabled: true, supplyMaxKw: 18.4, importMaxKw: 13.8, carYields: true });
   const p = ctx.plannerParams_(over), cap = p.capKwh, eta2 = p.etaCharge * p.etaDischarge;
   const one = ctx.battery2TypicalDay_(day, over, cap, eta2, 9.4), two = ctx.battery2TypicalDay_(day, Object.assign({}, over, { capKwh: cap * 2 }), cap * 2, eta2, 9.4);
-  assert.ok(two <= one + 1, 'two batteries no dearer: ' + one + ' vs ' + two);
+  assert.ok(two.cashP <= one.cashP + 1, 'two batteries no dearer: ' + one.cashP + ' vs ' + two.cashP);
   const sh = ctx.battery2Shapes_([day, day.map(x => Object.assign({}, x, { car: 0 }))]);
   assert.ok(Math.abs(sh.load.reduce((a, v) => a + v, 0) - 1) < 1e-9 && sh.carNights === 1 && Math.abs(sh.carKwh - 28) < 1e-9, 'shapes');
-  console.log('ok  second battery, typical days: solar shape, day length, two batteries no dearer (' + Math.round(one) + 'p vs ' + Math.round(two) + 'p)');
+  console.log('ok  second battery, typical days: solar shape, day length, two batteries no dearer (' + Math.round(one.cashP) + 'p vs ' + Math.round(two.cashP) + 'p)');
 })();
 
 // Helm's windows smoothed (23 Dec 2026)

@@ -18,7 +18,12 @@
 
 var PROJ_MAX_MONTHS = 36;
 var PROJ_BASE_HORIZONS = [12, 18, 24, 36];
-var PROJ_PV_FACTOR = [0.8, 1.5, 2.5, 3.5, 4.1, 4.4, 4.3, 3.7, 2.8, 1.7, 0.9, 0.6];          // kWh per kWp per day, Jan to Dec, southern England
+// kWh per kWp per day, Jan to Dec, for Dad's own two roofs (23 Dec 2026): two years of satellite-measured and weather-archive sunshine, Dec 2024 to
+// Dec 2026, through the solar engine's fitted roof model (east and west, with their shading). On the 48 days it could be checked it was within 3% of
+// what the panels made. East and west roofs do worse than a south roof in winter and better in summer, so with the old southern-England shape a poor
+// December pulled the whole year down by about a third.
+var PROJ_PV_FACTOR = [0.59, 1.00, 2.55, 3.99, 4.34, 4.67, 4.49, 3.79, 2.64, 1.46, 0.72, 0.40];
+var PROJ_PV_PRIOR_KWH = 2500;
 var PROJ_LOAD_FACTOR = [1.25, 1.15, 1.05, 0.95, 0.85, 0.8, 0.8, 0.8, 0.88, 1.0, 1.15, 1.25];   // house use against the yearly average
 var PROJ_WEATHER = [{ w: 0.3, k: 0.57 }, { w: 0.4, k: 1.03 }, { w: 0.3, k: 1.39 }];            // dull, normal, bright days (mean 1.0)
 
@@ -33,7 +38,10 @@ function projCfg_() {
 function projDaily_(now) {
   var sh = sheet_('UsageDaily'), last = sh.getLastRow(), have = {}, rows = [], first = dayStartMs_(CONFIG.tariffs[0].from);
   if (last >= 2) sh.getRange(2, 1, last - 1, 6).getValues().forEach(function (r) {
-    var ms = Number(r[0]); if (!ms || have[ms]) return; have[ms] = 1;   // a day stored twice (two runs at once) counts once rows.push({ ms: ms, imp: Number(r[1]), exp: Number(r[2]), pv: Number(r[3]), load: Number(r[4]) });
+    var ms = Number(r[0]); if (!ms || have[ms]) return; have[ms] = 1;
+    // A day stored twice (two runs at once) counts once. Until 23 Dec 2026 the next line had slipped into this comment, so every stored day was
+    // ignored and the months below were plain UK averages.
+    rows.push({ ms: ms, imp: Number(r[1]), exp: Number(r[2]), pv: Number(r[3]), load: Number(r[4]) });
   });
   var d = localDate_(now), tries = 0, t0 = new Date().getTime(), add = [];
   while (tries < 40 && new Date().getTime() - t0 < 100e3) {
@@ -56,20 +64,22 @@ function projDaily_(now) {
 /** The model: for each of the next months, expected solar, house use, grid import and export per day. */
 function projModel_(daily, now) {
   var cfg = projCfg_(), cap = CONFIG.planner.exportDailyKwh > 0 ? CONFIG.planner.exportDailyKwh : 1e9, k = cfg.priorDays;
-  var n = [], sPv = [], sLd = [], sImp = [], m, i;
+  var n = [], sPv = [], sLd = [], sImp = [], m, i, LS = projLoadShape_(), LF = LS.f;
   for (m = 0; m < 12; m++) { n[m] = 0; sPv[m] = 0; sLd[m] = 0; sImp[m] = 0; }
   var totPv = 0, totLd = 0, facPv = 0, facLd = 0, obsImp = 0, modImp = 0;
   daily.forEach(function (r) {
     m = new Date(r.ms + 12 * 3600e3).getUTCMonth(); n[m]++; sPv[m] += r.pv; sLd[m] += r.load; sImp[m] += r.imp;
-    totPv += r.pv; totLd += r.load; facPv += PROJ_PV_FACTOR[m] * projKwp_(); facLd += PROJ_LOAD_FACTOR[m]; obsImp += r.imp; modImp += Math.max(0, r.load - r.pv);
+    totPv += r.pv; totLd += r.load; facPv += PROJ_PV_FACTOR[m] * projKwp_(); facLd += LF[m]; obsImp += r.imp; modImp += Math.max(0, r.load - r.pv);
   });
-  var scalePv = facPv > 0 ? totPv / facPv : 1, scaleLd = facLd > 0 ? totLd / facLd : CONFIG.houseKwhPerDay;
+  // The roof model already matches these panels, so a dull month or two only moves the year a little: the days so far count by how much sun they hold,
+  // against a quarter of a normal year (23 Dec 2026).
+  var scalePv = facPv > 0 ? (totPv + PROJ_PV_PRIOR_KWH) / (facPv + PROJ_PV_PRIOR_KWH) : 1, scaleLd = facLd > 0 ? totLd / facLd : CONFIG.houseKwhPerDay;
   var calib = modImp > 1 ? Math.max(0.5, Math.min(2, obsImp / modImp)) : 1;   // real import against the simple daily balance
   var y = new Date(now).getUTCFullYear(), mo = new Date(now).getUTCMonth(), months = [];
   for (i = 0; i < PROJ_MAX_MONTHS; i++) {
     var dt = new Date(Date.UTC(y, mo + 1 + i, 1)); m = dt.getUTCMonth();
     var days = new Date(Date.UTC(dt.getUTCFullYear(), m + 1, 0)).getUTCDate();
-    var pvPrior = scalePv * PROJ_PV_FACTOR[m] * projKwp_(), ldPrior = scaleLd * PROJ_LOAD_FACTOR[m];
+    var pvPrior = scalePv * PROJ_PV_FACTOR[m] * projKwp_(), ldPrior = scaleLd * LF[m];
     var pv = (sPv[m] + k * pvPrior) / (n[m] + k), ld = (sLd[m] + k * ldPrior) / (n[m] + k) + cfg.extra, imp = 0, exp = 0, sur = 0;
     var P0 = plannerOverrides_(), battUse = (P0.capKwh || 14.4) * (1 - (P0.reserveFrac || 0.11)), arbOn = !(CONFIG.projection && CONFIG.projection.arbitrage === false), arb = 0, shift = 0;
     PROJ_WEATHER.forEach(function (w) {
@@ -87,7 +97,80 @@ function projModel_(daily, now) {
     months.push({ ym: dt.getUTCFullYear() + '-' + (m < 9 ? '0' : '') + (m + 1), days: days, pv: pv, load: ld, impDay: imp * calib, expDay: exp, arbDay: arb, shiftDay: shift, surDay: sur, nObs: n[m] });
   }
   var real = 0; for (m = 0; m < 12; m++) if (n[m] >= 15) real++;
-  return { months: months, daysObserved: daily.length, monthsReal: real, calib: calib, cap: cap < 1e8 ? cap : 0, extra: cfg.extra };
+  return { months: months, daysObserved: daily.length, monthsReal: real, calib: calib, cap: cap < 1e8 ? cap : 0, extra: cfg.extra, loadShape: LS.from };
+}
+
+/**
+ * Pure: how the house's use moves through the year, from the smart meter's own days before the panels went on (Bright, sheet BrightDays), when
+ * everything the house used was bought. rows: [{date, kwh}]; before: the first day of solar. Needs 20 days in at least 9 different months; a month
+ * without them takes the UK shape. Returns 12 factors that average 1, or null.
+ */
+function projLoadShapeFrom_(rows, before) {
+  var s = [], n = [], m, have = 0; for (m = 0; m < 12; m++) { s[m] = 0; n[m] = 0; }
+  (rows || []).forEach(function (r) { if (!(r.date < before) || !(r.kwh > 0.5) || r.kwh > 200) return; m = Number(r.date.slice(5, 7)) - 1; s[m] += r.kwh; n[m]++; });
+  for (m = 0; m < 12; m++) if (n[m] >= 20) have++;
+  if (have < 9) return null;
+  var kwh = 0, uk = 0; for (m = 0; m < 12; m++) if (n[m] >= 20) { kwh += s[m] / n[m]; uk += PROJ_LOAD_FACTOR[m]; }
+  var per = kwh / uk, out = [], sum = 0; for (m = 0; m < 12; m++) { out[m] = n[m] >= 20 ? s[m] / n[m] : PROJ_LOAD_FACTOR[m] * per; sum += out[m]; }
+  return out.map(function (v) { return Math.round(v / (sum / 12) * 1000) / 1000; });
+}
+/** The house-use shape in force: the house's own past year from Bright when there is one, else the UK average. {f: [12], from}. */
+function projLoadShape_() {
+  try {
+    var sh = sheet_('BrightDays'), last = sh.getLastRow();
+    if (last > 200) {
+      var rows = sh.getRange(2, 1, last - 1, 5).getValues().filter(function (r) { return String(r[1]) === 'import' && Number(r[4]) >= 46; }).map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10), kwh: Number(r[2]) }; });
+      var f = projLoadShapeFrom_(rows, CONFIG.tariffs[0].from); if (f) return { f: f, from: 'smart meter' };
+    }
+  } catch (e) { /* the UK shape */ }
+  return { f: PROJ_LOAD_FACTOR, from: 'UK average' };
+}
+
+/* ---- What Agile Outgoing really paid, month by month (23 Dec 2026) ------------------------------------------------------------------------
+ * A year ahead cannot be priced on the last two weeks: Agile pays most in winter evenings and least at midday in summer, when most solar is sold.
+ * So each finished calendar month's average price for every half hour of the day is kept in the sheet AgileMonths (Octopus's public list, no key),
+ * two years back, and the yearly sums take each month at what that month last paid. */
+var AGILE_MONTHS_HEAD = ['month', 'days', 'half_hours', 'loaded'];
+
+/** Pure: a month's rate rows [{f, v}] -> {days, p: [48 average prices]} or null when over a tenth is missing. */
+function agileMonthFrom_(rates, slotOf, daysInMonth) {
+  var s = [], n = [], k, tot = 0; for (k = 0; k < 48; k++) { s[k] = 0; n[k] = 0; }
+  rates.forEach(function (r) { var q = slotOf(r.f); if (q >= 0 && q < 48 && isFinite(r.v)) { s[q] += r.v; n[q]++; tot++; } });
+  if (tot < daysInMonth * 48 * 0.9 || n.some(function (x) { return !x; })) return null;
+  return { days: Math.round(tot / 48), p: s.map(function (v, i) { return Math.round(v / n[i] * 100) / 100; }) };
+}
+/** Fill up to `max` missing finished months of the last 24 (newest first). Returns how many were added. */
+function agileMonthsFill_(now, max) {
+  var sh = sheet_('AgileMonths'), have = {}, last, added = 0, d = new Date(now), y = d.getUTCFullYear(), m0 = d.getUTCMonth();
+  if (sh.getLastRow() < 1) sh.appendRow(AGILE_MONTHS_HEAD);
+  last = sh.getLastRow(); if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[projYm_(r[0])] = true; });
+  for (var b = 1; b <= 24 && added < (max || 1); b++) {
+    var a = new Date(Date.UTC(y, m0 - b, 1)), ym = a.toISOString().slice(0, 7); if (have[ym]) continue;
+    var from = dayStartMs_(ym + '-01'), to = dayStartMs_(new Date(Date.UTC(y, m0 - b + 1, 1)).toISOString().slice(0, 10)), dim = Math.round((to - from) / 86400e3);
+    var j = octopusPublicGet_('https://api.oegb-kraken.energy/v1/products/' + CONFIG.octopus.agileOutgoingProduct + '/electricity-tariffs/' + agileTariffCode_() + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(from).toISOString() + '&period_to=' + new Date(to).toISOString());
+    var r = agileMonthFrom_((j.results || []).map(function (x) { return { f: new Date(x.valid_from).getTime(), v: Number(x.value_inc_vat) }; }).filter(function (x) { return x.f >= from && x.f < to; }), function (t) { return Math.round(hourOf_(new Date(t)) * 2) % 48; }, dim);
+    if (!r) break;   // a month Octopus has not finished listing: try again next time
+    sh.appendRow(["'" + ym, r.days, JSON.stringify(r.p), new Date()]); added++;
+  }
+  return added;
+}
+/** [12] by calendar month (0 = January): the newest year's 48 prices, or the year before with yearsBack = 1; null for a month not held. */
+function agileMonths_(yearsBack) {
+  var sh = sheet_('AgileMonths'), last = sh.getLastRow(), by = {}, out = [], m;
+  if (last > 1) sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) { var p = parseJson_(r[2], null); if (p && p.length === 48) by[projYm_(r[0])] = p; });
+  var ks = Object.keys(by).sort().reverse();
+  for (m = 0; m < 12; m++) { var mine = ks.filter(function (k) { return Number(k.slice(5, 7)) === m + 1; }); out[m] = mine[yearsBack || 0] ? by[mine[yearsBack || 0]] : null; }
+  return out;
+}
+/** Pure: what a month's prices pay for {avg: solar sold as it is made, peak: the six dearest half hours}, both p/kWh. */
+function agileMonthPays_(p, m, lat) {
+  var w = battery2SolarLocal_(10, m, lat || 51.80), a = 0, t = 0; p.forEach(function (v, i) { a += v * w[i]; t += w[i]; });
+  var top = p.slice().sort(function (x, y) { return y - x; }).slice(0, 6), s = 0; top.forEach(function (v) { s += v; });
+  return { avg: Math.round(a / t * 10) / 10, peak: Math.round(s / 6 * 10) / 10 };
+}
+/** For the tariff comparison: 12 months of {avg, peak} for Agile Outgoing, or null until a full year is held. */
+function agileYearPays_() {
+  try { var A = agileMonths_(0); if (A.some(function (x) { return !x; })) return null; return A.map(function (p, m) { return agileMonthPays_(p, m, CONFIG.lat); }); } catch (e) { return null; }
 }
 
 /** Sheets turns a typed "2027-01" into a real date, so accept either a date or text and give back "2027-01". */
@@ -181,13 +264,14 @@ function projFixed_(term, kind) { return term > 0 && !/tracker|agile|half-hourly
 /**
  * Cumulative import cost (or export earning) in pence at each horizon, for base / low / high price paths.
  * unitP is p per kWh averaged over the recent usage shape (for import) or the average export rate; standP is p per day.
+ * unitP may also be 12 prices, one for each calendar month (Agile Outgoing, agileYearPays_).
  */
 function projCum_(model, path, perDay, unitP, standP, term, kind, horizons, carKwh, carP) {
-  var fixed = projFixed_(term, kind), out = {}, tot = { base: 0, lo: 0, hi: 0 }, h = {}, i, w;
+  var fixed = projFixed_(term, kind), uP = function (mm) { return Array.isArray(unitP) ? unitP[Number(mm.ym.slice(5, 7)) - 1] : unitP; }, out = {}, tot = { base: 0, lo: 0, hi: 0 }, h = {}, i, w;
   horizons.forEach(function (x) { h[x] = 1; });
   for (i = 0; i < PROJ_MAX_MONTHS; i++) {
     var mm = model.months[i], flat = fixed && i < term;
-    ['base', 'lo', 'hi'].forEach(function (w) { var ix = flat ? 1 : path[i][w]; tot[w] += mm.days * (mm[perDay] * unitP + standP + (carKwh || 0) * (carP || 0)) * ix; });
+    ['base', 'lo', 'hi'].forEach(function (w) { var ix = flat ? 1 : Array.isArray(unitP) ? path[i][w] / path[i].base : path[i][w]; tot[w] += mm.days * (mm[perDay] * uP(mm) + standP + (carKwh || 0) * (carP || 0)) * ix; });
     if (h[i + 1]) out[i + 1] = { base: tot.base, lo: tot.lo, hi: tot.hi };
   }
   return out;
@@ -228,19 +312,19 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
   var horizons = Object.keys(hs).map(Number).sort(function (a, b) { return a - b; });
   var kwh = Math.max(kwhTotal, 0.001), names = [];
   var exCum = exps.map(function (e) {
-    var c = projCum_(model, path, 'expDay', e.avgP || 0, 0, projTerm_(e), e.kind, horizons);
-    return c;
+    return projCum_(model, path, 'expDay', e.monthPays ? e.monthPays.map(function (x) { return x.avg; }) : e.avgP || 0, 0, projTerm_(e), e.kind, horizons);
   });
   // Battery arbitrage: charge cheaply overnight, sell at the peak. Per kWh sold: the peak export price less the overnight import price grossed up for the
   // round trip, less wear. Fixed prices stay flat for their term; everything else follows the price path. Never negative.
   var P1 = CONFIG.planner, ETA2 = plannerParams_(plannerOverrides_()).etaCharge, WEAR = P1.wearPencePerKwh || 3, arbMemo = {};
   function arbCum(row, e, key) {
     if (arbMemo[key]) return arbMemo[key];
-    var rpath = rowPath(row.known), out = {}, tot = 0, hzs = {}, ti = projTerm_(row), te = projTerm_(e), peak = e.peakP !== null && e.peakP !== undefined ? e.peakP : (e.avgP || 0), cheap = row.cheapP !== null && row.cheapP !== undefined ? row.cheapP : (row.unitP || 0);
+    var rpath = rowPath(row.known), out = {}, tot = 0, hzs = {}, ti = projTerm_(row), te = projTerm_(e), peak = e.peakP !== null && e.peakP !== undefined ? e.peakP : (e.avgP || 0), cheap = row.cheapP !== null && row.cheapP !== undefined ? row.cheapP : (row.unitP || 0), avgE = e.avgP || 0;
     horizons.forEach(function (x) { hzs[x] = 1; });
     for (var m2 = 0; m2 < PROJ_MAX_MONTHS; m2++) {
-      var mm = model.months[m2], ixI = projFixed_(ti, row.kind) && m2 < ti ? 1 : (rpath || path)[m2].base, ixE = projFixed_(te, e.kind) && m2 < te ? 1 : path[m2].base;
-      tot += mm.days * (mm.arbDay * Math.max(0, peak * ixE - (cheap * ixI / ETA2 + WEAR)) + mm.shiftDay * Math.max(0, peak * ixE * ETA2 - (e.avgP || 0) * ixE - WEAR));
+      if (e.monthPays) { var mp = e.monthPays[Number(model.months[m2].ym.slice(5, 7)) - 1]; peak = mp.peak; avgE = mp.avg; }   // what Agile Outgoing really paid in that month, so the outlook's rise is not put on top
+      var mm = model.months[m2], ixI = projFixed_(ti, row.kind) && m2 < ti ? 1 : (rpath || path)[m2].base, ixE = e.monthPays || (projFixed_(te, e.kind) && m2 < te) ? 1 : path[m2].base;
+      tot += mm.days * (mm.arbDay * Math.max(0, peak * ixE - (cheap * ixI / ETA2 + WEAR)) + mm.shiftDay * Math.max(0, peak * ixE * ETA2 - avgE * ixE - WEAR));
       if (hzs[m2 + 1]) out[m2 + 1] = tot;
     }
     arbMemo[key] = out; return out;
@@ -272,7 +356,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
     var ag = exps.filter(function (e) { return e.sid === 'octopus' && /agile outgoing/i.test(e.name) && !e.blocked; })[0], agJ = ag ? exps.indexOf(ag) : -1;
     // If the deal being exported on is in the priced list, use that deal's own figures, so the same deal never prices differently here and in the list.
     var ic = curImp[hz], ec = agJ >= 0 ? exCum[agJ][hz] : projCum_(model, path, 'expDay', curExAvgP, 0, 0, 'variable', [hz])[hz], curRow = { cheapP: projCurCheapP_(now) || curUnit, kind: 'variable', term: 0, name: 'current', code: 'current', known: PROJ_CUR_KNOWN_ };
-    var ab = arbCum(curRow, { peakP: ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : curExAvgP, avgP: ag ? ag.avgP : curExAvgP, kind: 'variable', term: 0 }, 'current')[hz]; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
+    var ab = arbCum(curRow, { peakP: ag && ag.peakP !== null && ag.peakP !== undefined ? ag.peakP : curExAvgP, avgP: ag ? ag.avgP : curExAvgP, monthPays: ag ? ag.monthPays : null, kind: 'variable', term: 0 }, 'current')[hz]; ec = { base: ec.base + ab, lo: ec.lo + ab, hi: ec.hi + ab };
     curRes[hz] = [Math.round(ic.base), Math.round(ec.base), Math.round(ic.base) - Math.round(ec.base), Math.round(ic.lo - ec.hi), Math.round(ic.hi - ec.lo), -1, Math.round(ab)];
   });
   // Export deals on their own, judged with the current import deal's cheap rate for the battery: [earns incl. battery selling, of which battery selling], pence.
@@ -282,7 +366,7 @@ function projApply_(now, out, exps, curUnit, curStandPerDay, curExAvgP, nDays, k
     horizons.forEach(function (hz) { o[hz] = [Math.round(exCum[j][hz].base + ab[hz]), Math.round(ab[hz])]; });
     e.proj = o;
   });
-  return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, carOpts: carCfg.opts, carsDefault: carCfg.started, daysObserved: model.daysObserved, monthsReal: model.monthsReal, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
+  return { horizons: horizons, exNames: names, curProj: curRes, model: { car: carKwh, carOpts: carCfg.opts, carsDefault: carCfg.started, daysObserved: model.daysObserved, monthsReal: model.monthsReal, loadShape: model.loadShape, calib: round_(model.calib, 2), cap: model.cap, extra: model.extra, first: model.months[0].ym,
     months: model.months.slice(0, 12).map(function (m) { return [m.ym, round_(m.impDay, 1), round_(m.expDay, 1), round_(m.pv, 1), round_(m.load, 1), m.nObs, round_(m.arbDay, 1)]; }),
     path: path.slice(0, 12).map(function (p) { return round_(p.base, 3); }) } };
 }

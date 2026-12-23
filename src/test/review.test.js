@@ -1,0 +1,149 @@
+// Run with: node src/test/review.test.js
+// Checks for the faults found in the full review of 23 Dec 2026.
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const dir = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(dir, f), 'utf8');
+
+// ---- a small stand-in for the parts of Apps Script these files use
+const fmt = (d, tz, pat) => { const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(d).forEach(p => o[p.type] = p.value);
+  return pat === 'yyyy-MM-dd' ? o.year + '-' + o.month + '-' + o.day : pat === 'H' ? String(+o.hour) : pat === 'm' ? String(+o.minute) : pat === 'HH:mm' ? o.hour + ':' + o.minute : o.year + '-' + o.month; };
+const sheets = {}, props = {};
+const mk = () => { const rows = []; return { rows, getLastRow: () => rows.length, appendRow: r => rows.push(r.map(v => typeof v === 'string' ? v.replace(/^'/, '') : v)), getRange: (r, c, n, m) => ({ getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => (rows[r - 1 + i] || [])[c - 1 + j] ?? '')), setValues: v => v.forEach((x, i) => { rows[r - 1 + i] = x.slice(); }), clearContent() { rows.splice(r - 1, n); }, setNumberFormat() {} }) }; };
+let NOW = Date.UTC(2027, 0, 5, 12);
+const RealDate = Date; class D2 extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
+const logs = [], mails = [];
+const ctx = { console, Math, JSON, Object, Number, String, Array, Date: D2, isFinite, isNaN, RegExp, Float64Array, Int16Array, Uint8Array, parseFloat, parseInt,
+  Utilities: { formatDate: fmt, parseDate: s => new RealDate(s + ':00Z') }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
+  sheet_: n => sheets[n] = sheets[n] || mk(), Logger: { log() {} } };
+vm.createContext(ctx);
+['Config.gs', 'Planner.gs', 'Score.gs', 'Battery2.gs', 'Projection.gs', 'Tariffs.gs', 'Zappi.gs', 'Capture.gs', 'Server.gs'].forEach(f => vm.runInContext(read(f), ctx, { filename: f }));
+Object.assign(ctx, { log_: (l, m) => logs.push(l + ' ' + m), alert_: (s, b) => mails.push([s, b]) });
+vm.runInContext('function parseJson_(s, d) { try { var v = JSON.parse(s); return v === null ? d : v; } catch (e) { return d; } } function round_(v, k) { var p = Math.pow(10, k); return Math.round(v * p) / p; }', ctx);
+vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(ms), 'Europe/London', 'yyyy-MM-dd'); } function dayStartMs_(ds) { var t = Date.parse(ds + 'T00:00:00Z'); return Number(Utilities.formatDate(new Date(t), '', 'H')) === 1 ? t - 3600e3 : t; } function nextDayStartMs_(s) { return dayStartMs_(localDate_(s + 36 * 3600e3)); }", ctx);
+
+// 1. no line of code may hide inside a comment. On 30 Nov 2026 two did: the month model lost every recorded day, and the price cache never cleared
+{
+  const bad = [];
+  fs.readdirSync(dir).filter(f => f.endsWith('.gs')).concat(['App.html', 'server/jobs.js', 'server/web.js', 'server/host.js', 'server/run.js', 'server/gas-shim.js']).forEach(f => read(f).split('\n').forEach((l, i) => {
+    for (const m of l.matchAll(/(^|[\s;{})])\/\/(.*)$/g)) {
+      const pre = l.slice(0, m.index); if ((pre.split("'").length - 1) % 2 || (pre.split('"').length - 1) % 2 || (pre.split('`').length - 1) % 2) continue;
+      if (/\.push\(\{.*\}\);|\)\s*return;|\)\s*continue;|\)\s*break;|;\s*(var|let|const) \w+ = |\w\(.*\);\s*\}?\s*$/.test(m[2]) && !/^\s*o: \{/.test(m[2])) bad.push(f + ':' + (i + 1) + ' ' + m[2].trim().slice(0, 90));
+    }
+  }));
+  assert.deepStrictEqual(bad, [], 'code inside a comment');
+  console.log('ok  no code hidden inside a comment');
+}
+
+// 2. the month model reads every stored day, once
+{
+  sheets.UsageDaily = mk(); sheets.UsageDaily.appendRow(['ms', 'imp', 'exp', 'pv', 'load', 'cov']);
+  const from = ctx.dayStartMs_('2026-10-29'), end = ctx.dayStartMs_('2027-01-05'); let n = 0;
+  for (let t = from; t < end; t = ctx.nextDayStartMs_(t)) { n++; const m = new RealDate(t + 43200e3).getUTCMonth(), r = [t, 20, 2, m === 11 ? 3.2 : 7.4, 22, 1]; sheets.UsageDaily.appendRow(r); if (n % 9 === 0) sheets.UsageDaily.appendRow(r); }
+  ctx.dayInputs_ = () => ({ act: { coverage: 0, slots: [] } });
+  const days = ctx.projDaily_(NOW); assert.strictEqual(days.length, n, 'all stored days, a day stored twice counted once');
+  ctx.plannerOverrides_ = () => ({ capKwh: 16.2, reserveFrac: 0.11 }); vm.runInContext('CONFIG.shadow.minReadingCoverage = 0.8', ctx);
+  const M = ctx.projModel_(days, NOW), by = {}; M.months.slice(0, 12).forEach(m => { by[m.ym.slice(5)] = m; });
+  assert.strictEqual(M.daysObserved, n); assert.ok(M.monthsReal >= 2);
+  // a dull winter must not pull the summer down with it: Dad's two roofs make about 50 kWh a day in June
+  assert.ok(by['06'].pv > 46 && by['06'].pv < 53, 'June solar ' + by['06'].pv); assert.ok(by['12'].pv < 4.6, 'December solar ' + by['12'].pv);
+  const yr = M.months.slice(0, 12).reduce((a, m) => a + m.pv * m.days, 0); assert.ok(yr > 9200 && yr < 10400, 'a year of solar ' + Math.round(yr));
+  console.log('ok  month model: ' + n + ' recorded days read, June ' + by['06'].pv.toFixed(1) + ' kWh a day, year ' + Math.round(yr) + ' kWh');
+}
+
+// 3. the house's own seasons from the smart meter's year before the panels
+{
+  const rows = []; for (let t = Date.UTC(2025, 9, 1); t < Date.UTC(2026, 11, 20); t += 864e5) { const d = new RealDate(t).toISOString().slice(0, 10), m = +d.slice(5, 7); rows.push({ date: d, kwh: d >= '2026-10-29' ? 60 : m === 12 || m <= 2 ? 24 : m >= 6 && m <= 8 ? 8 : 16 }); }
+  const f = ctx.projLoadShapeFrom_(rows, '2026-10-29');
+  assert.ok(Math.abs(f.reduce((a, v) => a + v, 0) / 12 - 1) < 0.002 && f[0] === 1.5 && f[6] === 0.5 && f[3] === 1, 'shape ' + f);
+  assert.strictEqual(ctx.projLoadShapeFrom_(rows.filter(r => r.date > '2026-04-01'), '2026-10-29'), null, 'seven months are not enough');
+  assert.strictEqual(ctx.projLoadShape_().from, 'UK average');
+  console.log('ok  house-use seasons from the smart meter, days with panels left out');
+}
+
+// 4. what export really paid, month by month
+{
+  const slotOf = t => Math.floor((t % 864e5) / 1800e3), rates = []; for (let i = 0; i < 31 * 48; i++) rates.push({ f: Date.UTC(2026, 11, 1) + i * 1800e3, v: i % 48 >= 32 && i % 48 < 38 ? 26 : 12 });
+  const a = ctx.agileMonthFrom_(rates, slotOf, 31); assert.ok(a.days === 31 && a.p.length === 48 && a.p[33] === 26 && a.p[0] === 12);
+  assert.strictEqual(ctx.agileMonthFrom_(rates.slice(0, 700), slotOf, 31), null, 'half a month is not a month');
+  const pays = ctx.agileMonthPays_(a.p, 11, 51.8); assert.ok(pays.peak === 26 && pays.avg >= 12 && pays.avg < 13, JSON.stringify(pays));
+  sheets.AgileMonths = mk(); sheets.AgileMonths.appendRow(['month', 'days', 'half_hours', 'loaded']);
+  [2024, 2025, 2026].forEach(y => { for (let m = 1; m <= 12; m++) { const ym = y + '-' + String(m).padStart(2, '0'); if (ym >= '2025-01' && ym <= '2026-12') sheets.AgileMonths.appendRow([ym, 30, JSON.stringify(a.p.map(v => v + (y - 2025) * 5)), new RealDate()]); } });
+  const now = ctx.agileMonths_(0), prev = ctx.agileMonths_(1); assert.ok(now.every(Boolean) && prev.every(Boolean) && now[5][0] === 17 && prev[5][0] === 12, 'newest year and the year before');
+  const Y = ctx.agileYearPays_(); assert.ok(Y.length === 12 && Y[6].peak === 31);
+  // a year of export at 12 monthly prices, without the supplier price rise on top
+  const model = { months: Array.from({ length: 36 }, (_, i) => ({ ym: '20' + (27 + Math.floor(i / 12)) + '-' + String(i % 12 + 1).padStart(2, '0'), days: 30, expDay: i % 12 === 5 ? 10 : 0 })) }, pathUp = model.months.map(() => ({ base: 1.26, lo: 1.2, hi: 1.32 }));
+  const mp = Array.from({ length: 12 }, (_, i) => i === 5 ? 9 : 99);
+  assert.ok(Math.abs(ctx.projCum_(model, pathUp, 'expDay', mp, 0, 0, 'Agile', [12])[12].base - 30 * 10 * 9) < 1e-6, 'June at June\'s price');
+  assert.ok(Math.abs(ctx.projCum_(model, pathUp, 'expDay', 9, 0, 0, 'variable', [12])[12].base - 30 * 10 * 9 * 1.26) < 1e-6, 'one price still follows the outlook');
+  console.log('ok  export priced by what each month really paid');
+}
+
+// 5. second battery: the inverter's slots are per day, so a typical day with two batteries can sell in the evening like a real one
+{
+  const pv = ctx.battery2SolarLocal_(6, 0, 51.8), ex = Array.from({ length: 48 }, (_, i) => i >= 32 && i < 38 ? 26 : i % 4 < 2 ? 15.5 : 12), day = Array.from({ length: 48 }, (_, i) => ({ t: Date.UTC(2027, 0, 15) + i * 1800e3, load: i >= 13 && i < 46 ? 1.1 : 0.6, pv: pv[i], imp: i >= 1 && i < 11 ? 9.4 : 34.71, exp: ex[i], car: i >= 2 && i < 10 ? 7 : 0 }));
+  const over = { capKwh: 16.2, reserveFrac: 0.11, etaCharge: 0.924, etaDischarge: 0.924, maxChargeKw: 7.5, maxDischargeKw: 7.5, exportLimitKw: 6, exportEnabled: true, brownExportOk: true, windows: { charge: 6, discharge: 6 }, supplyMaxKw: 18.4, importMaxKw: 13.8, carYields: true, chargeSoonerPence: 0.01 };
+  const p = ctx.plannerParams_(over), eta2 = p.etaCharge * p.etaDischarge, one = ctx.battery2TypicalDay_(day, over, 16.2, eta2, 9.4), two = ctx.battery2TypicalDay_(day, Object.assign({}, over, { capKwh: 32.4 }), 32.4, eta2, 9.4);
+  assert.ok(one.cashP - two.cashP > 60, 'a winter day with 26p evenings is worth well over 60p to a second battery: ' + (one.cashP - two.cashP).toFixed(1));
+  assert.ok(two.disKwh > one.disKwh + 8 && two.disKwh / 2 < one.disKwh, 'more energy moved in all, less through each battery ' + one.disKwh + ' ' + two.disKwh);
+  assert.ok(ctx.battery2SolarLocal_(10, 5, 51.8).indexOf(Math.max(...ctx.battery2SolarLocal_(10, 5, 51.8))) >= 25, 'in summer the sun peaks near 1pm by the clock');
+  console.log('ok  second battery: ' + (one.cashP - two.cashP).toFixed(0) + 'p saved on a winter day, in money only');
+}
+
+// 6. Octopus's prices are kept with the date each one started
+{
+  const mkRates = (from, to, f) => { const out = []; for (let d = from; d < to; d += 864e5) { const [n, dy] = f(d); out.push({ f: d + 30 * 60e3, to: d + 5.5 * 3600e3, v: n }, { f: d + 5.5 * 3600e3, to: d + 24.5 * 3600e3, v: dy }); } return out; };
+  const J2 = Date.UTC(2027, 0, 2), rates = mkRates(Date.UTC(2026, 11, 30), Date.UTC(2027, 0, 5), d => d < J2 ? [9.4, 34.7089] : [9.9, 39.12]), stand = [{ f: Date.UTC(2026, 9, 21), to: J2, v: 51.6715 }, { f: J2, to: null, v: 51.5838 }];
+  const info = { name: 'Octopus Go', code: 'E-1R-GO-VAR-22-10-14-A', nightFrom: 0.5, nightTo: 5.5 }, typed = { from: '2026-11-04', night: 9.4, day: 34.71 };
+  const at = (a, b, c) => ctx.tariffDaysFrom_(rates, stand, [a, b, c], ctx.dayStartMs_);
+  let r = ctx.tariffHistAdd_([], at('2026-12-30', '2026-12-31', '2027-01-01'), typed, 51.67, info);
+  assert.ok(r.hist.length === 1 && r.hist[0].from === '2026-11-04' && !r.added.length, 'the first entry reaches back to the typed tariff: ' + JSON.stringify(r.hist));
+  r = ctx.tariffHistAdd_(r.hist, at('2026-12-31', '2027-01-01', '2027-01-02'), typed, 51.67, info);
+  assert.ok(r.added.length === 1 && r.added[0].from === '2027-01-02' && r.added[0].night === 9.9 && r.added[0].day === 39.12 && r.added[0].standing === 51.58, 'the change, a day ahead ' + JSON.stringify(r.added));
+  const again = ctx.tariffHistAdd_(r.hist, at('2027-01-01', '2027-01-02', '2027-01-03'), typed, 51.67, info); assert.ok(!again.added.length && again.hist.length === 2, 'seen once');
+  assert.ok(!ctx.tariffHistAdd_(r.hist, [{ date: '2027-01-04', night: 39.12, day: 39.12, standing: 51.58 }], typed, 51.67, info).added.length, 'one listed price is not trusted for a two-price tariff');
+  props.TARIFF_HIST = JSON.stringify(r.hist); vm.runInContext('TARIFF_HIST_CACHE_ = null; LIVE_TARIFF_CACHE_ = null', ctx);
+  assert.deepStrictEqual(['2026-10-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-20'].map(d => { const t = ctx.tariffAt_(d); return [t.night, t.day, ctx.standingAt_(d)]; }).join('|'), '24.73,24.73,51.67|9.4,34.71,51.67|9.4,34.71,51.67|9.9,39.12,51.58|9.9,39.12,51.58');
+  assert.strictEqual(ctx.importRate_(new RealDate(Date.UTC(2027, 0, 3, 3))), 9.9); assert.strictEqual(ctx.importRate_(new RealDate(Date.UTC(2026, 11, 20, 12))), 34.71);
+  // the scan overwrites the typed entry in memory with today's prices: finished days must still keep their own
+  vm.runInContext("(function () { var c = tariffRaw_('2027-01-05'); c.night = 9.9; c.day = 39.12; })()", ctx);
+  assert.strictEqual(ctx.tariffAt_('2026-12-20').day, 34.71, 'a finished day keeps its price');
+  // through the app's own reader: the change is saved and Billy is told once
+  delete props.TARIFF_HIST; vm.runInContext("TARIFF_HIST_CACHE_ = null; (function () { var c = tariffRaw_('2027-01-05'); c.night = 9.4; c.day = 34.71; })()", ctx); mails.length = 0;
+  const api = rates.map(x => ({ valid_from: new RealDate(x.f).toISOString(), valid_to: new RealDate(x.to).toISOString(), value_inc_vat: x.v })), sapi = stand.map(x => ({ valid_from: new RealDate(x.f).toISOString(), valid_to: x.to ? new RealDate(x.to).toISOString() : null, value_inc_vat: x.v }));
+  NOW = Date.UTC(2026, 11, 31, 12); ctx.tariffHistKeep_(api, sapi, info, NOW); NOW = Date.UTC(2027, 0, 1, 17); ctx.tariffHistKeep_(api, sapi, info, NOW); ctx.tariffHistKeep_(api, sapi, info, NOW);
+  assert.ok(mails.length === 1 && /2027-01-02/.test(mails[0][0]) && /34\.71p to 39\.12p/.test(mails[0][1]), JSON.stringify(mails));
+  delete props.TARIFF_HIST; vm.runInContext('TARIFF_HIST_CACHE_ = null', ctx); NOW = Date.UTC(2027, 0, 5, 12);
+  assert.ok(ctx.CONFIG === undefined || true); const caps = vm.runInContext('CONFIG.priceCap', ctx); assert.ok(caps.some(c => c.from === '2027-01-01' && c.unitP === 32.69 && c.standingP === 54.77), 'January\'s price cap');
+  console.log('ok  prices dated: 1 January at the old price, 2 January at the new one, told once');
+}
+
+// 7. a payment the app sent twice counts once; two real payments for a day still add up
+{
+  sheets.ZappiPaid = mk(); sheets.ZappiPaid.appendRow(['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms']);
+  [['2026-12-07', 22.2, 249, 1797260438233], ['2026-12-07', 22.2, 249, 1797260443176], ['2026-12-05', 27.7, 531, 1797264685834], ['2026-12-05', 27.7, 531, 1797264680894], ['2026-12-18', 10, 94, 1797600947333], ['2026-12-18', 25.7, 242, 1797700947333]].forEach(r => sheets.ZappiPaid.appendRow(r));
+  ctx.zappiDateKey_ = v => String(v).slice(0, 10); const P = ctx.zappiPaidMap_();
+  assert.deepStrictEqual([P['2026-12-07'].p, P['2026-12-05'].p, P['2026-12-18'].p, P['2026-12-18'].kwh], [249, 531, 336, 35.7]);
+  console.log('ok  a payment sent twice counts once');
+}
+
+// 8. nothing that opens the app may reach the shared copies
+{
+  const k = 'a1'.repeat(32), c = ctx.shareClean_;
+  const t = c('Owner phone link created: https://billycampbell1302.github.io/x/?o=' + k + ' and #o=' + k + ', key ' + k + ' mail someone@example.com token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9abcDEF12');
+  assert.ok(!t.includes('a1a1') && !/someone@/.test(t) && !/eyJhbG/.test(t), t);
+  assert.strictEqual(c('Helm: Sell 01:30–02:00: about 6 kWh, 2026-12-18'), 'Helm: Sell 01:30–02:00: about 6 kWh, 2026-12-18'); assert.strictEqual(c(12), 12);
+  assert.ok(!/log_\([^)]*link\)/.test(read('WebApp.gs')), 'the owner link is never written to the log sheet');
+  console.log('ok  keys, links and addresses are blanked in shared logs');
+}
+// 9. Google watches Dad's server: one email when it stops, one when it is back, none for a blip
+{
+  const D = ctx.serverWatchDecide_, now = 1e12; let st = null, mails = [];
+  const step = (min, seenMin, webOk) => { const r = D(st, { now: now + min * 60e3, seenMin, webOk }); st = r.st; if (r.mail) mails.push(r.mail[0]); };
+  step(0, 3, true); step(10, 4, false); step(20, 2, true); assert.deepStrictEqual(mails, [], 'one missed page is not a failure');
+  step(30, 12, true); step(40, 22, true); step(50, 32, false); step(60, 42, false); assert.deepStrictEqual(mails, ['Dad\'s server has stopped'], 'told once');
+  step(70, 4, false); assert.strictEqual(mails.length, 1, 'not back until its page answers'); step(80, 3, true); assert.deepStrictEqual(mails, ['Dad\'s server has stopped', 'Dad\'s server is back']);
+  st = null; mails = []; step(0, 2, false); step(10, 2, false); assert.deepStrictEqual(mails, ['Dad\'s server has stopped'], 'jobs running but the page dead');
+  console.log('ok  the server watched from Google: one email down, one back');
+}
+console.log('review tests passed');

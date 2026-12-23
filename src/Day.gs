@@ -4,6 +4,10 @@
  * and what the saved solar forecast had said. READ-ONLY: it reads our own sheets and writes only a saved copy of the picture (DayPacks).
  * Finished days are worked out once and kept; today is refreshed every 10 minutes.
  */
+// 23 Dec 2026: on Dad's own server the background run (every 10 minutes) renews today's picture once it is 20 minutes old, whether or not anyone has the
+// app open, and a phone takes whatever is ready up to an hour old. So opening the app never waits for a rebuild (it had twice taken over a minute).
+var WARMING_ = false;
+function dayTodayMaxAge_() { var srv = false; try { srv = onServer_(); } catch (e) { srv = false; } return !srv ? DAYPACK_TODAY_MS : WARMING_ ? 20 * 60e3 : 60 * 60e3; }
 var DAYPACK_TODAY_MS = 30 * 60e3;   // 3 Dec: today's picture replays the whole day so far (20-60 s); Helm replans half-hourly, so half-hourly is enough
 
 function dayCacheGet_(dateStr) {
@@ -171,10 +175,10 @@ function dayGetCore_(dateStr) {
   var start = dayStartMs_(dateStr), full = nextDayStartMs_(start), pack, made;
   var filledAt = Number(parseJson_(prop_('HIST_FILLED', '{}'), {})[dateStr] || 0);   // a picture made before the last history fill is out of date
   var cc = cacheGetBig_('day_' + dateStr);
-  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < DAYPACK_TODAY_MS)) { pack = cc.pack; }
+  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < dayTodayMaxAge_())) { pack = cc.pack; }
   else {
     var c = dayCacheGet_(dateStr);
-    var fresh = c && c.made >= filledAt && (dateStr < today ? c.made >= full : now - c.made < DAYPACK_TODAY_MS);
+    var fresh = c && c.made >= filledAt && (dateStr < today ? c.made >= full : now - c.made < dayTodayMaxAge_());
     pack = fresh ? c.pack : dayPackBuild_(dateStr, now);
     made = fresh ? c.made : now;
     if (!fresh && !pack.error) dayCachePut_(dateStr, now, pack);
@@ -239,9 +243,12 @@ function warmCaches_() {
   // Keep pages ready only while someone is using the app (opened in the last 2 hours): warming every 10 minutes all day cost about
   // 85 seconds a reading (1 Dec 2026), most of Google's daily allowance. Opening the app after a quiet spell builds them fresh.
   var seen = function (k) { var v = Number(C.get(k) || 0); return v && t0 - v < 15 * 60e3; };   // 11 Dec: opened in the last 15 minutes (was 45; warming took 35-300 s a reading while the app was in use, and a page opened later builds itself outside the trigger allowance)
-  if (!seen('seen_any')) return;
-  var dw = null; try { dw = dashboardBuild_(); cachePutBig_('dash', dw, 420); cachePutBig_('dashStale', dw, 21600); } catch (e) {}
-  if (new Date().getTime() - t0 > 60e3) return;
+  // on Dad's server there is no allowance to save, so the first look of the day is ready too (23 Dec 2026)
+  var srv = false; try { srv = onServer_(); } catch (eo) { srv = false; }
+  if (!srv && !seen('seen_any')) return;
+  WARMING_ = true;
+  var dw = null; try { dw = dashboardBuild_(); cachePutBig_('dash', dw, srv ? 900 : 420); cachePutBig_('dashStale', dw, 21600); } catch (e) {}
+  if (new Date().getTime() - t0 > (srv ? 150e3 : 60e3)) { WARMING_ = false; return; }
   try { var dy = dayWithPlugs_(dayGetCore_(null)); if (dw && dy && dy.date) cachePutBig_('bootStale', { dash: dw, day: dy }, 21600); } catch (e) {}
   var now = new Date().getTime(), built = 0;
   for (var k = 1; k <= 7 && built < 1 && new Date().getTime() - t0 < 30e3; k++) {   // 3 Dec: one older day at most, and only if quick (Google's daily allowance)
@@ -251,6 +258,7 @@ function warmCaches_() {
     try { dayGetCore_(d); built++; } catch (e) {}
   }
   // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
+  WARMING_ = false;
   [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
     if (new Date().getTime() - t0 > 45e3 || !seen('seen_' + w[0])) return;             // only pages opened lately, and only while there is time
     try { if (cacheGetBig_(apiCacheKey_(w[0], w[1]))) return; } catch (ek) { /* build it */ }   // still ready: leave it

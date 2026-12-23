@@ -158,8 +158,12 @@ function zappiBillyRows_(rows) {
 function zappiPaidMap_() {
   var sh = sheet_('ZappiPaid'), last = sh.getLastRow(), out = {};
   if (last < 2) return out;
+  var seen = [];
   sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) {
     var k = zappiDateKey_(r[0], sh); if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    // the same day and amount saved twice within two minutes is one payment: the app used to send a slow tap again (7 Dec, and 5, 6, 10 and 13 Dec 2026)
+    if (seen.some(function (q) { return q[0] === k && q[1] === Number(r[1]) && q[2] === Number(r[2]) && Math.abs(q[3] - (Number(r[3]) || 0)) < 120e3; })) return;
+    seen.push([k, Number(r[1]), Number(r[2]), Number(r[3]) || 0]);
     var o = out[k] = out[k] || { kwh: 0, p: 0, t: 0 }; o.kwh += Number(r[1]) || 0; o.p += Number(r[2]) || 0; o.t = Math.max(o.t, Number(r[3]) || 0);
   });
   return out;

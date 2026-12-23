@@ -4,9 +4,10 @@
  */
 'use strict';
 const http = require('http'), crypto = require('crypto');
-const host = require('./host'), run = require('./run');
+const host = require('./host'), run = require('./run'), { createPool, laneOf } = run;
 const PORT = +(process.env.CS_PORT || 8081);
 host.open();
+const pool = createPool();   // 23 Dec 2026: requests run beside this process, so a slow one no longer holds up the rest
 
 function code() { const k = host.meta('key'); return k ? crypto.createHash('sha256').update(k).digest('hex').slice(0, 6).toUpperCase() : '------'; }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -66,7 +67,7 @@ function live(req, res, u) {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') return send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' });
-  if (u.pathname === '/health') return send(res, 200, 'application/json', JSON.stringify({ ok: true, mode: host.mode(), build: host.meta('build') || null, at: new Date().toISOString() }));
+  if (u.pathname === '/health') return send(res, 200, 'application/json', JSON.stringify({ ok: true, mode: host.mode(), build: host.meta('build') || null, at: new Date().toISOString(), reading: (() => { try { return JSON.parse(host.propGet('LAST_READING')).time || null; } catch (e) { return null; } })(), jobs: Number(host.meta('jobs_at') || 0) || null, requests: pool.state() }));
   const ready = host.mode() !== 'setup' && host.meta('app_ready') === '1';
   if (u.pathname === '/setup' || (!ready && req.method === 'GET')) return send(res, 200, 'text/html; charset=utf-8', setupPage());
   if (u.pathname === '/live' && req.method === 'GET') return live(req, res, u);
@@ -75,7 +76,8 @@ http.createServer((req, res) => {
   req.on('end', () => {
     if (!ready) return send(res, 503, 'application/json', JSON.stringify({ ok: false, e: 'This server is still being set up' }));
     const isPost = req.method === 'POST';
-    const r = run.execEvent(isPost ? 'doPost' : 'doGet', eventOf(u, isPost ? body : null, req.headers['content-type']), { kind: isPost ? 'post' : 'get', timeoutMin: 6 });
+    pool.exec(laneOf(isPost, body, Object.fromEntries(u.searchParams)), isPost ? 'doPost' : 'doGet', [eventOf(u, isPost ? body : null, req.headers['content-type'])], { kind: isPost ? 'post' : 'get', timeoutMin: 6 }).then(r => {
+    if (res.destroyed) return;   // the phone has gone away
     if (!r.ok) {
       console.error((isPost ? 'doPost' : 'doGet') + ' failed: ' + r.error);
       return isPost ? send(res, 200, 'application/json', JSON.stringify({ ok: false, e: 'Server error' })) : send(res, 500, 'text/html; charset=utf-8', '<p>Sorry, something went wrong.</p>');
@@ -84,5 +86,6 @@ http.createServer((req, res) => {
     if (o.kind === 'text') return send(res, 200, (o.mime || 'text/plain') + '; charset=utf-8', o.body);
     if (o.kind === 'html') return send(res, 200, 'text/html; charset=utf-8', htmlDoc(o));
     return send(res, 200, 'application/json', JSON.stringify(o.body));
+    }).catch(e => { console.error('answer failed: ' + (e && e.message)); try { send(res, 500, 'application/json', JSON.stringify({ ok: false, e: 'Server error' })); } catch (e2) { /* already answered */ } });
   });
 }).listen(PORT, '127.0.0.1', () => console.log('campbell-solar web on 127.0.0.1:' + PORT));

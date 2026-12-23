@@ -104,9 +104,11 @@ async function ghWrite(p, obj, msg) {
   const r = await ghReq('PUT', p, { message: msg, content: Buffer.from(JSON.stringify(obj, null, 1)).toString('base64'), sha });
   if (r.status >= 300) throw new Error('GitHub write ' + p + ' ' + r.status);
 }
+// this file goes to the public repo: blank anything that looks like a key, a link's query string or an email address (23 Dec 2026)
+const clean = s => String(s).replace(/([?#&](?:o|k|token|key)=)[^\s&"']+/gi, '$1[hidden]').replace(/\b[0-9a-f]{24,}\b/gi, '[hidden]').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]');
 function report() {
   const q = host.q, now = Date.now(), hour = now - 3600e3, day = now - 86400e3;
-  const lastLog = (() => { try { const lr = q("SELECT MAX(r) m FROM cells WHERE sheet='Log'").get().m; return q("SELECT v FROM cells WHERE sheet='Log' AND r>? ORDER BY r").all(Math.max(0, lr - 25)).map(x => { const v = JSON.parse(x.v); return [v[0] && v[0].$d ? new Date(v[0].$d).toISOString() : v[0], v[1], String(v[2]).slice(0, 200)]; }); } catch (e) { return []; } })();
+  const lastLog = (() => { try { const lr = q("SELECT MAX(r) m FROM cells WHERE sheet='Log'").get().m; return q("SELECT v FROM cells WHERE sheet='Log' AND r>? ORDER BY r").all(Math.max(0, lr - 25)).map(x => { const v = JSON.parse(x.v); return [v[0] && v[0].$d ? new Date(v[0].$d).toISOString() : v[0], v[1], clean(v[2]).slice(0, 200)]; }); } catch (e) { return []; } })();
   const lastReading = (() => { try { const lr = q("SELECT MAX(r) m FROM cells WHERE sheet='Readings'").get().m; const v = JSON.parse(q("SELECT v FROM cells WHERE sheet='Readings' AND r=?").get(lr).v); return [v[0] && v[0].$d ? new Date(v[0].$d).toISOString() : v[0]].concat(v.slice(1, 13)); } catch (e) { return null; } })();
   const runs = q('SELECT kind, fn, COUNT(*) n, SUM(ok=0) bad, ROUND(AVG(ms)) avgMs, MAX(ms) maxMs FROM runlog WHERE t>? GROUP BY kind, fn ORDER BY n DESC').all(day);
   const fails = q('SELECT t, fn, err FROM runlog WHERE ok=0 AND t>? ORDER BY t DESC LIMIT 10').all(day).map(r => [new Date(r.t).toISOString(), r.fn, r.err]);
@@ -151,7 +153,7 @@ let lastKeySync = 0, lastJoin = 0, lastReport = 0, lastCmd = 0, copyFailures = 0
 
 // ------------------------------------------------------------------ hand-over: Apps Script's button decides who is in charge
 async function handover() {
-  const st = await apps({ srv: 'export', what: 'state' }, 60e3); if (!st.ok) return;
+  const st = await apps({ srv: 'export', what: 'state', url: host.meta('public_url') || '' }, 60e3); if (!st.ok) return;   // Google's side notes each call: it is how it knows this server is alive
   const m = host.mode();
   if (st.handedOver && m === 'watch') {
     log('handed over: copying the latest data and taking charge');
@@ -202,9 +204,11 @@ async function backup(force) {
   host.meta('backup_day', ln.day); host.meta('backup_last', JSON.stringify({ day: ln.day, mb: Math.round(gz.length / 1048576 * 10) / 10, at: new Date().toISOString() })); host.meta('backup_err', null);
   log('backup ' + ln.day + ' ' + gz.length + ' bytes');
 }
+let lastBeat = 0;
 async function loop() {
   for (;;) {
     const now = Date.now(), m = host.mode();
+    if (now - lastBeat > 30e3) { lastBeat = now; try { host.meta('jobs_at', String(now)); } catch (e) { /* the next one */ } }   // read by /health
     try {
       if (m === 'setup') { if (now - lastJoin > 60e3) { lastJoin = now; await join().catch(e => { host.meta('join_state', e.message); log('join: ' + e.message); }); } }
       else if (m === 'copying') {

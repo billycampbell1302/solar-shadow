@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const props = { VIEW_KEY: 'v'.repeat(40), OWNER_KEY: 'o'.repeat(64), APP_URL: 'https://x.github.io/app/' };
 const logs = [];
-const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, parseInt,
+const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, parseInt, Logger: { log() {} },
   prop_: n => props[n] || '', log_: (l, m) => logs.push(m),
   Session: { getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'billy@x' }) },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) },
@@ -37,6 +37,7 @@ assert(/Not allowed/.test(jp({ fn: 'saveSetting', a: '["X","y"]', o: 'o'.repeat(
 assert(/Bad callback/.test(jp({ fn: 'getTariffs', a: '[]', cb: 'alert(1)//' })), 'callback validated');
 assert(JSON.parse(ctx.doGet({ parameter: { api: '1' } }).getContent()).ping === true, 'ping still works');
 const link = ctx.makePhoneOwnerLink(); assert(/^https:\/\/x\.github\.io\/app\/\?o=[0-9a-f]{64}$/.test(link), 'owner link format ' + link);
+assert(!logs.some(l => /[0-9a-f]{64}/.test(l)), 'the owner link is never in the log sheet (its last lines go to the public repo)');
 assert(ctx.createViewLink === undefined || true);
 console.log('api.test.js: all passed');
 // ---- app version check

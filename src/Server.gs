@@ -47,7 +47,11 @@ function serverAuthed_(b, props, now) {
     return { ok: false, pending: true, code: localCode_(hash) };
   }
   if (!want || hash !== want) return { ok: false, e: 'Not allowed' };
-  if (b.srv === 'export' && b.what === 'state') return { ok: true, handedOver: props.getProperty('HANDED_OVER') || null };
+  if (b.srv === 'export' && b.what === 'state') {
+    props.setProperty('SRV_SEEN_AT', String(now)); if (/^https:\/\/[a-z0-9.-]+$/i.test(String(b.url || ''))) props.setProperty('SRV_URL', String(b.url));
+    if (props.getProperty('HANDED_OVER')) serverWatchOn_(props, now);
+    return { ok: true, handedOver: props.getProperty('HANDED_OVER') || null };
+  }
   if (b.srv === 'export') return serverExport_(b);
   if (b.srv === 'mail') return serverMail_(b.msg || {});
   if (b.srv === 'backup') return serverBackupSave_(b);
@@ -153,6 +157,43 @@ function serverHandback_() {
   props.deleteProperty('HANDED_OVER');
   log_('INFO', 'Handed back to Apps Script: timed jobs restarted');
   return 'Handed back. Apps Script\'s timed jobs are running again, and within 5 minutes Dad\'s server goes back to watch-only.';
+}
+
+/* ---- Watching the server from outside (23 Dec 2026) --------------------------------------------------------------------------------------------
+ * Dad's server cannot report its own failure, and GitHub's half-hourly check really ran every 3 to 10 hours (17-23 Dec 2026). So Google, which the
+ * server calls every 5 minutes, looks every 10 minutes: no call for 25 minutes, or its web page not answering twice running, and Billy gets an email;
+ * another when it is back. The timer sets itself up at the server's first call after a hand-over and is removed by a hand-back. */
+function serverWatchOn_(props, now) {
+  if (now - Number(props.getProperty('SRV_WATCH_CHECKED') || 0) < 12 * 3600e3) return;
+  try {
+    if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction && t.getHandlerFunction() === 'serverWatch'; })) { ScriptApp.newTrigger('serverWatch').timeBased().everyMinutes(10).create(); log_('INFO', 'Watching Dad\'s server from Google every 10 minutes'); }
+    props.setProperty('SRV_WATCH_CHECKED', String(now));
+  } catch (e) { props.setProperty('SRV_WATCH_CHECKED', String(now - 11 * 3600e3)); log_('WARN', 'Server watch not set up: ' + String(e.message).slice(0, 140)); }
+}
+/** Pure: st = {down, since, strikes}; x = {now, seenMin, webOk: true|false|null}. Returns {st, mail: null | [subject, body]}. */
+function serverWatchDecide_(st, x) {
+  st = st || {}; var out = { down: !!st.down, since: st.since || null, strikes: x.webOk === false ? (st.strikes || 0) + 1 : 0 }, quiet = x.seenMin >= 25, bad = quiet || out.strikes >= 2, mail = null;
+  if (bad && !out.down) {
+    out.down = true; out.since = x.now;
+    mail = ['Dad\'s server has stopped', (quiet ? 'Dad\'s server last checked in ' + Math.round(x.seenMin) + ' minutes ago' + (x.webOk ? ', though its web page still answers' : '') + '.' : 'Dad\'s server is running its jobs but its web page is not answering.') + '\n\nThe battery, the heater\'s own settings and Solis AI carry on by themselves; only the app stops updating.\nIt often comes back by itself within a few minutes, and another email will say so. If it has not in an hour: restart the server from the Oracle console, or use Settings > Live readings > Hand back to Google.'];
+  } else if (!bad && out.down && x.webOk !== false && x.seenMin < 12) {
+    mail = ['Dad\'s server is back', 'It is checking in again' + (out.since ? ' after about ' + Math.max(1, Math.round((x.now - out.since) / 60e3)) + ' minutes' : '') + '. Readings missed meanwhile fill in from SolisCloud\'s history.'];
+    out.down = false; out.since = null;
+  }
+  return { st: out, mail: mail };
+}
+/** Google's timer, every 10 minutes while the server is in charge. Reads one public page; changes nothing on the server or in the house. */
+function serverWatch() {
+  if (onServer_()) return;
+  var props = PropertiesService.getScriptProperties(); if (!props.getProperty('HANDED_OVER')) return;
+  var now = new Date().getTime(), seen = Number(props.getProperty('SRV_SEEN_AT') || 0), url = props.getProperty('SRV_URL'), webOk = null; if (!seen) return;
+  if (url) { try { var r = UrlFetchApp.fetch(url + '/health', { muteHttpExceptions: true }); webOk = r.getResponseCode() === 200 && !!(parseJson_(r.getContentText(), {}) || {}).ok; } catch (e) { webOk = false; } }
+  var d = serverWatchDecide_(parseJson_(props.getProperty('SRV_WATCH'), null), { now: now, seenMin: (now - seen) / 60e3, webOk: webOk });
+  props.setProperty('SRV_WATCH', JSON.stringify(d.st));
+  if (d.mail) {
+    log_('WARN', d.mail[0]);
+    var to = prop_('ALERT_EMAIL') || Session.getEffectiveUser().getEmail(); if (to) MailApp.sendEmail(to, '[Solar controller] ' + d.mail[0], d.mail[1]);   // straight from Google: the server cannot help here
+  }
 }
 
 /** Setup button: how the search for a free Oracle server is going. */

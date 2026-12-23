@@ -13,3 +13,30 @@ for (const p of pages) {
   assert.ok(i > 0, path.relative(root, p) + ' has no scripts');
 }
 console.log('page scripts parse: ' + n + ' scripts in ' + pages.length + ' pages');
+
+// 23 Dec 2026 review: faults that no other test would see
+{
+  const app = fs.readFileSync(path.join(root, 'App.html'), 'utf8'), css = app.slice(app.indexOf('<style>'), app.indexOf('</style>'));
+  const defined = new Set([...css.matchAll(/--([a-z0-9-]+)\s*:/g)].map(m => m[1])), used = new Set([...app.matchAll(/var\(--([a-z0-9-]+)/g)].map(m => m[1]));
+  assert.deepStrictEqual([...used].filter(v => !defined.has(v)), [], 'a colour is used that is not defined (Helm\'s savings had lost their green and red that way)');
+  assert.ok(/\.scroll\s*\{[^}]*overflow-x:\s*auto/.test(css), 'wide tables scroll inside their card');
+  assert.ok(!/totalP - \(LV\.exportP/.test(app), 'the day\'s total is already after export: it must not be taken off again');
+  assert.ok(!/runs\.slice\(-1\)/.test(app), 'dishwasher runs are newest first');
+  assert.strictEqual((app.match(/function ago\(/g) || []).length, 1, 'one ago()');
+  // changes are sent once, and only to the system in charge; reads may fall back and be tried again
+  const gs = app.slice(app.indexOf('  function gs(fn, args, ok, bad, opts) {'), app.indexOf('  // ------------------------------------------------------------ state'));
+  const run = (fn, answers) => new Promise(res => {
+    const calls = [], w = { __API__: { url: 'https://google/exec', live: 'https://server', owner: 'k' } };
+    const c = { window: w, JSON, Date, Error, String, clearTimeout: () => {}, setTimeout: (f, ms) => { if (ms < 5000) f(); return 0; }, localStorage: { getItem: () => null, setItem: () => {} }, srvLive: true,
+      fetch: (u, o) => { calls.push(u); const a = answers.shift(); return a === 'down' ? Promise.reject(new Error('down')) : Promise.resolve({ text: () => Promise.resolve(JSON.stringify(a)) }); } };
+    vm.createContext(c); vm.runInContext("function apiUrl(api, srv) { return api.live + '/'; }\n" + gs, c);
+    c.gs(fn, [], r => res({ calls, r }), m => res({ calls, bad: m }));
+  });
+  (async () => {
+    const pay = await run('zappiMarkPaid', ['down', { ok: true, r: 1 }, { ok: true, r: 1 }]);
+    assert.ok(pay.calls.length === 1 && /may still have been saved/.test(pay.bad), 'a payment is sent once: ' + JSON.stringify(pay));
+    const get = await run('getDay', ['down', 'down', { ok: true, r: 7 }]);
+    assert.ok(get.r === 7 && get.calls.length === 3, 'a read falls back and tries again: ' + JSON.stringify(get));
+    console.log('ok  page checks: colours defined, tables scroll, day totals right, changes sent once');
+  })().catch(e => { console.error(e); process.exit(1); });
+}

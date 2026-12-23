@@ -64,10 +64,11 @@ var CONFIG = {
 
   // Ofgem price cap, used only as the "what would this day have cost with no solar or battery" yardstick on the Daily log tab.
   // NATIONAL AVERAGE direct-debit figures for 1 Oct to 31 Dec 2026: 26.32p/kWh and 54.83p/day. There is NO VAT on electricity from
-  // 1 Oct 2026 to 31 Mar 2027, so these are the final figures (they match the spreadsheet's Price Cap Rates tab).
-  // Not the Eastern England (region A) figures: replace with those if wanted, and add a new line each quarter.
+  // 1 Oct 2026 to 30 June 2027 (Ofgem, 25 Nov 2026; first announced to 31 March), so these are the final figures.
+  // Not the Eastern England (region A) figures: replace with those if wanted, and add a new line each quarter (next one published by 23 Feb 2027).
   priceCap: [
-    { from: '2026-10-01', unitP: 26.32, standingP: 54.83 }
+    { from: '2026-10-01', unitP: 26.32, standingP: 54.83 },
+    { from: '2027-01-01', unitP: 32.69, standingP: 54.77 }   // Ofgem, 1 Jan to 31 Mar 2027
   ],
 
   // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.
@@ -198,6 +199,19 @@ function liveTariff_() {
   return v;
 }
 
+/** Octopus's prices for Dad's tariff, oldest first: [{from: 'yyyy-MM-dd', night, day, standing, nightFrom, nightTo, name}] (written by tariffHistKeep_). */
+var TARIFF_HIST_CACHE_ = null;
+function tariffHist_() {
+  var now = new Date().getTime();
+  if (TARIFF_HIST_CACHE_ && now - TARIFF_HIST_CACHE_.at < 60000) return TARIFF_HIST_CACHE_.v;
+  var v = []; try { v = parseJson_(prop_('TARIFF_HIST', ''), []) || []; } catch (e) { v = []; }
+  v = v.filter(function (h) { return h && /^\d{4}-\d{2}-\d{2}$/.test(h.from) && !isNaN(Number(h.night)) && !isNaN(Number(h.day)); }).sort(function (a, b) { return a.from < b.from ? -1 : 1; });
+  TARIFF_HIST_CACHE_ = { at: now, v: v };
+  return v;
+}
+/** The entry in force on a day, or null before the first one. */
+function tariffHistAt_(dateStr) { var o = null; tariffHist_().forEach(function (h) { if (h.from <= dateStr) o = h; }); return o; }
+
 /** The typed tariff in force on a day (yyyy-MM-dd): exactly what is written in Config. Used to compare the typed rates against Octopus. */
 function tariffRaw_(dateStr) {
   var t = CONFIG.tariffs[0]; CONFIG.tariffs.forEach(function (x) { if (x.from <= dateStr) t = x; }); return t;
@@ -205,6 +219,16 @@ function tariffRaw_(dateStr) {
 /** THE tariff for a day. The typed one, except that today and later take what Octopus lists for the agreement (the same figures the Tariffs tab shows). Past days keep the rates in force then. Every page, plan and score asks here. */
 function tariffAt_(dateStr) {
   var t = tariffRaw_(dateStr);
+  // 23 Dec 2026: Octopus's own prices, kept with the date each one started (tariffHist_), so a finished day keeps the price it was really bought at
+  // after Octopus changes its rates, and tomorrow's plan uses a change already announced.
+  var hx = tariffHistAt_(dateStr);
+  if (hx && hx.code && dateStr >= Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')) { var lvc = liveTariff_(); if (lvc && lvc.code && lvc.code !== hx.code) hx = null; }   // Dad has moved to another tariff
+  if (hx && hx.from >= t.from) {
+    var ho = {}; Object.keys(t).forEach(function (k) { ho[k] = t[k]; });
+    ho.night = Number(hx.night); ho.day = Number(hx.day); if (hx.name) ho.name = hx.name;
+    if (hx.nightFrom !== null && hx.nightFrom !== undefined && hx.nightTo !== null && hx.nightTo !== undefined) { ho.nightFrom = Number(hx.nightFrom); ho.nightTo = Number(hx.nightTo); }
+    return ho;
+  }
   if (t !== CONFIG.tariffs[CONFIG.tariffs.length - 1] || dateStr < Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')) return t;
   var live = liveTariff_(); if (!live) return t;
   if (Math.abs(Number(live.night) - Number(live.day)) < 0.01 && Math.abs((t.night !== null && t.night !== undefined ? t.night : t.day) - t.day) > 0.01) return t;   // a single listed rate for a two-rate tariff is not trusted
@@ -217,6 +241,8 @@ function tariffAt_(dateStr) {
 function currentTariff_() { return tariffAt_(Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')); }
 /** The standing charge (p/day) in force on a day: typed, with today's and later taken from Octopus when it lists one. */
 function standingAt_(dateStr) {
+  var hx = tariffHistAt_(dateStr);
+  if (hx && hx.standing !== null && hx.standing !== undefined && !isNaN(Number(hx.standing))) return Number(hx.standing);
   var st = null; (CONFIG.standing || []).forEach(function (x) { if (x.from <= dateStr) st = x; });
   var live = dateStr >= Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd') ? liveTariff_() : null;
   if (live && live.standing !== null && live.standing !== undefined && !isNaN(Number(live.standing))) return Number(live.standing);

@@ -308,6 +308,12 @@ function sharedSettings_() {
   return out;
 }
 
+/** Pure: text safe to share: long hex or base64 strings (link keys, tokens), web links' query strings and email addresses are blanked. */
+function shareClean_(v) {
+  if (typeof v !== 'string') return v;
+  return v.replace(/([?#&](?:o|k|token|key)=)[^\s&"']+/gi, '$1[hidden]').replace(/\b[0-9a-f]{24,}\b/gi, '[hidden]').replace(/\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{36,}\b/g, '[hidden]').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]');
+}
+
 /** Pure: the live state document (small, no secrets). */
 function stateShareBuild_(now) {
   var o = { made: now.getTime(), build: BUILD_NO, settings: sharedSettings_() };
@@ -315,7 +321,7 @@ function stateShareBuild_(now) {
   Object.keys(specs).forEach(function (k) { try { o[k] = tailRows_(k, specs[k][0], specs[k][1]); } catch (e) { o[k] = []; } });
   var from = dayStartMs_(localDate_(now.getTime()));
   ['Readings:13', 'PVDetail:17', 'RoofCheck:6', 'Plans:10', 'Summerhouse:12'].forEach(function (x) { var a = x.split(':'); try { o['today_' + a[0]] = capRowsBetween_(lastRows_(a[0], Number(a[1]), from), from, from + 86400e3); } catch (e) { o['today_' + a[0]] = []; } });
-  try { var lg = tailRows_('Log', 4, 60); o.Log = lg; } catch (e2) { o.Log = []; }
+  try { o.Log = tailRows_('Log', 4, 60).map(function (r) { return r.map(shareClean_); }); } catch (e2) { o.Log = []; }
   try { o.HelmSafety = tailRows_('HelmSafety', 4, 300); } catch (e6) { o.HelmSafety = []; }   // Helm's safety findings, to see why plans were refused (11 Dec 2026)
   try { o.ApiTimes = apiTimes_(); } catch (e3) { o.ApiTimes = []; }
   // Every learned correction in force, so their sizes can be checked from the repo (13 Dec 2026 audit: a correction should only fine-tune)

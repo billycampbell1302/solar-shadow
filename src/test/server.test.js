@@ -52,3 +52,31 @@ assert(host.watchBlocks('POST', 'https://openapi.tuyaeu.com/v1.0/devices/x/comma
 assert(!host.watchBlocks('POST', 'https://www.soliscloud.com:13333/v1/api/inverterDetail'), 'Solis reads allowed');
 assert(host.watchBlocks('GET', 'https://s18.myenergi.net/cgi-zappi-mode-Z123-1-0-0-0000'), 'zappi commands blocked');
 console.log('server runtime tests passed');
+
+// ---- requests side by side (23 Dec 2026): a slow one no longer holds up the rest, changes stay in order, a stuck worker is replaced
+{
+  const L = run2.laneOf;
+  assert.deepStrictEqual([L(true, '{"fn":"getBoot"}'), L(true, '{"fn":"zappiMarkPaid"}'), L(true, '{"fn":"askHelm"}'), L(true, '{"gw":3}'), L(true, '{"srv":"join"}'), L(true, '{bad'), L(true, '{}'), L(false, null, { api: '1' }), L(false, null, { presence: 'x' })],
+    ['read', 'write', 'slow', 'write', 'write', 'read', 'write', 'read', 'write'], 'each request in its lane');
+  fs.appendFileSync(path.join(scratch, 'Code.gs'), `
+function __busy(ms){ var t = Date.now(); while (Date.now() - t < ms) {} return ms; }
+function __quick(){ return PropertiesService.getScriptProperties().getProperty('GW_KEY_HASH'); }
+function __add(i){ var sh = sheet_('Order'), at = sh.getLastRow() + 1; __busy(5); sh.getRange(at, 1, 1, 1).setValues([[i]]); return at; }
+function __bad(){ throw new Error('on purpose'); }`);
+  (async () => {
+    const pool = run2.createPool({ graceMs: 0 }), body = r => JSON.parse(r.out).body, t0 = Date.now();
+    await Promise.all([pool.exec('read', '__quick', []), pool.exec('read', '__quick', []), pool.exec('slow', '__quick', []), pool.exec('write', '__quick', [])]);   // all four awake
+    const ts = Date.now(), slow = pool.exec('slow', '__busy', [2500]), stuck = pool.exec('read', '__busy', [2500]); let quickest = 0;
+    for (let i = 0; i < 8; i++) { const q0 = Date.now(), r = await pool.exec('read', '__quick', []); assert(r.ok && body(r) === 'x', 'a quick read ' + JSON.stringify(r)); quickest = Math.max(quickest, Date.now() - q0); }
+    const readsDone = Date.now() - ts; assert(readsDone < 2300, 'eight reads finish while two slow requests run: ' + readsDone + ' ms');
+    assert.strictEqual(body(await slow), 2500); assert.strictEqual(body(await stuck), 2500);
+    const rows = (await Promise.all(Array.from({ length: 25 }, (_, i) => pool.exec('write', '__add', [i])))).map(body);
+    assert.deepStrictEqual(rows, Array.from({ length: 25 }, (_, i) => i + 1), 'changes run one at a time, in order, none lost');
+    const bad = await pool.exec('read', '__bad', []); assert(!bad.ok && /on purpose/.test(bad.error), 'an error comes back as one');
+    const late = await pool.exec('write', '__busy', [60000], { timeoutMin: 0.01 }); assert(!late.ok, 'a request far past its time is stopped');
+    const after = await pool.exec('write', '__quick', []); assert(after.ok && body(after) === 'x', 'and the lane carries on: ' + JSON.stringify(after));
+    pool.close();
+    console.log('ok  requests side by side: 8 reads in ' + readsDone + ' ms with two 2.5 s requests running, 25 changes in order, a stuck one replaced (' + (Date.now() - t0) + ' ms)');
+  })().catch(e => { console.error(e); process.exit(1); });
+}
+

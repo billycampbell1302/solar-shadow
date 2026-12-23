@@ -168,10 +168,60 @@ function tariffLiveRefresh_(now) {
   var base = TARIFF_API + '/products/' + m[1] + '/', tcode = ag.tariff_code;
   var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(now - 2 * 86400e3).toISOString() + '&period_to=' + new Date(now + 150 * 86400e3).toISOString(), base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
   var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
+  if (live && live.variable !== undefined && !/agile|tracker/i.test(live.name || '')) tariffHistKeep_((rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], live, now);
   if (live) { live.rates = ((rs[1] && rs[1].results) || []).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
     var keep = {}; Object.keys(live).forEach(function (k) { if (k !== 'rates') keep[k] = live[k]; }); keep.at = now;   // the rate list is too big for a property
     PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(keep)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
   return live;
+}
+
+/**
+ * Pure: Octopus's half-hour price list and standing charges -> what each local day costs: [{date, night, day, standing}], for the days that have both a
+ * night price (03:00) and a day price (12:00) in the list. rates: [{f, to, v}] ms, to null = open ended.
+ */
+function tariffDaysFrom_(rates, standing, dates, dayStart) {
+  var at = function (list, t) { var o = null; list.forEach(function (r) { if (r.f <= t && (r.to === null || r.to > t)) o = r.v; }); return o; };
+  return dates.map(function (d) {
+    var s = dayStart(d), n = at(rates, s + 3 * 3600e3), dy = at(rates, s + 12 * 3600e3), st = at(standing || [], s + 12 * 3600e3);
+    return n === null || dy === null ? null : { date: d, night: Math.round(n * 100) / 100, day: Math.round(dy * 100) / 100, standing: st === null ? null : Math.round(st * 100) / 100 };
+  }).filter(Boolean);
+}
+/**
+ * Pure: the saved price history with these days added. hist: [{from, night, day, standing, ...}] oldest first; days: from tariffDaysFrom_; typed: the
+ * Config entry in force; info: {name, nightFrom, nightTo}. The first entry reaches back to the start of the typed tariff when its prices are the same
+ * (they matched Octopus every day to 23 Dec 2026). Returns {hist, added: [entries that are new prices, not the first]}.
+ */
+function tariffHistAdd_(hist, days, typed, typedStanding, info) {
+  var h = (hist || []).map(function (x) { return Object.assign({}, x); }), added = [], near = function (a, b, tol) { return a === null || a === undefined || b === null || b === undefined || Math.abs(Number(a) - Number(b)) <= tol; };
+  days.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (d) {
+    if (Math.abs(d.night - d.day) < 0.01 && Math.abs((typed.night === null || typed.night === undefined ? typed.day : typed.night) - typed.day) > 0.01) return;   // one listed price for a two-price tariff is not trusted
+    var e = { from: d.date, night: d.night, day: d.day, standing: d.standing, nightFrom: info.nightFrom, nightTo: info.nightTo, name: info.name, code: info.code };
+    if (!h.length) { if (near(d.night, typed.night, 0.02) && near(d.day, typed.day, 0.02) && near(d.standing, typedStanding, 0.02)) e.from = typed.from; h.push(e); return; }
+    var cur = null; h.forEach(function (x) { if (x.from <= d.date) cur = x; });
+    if (!cur || (near(cur.night, d.night, 0.005) && near(cur.day, d.day, 0.005) && near(cur.standing, d.standing, 0.005))) return;
+    var same = h.filter(function (x) { return x.from === d.date; })[0];
+    if (same) { Object.assign(same, e); return; }
+    h.push(e); added.push(e); h.sort(function (a, b) { return a.from < b.from ? -1 : 1; });
+  });
+  return { hist: h, added: added };
+}
+/** Save any new price Octopus lists for yesterday, today or tomorrow, and tell Billy when it is a change. Never throws. */
+function tariffHistKeep_(rates, standing, live, now) {
+  try {
+    var today = localDate_(now), mid = dayStartMs_(today) + 12 * 3600e3, typed = tariffRaw_(today), stT = null;
+    (CONFIG.standing || []).forEach(function (x) { if (x.from <= today) stT = x.p; });
+    var ms = function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; };
+    var days = tariffDaysFrom_((rates || []).map(ms), (standing || []).map(ms), [localDate_(mid - 86400e3), today, localDate_(mid + 86400e3)], dayStartMs_);
+    if (!days.length) return;
+    var props = PropertiesService.getScriptProperties(), r = tariffHistAdd_(parseJson_(props.getProperty('TARIFF_HIST'), []), days, typed, stT, { name: live.name, code: live.code, nightFrom: live.nightFrom, nightTo: live.nightTo });
+    props.setProperty('TARIFF_HIST', JSON.stringify(r.hist)); TARIFF_HIST_CACHE_ = null;
+    r.added.forEach(function (a) {
+      var b = null; r.hist.forEach(function (x) { if (x.from < a.from) b = x; });
+      var line = (live.name || 'The tariff') + ' from ' + a.from + ': night ' + (b ? b.night + 'p to ' : '') + a.night + 'p, day ' + (b ? b.day + 'p to ' : '') + a.day + 'p' + (a.standing !== null ? ', standing charge ' + (b && b.standing !== null ? b.standing + 'p to ' : '') + a.standing + 'p a day' : '') + '.';
+      log_('INFO', 'New electricity prices: ' + line);
+      alert_('Electricity prices change on ' + a.from, line + '\nThe app has saved the new prices with their start date. Days before it keep the old ones.');
+    });
+  } catch (e) { log_('WARN', 'Price history: ' + String(e.message).slice(0, 140)); }
 }
 
 /** Overwrite the typed current-tariff entry in memory with what Octopus says (name, rates, window, standing charge). */
@@ -224,7 +274,8 @@ function tcSave_(now) {
   if (!TC_ || !TC_.__dirty) return;
   var rows = [];
   Object.keys(TC_).forEach(function (k) {
-    if (k === '__dirty') return; var e = TC_[k]; if (e.seeded) return;   // copies from GitHub are not written back to the sheet if (now - e.at > 3 * 86400e3) return;
+    if (k === '__dirty') return; var e = TC_[k]; if (e.seeded) return;   // copies from GitHub are not written back to the sheet
+    if (now - e.at > 3 * 86400e3) return;   // (this line had slipped into the comment above until 23 Dec 2026, so old prices were never dropped)
     var txt = JSON.stringify(e.v), n = Math.max(1, Math.ceil(txt.length / 45000));
     for (var i = 0; i < n; i++) rows.push([k, e.at, i, n, txt.slice(i * 45000, (i + 1) * 45000)]);
   });
@@ -516,6 +567,8 @@ function tariffScanRun_(now) {
   tariffOtherExports_().forEach(function (o) {
     var e = round_(exKwh * o.rate, 0); exps.push({ peakP: o.rate, name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
   });
+  // a year ahead, Agile Outgoing is taken at what each month really paid last time, not at the last two weeks (Projection.gs)
+  var agY = agileYearPays_(); if (agY) exps.forEach(function (e) { if (e.sid === 'octopus' && /agile outgoing/i.test(e.name)) e.monthPays = agY; });
   exps.sort(function (a, b) { return b.earnP - a.earnP; });
   // other suppliers: rates typed into the OtherTariffs sheet (no free public price feed exists for them)
   tariffOthers_().forEach(function (o) {

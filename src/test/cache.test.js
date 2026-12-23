@@ -1,7 +1,7 @@
 // Tests the fast-copy layer: pieces stored/dropped, finished days kept, today refreshed, history fill invalidates, recheck, boot.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const store = {}; let clock = Date.UTC(2026, 10, 25, 14, 0), builds = 0, sheetPacks = {}, owner = true, filled = {};
-const ctx = { console, JSON, Math, Date: class extends Date { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } }, String, Array, Error, Object, Number, parseInt, RegExp,
+const ctx = { onServer_: () => false, console, JSON, Math, Date: class extends Date { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } }, String, Array, Error, Object, Number, parseInt, RegExp,
   CacheService: { getScriptCache: () => ({ get: k => store[k] === undefined ? null : store[k], getAll: ks => { const o = {}; ks.forEach(k => { if (store[k] !== undefined) o[k] = store[k]; }); return o; }, putAll: m => Object.assign(store, m), removeAll: ks => ks.forEach(k => delete store[k]) }) },
   CONFIG: { tariffs: [{ from: '2026-10-29' }], tz: 'Europe/London' },
   prop_: (n, d) => n === 'HIST_FILLED' ? JSON.stringify(filled) : (d || ''),

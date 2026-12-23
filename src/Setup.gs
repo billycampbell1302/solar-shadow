@@ -150,7 +150,7 @@ function getSetup() {
   return { viewLinkSet: !!prop_('VIEW_KEY'), items: items, triggers: ScriptApp.getProjectTriggers().length, triggersExpected: 9, recent: recent.slice(-6).reverse(),
     lastReadingMs: lr ? msOf_(lr.time) : null, actions: Object.keys(SETUP_ACTIONS).map(function (k) { return { name: k, label: SETUP_ACTIONS[k].label, help: SETUP_ACTIONS[k].help }; }),
     config: { tariff: currentTariff_().name, capKwh: CONFIG.planner.capKwh, exportLimitKw: CONFIG.planner.exportLimitKw, maxChargeKw: CONFIG.planner.maxChargeKw,
-      arrays: CONFIG.arrays.map(function (a) { return a.name + ' ' + a.kwp + ' kWp, tilt ' + a.tilt + ', azimuth ' + a.azimuth; }), lat: CONFIG.lat, lon: CONFIG.lon } };
+      reserveFrac: CONFIG.planner.reserveFrac, arrays: CONFIG.arrays.map(function (a) { return a.name.charAt(0).toUpperCase() + a.name.slice(1) + ' side: ' + a.kwp + ' kWp, ' + a.tilt + '° pitch, facing ' + ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((a.azimuth + 180 + 360) % 360) / 45) % 8]; }), lat: CONFIG.lat, lon: CONFIG.lon } };
 }
 
 /** Store one setting. Returns the refreshed setup (never the secret). An empty value clears the setting. */

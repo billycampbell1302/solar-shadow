@@ -94,14 +94,16 @@ function apiJsonp_(p) {
   if (!args || !/^get[A-Z]/.test(String(p.fn || ''))) out = { ok: false, e: 'Not allowed' }; else out = apiCall_(String(p.fn), args, p.o);
   return ContentService.createTextOutput(cb + '(' + JSON.stringify(out) + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
-/** Run once from the Apps Script editor (Run > makePhoneOwnerLink). Writes the owner link to the Log tab. Re-running replaces the old one. */
+/** Run once from the Apps Script editor (Run > makePhoneOwnerLink). The link shows in the editor's own execution log only, never in the app's Log sheet
+ *  (the sheet's last lines are copied to the public repo). Re-running replaces the old one. */
 function makePhoneOwnerLink() {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Math.random() + new Date().getTime()), key = '';
   for (var i = 0; i < bytes.length; i++) key += ((bytes[i] & 255) + 256).toString(16).slice(1);
   PropertiesService.getScriptProperties().setProperty('OWNER_KEY', key);
   var base = prop_('APP_URL') || '(set APP_URL first)';
   var link = base + '?o=' + key;
-  log_('INFO', 'Owner phone link created: ' + link);
+  Logger.log(link);
+  log_('INFO', 'A new owner link was made. It is only in the editor\'s execution log.');
   return link;
 }
 
@@ -174,7 +176,7 @@ function getDashboard(key, allowStale) {
   // call builds the fresh one (that took 35-70 s cold, 13 Dec)
   if (allowStale) { var st = cacheGetBig_('dashStale'); if (st) return dashLivePatch_(st); }
   var out = dashboardBuild_();
-  cachePutBig_('dash', out, 420); cachePutBig_('dashStale', out, 21600);
+  cachePutBig_('dash', out, onServer_() ? 900 : 420); cachePutBig_('dashStale', out, 21600);
   return out;
 }
 /** The live reading, the price now and the plan's current half hour put into an older dashboard copy (cheap: properties only). */
@@ -292,13 +294,16 @@ function dashHistBuild_(now) {
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
   var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
+  // 23 Dec 2026: until the meter's day arrives, the inverter's import is brought down by how much it has read above the meter lately (meterScale_), as
+  // today's already is. Tested on 16 days with only earlier days known: the bill was 16p out on average (always too high) and is now 7.5p, either way.
+  var mk = 1; try { mk = (H.meter && H.meter.k) || meterScale_().k || 1; } catch (emk2) { mk = 1; }
   function plusSt_(v, st) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? null : n + st; }
   var logRows = Object.keys(logDays).sort().map(function (k) {
     var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
     (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
     st = standingAt_(o.date);
     var om = oct[o.date], src = om ? 'meter' : 'inverter';
-    var imp = om ? Number(om[1]) : Number(o.import_kwh), ch = om ? Number(om[2]) : Number(o.import_cheap_kwh), load = Number(o.load_kwh);
+    var imp = om ? Number(om[1]) : round_(Number(o.import_kwh) * mk, 2), ch = om ? Number(om[2]) : round_(Number(o.import_cheap_kwh) * mk, 2), load = Number(o.load_kwh);
     var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
     var ns = Number(o.nosolar_cost_p), fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,

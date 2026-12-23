@@ -180,7 +180,7 @@ vm.createContext(ctx);
 // pin "now" for the run
 const RealDate = Date;
 ctx.Date = class extends RealDate { constructor(...a) { if (a.length === 0) super(NOW.getTime()); else super(...a); } static now() { return NOW.getTime(); } };
-['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'HelmReal.gs', 'Battery.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Bright.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'AskHelm.gs', 'Local.gs', 'Server.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
+['Config.gs', 'Loads.gs', 'Planner.gs', 'Score.gs', 'HelmReal.gs', 'Battery2.gs', 'Battery.gs', 'Solis.gs', 'Octopus.gs', 'Forecast.gs', 'Learn.gs', 'Logger.gs', 'Shadow.gs', 'Tune.gs', 'Rates.gs', 'Reconcile.gs', 'Bright.gs', 'Github.gs', 'Solcast.gs', 'SolisHistory.gs', 'Activity.gs', 'Summerhouse.gs', 'Brain.gs', 'Helm.gs', 'Safety.gs', 'Control.gs', 'Axle.gs', 'SolisDays.gs', 'PvNow.gs', 'SolarModel.gs', 'Day.gs', 'Tariffs.gs', 'Projection.gs', 'Gas.gs', 'Capture.gs', 'Blend.gs', 'Solar.gs', 'Cars.gs', 'Tessie.gs', 'Zappi.gs', 'Tapo.gs', 'Washer.gs', 'Plugs.gs', 'ShPlan.gs', 'AskHelm.gs', 'Local.gs', 'Server.gs', 'WebApp.gs', 'Setup.gs'].forEach(f =>
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
 
 vm.runInContext('setup()', ctx);
@@ -488,7 +488,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
     assert.ok(fl.kind === 'One rate, fixed' && fl.term === 12 && fl.exitFeeP === 6000 && r.tariffs.find(x => x.name === 'TOU-1').kind === 'Cheap and peak rates by time of day', 'kinds, term and exit fee');
     assert.ok(Math.abs(fl.diffDayP - (fl.dayP - r.current.dayP)) < 0.2, 'difference vs current per day');
     const g = run('getTariffs("")'); assert.ok(g.scan && g.scan.tariffs.length === r.tariffs.length && g.owner === true, 'saved for the view');
-    store.TARIFF_POSTCODE = 'SW1A 1AA'; assert.ok(/region C/.test(run('tariffRegion_()').label), 'postcode picks the region'); store.TARIFF_POSTCODE = 'CO5 0RT'; assert.ok(/region A/.test(run('tariffRegion_()').label)); delete store.TARIFF_POSTCODE;
+    store.TARIFF_POSTCODE = 'SW1A 1AA'; assert.ok(/region C/.test(run('tariffRegion_()').label), 'postcode picks the region'); store.TARIFF_POSTCODE = 'IP1 1AA'; assert.ok(/region A/.test(run('tariffRegion_()').label)); delete store.TARIFF_POSTCODE;
     assert.ok(names.includes('EDF FLAT-1') && names.includes('EDF TOU-1') && r.sources.find(x => x.id === 'edf').priced === 5, 'EDF is read from its own Kraken feed: ' + names);
     assert.ok(!names.includes('EDF Simply Fixed') && names.includes('E.ON Next Next Pledge') && !names.includes('EDF Elsewhere') && r.sources.find(x => x.id === 'eonnext').error, 'Tariff Tracker only fills in a supplier whose own feed failed: ' + names);
     const ed = r.tariffs.find(x => x.name === 'EDF TOU-1'); assert.ok(ed.other && ed.kind === 'Cheap and peak rates by time of day', 'EDF time-of-use deal priced half hour by half hour');
@@ -503,7 +503,10 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
       const fx = r.tariffs.find(x => x.term >= 12 && /fixed/i.test(x.kind)), fl2 = r.tariffs.find(x => x.term === 0 && /One rate, can change|Tracker/.test(x.kind)), P = fx.proj;
       assert.ok(r.horizons.every(h => P[h] && P[h][2] === P[h][0] - P[h][1] && P[h][3] <= P[h][2] && P[h][2] <= P[h][4]), 'net, low and high in order');
       assert.ok(r.curProj[12][0] > 0 && r.curProj[24][0] > r.curProj[12][0] * 1.8, 'longer horizon costs more');
-      assert.ok(P[12][4] - P[12][3] < fl2.proj[12][4] - fl2.proj[12][3], 'a fixed deal has a narrower price range than a variable one within its term');
+      // (23 Dec 2026: this used to compare two whole deals, whose different export prices could swamp it; now the import price alone)
+      ctx.__md = { months: Array.from({ length: 36 }, () => ({ ym: '2027-01', days: 30, impDay: 10 })) }; ctx.__pt = Array.from({ length: 36 }, () => ({ base: 1.1, lo: 1, hi: 1.2 }));
+      const fxd = run("projCum_(__md, __pt, 'impDay', 25, 40, 12, 'One rate, fixed', [12])[12]"), vrb = run("projCum_(__md, __pt, 'impDay', 25, 40, 0, 'variable', [12])[12]");
+      assert.ok(fxd.hi === fxd.lo && vrb.hi > vrb.lo, 'a fixed deal has no price range within its term, a variable one has');
       assert.ok(fl2.proj[12][4] > fl2.proj[12][3], 'a variable deal has a range');
       assert.ok(r.model.months.length === 12 && r.model.daysObserved >= 1 && r.model.cap === 0, 'model summary: no daily export cap (the agreed limit is 6 kW of power)');
       assert.ok(r.model.months.every(m => m[2] >= 0), 'export is never negative');
