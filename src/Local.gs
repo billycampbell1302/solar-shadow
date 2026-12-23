@@ -317,6 +317,8 @@ function gatewayStatus_() {
   var s = 'Gateway ' + localCode_(h) + '. ';
   if (!lr) s += 'No reading yet. ';
   else { var a = Math.round((now - msOf_(lr.time)) / 1000); s += 'Last reading ' + (a < 120 ? a + ' s' : Math.round(a / 60) + ' min') + ' ago: battery ' + lr.m.socPct + '%, solar ' + lr.m.pvKw + ' kW, house ' + lr.m.loadKw + ' kW, grid ' + lr.m.gridKw + ' kW, battery ' + lr.m.battKw + ' kW. Inverter clock ' + (lr.extra && lr.extra.clock) + '. ' + (lr.samples ? 'Each minute averages ' + lr.samples + ' reads. ' : 'Old once-a-minute version: re-run the install. '); }
+  var ltm = Number(props.getProperty('LOCAL_LAST_T') || 0), lta = ltm ? Math.round((now - ltm) / 60000) : null;   // the full minute records, which can stop while the live readings carry on (23 Dec 2026)
+  if (lr && lta !== null && lta >= 10) s += 'Its full minute records stopped ' + (lta < 120 ? lta + ' min' : Math.round(lta / 60) + ' h') + ' ago (plug readings and inverter settings come with them). ';
   if (er && (!lr || er.at > msOf_(lr.time))) s += 'Last problem: ' + er.e + '. ';
   var ns = localNetSummary_(now);
   if (ns) s += 'Last 24 h: broadband down ' + ns.internetDownMin + ' min, logger not answering ' + ns.loggerDownMin + ' min' + (ns.loggerDownNowMin ? ' (now, for ' + ns.loggerDownNowMin + ' min)' : '') + (ns.wifiDbm !== null ? ', gateway Wi-Fi ' + ns.wifiDbm + ' dBm' : '') + '. ';

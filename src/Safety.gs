@@ -256,6 +256,7 @@ function heartbeatIfDue_() {
     lastReading: last ? last.time : null, readingAgeMin: age === null ? null : Math.round(age), alertEmailSet: !!prop_('ALERT_EMAIL'),
     heater: sh ? { block: sh.block || null, want: sh.want === undefined ? null : sh.want, state: sh.state || null } : null,
     // 18 Dec 2026: the gateway's newest reading, so the watchdog can say when it has gone quiet; and which machine wrote this
+    gatewayRecordsAgeMin: (function () { var t = p.getProperty('GW_KEY_HASH') ? Number(p.getProperty('LOCAL_LAST_T') || 0) : 0; return t ? Math.round((now - t) / 60000) : null; })(),
     gatewayAgeMin: (function () { if (!p.getProperty('GW_KEY_HASH')) return null; var lr = parseJson_(p.getProperty('LOCAL_READING'), null); return lr && lr.time ? Math.round((now - msOf_(lr.time)) / 60000) : null; })(),
     loggerDownNowMin: (function () { try { var ns = localNetSummary_(now); return ns ? ns.loggerDownNowMin : null; } catch (e) { return null; } })(),
     from: typeof onServer_ === 'function' && onServer_() ? 'server' : 'apps-script' };

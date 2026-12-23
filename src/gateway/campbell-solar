@@ -5,7 +5,7 @@
 #
 # Runs as a service (/etc/init.d/campbell-solar). Each minute it takes a full read at :00 and quick power reads every 10 seconds
 # (about 13 small reads a minute). Each quick read goes straight to Dad's Oracle server for the app's live figures (LIVE_URL, from
-# 18 Dec 2026). The minute's record goes into a queue on the box and is sent to the app (URL), and also to the server while both run.
+# 18 Dec 2026). The minute's record goes into a queue on the box and is sent to the server (LIVE_URL), with a copy to Google, the stand-by (URL).
 # If the internet or the app is down, the queue keeps up to 2 days and is sent when they're back.
 #   campbell-solar        run (the service does this)
 #   campbell-solar -v     one full read and send now, showing the reply
@@ -90,7 +90,8 @@ tp_req() {   # $1 address, $2 one of the fixed requests above: prints the plug's
   tail -c +33 "$TPD/rp" | openssl enc -d -aes-128-cbc -K "$K" -iv "$IV$SH" 2>/dev/null
 }
 tp_one() {   # $1 address: prints {"on":..,"mw":..,"wh":..} or {"e":"..."}
-  J=$(tp_req "$1" "$TP_ASK") || { printf '{"e":"%s"}' "${J#E:}"; return; }
+  # only plain words: half-decrypted bytes or a stray quote here would make the whole minute's record unreadable (23 Dec 2026)
+  J=$(tp_req "$1" "$TP_ASK") || { case "$J" in E:*) J=${J#E:} ;; *) J='reply not readable' ;; esac; printf '{"e":"%s"}' "$(printf '%s' "$J" | tr -cd 'A-Za-z0-9 .:-' | cut -c1-60)"; return; }
   ON=$(echo "$J" | jsonfilter -e '@.result.responses[0].result.device_on' 2>/dev/null); MW=$(echo "$J" | jsonfilter -e '@.result.responses[1].result.current_power' 2>/dev/null); WH=$(echo "$J" | jsonfilter -e '@.result.responses[1].result.today_energy' 2>/dev/null)
   [ -n "$ON$MW$WH" ] || { printf '{"e":"reply %s"}' "$(echo "$J" | jsonfilter -e '@.error_code' 2>/dev/null || echo unreadable)"; return; }
   printf '{"on":%s,"mw":%s,"wh":%s}' "${ON:-null}" "${MW:-null}" "${WH:-null}"
@@ -216,26 +217,52 @@ live() { [ -n "${LIVE_URL:-}" ] && [ -n "$2" ] || return 0
     fi
     rm -f "$LR" ) >/dev/null 2>&1 & }
 
+# ---- the queue. A record leaves it once the app in charge has it: Dad's server (LIVE_URL), or Google where there is no server. Changed 23 Dec 2026,
+# after the minute records stopped at 21:22 while the live readings carried on: a send that was cut off left its lock behind and stopped every later
+# one, one unreadable record blocked everything behind it, and Google's reply decided what left the queue, so an hour without Google would have
+# stopped the server's records too.
+SL=/tmp/campbell-solar.send; POST=/tmp/campbell-solar.post; REPLY=/tmp/campbell-solar.reply
+# the queue file is rewritten by send() and added to by record(): never both at once (a lock left behind is taken after 5 seconds)
+ql() { I3=0; until mkdir "$Q.lk" 2>/dev/null; do I3=$((I3 + 1)); [ "$I3" -ge 5 ] && rmdir "$Q.lk" 2>/dev/null; sleep 1; done; }
+qu() { rmdir "$Q.lk" 2>/dev/null; }
+body() { printf '{"gw":2,"id":"%s","k":"%s","recs":[' "$(uci -q get system.@system[0].hostname)" "$KEY"; awk 'NR > 1 { printf "," } { printf "%s", $0 }'; printf ']}'; }
+post() {   # $1 address, $2 the file to send, $3 where the reply goes: true once the app has said ok
+  rm -f "$3"; curl -s -m 30 -L -H 'Content-Type: text/plain' --data-binary @"$2" "$1" -o "$3" && grep -q '"ok":true' "$3"
+}
+rec_t() { awk '{ t = substr($0, 6) + 0 } END { printf "%d", t }'; }   # the time of the last record given ({"t":1766525000,...)
+drop_to() { ql; awk -v T="$1" '{ t = substr($0, 6) + 0 } t > T + 0' "$Q" > "$Q.new" && mv "$Q.new" "$Q"; qu; }   # by time, so it never takes one that wasn't sent
+
 send() {
   [ -s "$Q" ] || return 0
-  mkdir /tmp/campbell-solar.send 2>/dev/null || return 0
-  N=$(head -n "$SEND_MAX" "$Q" | wc -l)
-  { printf '{"gw":2,"id":"%s","k":"%s","recs":[' "$(uci -q get system.@system[0].hostname)" "$KEY"; head -n "$N" "$Q" | awk 'NR > 1 { printf "," } { printf "%s", $0 }'; printf ']}'; } > /tmp/campbell-solar.post
-  # while the app and the server both run, the server gets a copy too (it doesn't decide what leaves the queue)
-  [ -n "${LIVE_URL:-}" ] && [ "${LIVE_URL:-}" != "$URL" ] && curl -s -m 30 -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.post -o /dev/null "$LIVE_URL"
-  if curl -s -m 30 -L -H 'Content-Type: text/plain' --data-binary @/tmp/campbell-solar.post "$URL" -o /tmp/campbell-solar.reply \
-     && grep -q '"ok":true' /tmp/campbell-solar.reply; then
-    G=$(sed -n 's/.*"got":\([0-9]*\).*/\1/p' /tmp/campbell-solar.reply)
-    [ -n "$G" ] && [ "$G" -gt 0 ] && sed -i "1,${G}d" "$Q"
-    rm -f "$MARK"   # the app accepted a reading: this copy works
-    plug_conf
+  if ! mkdir "$SL" 2>/dev/null; then
+    [ $(( $(date +%s) - $(date -r "$SL" +%s 2>/dev/null || date +%s) )) -ge 300 ] || return 0   # another send is still at it (60 s at most, as a rule)
+    touch "$SL"; logger -t campbell-solar 'A send was cut off and left its lock: carrying on'
   fi
-  rm -f /tmp/campbell-solar.post; rmdir /tmp/campbell-solar.send
+  MAIN=${LIVE_URL:-$URL}; DONE=""; TOOK=""
+  ql; head -n "$SEND_MAX" "$Q" > "$POST.recs"; tail -n "$SEND_MAX" "$Q" > "$POST.newest"; qu
+  body < "$POST.recs" > "$POST"
+  if post "$MAIN" "$POST" "$REPLY"; then TOOK=1; DONE=$(rec_t < "$POST.recs")
+  elif grep -q 'Bad request' "$REPLY" 2>/dev/null; then
+    # it couldn't read the post: one record at a time, so that the one it can't read is left out instead of holding up all the others
+    while IFS= read -r LN; do
+      printf '%s\n' "$LN" | body > "$POST"
+      if post "$MAIN" "$POST" "$REPLY"; then TOOK=1; DONE=$(printf '%s\n' "$LN" | rec_t)
+      elif grep -q 'Bad request' "$REPLY" 2>/dev/null; then DONE=$(printf '%s\n' "$LN" | rec_t); logger -t campbell-solar 'Left out one record the app could not read'
+      else break; fi
+      touch "$SL"
+    done < "$POST.recs"
+  fi
+  [ -n "$DONE" ] && drop_to "$DONE"
+  [ -n "$TOOK" ] && { rm -f "$MARK"; plug_conf; }   # the app accepted a reading: this copy of the script works
+  # Google, the stand-by, gets a copy of the newest ones. Its reply doesn't hold anything up.
+  [ "$MAIN" = "$URL" ] || { body < "$POST.newest" > "$POST"; post "$URL" "$POST" "$REPLY.copy"; }
+  rm -f "$POST" "$POST.recs" "$POST.newest" "$REPLY.copy"; rmdir "$SL" 2>/dev/null
 }
 
 record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t,{..}],[t,{..}]", $4 problems, $5 settings registers, $6 network, $7 plugs, $8 Tuya devices heard
-  printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"p":{%s},"tu":[%s],"err":"%s"}\n' "$1" "$2" "$3" "$5" "$6" "$7" "$8" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" >> "$Q"
-  L=$(wc -l < "$Q"); [ "$L" -gt "$QMAX" ] && sed -i "1,$((L - QMAX))d" "$Q"
+  LINE=$(printf '{"t":%s,"r":{%s},"s":[%s],"h":{%s},"net":{%s},"p":{%s},"tu":[%s],"err":"%s"}' "$1" "$2" "$3" "$5" "$6" "$7" "$8" "$(echo "$4" | tr -d '"\\' | cut -c1-120)" | tr -d '\000-\037')
+  ql; printf '%s\n' "$LINE" >> "$Q"
+  L=$(wc -l < "$Q"); [ "$L" -gt "$QMAX" ] && sed -i "1,$((L - QMAX))d" "$Q"; qu
 }
 
 if [ "$1" = "-p" ]; then plugs; echo; exit 0; fi
@@ -249,7 +276,7 @@ if [ "$1" = "-v" ]; then
 fi
 
 # the service: wait for a sensible clock (NTP), then one minute at a time
-rmdir /tmp/campbell-solar.send 2>/dev/null
+rmdir "$SL" "$Q.lk" 2>/dev/null
 while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
 while true; do
   NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))

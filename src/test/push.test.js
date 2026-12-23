@@ -40,6 +40,14 @@ for (const f of ['Push.gs', 'Helm.gs', 'Local.gs']) vm.runInContext(fs.readFileS
 let st = null, r;
 const base = { gwAgeMin: 0.2, loggerDownMin: 0, socPct: 60, reservePct: 11, rateP: 34.7, date: '2026-12-18', hhmm: '18:40', carState: null };
 r = ctx.notifyDecide_(st, base); eq(r.msgs.length, 0, 'all well: nothing'); st = r.state;
+{ // 23 Dec 2026: live readings carry on but the full minute records have stopped
+  const t1 = 1766500000000, at = (st, min, rec) => ctx.notifyDecide_(st, Object.assign({}, base, { nowMs: t1 + min * 60e3, recAgeMin: rec, recHm: '21:22' }));
+  let q = at(null, 0, 1); eq(q.msgs.length, 0, 'records arriving'); q = at(q.state, 5, 1); eq(q.msgs.length, 0);
+  q = at(q.state, 10, 6); q = at(q.state, 30, 26); eq(q.msgs.length, 0, 'not moved for 25 minutes: not yet'); q = at(q.state, 35, 31);
+  eq(q.msgs.map(m => m.title), ['Gateway records have stopped'], 'told once the newest record has not moved for 30 minutes'); eq(/21:22/.test(q.msgs[0].body), true);
+  q = at(q.state, 60, 56); eq(q.msgs.length, 0, 'told once'); q = at(q.state, 90, 1); eq(q.msgs.map(m => m.title), ['Gateway records are back']);
+  let c = at(null, 0, 600); for (let m = 5; m <= 60; m += 5) { c = at(c.state, m, 600 - m * 9); eq(c.msgs.length, 0, 'a queue still catching up is not a fault'); }
+}
 r = ctx.notifyDecide_(st, Object.assign({}, base, { gwAgeMin: 16 })); eq(r.msgs.map(m => m.tag), ['gateway'], 'gateway quiet for 15 min'); st = r.state;
 r = ctx.notifyDecide_(st, Object.assign({}, base, { gwAgeMin: 40 })); eq(r.msgs.length, 0, 'told once, not every 5 minutes'); st = r.state;
 r = ctx.notifyDecide_(st, base); eq(r.msgs[0].title, 'Gateway is back'); st = r.state;

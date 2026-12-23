@@ -130,7 +130,7 @@ function notify_(title, body, tag, to) {
  * nowMs, carState, carT, washer: {running}, dishW, axle: [{start, when, kind}]}. Returns {state, msgs: [{title, body, tag, to}]}.
  */
 function notifyDecide_(st, x) {
-  st = st || {}; var out = { gwDown: !!st.gwDown, gwSince: st.gwSince || null, backAt: st.backAt || null, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '', wash: st.wash || '', dish: st.dish || null, axle: st.axle || null }, msgs = [];
+  st = st || {}; var out = { gwDown: !!st.gwDown, gwSince: st.gwSince || null, backAt: st.backAt || null, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '', wash: st.wash || '', dish: st.dish || null, axle: st.axle || null, rec: st.rec || null }, msgs = [];
   if (x.gwAgeMin !== null && x.gwAgeMin !== undefined) {
     if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; out.gwSince = x.nowMs ? x.nowMs - x.gwAgeMin * 60e3 : null; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.', tag: 'gateway', to: 'billy' }); }
     // back once the minutes it queued while quiet have arrived too (recAgeMin), so the message can say why it went quiet (23 Dec 2026)
@@ -143,6 +143,14 @@ function notifyDecide_(st, x) {
       }
     }
   }
+  // 23 Dec 2026: the live readings can carry on while the full minute records have stopped (that evening at 21:22), and nothing noticed. Told when the
+  // newest record hasn't moved on for 30 minutes, so a queue still catching up after an outage never counts.
+  if (x.recAgeMin !== null && x.recAgeMin !== undefined && x.nowMs && x.gwAgeMin !== null && x.gwAgeMin !== undefined && x.gwAgeMin < 3) {
+    var rt = Math.round((x.nowMs - x.recAgeMin * 60e3) / 60e3);
+    if (!out.rec || out.rec.t !== rt) out.rec = { t: rt, at: x.nowMs, told: !!(out.rec && out.rec.told) };
+    if (x.nowMs - out.rec.at >= 30 * 60e3 && !out.rec.told) { out.rec.told = true; msgs.push({ title: 'Gateway records have stopped', body: 'Live readings are fine, but the gateway\'s full minute records stopped' + (x.recHm ? ' at ' + x.recHm : '') + '. The plug readings and the inverter\'s settings aren\'t updating either. If this lasts more than an hour, turn the gateway off and on.', tag: 'gateway', to: 'billy' }); }
+    else if (out.rec.told && x.recAgeMin < 5) { out.rec.told = false; msgs.push({ title: 'Gateway records are back', body: 'The gateway\'s full minute records are coming in again.', tag: 'gateway', to: 'billy' }); }
+  } else if (out.rec) out.rec.at = x.nowMs || out.rec.at;   // the gateway itself is quiet: that has its own message
   if (!out.gwDown && x.loggerDownMin !== null && x.loggerDownMin !== undefined) {
     if (x.loggerDownMin >= 15 && !out.logDown) { out.logDown = true; msgs.push({ title: 'Inverter logger not answering', body: 'The inverter\'s Wi-Fi logger hasn\'t answered for ' + Math.round(x.loggerDownMin) + ' minutes. SolisCloud will be missing readings too.', tag: 'logger', to: 'billy' }); }
     else if (x.loggerDownMin === 0 && out.logDown) { out.logDown = false; msgs.push({ title: 'Inverter logger is back', body: 'The logger is answering again.', tag: 'logger', to: 'billy' }); }
@@ -187,7 +195,7 @@ function notifyTick() {
     reservePct: set && set.s && set.s.reserveSoc !== null && set.s.reserveSoc !== undefined ? Number(set.s.reserveSoc) : 11, rateP: rate,
     date: localDate_(now), hhmm: Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm'), carState: zs && now - zs.t < 60 * 60e3 ? zs.state : null, carT: zs ? zs.t : null };
   x.nowMs = now;
-  var lt = Number(p.getProperty('LOCAL_LAST_T') || 0); x.recAgeMin = lt ? (now - lt) / 60e3 : null;
+  var lt = Number(p.getProperty('LOCAL_LAST_T') || 0); x.recAgeMin = lt ? (now - lt) / 60e3 : null; x.recHm = lt ? Utilities.formatDate(new Date(lt), CONFIG.tz, 'HH:mm') : null;
   x.gapCause = function (from, to) { if (!from) return ''; var rows = []; try { rows = lastRows_('GatewayNet', 4, from).filter(function (r) { var t = new Date(r[0]).getTime(); return t >= from && t <= to; }); } catch (e) { rows = []; } return gwGapCause_(rows, (to - from) / 60e3); };
   try { var wl = washerLatest_(); if (wl && now - wl.t < 40 * 60e3) x.washer = { running: !!wl.w.running }; } catch (ew) { /* no washer */ }
   try { var hp = localPlugsFresh_(now), dp = hp ? hp.plugs.filter(function (q) { return /dish/i.test(q.name); })[0] : null; if (dp && dp.w !== null) x.dishW = dp.on === false ? 0 : dp.w; } catch (ed) { /* no plug reads */ }
