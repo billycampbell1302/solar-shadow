@@ -3956,9 +3956,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '554';
-var BUILD_ID = '624c8be741';
-var BUILD_TIME = '2026-12-23 23:03 UTC';
+var BUILD_NO = '555';
+var BUILD_ID = '0642f2100d';
+var BUILD_TIME = '2026-12-23 23:44 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -3966,13 +3966,13 @@ function getAppVersion() {
   var out = { live: BUILD_ID, liveNo: BUILD_NO, liveTime: BUILD_TIME, latest: '', state: 'unknown', note: '' };
   if (!ghConfigured_()) { out.note = 'GitHub is not connected yet (needs the GitHub token and repo in Setup).'; return out; }
   try {
-    var r = ghFetch_('get', 'apps-script/Code.gs');
-    if (r.code !== 200) { out.note = 'Could not read the code on GitHub (error ' + r.code + ').'; return out; }
-    var j = JSON.parse(r.text), text = Utilities.newBlob(Utilities.base64Decode(String(j.content || '').replace(/\s/g, ''))).getDataAsString();
-    var nn = text.match(/var BUILD_NO = '(\d+)'/), m = text.match(/var BUILD_ID = '([0-9a-z]+)'/), t = text.match(/var BUILD_TIME = '([^']*)'/);
-    if (!m) { out.note = 'The code on GitHub has no version stamp yet.'; return out; }
-    out.latest = m[1]; out.latestNo = nn ? nn[1] : ''; out.latestTime = t ? t[1] : '';
-    out.state = m[1] === BUILD_ID ? 'current' : 'pending';
+    // build_no.json holds the newest build's stamp. (Until 23 Dec 2026 this read Code.gs itself, which then passed 1 MB: GitHub sends no contents above that.)
+    var r = ghFetch_('get', 'build_no.json');
+    if (r.code !== 200) { out.note = 'Could not read the version on GitHub (error ' + r.code + ').'; return out; }
+    var j = JSON.parse(r.text), b = JSON.parse(Utilities.newBlob(Utilities.base64Decode(String(j.content || '').replace(/\s/g, ''))).getDataAsString() || 'null');
+    if (!b || !b.id) { out.note = 'The code on GitHub has no version stamp yet.'; return out; }
+    out.latest = String(b.id); out.latestNo = b.n ? String(b.n) : '';
+    out.state = out.latest === BUILD_ID ? 'current' : 'pending';
   } catch (e) { out.note = 'Could not check: ' + String(e && e.message ? e.message : e).slice(0, 120); }
   return out;
 }
