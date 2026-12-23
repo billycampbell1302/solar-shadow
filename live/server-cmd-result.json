@@ -1,64 +1,11 @@
 {
- "id": "trig-bright",
- "do": "triggers",
- "at": "2026-12-23T16:37:55.058Z",
+ "id": "gwcheck-2245",
+ "do": "shell",
+ "at": "2026-12-23T22:43:07.711Z",
  "ok": true,
- "out": [
-  {
-   "fn": "tick",
-   "next": 1798044175056
-  },
-  {
-   "fn": "scoreToday",
-   "next": 1798045555056
-  },
-  {
-   "fn": "closeDay",
-   "next": 1798071600000
-  },
-  {
-   "fn": "dailyChecks",
-   "next": 1798094400000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1798092300000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1798106700000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1798124700000
-  },
-  {
-   "fn": "solcastFetch",
-   "next": 1798059900000
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": 1798044715057
-  },
-  {
-   "fn": "weeklyLearn",
-   "next": 1798340400000
-  },
-  {
-   "fn": "helmReplan",
-   "next": 1798043935057
-  },
-  {
-   "fn": "notifyTick",
-   "next": 1798044115057
-  },
-  {
-   "fn": "brightTick",
-   "next": 1798044115057
-  },
-  {
-   "fn": "battery2Tick",
-   "next": 1798043935057
-  }
- ]
+ "out": {
+  "code": 0,
+  "stdout": "{\"lastMinuteRecordMin\":81,\"lastLiveReadingMin\":0,\"minuteRowMin\":81,\"netRowMin\":81,\"copyTriedMin\":84,\"copyError\":\"\",\"lastErr\":[579,\"33022 no answer; 33130 no answer; 33250 no answer\"],\"heater\":[{\"heater\":true,\"protocol\":\"3.3\"},{\"heater\":false,\"protocol\":\"3.4\"}],\"heardMin\":216}\n",
+  "stderr": ""
+ }
 }
