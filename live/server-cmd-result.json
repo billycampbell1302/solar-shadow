@@ -1,11 +1,11 @@
 {
- "id": "c81-b3",
+ "id": "c82-read",
  "do": "shell",
- "at": "2026-12-23T10:11:17.000Z",
+ "at": "2026-12-23T10:17:26.236Z",
  "ok": true,
  "out": {
   "code": 0,
-  "stdout": "started\n",
+  "stdout": "secs 73 {\"kind\":\"value\",\"body\":{\"made\":\"2026-12-23T10:11:17.054Z\",\"months\":[{\"ym\":\"2027-01\",\"days\":31,\"pvKwh\":8.6,\"loadKwh\":19.1,\"savedP\":53.1},{\"ym\":\"2027-02\",\"days\":28,\"pvKwh\":16.2,\"loadKwh\":17.6,\"savedP\":167.9},{\"ym\":\"2027-03\",\"days\":31,\"pvKwh\":27,\"loadKwh\":16.1,\"savedP\":139.5},{\"ym\":\"2027-04\",\"days\":30,\"pvKwh\":37.7,\"loadKwh\":14.5,\"savedP\":84.4},{\"ym\":\"2027-05\",\"days\":31,\"pvKwh\":44.2,\"loadKwh\":13,\"savedP\":63},{\"ym\":\"2027-06\",\"days\":30,\"pvKwh\":47.4,\"loadKwh\":12.2,\"savedP\":59.1},{\"ym\":\"2027-07\",\"days\":31,\"pvKwh\":46.4,\"loadKwh\":12.2,\"savedP\":37.1},{\"ym\":\"2027-08\",\"days\":31,\"pvKwh\":39.9,\"loadKwh\":12.2,\"savedP\":53.4},{\"ym\":\"2027-09\",\"days\":30,\"pvKwh\":30.2,\"loadKwh\":13.5,\"savedP\":147.5},{\"ym\":\"2027-10\",\"days\":31,\"pvKwh\":18.3,\"loadKwh\":15.3,\"savedP\":146.5},{\"ym\":\"2027-11\",\"days\":30,\"pvKwh\":9.7,\"loadKwh\":17.6,\"savedP\":149.9},{\"ym\":\"2027-12\",\"days\":31,\"pvKwh\":6.5,\"loadKwh\":19.1,\"savedP\":36.4}],\"yearP\":34330,\"carKwhNight\":34.5,\"carNights\":6,\"shapeDays\":14}}\nrows [[\"date\",\"one_p\",\"two_p\",\"saved_p\",\"one_dis_kwh\",\"two_dis_kwh\"],[{\"$d\":1797897600000},256.2,165.6,90.6,14.74,28.86],[{\"$d\":1797811200000},443.8,312.5,131.3,14.66,27.52]]\n",
   "stderr": ""
  }
 }
