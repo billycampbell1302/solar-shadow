@@ -1,53 +1,53 @@
 {
- "at": "2026-12-24T15:05:28.792Z",
+ "at": "2026-12-24T15:20:29.240Z",
  "mode": "live",
- "build": "505cb3e ",
+ "build": "b9e1c15 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 151,
+ "uptimeMin": 166,
  "load": [
-  0.16,
-  0.11,
-  0.09
+  0.04,
+  0.1,
+  0.12
  ],
- "memFreeMb": 10857,
+ "memFreeMb": 10868,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 34,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-24T15:06:35.419Z",
-   "last": "2026-12-24T15:01:35.419Z",
-   "ms": 5,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-24T15:08:58.085Z",
-   "last": "2026-12-24T14:58:58.085Z",
-   "ms": 1554,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-24T15:09:04.126Z",
-   "last": "2026-12-24T14:39:04.126Z",
-   "ms": 717,
+   "next": "2026-12-24T15:21:46.407Z",
+   "last": "2026-12-24T15:16:46.407Z",
+   "ms": 1145,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-24T15:09:35.768Z",
-   "last": "2026-12-24T15:04:35.768Z",
+   "next": "2026-12-24T15:24:43.968Z",
+   "last": "2026-12-24T15:19:43.968Z",
    "ms": 17,
    "err": null
   },
   {
+   "fn": "tick",
+   "next": "2026-12-24T15:29:02.877Z",
+   "last": "2026-12-24T15:19:02.877Z",
+   "ms": 11064,
+   "err": null
+  },
+  {
    "fn": "battery2Tick",
-   "next": "2026-12-24T15:14:14.835Z",
-   "last": "2026-12-24T14:59:14.835Z",
+   "next": "2026-12-24T15:29:19.572Z",
+   "last": "2026-12-24T15:14:19.572Z",
    "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-24T15:39:25.391Z",
+   "last": "2026-12-24T15:09:25.391Z",
+   "ms": 11960,
    "err": null
   },
   {
@@ -120,7 +120,7 @@
    "fn": "doPost",
    "n": 11608,
    "bad": 0,
-   "avgMs": 51,
+   "avgMs": 52,
    "maxMs": 53430
   },
   {
@@ -144,15 +144,15 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 40,
+   "avgMs": 39,
    "maxMs": 822
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 11891,
+   "avgMs": 12006,
    "maxMs": 82727
   },
   {
@@ -160,15 +160,15 @@
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 5542,
+   "avgMs": 5213,
    "maxMs": 79360
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 4992,
+   "avgMs": 5137,
    "maxMs": 18610
   },
   {
@@ -239,40 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-24T14:58:58.091Z",
-  39,
-  0.136,
-  0.135,
-  0.88,
+  "2026-12-24T15:19:02.912Z",
+  34,
+  0.016,
+  0.015,
+  5.7,
   0,
-  -0.802,
+  -6.063,
   2.8,
   14.6,
   0.1,
-  12.4,
+  13.3,
   11.3,
-  7.7
+  8.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-24T14:58:58.091Z",
-  "soc": 39
+  "time": "2026-12-24T15:19:02.912Z",
+  "soc": 34
  },
  "appLog": [
-  [
-   "2026-12-23T23:04:44.554Z",
-   "ERROR",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
-  [
-   "2026-12-24T00:06:02.746Z",
-   "ERROR",
-   "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
-  ],
-  [
-   "2026-12-24T00:20:23.657Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-23 half"
-  ],
   [
    "2026-12-24T01:36:53.735Z",
    "INFO",
@@ -382,6 +367,21 @@
    "2026-12-24T13:18:26.798Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-24T15:19:09.972Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-24T15:19:10.443Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-24T15:19:34.352Z",
+   "WARN",
+   "Gateway didn't switch Dad Summerhouse Plugs off (192.168.68.66: check request 403): using Alexa instead"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
