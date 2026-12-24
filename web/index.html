@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'ffedad1391', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = 'b0fa9ed37e', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1257,12 +1257,14 @@
   /** Pure: is the price fixed, and for how long. */
   function dealTerm(t) { return t.term && !t.variable ? 'fixed ' + t.term + ' months' : 'variable'; }
   function yearPounds(p) { return '£' + fmt(Math.round(Math.abs(p) / 100)); }
-  function yearGbp(p) { return (p <= -50 ? 'gets ' : 'pays ') + yearPounds(p); }   // Dad gets or pays (24 Dec 2026, Billy: is credit good and cost bad?)
+  function yearGbp(p) { return (p <= -50 ? '+' : p >= 50 ? '−' : '') + yearPounds(p); }   // + money paid to Dad, − money he pays (24 Dec 2026, Billy: "pays and gets is confusing")
+  function yearV(p) { return el('span', { style: p <= -50 ? 'color:var(--good)' : p >= 50 ? 'color:var(--bad)' : '' }, yearGbp(p)); }   // the same in green or red
+  function yearKey() { return el('div', { class: 'small', style: 'margin-top:6px' }, el('b', { style: 'color:var(--good)' }, '+'), ' the supplier pays Dad. ', el('b', { style: 'color:var(--bad)' }, '−'), ' Dad pays the supplier. Both are for the whole year.'); }
   var TF_CLOSE = 5000;   // under £50 a year is too close to call
   function tfHead(sc, Y) {
     var yy = sc.year, b = Y.best, sv = b ? b.save : 0, name = sc.current.name || 'Dad\'s tariff';
     return !b || sv <= 0 ? 'Yes. Over a full year, nothing he can take beats ' + name + '.' : sv < TF_CLOSE ? 'Yes, near enough. The best other deal saves about ' + yearPounds(sv) + ' a year.'
-      : dealName(b.t) + ' (' + dealTerm(b.t) + ') looks best: about ' + yearPounds(sv) + ' a year less.';
+      : dealName(b.t) + ' (' + dealTerm(b.t) + ') looks best: about ' + yearPounds(sv) + ' a year better off.';
   }
   /** Pure: whose saving it is. Billy pays back what his own car costs, so a cheaper night rate on it is his saving and not Dad's (24 Dec 2026 audit). */
   function tfWhose(Y, b) {
@@ -1293,7 +1295,7 @@
     return out;
   }
   function needTariffs(again) { if (S.tariffs) return true; if (!S.tfAsk) { S.tfAsk = 1; gs('getTariffs', [key()], function (r) { S.tfAsk = 0; S.tariffs = r; again(); }, function (m) { S.tfAsk = 0; S.tariffs = { __err: m }; again(); }); } return false; }
-  function dealRow(x, note) { return row(dealName(x.t), [dealTerm(x.t), 'sell to ' + exShort((x.ex || {}).name), x.only ? 'only without Axle' : '', note].filter(Boolean).join(', '), yearGbp(x.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better' : ' worse')); }
+  function dealRow(x, note) { return row(dealName(x.t), [dealTerm(x.t), 'sell to ' + exShort((x.ex || {}).name), x.only ? 'only without Axle' : '', note].filter(Boolean).join(', '), yearV(x.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better off' : ' worse off')); }
   function tariffCard() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Is Dad on the best tariff?')), T = S.tariffs;
     if (!needTariffs(function () { if (screen === 'money') renderMoney(); })) { sec.appendChild(el('div', { class: 'msg' }, 'Checking…')); return sec; }
@@ -1303,8 +1305,9 @@
     p.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, tfHead(sc, Y))); p.appendChild(el('div', { class: 'small muted', style: 'margin-top:4px' }, mode === 'helm' ? 'If Helm ran the battery' : 'With the battery run as it is now'));
     var wh = tfWhose(sc.year, b); if (wh) p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, wh)); var rel = tfRelies(b); if (rel) p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, rel));
     var rows = el('div', { class: 'rows', style: 'margin-top:8px' }); p.appendChild(rows);
-    rows.appendChild(row('Now: ' + (sc.current.name || 'Dad\'s tariff'), (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to Agile Outgoing', yearGbp(Y.cur), 'over a year'));
+    rows.appendChild(row('Now: ' + (sc.current.name || 'Dad\'s tariff'), (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to Agile Outgoing', yearV(Y.cur), 'over a year'));
     var wn = tfWarnings(sc, Date.now())[0]; if (wn && wn.hot) rows.parentNode.insertBefore(el('div', { class: 'small', style: 'margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--sunk)' }, el('b', null, wn.t + '. '), 'It\'s already counted here.'), rows);
+    p.insertBefore(yearKey(), rows);
     var show2 = Y.deals.slice(0, 2); if (b && show2.indexOf(b) < 0) show2.push(b); if (Y.fix && show2.indexOf(Y.fix) < 0) show2.push(Y.fix);
     show2.forEach(function (x) { var rw = dealRow(x); if (x === b && x.save > 0) rw.querySelector('.t').appendChild(el('span', { class: 'badge good' }, 'best')); rows.appendChild(rw); });
     p.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:10px', onclick: function () { show('tariffs'); } }, 'See every deal and the details'));
@@ -1332,7 +1335,7 @@
     p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'About ' + fmt(U.annualKwh) + ' kWh a year, ' + (U.basis === 'history' ? 'from the gas meter\'s last 12 months' : U.basis === 'history+estimate' ? 'from ' + U.realMonths + ' months on the gas meter and an estimate for the rest' : 'estimated from ' + U.days + ' days on the gas meter') + '. Only price changes already published are counted, so a variable deal can still go up. Check a deal can be taken for gas alone.'));
   }
   function kvs(host, L) { L.forEach(function (l) { host.appendChild(el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:3px 0' + (l[2] ? ';border-top:1px solid var(--line);margin-top:4px;padding-top:7px' : '') }, el('span', null, l[0]), el('b', { style: 'text-align:right;white-space:nowrap' }, l[1]))); }); }
-  function yearLines(y) { return [['House and battery, ' + fmt(y.impKwh) + ' kWh', yearPounds(y.impP)], ].concat(y.cars ? [['Billy\'s car, which he pays back', yearPounds(y.cars.b)]].concat(y.cars.d > 0 ? [['Dad\'s car', yearPounds(y.cars.d)]] : []) : [['Car charging', yearPounds(y.carP)]], [['Standing charge', yearPounds(y.standP)], ['Sold, ' + fmt(y.expKwh) + ' kWh', '−' + yearPounds(y.expP)], ['Over a year, the whole bill', yearGbp(y.netP), 1]]); }
+  function yearLines(y) { return [['House and battery, ' + fmt(y.impKwh) + ' kWh', yearV(y.impP)]].concat(y.cars ? [['Billy\'s car, which he pays back', yearV(y.cars.b)]].concat(y.cars.d > 0 ? [['Dad\'s car', yearV(y.cars.d)]] : []) : [['Car charging', yearV(y.carP)]], [['Standing charge', yearV(y.standP)], ['Sold, ' + fmt(y.expKwh) + ' kWh', yearV(-y.expP)], ['Over a year, the whole bill', yearV(y.netP), 1]]); }
   /** Pure: a deal's year set beside Dad's now, biggest reason first: [{k, now, it, save (pence a year), why}]. */
   function dealWhy(Y, y, t) {
     var av = function (p, k) { return k > 0 ? p / k : null; }, R = [
@@ -1343,14 +1346,14 @@
     return R;
   }
   function whyTable(host, Y, y, t) {
-    var R = dealWhy(Y, y, t), m = function (v) { return (v <= -50 ? '−' : '') + yearPounds(v); }, tb = el('table', { class: 'daytbl', style: 'cursor:default' }), hd = el('tr', null, ['Each year', 'Now', 'This deal', 'Better by'].map(function (h) { return el('th', null, h); }));
+    var R = dealWhy(Y, y, t), m = yearV, tb = el('table', { class: 'daytbl', style: 'cursor:default' }), hd = el('tr', null, ['Each year', 'Now', 'This deal', 'Better by'].map(function (h) { return el('th', null, h); }));
     tb.appendChild(el('thead', null, hd)); var bd = el('tbody'); tb.appendChild(bd);
-    R.forEach(function (r) { bd.appendChild(el('tr', { style: 'cursor:default' }, el('td', null, r.k), el('td', null, m(r.now)), el('td', null, m(r.it)), el('td', null, m(r.save)))); });
-    bd.appendChild(el('tr', { class: 'sel', style: 'cursor:default' }, el('td', null, 'Over a year'), el('td', null, m(Y.netP)), el('td', null, m(y.netP)), el('td', null, m(Y.netP - y.netP)))); host.appendChild(tb);
+    R.forEach(function (r) { bd.appendChild(el('tr', { style: 'cursor:default' }, el('td', null, r.k), el('td', null, m(r.now)), el('td', null, m(r.it)), el('td', null, m(-r.save)))); });
+    bd.appendChild(el('tr', { class: 'sel', style: 'cursor:default' }, el('td', null, 'Over a year'), el('td', null, m(Y.netP)), el('td', null, m(y.netP)), el('td', null, m(y.netP - Y.netP)))); host.appendChild(tb);
     var big = R.filter(function (r) { return Math.abs(r.save) >= 1000; }).sort(function (a, b) { return b.save - a.save; }), up = big.filter(function (r) { return r.save > 0; }), dn = big.filter(function (r) { return r.save < 0; });
     var line = function (l) { return l.map(function (r) { return r.why + ' (' + yearPounds(r.save) + ')'; }).join('; '); };
     if (up.length) host.appendChild(el('div', { style: 'margin-top:8px' }, el('b', null, 'Why it\'s better: '), line(up) + '.')); if (dn.length) host.appendChild(el('div', { style: 'margin-top:6px' }, el('b', null, 'Against it: '), line(dn) + '.'));
-    host.appendChild(el('div', { class: 'tiny', style: 'margin-top:6px' }, 'A minus means money coming in.'));
+    host.appendChild(el('div', { class: 'tiny', style: 'margin-top:6px' }, '+ is money coming in or saved, − is money going out.'));
   }
   function capMonth(Y) { return new Date(((Y.cap && Y.cap.from) || (Y.yms && Y.yms[0] + '-01') || '2027-01-01') + 'T12:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }); }
   /** Pure: what the price-cap rise does to a deal, in words. */
@@ -1363,7 +1366,7 @@
     kvs(b, [['Night rate' + (y.win0 ? ', ' + winText(y.win0) : ''), p1(t.lowP)], ['Day rate', p1(t.highP)], ['Standing charge', p1(t.standingP) + ' a day'], ['Price', t.term && !t.variable ? dealTerm(t) : 'variable, can change'], ['Exit fee', t.exitFeeP ? yearPounds(t.exitFeeP) : 'none']]);
     if (num(Y.impP) && num(y.impP)) { sub('Against what Dad has now'); whyTable(b, Y, y, t); } else { sub('Where the money goes, selling to ' + exShort(y.exName)); kvs(b, yearLines(y)); }
     var cl = capLine(Y, y, t); if (cl) { sub('The price cap'); b.appendChild(el('div', null, cl)); }
-    if ((y.opts || []).length > 1) { sub('Who to sell to'); kvs(b, y.opts.map(function (o) { return [exShort(o.name) + (num(o.exP) ? ', ' + p1(o.exP) : ''), yearGbp(o.netP) + (num(o.bP) && o.nP - o.bP > 2000 ? ', or ' + yearGbp(o.bP) + ' at best' : '')]; })); }
+    if ((y.opts || []).length > 1) { sub('Who to sell to'); kvs(b, y.opts.map(function (o) { return [exShort(o.name) + (num(o.exP) ? ', ' + p1(o.exP) : ''), el('span', null, yearV(o.netP), num(o.bP) && o.nP - o.bP > 2000 ? ', or ' + yearGbp(o.bP) + ' at best' : '')]; })); }
     var notes = [];
     if (t.sid !== 'octopus') notes.push('Dad would leave Octopus. The app reads his meter through Octopus, so it would need Bright connected.');
     if (x.only) notes.push('Octopus doesn\'t allow Axle on this deal, so take off whatever Axle pays him.'); if (/drive smart/i.test(t.name) && !/non connected/i.test(t.name)) notes.push('The charger or a car has to be linked to E.ON, and only one can be. A second car charges on a timer inside the cheap hours.');
@@ -1391,22 +1394,22 @@
     if (Y0.stay && Y0.stay.save >= TF_CLOSE) say(p, 'Without switching supplier: staying on ' + name + ' and selling to ' + exShort(Y0.stay.ex.name) + ' instead of Agile would save about ' + yearPounds(Y0.stay.save) + ' a year' + (mode === 'helm' ? '.' : ', while the battery is hardly sold.'));
     var WN = tfWarnings(sc, Date.now()); if (WN.length) { p = sect('Prices likely to change'); var wl = el('div', { class: 'rows' }); p.appendChild(wl); WN.forEach(function (x) { var r = row(x.t, x.d, null); if (x.hot) r.querySelector('.t').appendChild(el('span', { class: 'badge hot' }, 'soon')); wl.appendChild(r); }); }
     // 2. every deal
-    p = sect('Every deal over a year');
+    p = sect('Every deal over a year'); p.appendChild(yearKey());
     var rows = el('div', { class: 'rows', style: 'margin-top:6px' }); p.appendChild(rows);
     var det = function (title, d, v, vs, draw, best) { var de = el('details', { class: 'more' }), done = false; de.appendChild(el('summary', null, el('div', { class: 'main' }, el('div', { class: 't' }, title, best ? el('span', { class: 'badge good' }, 'best') : null), d ? el('div', { class: 'd' }, d) : null), el('div', { class: 'v' }, v, vs ? el('small', null, vs) : null))); de.addEventListener('toggle', function () { S.open['tf' + title] = de.open; if (de.open && !done) { done = true; de.appendChild(draw()); } }); if (S.open['tf' + title]) de.open = true; rows.appendChild(de); };
-    det('Now: ' + name, (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to Agile Outgoing', yearGbp(D.cur), 'over a year', function () {
+    det('Now: ' + name, (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to Agile Outgoing', yearV(D.cur), 'over a year', function () {
       var bd = el('div', { class: 'body' }); kvs(bd, [['Night rate' + (Y.win0 ? ', ' + winText(Y.win0) : ''), p1(Y.night)], ['Day rate', p1(Y.day)], ['Standing charge', p1(Y.standP1) + ' a day']]);
       bd.appendChild(el('div', { style: 'margin:12px 0 2px;font-weight:700;color:var(--ink)' }, 'Where the money goes')); kvs(bd, yearLines(Y));
-      if (num(Y.nowP)) bd.appendChild(el('div', { style: 'margin-top:8px' }, 'If today\'s prices held all year, Dad ' + yearGbp(Y.nowP) + '. ' + (Y.idx ? 'The figure above lets it follow the price cap (' + (Y.idx[0] >= 1 ? 'up ' : 'down ') + fmt(Math.abs(Y.idx[0] - 1) * 100) + '% from January).' : '')));
+      if (num(Y.nowP)) bd.appendChild(el('div', { style: 'margin-top:8px' }, 'If today\'s prices held all year, it would be ' + yearGbp(Y.nowP) + '. ' + (Y.idx ? 'The figure above lets it follow the price cap (' + (Y.idx[0] >= 1 ? 'up ' : 'down ') + fmt(Math.abs(Y.idx[0] - 1) * 100) + '% from January).' : '')));
       return bd; });
     var list = S.tfAll ? D.all : D.deals.filter(function (x) { return x.save > 0; }); list = list.slice(0, S.tfAll ? 99 : 7); if (D.fix && list.indexOf(D.fix) < 0) list = list.concat([D.fix]); if (D.stay && D.stay.save >= 1000) list = list.concat([D.stay]).sort(function (a, b) { return b.save - a.save; });
-    list.forEach(function (x) { det(x === D.stay ? name + ', other export' : dealName(x.t), [dealTerm(x.t), 'sell to ' + exShort((x.ex || {}).name), x.only ? 'only without Axle' : ''].filter(Boolean).join(', '), yearGbp(x.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better' : ' worse'), function () { return dealDetail(x, sc); }, x === b0 && x.save > 0); });
+    list.forEach(function (x) { det(x === D.stay ? name + ', other export' : dealName(x.t), [dealTerm(x.t), 'sell to ' + exShort((x.ex || {}).name), x.only ? 'only without Axle' : ''].filter(Boolean).join(', '), yearV(x.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better off' : ' worse off'), function () { return dealDetail(x, sc); }, x === b0 && x.save > 0); });
     if (D.all.length + (D.stay && D.stay.save >= 1000 ? 1 : 0) > list.length || S.tfAll) p.appendChild(el('button', { type: 'button', class: 'btn sm ghost', style: 'width:100%;margin-top:10px', onclick: function () { S.tfAll = !S.tfAll; renderTariffs(); } }, S.tfAll ? 'Show fewer' : 'Show all ' + D.all.length));
     // 3. month by month
     if (b0 && Y.m && b0.t.yr.m) {
-      p = sect('Month by month'); var ch = el('div', { class: 'chart' }), cN = css('--grid'), cB = css('--batt'), gb = function (v) { return (v < 0 ? '−' : '') + '£' + fmt(Math.abs(v)); };
-      p.appendChild(el('div', { class: 'small muted' }, 'What the whole bill comes to each month. Below zero, Dad is paid.')); p.appendChild(ch); p.appendChild(legend([{ color: cN, name: 'Now' }, { color: cB, name: dealName(b0.t) }]));
-      (function (h) { setTimeout(function () { lineChart(h, { label: 'Bill each month, now and on the best deal', labels: Y.yms.map(function (m) { return new Date(m + '-15T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }); }), ticks: [0, 3, 6, 9, 11], yFmt: gb, series: [{ name: 'Now', values: Y.m.map(function (v) { return v / 100; }), color: cN, fmt: gb }, { name: dealName(b0.t), values: b0.t.yr.m.map(function (v) { return v / 100; }), color: cB, fmt: gb }] }); }, 0); })(ch);
+      p = sect('Month by month'); var ch = el('div', { class: 'chart' }), cN = css('--grid'), cB = css('--batt'), gb = function (v) { return (v <= -0.5 ? '−' : v >= 0.5 ? '+' : '') + '£' + fmt(Math.abs(v)); };
+      p.appendChild(el('div', { class: 'small muted' }, 'The whole bill each month. Above zero the supplier pays Dad; below zero he pays.')); p.appendChild(ch); p.appendChild(legend([{ color: cN, name: 'Now' }, { color: cB, name: dealName(b0.t) }]));
+      (function (h) { setTimeout(function () { lineChart(h, { label: 'Bill each month, now and on the best deal', labels: Y.yms.map(function (m) { return new Date(m + '-15T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }); }), ticks: [0, 3, 6, 9, 11], yFmt: gb, series: [{ name: 'Now', values: Y.m.map(function (v) { return -v / 100; }), color: cN, fmt: gb }, { name: dealName(b0.t), values: b0.t.yr.m.map(function (v) { return -v / 100; }), color: cB, fmt: gb }] }); }, 0); })(ch);
     }
     // 4. when he exports, and what it pays then
     if (Y.sum && Y.agSum) {
