@@ -125,6 +125,9 @@ function tyShapesNow_() {
   return { days: H.days, s: tyShapes_(warm, cold, W.coldBy) };
 }
 
+/** Pure: what to add to an export deal's yearly cost when putting deals in order (never to the figure shown): nothing when the supplier's word is known; when it is only taken as a yes
+ *  (exportRule_ check), 20 pounds, plus a tenth of what would be lost if the answer were no (against the best deal here that is sure). So a near tie goes to the deal that is sure, or has one to fall back on. */
+function tyRisk_(costP, check, sureP) { return check ? 2000 + 0.1 * Math.min(30000, Math.max(0, sureP === null ? 30000 : sureP - costP)) : 0; }
 /** Pure: may this import deal go with this export deal? */
 function tyGoes_(row, e) {
   if (e.blocked || !(e.sid === (row.sid || 'other') || e.sid === 'any')) return false;
@@ -203,7 +206,7 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
   // the export deal Dad has: Agile Outgoing, or the one he has switched to. If its supplier pays for battery power too (Billy says so when he enters it), it is played that way here as well.
   var today = localDate_(now), exE = dealOn_(deals_().exp, today), mine = null;
   if (exE && exE.kind !== 'agile') { mine = exps.filter(function (e) { return e.name === exE.name; })[0]; if (!mine) { mine = { name: exE.name, sid: exE.sid || 'other', blocked: 'only Dad\'s own', slotP: exE.p48 || tyFlat_(0), avgP: exE.p48 ? exE.p48.reduce(function (a, v) { return a + v; }, 0) / 48 : 0 }; } mine.all = exE.kind !== 'none' && exE.pays === 'all'; }
-  var pays = function (e) { return !!e.all || exportRule_(e.sid, e.name).k === 'yes'; };   // Deals.gs: one source for who pays for battery power
+  var pays = function (e) { return !e.sol && (!!e.all || exportRule_(e.sid, e.name).k === 'yes'); };   // sol: solar only, to see what the rest adds. Deals.gs: one source for who pays for battery power
   // the ways an export deal is played: n never sells battery power, b sells it at the best times; n1 and b1 at the year before's Agile prices
   var ways = function (e) {
     if (!e) return { n: [function () { return flatDay(0); }, true] };
@@ -240,12 +243,14 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
   C.forEach(function (c, i) {
     var r = c.r, fixGo = /^octopus go .*fix/i.test(r.name); if (i >= 12 && !fixGo && !(i < 30 && /intelligent octopus go/i.test(r.name))) return;
     var O = c.L.slice(0, 2); if (c.ag && !O.some(function (o) { return o.e === c.ag; })) O.push({ e: c.ag });
-    O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx, false, freeOf(r)) }; }).sort(function (a, b) { return a.y.netP - b.y.netP; });
+    O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx, false, freeOf(r)), check: !!(o.e && exportRule_(o.e.sid, o.e.name).check) }; });
+    var least = function (f) { var v = O.filter(function (o) { return !o.check; }).map(f); return v.length ? Math.min.apply(null, v) : null; }, cN = function (o) { return o.y.netP; }, cH = function (o) { return o.y.hp.netP; }, sN = least(cN), sH = least(cH);
+    O.forEach(function (o) { o.ad = tyRisk_(cN(o), o.check, sN); o.hAd = tyRisk_(cH(o), o.check, sH); }); O.sort(function (a, b) { return cN(a) + a.ad - cN(b) - b.ad; });
     var b = O[0]; r.yr = slim(b.y, c.idx ? run(r.slotI, r.standingP, b.e, vatIx).netP : b.y.netP, b.e);
-    var bh = O.slice().sort(function (x, y) { return x.y.hp.netP - y.y.hp.netP; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e, vatIx).hp.netP : bh.y.hp.netP, bh.e);
-    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
-    // what it would add if a supplier that doesn't promise it did pay for battery power (never in the figures): the first few deals only, to save time
-    if (i < 6 && b.e && !pays(b.e) && flat(b.e)) { var al = run(r.slotI, r.standingP, Object.assign({}, b.e, { all: true }), c.idx, false, freeOf(r)).hp; r.yr.arb = { p: Math.round(b.y.hp.netP - al.netP), kwh: Math.round(al.soldKwh - b.y.hp.soldKwh), wearP: Math.round((al.soldKwh - b.y.hp.soldKwh) / B.ed * B.wear) }; }
+    var bh = O.slice().sort(function (x, y) { return cH(x) + x.hAd - cH(y) - y.hAd; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e, vatIx).hp.netP : bh.y.hp.netP, bh.e);
+    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP), ad: Math.round(o.ad) || undefined, hAd: Math.round(o.hAd) || undefined }; }); r.yr.ad = Math.round(b.ad);
+    // what buying cheap to sell adds with each one-rate export deal: counted already (in) where the supplier pays for it, else what it would add if they agreed. The first few deals only, to save time
+    if (i < 6) { r.yr.arb = {}; O.forEach(function (o) { if (!o.e || !flat(o.e)) return; var y1 = o.y.hp, y2 = run(r.slotI, r.standingP, Object.assign({}, o.e, pays(o.e) ? { sol: true } : { all: true }), c.idx, false, freeOf(r)).hp, d = Math.abs(y1.netP - y2.netP), k = Math.abs(y1.soldKwh - y2.soldKwh); r.yr.arb[o.e.name] = { p: Math.round(d), kwh: Math.round(k), wearP: Math.round(k / B.ed * B.wear), 'in': pays(o.e) }; }); }
     r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
@@ -300,7 +305,7 @@ function tariffNews_(now, res, exps, curI) {
   seen['own'] = { n: res.current.name || 'Dad\'s tariff', a: Math.round(Y.night * 100) / 100, d: Math.round(Y.day * 100) / 100, s: Y.standP1, own: true };
   var ch = st.seen ? tyChanges_(st.seen, seen, now) : [];
   st.log = ch.concat(st.log || []).slice(0, 60); Object.keys(st.seen || {}).forEach(function (k) { if (!seen[k]) seen[k] = st.seen[k]; });   // a deal missing from one run keeps its last price
-  var ok = res.tariffs.filter(function (r) { return r.yr && !(Y.axle && /intelligent octopus go/i.test(r.name)) && !(Y.own ? r.name === Y.own : /^octopus go$/i.test(r.name)); }).sort(function (a, b) { return a.yr.netP - b.yr.netP; }), b = ok[0], old = st.told && b ? ok.filter(function (r) { return tyKey_(r.name) === st.told.bestK; })[0] : null;
+  var ok = res.tariffs.filter(function (r) { return r.yr && !(Y.axle && /intelligent octopus go/i.test(r.name)) && !(Y.own ? r.name === Y.own : /^octopus go$/i.test(r.name)); }).sort(function (a, b) { return a.yr.netP + (a.yr.ad || 0) - b.yr.netP - (b.yr.ad || 0); }), b = ok[0], old = st.told && b ? ok.filter(function (r) { return tyKey_(r.name) === st.told.bestK; })[0] : null;
   var kn = (res.curKnown || []).filter(function (k) { return k && k.from > now; })[0] || null;
   var T = { bestK: b ? tyKey_(b.name) : '', best: b ? b.name.replace(/\s+v\d+(\.\d+)*$/i, '') : '', save: b ? Y.netP - b.yr.netP : 0, wasSave: old ? Y.netP - old.yr.netP : 0, step: kn ? 'A new price starts on ' + Utilities.formatDate(new Date(kn.from), CONFIG.tz, 'd MMMM') + '.' : '' };
   var m = tyNews_(st.told, T, ch); if (!st.told || m) st.told = { bestK: T.bestK, step: T.step };

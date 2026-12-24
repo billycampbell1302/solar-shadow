@@ -89,7 +89,6 @@ var CONFIG = {
   // Deals Dad can't have although the price lists still show them, found out by asking (Billy). re is matched against the deal's name and code, import and export.
   // EDF's own page shows only the 12-month Go Electric; a newer version of the 18-month one (v6 on) would be shown again.
   cantHave: [
-    { re: '\\bfuse', why: 'Fuse says Dad\'s smart meter isn\'t compatible', at: '2026-12-24' },
     { re: 'go ?electric 18m v[1-5]\\b', why: 'EDF doesn\'t offer it any more', at: '2026-12-24' }
   ],
   // How the house uses its power through a day when nothing is heated, in thousandths of the day: the smart meter, 28 Aug to 30 Sep 2026, before the panels.
