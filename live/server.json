@@ -1,60 +1,39 @@
 {
- "at": "2026-12-24T08:28:09.052Z",
+ "at": "2026-12-24T08:43:10.532Z",
  "mode": "live",
- "build": "ae73c24 ",
+ "build": "2b12784 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 406,
+ "uptimeMin": 421,
  "load": [
-  0.13,
-  0.11,
-  0.09
+  0.25,
+  0.15,
+  0.1
  ],
- "memFreeMb": 10855,
+ "memFreeMb": 10865,
  "disk": "/dev/sda1        45G  5.8G   39G  14% /",
  "dbMb": 33,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-24T08:30:34.352Z",
-   "last": "2026-12-24T08:25:34.352Z",
-   "ms": 19,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-24T08:33:02.643Z",
-   "last": "2026-12-24T08:28:02.643Z",
-   "ms": 1403,
+   "next": "2026-12-24T08:45:41.981Z",
+   "last": "2026-12-24T08:40:41.981Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-24T08:37:05.804Z",
-   "last": "2026-12-24T08:27:05.804Z",
-   "ms": 26816,
+   "next": "2026-12-24T08:47:10.558Z",
+   "last": "2026-12-24T08:37:10.558Z",
+   "ms": 4024,
    "err": null
   },
   {
-   "fn": "scoreToday",
-   "next": "2026-12-24T08:37:17.117Z",
-   "last": "2026-12-24T08:07:17.117Z",
-   "ms": 6075,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-24T08:42:32.620Z",
-   "last": "2026-12-24T08:27:32.620Z",
-   "ms": 11,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-24T08:42:41.865Z",
-   "last": "2026-12-24T07:42:41.865Z",
-   "ms": 5,
+   "fn": "helmReplan",
+   "next": "2026-12-24T08:48:09.098Z",
+   "last": "2026-12-24T08:43:09.098Z",
+   "ms": 1431,
    "err": null
   },
   {
@@ -62,6 +41,27 @@
    "next": "2026-12-24T08:52:39.214Z",
    "last": "2026-12-24T07:52:39.214Z",
    "ms": 555,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-24T08:57:33.865Z",
+   "last": "2026-12-24T08:42:33.865Z",
+   "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-24T09:07:19.587Z",
+   "last": "2026-12-24T08:37:19.587Z",
+   "ms": 651,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-24T09:42:44.071Z",
+   "last": "2026-12-24T08:42:44.071Z",
+   "ms": 4,
    "err": null
   },
   {
@@ -152,32 +152,24 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 11029,
+   "avgMs": 11008,
    "maxMs": 82727
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 91,
+   "n": 92,
    "bad": 0,
-   "avgMs": 13456,
+   "avgMs": 13310,
    "maxMs": 79360
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6510,
+   "avgMs": 6388,
    "maxMs": 57245
-  },
-  {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 27,
-   "bad": 0,
-   "avgMs": 4,
-   "maxMs": 7
   },
   {
    "kind": "trigger",
@@ -190,7 +182,7 @@
   {
    "kind": "trigger",
    "fn": "brightTick",
-   "n": 16,
+   "n": 17,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 30
@@ -202,6 +194,14 @@
    "bad": 0,
    "avgMs": 15442,
    "maxMs": 42176
+  },
+  {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 11,
+   "bad": 0,
+   "avgMs": 4,
+   "maxMs": 5
   },
   {
    "kind": "trigger",
@@ -247,30 +247,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-24T08:27:06.052Z",
-  78,
-  0.033,
-  0.033,
-  0.44,
+  "2026-12-24T08:37:10.564Z",
+  75,
+  0.136,
+  "",
+  4.8,
   0,
-  -0.455,
+  -4.963,
   0,
   14.5,
   0,
-  4.2,
+  4.7,
   11.2,
-  1.8
+  2.3
  ],
  "lastReadingProp": {
   "time": "2026-12-24T08:27:06.052Z",
   "soc": 78
  },
  "appLog": [
-  [
-   "2026-12-23T10:53:03.054Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-05."
-  ],
   [
    "2026-12-23T11:14:22.987Z",
    "INFO",
@@ -390,6 +385,11 @@
    "2026-12-24T07:06:44.269Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-24T08:37:10.801Z",
+   "ERROR",
+   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
