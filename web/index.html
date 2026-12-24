@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'f26030adf0', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '10ba66dc16', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1679,13 +1679,13 @@
   var SET_CATS = [
     { t: 'Connections', d: 'The services the app reads from. All of them are read only.', re: /^(Solis|Octopus|Bright|Live readings|Tessie|Zappi|Axle|Solcast|Tapo|Washing)/ },
     { t: 'Ask Helm (AI)', d: 'Questions about the app\'s data, answered by AI. Advice only: it cannot change anything. Hidden on the Helm tab until a key is saved.', re: /^Ask Helm/ },
-    { t: 'Helm and the plan', d: 'What the plan and the scores assume. None of this changes the inverter.', re: /^(Plan assumptions|Solar forecast engine|Daily log|Tariff)/ },
+    { t: 'Helm and the plan', d: 'What the plan and the scores assume. None of this changes the inverter.', re: /^(Plan assumptions|Solar forecast engine|GitHub jobs|Daily log|Tariff)/ },
     { t: 'Cars', d: 'The charging advisor. It never talks to a car or the charger.', re: /^Electric cars/ },
     { t: 'Summerhouse', d: 'The heater and the desk and TV plugs.', re: /^Summerhouse/ },
     { t: 'Alerts and extras', d: '', re: /./ }
   ];
   var SET_TOOLS = [[/^Solis/, ['testSolis', 'tick', 'solisFields', 'solisHistoryLoad']], [/^Octopus/, ['octopusDaysLoad', 'octopusExportLoad', 'checkRates']], [/^Axle/, ['axleTest']], [/^Tessie/, ['tessieNow']], [/^Zappi/, ['zappiNow']],
-    [/^Solcast/, ['solcastFetch']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Bright/, ['brightTick']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
+    [/^Solcast/, ['solcastFetch']], [/^GitHub jobs/, ['runnerStatus']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Bright/, ['brightTick']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
     [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverConnect', 'serverStatus', 'serverHandover', 'serverHandback']]];
   var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
   function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }

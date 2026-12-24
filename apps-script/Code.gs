@@ -4433,9 +4433,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '582';
-var BUILD_ID = '7ca690ef72';
-var BUILD_TIME = '2026-12-24 08:15 UTC';
+var BUILD_NO = '583';
+var BUILD_ID = 'fe65bb13dd';
+var BUILD_TIME = '2026-12-24 08:49 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -13876,6 +13876,7 @@ var SETTINGS = [
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
+  { name: 'RUNNER_CODE', label: 'One-time code from GitHub', group: 'GitHub jobs on Dad\'s server (optional)', secret: true, pattern: '^[A-Z0-9]{20,60}$', help: 'In Safari: github.com, the solar-model repo, Settings, Actions, Runners, New self-hosted runner, Linux, ARM64. Under Configure, copy only the capital letters and numbers after --token. It works once, for an hour. Save it here and the server connects itself within about 10 minutes, then clears the code. Works for private repos only.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old by day, 6 hours overnight).' },
   { name: 'HELM_LOW_POWER', label: 'Helm charges overnight only as fast as it needs to', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'on (default): one gentle charge across the cheap night, full 30 minutes before it ends, leaving the main fuse clear for the cars. off: full power, then sit full.' },
@@ -13912,6 +13913,7 @@ var SETUP_ACTIONS = {
   weatherActual: { label: 'Save past weather', help: 'Saves what the weather really was for the last few days, so the Weather and sunlight tab can draw the solid line for a finished day. Normally runs each morning. Safe to press more than once.' },
   brightTick: { label: 'Load from Bright now', help: 'Signs in to Bright, reads Dad\'s meter half-hours for the last 3 days, and loads up to 4 months more history (it carries on every hour until the history is all in). Read only.' },
   washerTest: { label: 'Test the washing machine', help: 'With no login saved yet, checks Candy\'s sign-in and the simply-Fi service answer. With the login, signs in to Candy simply-Fi, finds the washer and reads its state, phase and time left. Read only: it never starts, stops or changes the machine. Once it works the washer is read every 10 minutes.' },
+  runnerStatus: { label: 'Check the GitHub jobs set-up', help: 'Shows what the server last said about connecting to GitHub. Changes nothing.' },
   tapoTest: { label: 'Read the Tapo plugs', help: 'Shows the latest plug readings (power now, energy today) that GitHub saved, and asks GitHub for a fresh read if they are old. Read only: never switches a plug. The Tapo login lives only in the GitHub repo\'s Actions secrets.' },
   axleTest: { label: 'Test the Axle connection', help: 'Asks Axle for the grid event schedule now and shows exactly what came back: the answer, the event it found (if any) and the events saved so far. Read only.' },
   zappiNow: { label: 'Read the Zappi now', help: 'Reads the last 7 days of charging from the Zappi (read only) and shows what came back or what went wrong.' },
@@ -14019,6 +14021,7 @@ function runSetupAction(name) {
     else if (name === 'summerhouseTest') res = summerhouseTest();
     else if (name === 'summerhouseRefresh') res = summerhouseRefresh();
     else if (name === 'summerhouseCapabilities') res = summerhouseCapabilities();
+    else if (name === 'runnerStatus') res = runnerStatus();
     else if (name === 'plugPresenceLink') res = plugPresenceLink();
     else if (name === 'tuyaLoginStart') res = tuyaLoginStart();
     else if (name === 'tuyaLoginFinish') res = tuyaLoginFinish();
@@ -14048,4 +14051,11 @@ function restoreHistoryRun() {
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'restoreHistoryRun') ScriptApp.deleteTrigger(tr); });
   try { rescoreRecent(7); props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'done', t: new Date().getTime(), n: 7 })); }
   catch (e) { props.setProperty('RESTORE_STATE', JSON.stringify({ state: 'error', t: t0, msg: String(e.message).slice(0, 160) })); }
+}
+
+/** Settings button: what Dad's server last said about running the GitHub jobs (runner.sh writes it; never the code). */
+function runnerStatus() {
+  var s = String(prop_('RUNNER_STATE', '') || '');
+  if (prop_('RUNNER_CODE')) return 'The code is saved. The server picks it up within about 10 minutes.' + (s ? '\nBefore that: ' + s : '');
+  return s || 'Not set up yet. Type the one-time code from GitHub above and save it.';
 }

@@ -35,4 +35,6 @@ else
   install_rt "$T"; rm -rf "$T"
 fi
 if [ $changed = 1 ]; then echo "server code updated, restarting"; systemctl restart campbell-web campbell-jobs; fi
+# 24 Dec 2026: a one-time code typed in Settings connects this server to a private repo's GitHub jobs (runner.sh, in its own locked-down user)
+if [ -n "$TOKEN" ] && [ -f "$ROOT/repo/src/server/runner.sh" ] && [ -n "$(cli get-prop RUNNER_CODE 2>/dev/null)" ]; then bash "$ROOT/repo/src/server/runner.sh"; fi
 exit 0

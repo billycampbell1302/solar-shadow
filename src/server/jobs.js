@@ -122,7 +122,7 @@ function report() {
     runsLastDay: runs, failuresLastDay: fails, blockedInWatchMode: blocked,
     lastReading, lastReadingProp: (() => { try { const lr = JSON.parse(host.propGet('LAST_READING')); return { time: lr.time, soc: lr.m && lr.m.socPct }; } catch (e) { return null; } })(),
     appLog: lastLog, liveSince: host.meta('live_since'),
-    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err'), ownerKeySynced: host.meta('owner_key_synced') || null
+    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err'), ownerKeySynced: host.meta('owner_key_synced') || null, githubJobs: host.propGet('RUNNER_STATE') || null
   };
 }
 async function commands() {
