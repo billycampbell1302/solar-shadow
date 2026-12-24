@@ -1,53 +1,39 @@
 {
- "at": "2026-12-23T23:55:21.989Z",
+ "at": "2026-12-24T00:10:25.436Z",
  "mode": "live",
- "build": "ee5cfa7 ",
+ "build": "782d409 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 45,
+ "uptimeMin": 60,
  "load": [
-  0.1,
+  0.11,
   0.17,
-  0.12
+  0.16
  ],
- "memFreeMb": 11014,
+ "memFreeMb": 10915,
  "disk": "/dev/sda1        45G  5.8G   39G  13% /",
- "dbMb": 31,
+ "dbMb": 32,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-23T23:56:06.426Z",
-   "last": "2026-12-23T23:51:06.426Z",
-   "ms": 41,
+   "next": "2026-12-24T00:11:25.198Z",
+   "last": "2026-12-24T00:06:25.198Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-23T23:58:41.181Z",
-   "last": "2026-12-23T23:53:41.181Z",
-   "ms": 1436,
+   "next": "2026-12-24T00:13:51.002Z",
+   "last": "2026-12-24T00:08:51.002Z",
+   "ms": 2943,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-24T00:04:57.892Z",
-   "last": "2026-12-23T23:54:57.892Z",
-   "ms": 7721,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-24T00:06:30.376Z",
-   "last": "2026-12-23T23:36:30.376Z",
-   "ms": 18610,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-24T00:10:15.623Z",
-   "last": "2026-12-23T23:55:15.623Z",
-   "ms": 1366,
+   "next": "2026-12-24T00:15:02.470Z",
+   "last": "2026-12-24T00:05:02.470Z",
+   "ms": 82727,
    "err": null
   },
   {
@@ -55,6 +41,20 @@
    "next": "2026-12-24T00:20:00.000Z",
    "last": null,
    "ms": null,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-24T00:25:19.209Z",
+   "last": "2026-12-24T00:10:19.209Z",
+   "ms": 1222,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-24T00:36:40.726Z",
+   "last": "2026-12-24T00:06:40.726Z",
+   "ms": 15,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10765,
+   "n": 11003,
    "bad": 0,
-   "avgMs": 70,
+   "avgMs": 72,
    "maxMs": 72815
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 612,
+   "n": 655,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 32
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1205,
+   "avgMs": 1210,
    "maxMs": 5014
   },
   {
@@ -152,15 +152,15 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 10816,
-   "maxMs": 64122
+   "avgMs": 11344,
+   "maxMs": 82727
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 57,
+   "n": 58,
    "bad": 0,
-   "avgMs": 18144,
+   "avgMs": 17852,
    "maxMs": 74750
   },
   {
@@ -174,26 +174,26 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6510,
+   "avgMs": 6375,
    "maxMs": 57245
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 25,
+   "n": 24,
    "bad": 0,
-   "avgMs": 1075,
+   "avgMs": 1105,
    "maxMs": 2530
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 12,
    "bad": 0,
-   "avgMs": 4244,
-   "maxMs": 6941
+   "avgMs": 4019,
+   "maxMs": 4580
   },
   {
    "kind": "trigger",
@@ -247,30 +247,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-23T23:54:58.162Z",
+  "2026-12-24T00:09:42.531Z",
   21,
   0,
   0,
-  0.33,
-  0.084,
-  -0.378,
-  5.9,
-  23.8,
-  1.1,
-  28.3,
-  12.3,
-  13.9
+  0.494,
+  0.096,
+  -0.466,
+  0,
+  0,
+  0,
+  0.1,
+  0,
+  0.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-23T23:54:58.162Z",
+  "time": "2026-12-24T00:09:42.531Z",
   "soc": 21
  },
  "appLog": [
-  [
-   "2026-12-23T06:40:02.910Z",
-   "INFO",
-   "Evening house-use correction x0.922 (last 3 evenings: 20.4 kWh used, 22.3 forecast)."
-  ],
   [
    "2026-12-23T06:40:04.394Z",
    "INFO",
@@ -390,6 +385,11 @@
    "2026-12-23T23:04:44.554Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-24T00:06:02.746Z",
+   "ERROR",
+   "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
