@@ -60,6 +60,25 @@ function invFault_(status) {
   var hex = s.toString(16).toUpperCase(); return { code: hex, text: INV_FAULTS_[s] || 'Unknown fault' };
 }
 
+/**
+ * Pure: what is wrong right now at the house, for the line at the top of Home (24 Dec 2026, Billy). x: {fault: {code, text} or null, faultSeen (the notifier saw the same one
+ * on two checks, or doesn't run), panels (panelHealth_), gwAgeMin, loggerDownMin}. Returns [{k, t, d, go, bad}], worst first; empty when all is well.
+ */
+function troubles_(x) {
+  var out = [], quiet = x.gwAgeMin !== null && x.gwAgeMin !== undefined && x.gwAgeMin >= 15;
+  if (x.fault && x.faultSeen && !quiet) out.push({ k: 'fault', bad: true, t: 'Inverter fault: ' + x.fault.text, d: 'Code ' + x.fault.code + '. If it doesn\'t clear by itself, call the installer.', go: 'system' });
+  Object.keys((x.panels && x.panels.roofs) || {}).forEach(function (n) { var r = x.panels.roofs[n]; if (r && r.low) out.push({ k: 'roof-' + n, bad: !!r.stopped, t: r.stopped ? 'The ' + n + ' panels have almost stopped' : 'The ' + n + ' panels are making less than they should', d: 'About ' + Math.round(r.pct) + '% of what they usually make in the same sunshine.', go: 'energy' }); });
+  if (quiet) out.push({ k: 'gateway', bad: true, t: 'The gateway has gone quiet', d: 'No live readings for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or its power may be off.', go: 'system' });
+  else if (x.loggerDownMin !== null && x.loggerDownMin !== undefined && x.loggerDownMin >= 15) out.push({ k: 'logger', bad: true, t: 'The inverter\'s logger isn\'t answering', d: 'For ' + Math.round(x.loggerDownMin) + ' minutes now, so SolisCloud will be missing readings too.', go: 'system' });
+  return out;
+}
+function troublesNow_(now) {
+  var p = PropertiesService.getScriptProperties(), lr = parseJson_(p.getProperty('LOCAL_READING'), null), age = p.getProperty('GW_KEY_HASH') && lr && lr.time ? (now - msOf_(lr.time)) / 60e3 : null, st = parseJson_(p.getProperty('NOTIFY_STATE'), null), f = lr && lr.extra ? invFault_(lr.extra.status) : null, net = null, pn = null;
+  try { net = localNetSummary_(now); } catch (e) { net = null; }
+  try { pn = panelHealth_(now); } catch (e2) { pn = null; }
+  return troubles_({ fault: f, faultSeen: !st || !st.fault || (st.fault.told && f && st.fault.code === f.code), panels: pn, gwAgeMin: age, loggerDownMin: net ? net.loggerDownNowMin : null });
+}
+
 /** The engine's nightly roof check: { day, roofs: { east: { pct, low }, west: ... } }. null when not there or over 3 days old. Read at most every 6 hours. */
 function panelHealth_(nowMs) {
   var p = PropertiesService.getScriptProperties(), c = parseJson_(p.getProperty('PANEL_HEALTH'), null);

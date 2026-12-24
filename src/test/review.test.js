@@ -277,6 +277,19 @@ no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
   A.strictEqual(w.battLasts(plan(21, 1), 12, 16, 0).say, 'empty'); A.strictEqual(w.battLasts(plan(1, 1), 50, 16, 0), null, 'nothing to say in the cheap rate'); A.strictEqual(w.battLasts(plan(21, 1, 2), 12, 16, 0).say, 'lasts', 'solar carries it');
 }
 console.log('review tests passed');
+{ // 24 Dec 2026: "Needs attention" at the top of Home: only when something does
+  const w = { Object, Number, String, Math, Date, Intl, INV_FAULTS_: {}, INV_NOT_FAULTS_: {} }; vm.createContext(w); const ex = read('Extras.gs'); vm.runInContext(ex.slice(ex.indexOf('function troubles_('), ex.indexOf('function troublesNow_(')), w);
+  const ok = { fault: null, faultSeen: true, panels: { roofs: { east: { pct: 107, low: false } } }, gwAgeMin: 0.2, loggerDownMin: 0 }; assert.strictEqual(w.troubles_(ok).length, 0);
+  assert.strictEqual(w.troubles_(Object.assign({}, ok, { fault: { code: '1015', text: 'No grid' }, faultSeen: false })).length, 0, 'a blip says nothing'); assert.ok(/No grid/.test(w.troubles_(Object.assign({}, ok, { fault: { code: '1015', text: 'No grid' } }))[0].t));
+  assert.strictEqual(w.troubles_(Object.assign({}, ok, { gwAgeMin: 40, loggerDownMin: 40, fault: { code: '1', text: 'old' } })).map(x => x.k).join(), 'gateway', 'a quiet gateway is one message, not three'); assert.strictEqual(w.troubles_(Object.assign({}, ok, { panels: { roofs: { west: { pct: 60, low: true } } } }))[0].go, 'energy');
+  const ap = read('App.html'), kf = n => { const q = ap.indexOf('  function ' + n + '('), l = ap.slice(q, ap.indexOf('\n', q)); return /\}$/.test(l) ? l + '\n' : ap.slice(q, ap.indexOf('\n  }\n', q) + 5); };
+  vm.runInContext("var TZ = 'Europe/London';" + ['num', 'fmt', 'gbp', 'hhmm', 'localDate', 'addDays', 'dayName', 'daysBetween', 'homeAlerts'].map(kf).join(''), w);
+  const now = Date.UTC(2026, 11, 24, 15), good = { trouble: [], readAt: now - 60e3, batt: { say: 'lasts' }, cap: { from: '2027-01-01', pct: 24.2, set: true }, health: [{ name: 'A', ok: true }], now };
+  assert.strictEqual(w.homeAlerts(good).length, 0, 'eight days before a price change, all is well'); assert.ok(/rise in 7 days/.test(w.homeAlerts(Object.assign({}, good, { now: now + 864e5, readAt: now + 864e5 }))[0].t));
+  assert.strictEqual(w.homeAlerts(Object.assign({}, good, { batt: { say: 'out', emptyAt: now + 5 * 36e5, cheapAt: now + 9 * 36e5, costP: 150 } })).length, 0, 'five hours off is not news'); assert.ok(/runs out at about 17:00/.test(w.homeAlerts(Object.assign({}, good, { batt: { say: 'out', emptyAt: now + 2 * 36e5, cheapAt: now + 9 * 36e5, costP: 150 } }))[0].t));
+  const st = w.homeAlerts(Object.assign({}, good, { readAt: now - 2 * 36e5, health: [{ name: 'Solis inverter readings', ok: false, detail: 'x' }, { name: 'Weather forecast', ok: false, detail: 'Updated 8 h ago' }] })); assert.strictEqual(st.map(x => x.k).join(), 'readings,health', 'stopped readings are said once'); assert.ok(/Weather forecast/.test(st[1].t));
+  assert.strictEqual(w.homeAlerts(Object.assign({}, good, { health: [{ name: 'GitHub weather copy', ok: false, detail: 'x' }] })).length, 0, 'a late back-up copy is not news');
+}
 { // 24 Dec 2026: the to-do list on Home
   const w = { Object, Number, String }; vm.createContext(w); vm.runInContext(read('Actions.gs'), w);
   const A = [{ id: 'a', t: 'A', due: '2026-12-31' }, { id: 'b', t: 'B', auto: 'bright' }, { id: 'c', t: 'C', due: '2026-12-20' }], L = w.actionsList_(A, { done: { a: 5 }, mine: [{ id: 'm1', t: 'Mine', due: '2026-12-25' }] }, { bright: false }, '2026-12-24');

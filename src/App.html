@@ -203,6 +203,12 @@
   .tick[aria-checked="true"] i { background: var(--good); border-color: var(--good); }
   .tick[aria-checked="true"] i::after { content: ""; width: 5px; height: 10px; border-right: 2.5px solid var(--card); border-bottom: 2.5px solid var(--card); transform: rotate(45deg) translate(-1px,-1px); }
   .donetext { text-decoration: line-through; color: var(--ink2); }
+  .a-attn { margin-bottom: 12px; border-radius: var(--r-m); overflow: hidden; background: color-mix(in srgb, var(--sun) 16%, var(--card)); }
+  .a-attn[hidden] { display: none; } .a-attn.bad { background: color-mix(in srgb, var(--bad) 13%, var(--card)); }
+  .attn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 11px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .attn + .attn { border-top: 1px solid var(--line); }
+  .attn i { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 14px Manrope, system-ui, sans-serif; background: var(--ink); color: var(--card); }
+  .attn b { font-weight: 700; } .attn span { display: block; font-size: 13px; color: var(--ink2); margin-top: 1px; }
   .devcard .n { font-size: 12.5px; color: var(--ink2); }
   .devcard .v { font-size: 17px; font-weight: 800; margin-top: 2px; letter-spacing: -0.01em; line-height: 1.2; }
   .devcard .s { font-size: 12px; color: var(--ink2); margin-top: 2px; line-height: 1.3; }
@@ -237,6 +243,7 @@
     .grid2 .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     /* 24 Dec 2026 (Billy: the next 24 hours sat too low on the iPad): each side is its own column, so a box follows straight on from the one above it */
     #s-home.on { display: flow-root; }
+    #s-home .a-attn { float: left; width: 100%; }
     #s-home .a-flow, #s-home .a-todo, #s-home .a-ahead { float: left; clear: left; width: calc(51.2% - 14px); } #s-home .a-now, #s-home .a-today, #s-home .a-money, #s-home .a-glance { float: right; clear: right; width: calc(48.8% - 14px); }
     .a-now .now { margin-top: 4px; font-size: 22px; }
     .a-today .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -259,6 +266,7 @@
 
   <!-- HOME -->
   <main id="s-home" class="screen on" aria-label="Home">
+    <section class="a-attn" id="attn" aria-label="Needs attention" aria-live="polite" hidden></section>
     <section class="flow a-flow" id="flow" aria-label="Where power is going now"><div id="flowSvg"></div></section>
     <div class="a-now"><p class="now" id="now" aria-live="polite"></p><div class="chips" id="nowChips"></div><div id="nextUp"></div></div>
     <section class="sect a-today"><h2 id="hTodayH">Today so far</h2><div class="figs" id="todayFigs"></div></section>
@@ -525,6 +533,7 @@
     var costSoFar = num(LV.totalP) ? LV.totalP : null;   // totalP is already after export (it was taken off twice until 13 Dec 2026)
     f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : 'Bought from the grid plus the standing charge'));
     f.appendChild(fig('Battery', 'var(--batt)', num(soc) ? fmt(soc) : '–', '%', num(T.socStartPct) ? 'Started the day at ' + fmt(T.socStartPct) + '%' : null));
+    renderAttn(D, soc);
     renderNext(D, soc);
     renderTodo();
     renderHomeMoney(D);
@@ -673,8 +682,26 @@
     g.appendChild(devCard('Appliances', w && w.running ? 'Washing' : 'Idle', w && w.running && w.leftMin ? w.leftMin + ' min left' : last ? 'Dishwasher ran ' + dayIn(last.date || localDate(last.startMs || Date.now())) : '', 'devices'));
     var D = S.dash || {}, tb = D.tariffBrief; if (tb && num(tb.save)) g.appendChild(devCard('Best tariff', tb.save >= TF_CLOSE ? (tb.sup || String(tb.best).split(' ')[0]) : 'His own', tb.save >= TF_CLOSE ? yearPounds(tb.save) + ' a year better' : 'Nothing beats it', 'tariffs'));
     var r = logRows().filter(function (x) { return x.date === addDays(localDate(Date.now()), -1); })[0], hd = r && num(r.actual_bill_p) && num(r.ours_bill_p) ? r.actual_bill_p - r.ours_bill_p : null; if (hd !== null) g.appendChild(devCard('Helm yesterday', Math.abs(hd) < 10 ? 'The same' : gbp(Math.abs(hd), true) + (hd > 0 ? ' cheaper' : ' dearer'), 'than Solis AI, had it run', 'helm'));
-    if (!S.health && !S.hlAsk && S.dash) { S.hlAsk = 1; gs('getHealth', [key()], function (x) { S.health = x; if (screen === 'home') renderGlance(); }, function () { /* the System page says why */ }); }
+    if (!S.health && !S.hlAsk && S.dash) { S.hlAsk = 1; gs('getHealth', [key()], function (x) { S.health = x; if (screen === 'home') { renderGlance(); if (S.dash) renderAttn(S.dash, (S.dash.live || {}).socPct); } }, function () { /* the System page says why */ }); }
     var H = S.health, bad = H && H.items ? H.items.filter(function (i) { return !i.ok; }) : null; g.appendChild(devCard('System', bad ? (bad.length ? bad.length + ' to check' : 'All working') : '…', bad && bad.length ? bad[0].name : 'Readings, prices, jobs', 'system'));
+  }
+  /** Pure: what needs attention now, worst first; empty when all is well, and then nothing is shown (24 Dec 2026, Billy). x: {trouble (the server's, Extras.gs), readAt (ms), batt (battLasts), cap (tariffBrief.cap),
+   *  health (getHealth's items; its GitHub back-up copies being late changes nothing on the page, so they stay on the health tile), now}. The battery is only mentioned within 3 hours of running out, as a winter evening would otherwise always show it. */
+  function homeAlerts(x) {
+    var out = (x.trouble || []).slice(), has = function (k) { return out.some(function (o) { return o.k === k; }); }, B = x.batt, day = localDate(x.now);
+    if (num(x.readAt) && x.now - x.readAt > 40 * 60e3 && !has('gateway')) out.push({ k: 'readings', bad: true, t: 'Readings have stopped', d: 'The last one was at ' + hhmm(x.readAt) + (localDate(x.readAt) === day ? '' : ', ' + dayName(localDate(x.readAt))) + ', so the figures below are old.', go: 'system' });
+    else if (B && B.say === 'empty') out.push({ k: 'battery', t: 'The battery is at its lowest', d: 'The house is buying at the day rate until ' + hhmm(B.cheapAt) + '.', go: 'energy' });
+    else if (B && B.say === 'out' && B.emptyAt - x.now < 3 * 3600e3 && B.costP >= 30) out.push({ k: 'battery', t: 'The battery runs out at about ' + hhmm(Math.round(B.emptyAt / 1800e3) * 1800e3), d: 'Then about ' + gbp(Math.round(B.costP / 10) * 10) + ' at the day rate until ' + hhmm(B.cheapAt) + '.', go: 'energy' });
+    if (x.cap && x.cap.set && x.cap.from) { var n = daysBetween(day, x.cap.from); if (n >= 0 && n <= 7) out.push({ k: 'cap', t: 'Electricity prices are due to ' + (x.cap.pct >= 0 ? 'rise' : 'fall') + (n === 0 ? ' today' : n === 1 ? ' tomorrow' : ' in ' + n + ' days'), d: 'The price cap ' + (x.cap.pct >= 0 ? 'goes up ' : 'comes down ') + fmt(Math.abs(x.cap.pct)) + '%.', go: 'tariffs' }); }
+    var bad = (x.health || []).filter(function (i) { return !i.ok && !/^GitHub/.test(i.name) && !(/inverter readings/i.test(i.name) && (has('readings') || has('gateway'))); });
+    if (bad.length) out.push({ k: 'health', t: bad.length === 1 ? 'One thing to check: ' + bad[0].name : bad.length + ' things to check', d: bad.length === 1 ? bad[0].detail : bad.map(function (i) { return i.name; }).join(', '), go: 'system' });
+    return out.sort(function (a, b) { return (b.bad ? 1 : 0) - (a.bad ? 1 : 0); });
+  }
+  function renderAttn(D, soc) {
+    var host = clear($('attn')), L = D.live || {}, selling = (L.gridKw || 0) < -0.3 && (L.battKw || 0) < -0.3;
+    var A = homeAlerts({ trouble: D.trouble, readAt: L.time, batt: selling ? null : battLasts(D.plan, soc, D.capKwh, Date.now()), cap: D.tariffBrief && D.tariffBrief.cap, health: S.health && S.health.items, now: Date.now() });
+    host.hidden = !A.length; host.classList.toggle('bad', A.some(function (a) { return a.bad; }));
+    A.slice(0, 4).forEach(function (a) { host.appendChild(el('button', { type: 'button', class: 'attn', onclick: function () { show(a.go); } }, el('i', { 'aria-hidden': 'true' }, '!'), el('div', null, el('b', null, a.t), el('span', null, a.d)))); });
   }
   // 24 Dec 2026 (Billy: Home should be a quick look at everything): what it is costing, the tariff, Helm and whether everything works, each opening its own page
   function renderHomeMoney(D) {
