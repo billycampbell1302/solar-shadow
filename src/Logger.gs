@@ -32,6 +32,7 @@ function setup() {
     ReadingsHist: READINGS_HEAD,
     DayPacks: ['date', 'made', 'json'],
     TariffScan: ['made', 'json'],
+    TariffLog: ['made', 'json'],
     UsageDaily: ['day_start_ms', 'import_kwh', 'export_kwh', 'solar_kwh', 'house_use_kwh', 'coverage'],
     ShControl: ['time', 'date', 'block', 'wanted_c', 'heater_was_c', 'result'],
     ZappiHours: ['date_utc', 'hour_utc', 'boost_kwh (grid)', 'divert_kwh (spare solar)'],

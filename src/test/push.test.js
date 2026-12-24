@@ -122,7 +122,7 @@ eq(ctx.localTapoHash_(), crypto.createHash('sha256').update(Buffer.concat([crypt
 // each phone's own choice, else the default for its side
 eq([ctx.notifyWants_({ role: 'dad', prefs: {} }, 'paid'), ctx.notifyWants_({ role: 'billy', prefs: {} }, 'paid'), ctx.notifyWants_({ role: 'dad', prefs: {} }, 'gateway'), ctx.notifyWants_({ role: 'billy', prefs: {} }, 'gateway')], [true, false, false, true], 'defaults');
 eq([ctx.notifyWants_({ role: 'billy', prefs: { paid: true, dish: false } }, 'paid'), ctx.notifyWants_({ role: 'billy', prefs: { dish: false } }, 'dish'), ctx.notifyWants_({ role: 'dad', prefs: { dish: false } }, 'test')], [true, false, true], 'choices win; tests always arrive');
-eq(ctx.NOTIFY_TYPES_.length, 11);
+eq(ctx.NOTIFY_TYPES_.length, 12);
 console.log('push tests: ' + n + ' checks passed');
 
 // ---- 21 Dec 2026: what the inverter is doing, and Helm on the same terms
