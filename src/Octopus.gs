@@ -39,7 +39,7 @@ function refreshPrices_() {
 function priceMap_() {
   var sh = sheet_('Prices'), m = {}, last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) { m[new Date(r[0]).getTime()] = Number(r[1]); });
-  return m;
+  return dealPrices_(m, new Date().getTime());   // from the day another export deal starts, its prices (Deals.gs)
 }
 
 /** Map of slotStartMs -> when that export price was fetched (ms). Rows saved before 16 Dec 2026 have no time and are left out (the 16:00 rule stands for them). */
@@ -57,9 +57,19 @@ function haveTomorrowPrices_(pm) {
   return pm[tms] !== undefined;
 }
 
-/** Typical export price by half hour of day, from stored history, for hours past the published prices. */
+/**
+ * Typical export price by half hour of day, for hours past the published prices: the last 14 days of them. 24 Dec 2026: it had used every price ever stored, fine
+ * for the first weeks but not for years. Over two years of prices, the last 14 days miss by 2.03p on average, all history by 3.08p (7 days 2.04p, 28 days 2.08p).
+ * On an export deal with set prices, those prices.
+ */
+var TYP_EXPORT_DAYS = 14;
 function typicalExport_(pm) {
-  var sum = {}, cnt = {}, k;
-  for (k in pm) { var s = Math.round(hourOf_(new Date(Number(k))) * 2); sum[s] = (sum[s] || 0) + pm[k]; cnt[s] = (cnt[s] || 0) + 1; }
+  var agile = typicalAgile_(pm), seen = {};
+  return function (d) { var ds = localDate_(d.getTime()); if (seen[ds] === undefined) seen[ds] = dealExport_(ds); return seen[ds] ? dealExP_(seen[ds], Math.floor(hourOf_(d) * 2 + 1e-6)) : agile(d); };
+}
+function typicalAgile_(pm) {
+  var sum = {}, cnt = {}, k, mark = pm._deal || {}, top = 0;
+  for (k in pm) if (!mark[k] && Number(k) > top) top = Number(k);
+  for (k in pm) { if (mark[k] || Number(k) <= top - TYP_EXPORT_DAYS * 86400e3) continue; var s = Math.round(hourOf_(new Date(Number(k))) * 2); sum[s] = (sum[s] || 0) + pm[k]; cnt[s] = (cnt[s] || 0) + 1; }
   return function (d) { var s = Math.round(hourOf_(d) * 2); return cnt[s] > 3 ? sum[s] / cnt[s] : CONFIG.fallbackExportP; };
 }

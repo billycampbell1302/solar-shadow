@@ -33,7 +33,7 @@ function slow(slots, soc0, over) {
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let t = 0; t < 12; t++) {
   const h = []; for (let k = 0; k < 48; k++) { const hr = k / 2; h.push({ t: k, imp: hr >= 0.5 && hr < 5.5 ? 9.4 : 34.71, exp: 5 + rnd() * 40, pv: hr > 8 && hr < 16 ? rnd() * 5 : 0, load: 0.3 + rnd() * 2, car: t % 2 && hr >= 1 && hr < 4 ? 7 : 0 }); }
-  const over = { capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, exportEnabled: true, brownExportOk: true, chargeSoonerPence: 0.01, importMaxKw: 13.8, supplyMaxKw: t % 4 === 1 ? 14 : 18.4, carYields: t % 3 === 0 };
+  const over = { capKwh: 14.4, maxChargeKw: 7.5, maxDischargeKw: 7.5, exportEnabled: true, brownExportOk: true, cheapSellOverP: null, chargeSoonerPence: 0.01, importMaxKw: 13.8, supplyMaxKw: t % 4 === 1 ? 14 : 18.4, carYields: t % 3 === 0 };
   const s0 = 3 + t; ok(Math.abs(ctx.plan(h, s0, over).value - slow(h, s0, over)) < 1e-9, 'fast plan() matches the plain search, case ' + t);
 }
 

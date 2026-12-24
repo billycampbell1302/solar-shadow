@@ -19,12 +19,21 @@
  */
 var SH_BLOCKS = [
   { from: 0, to: 0.5, kind: 'off', name: 'Before the cheap rate' },
-  { from: 0.5, to: 5.5, kind: 'soak', name: 'Night soak at the 9.4p rate' },
+  { from: 0.5, to: 5.5, kind: 'soak', name: 'Night soak on the cheap rate' },
   { from: 5.5, to: 7, kind: 'off', name: 'Coasting (nobody in, power at full price)' },
   { from: 7, to: 12, kind: 'morning', name: 'Morning' },
   { from: 12, to: 17, kind: 'afternoon', name: 'Afternoon (heater only tops up)' },
   { from: 17, to: 24, kind: 'off', name: 'Frost protection' }
 ];
+/**
+ * Pure: the same day on another tariff's cheap hours (24 Dec 2026, Deals.gs). The soak keeps to 5 hours at most and ends when the cheap hours do, so the least heat is
+ * lost before 07:00. win: [from, to] hours of the longest cheapest stretch. Hours that don't end between 04:00 and 07:00, or under 3 of them, leave Go's 00:30 to 05:30.
+ */
+function shBlocksFor_(win) {
+  if (!win || !(win[1] >= 4 && win[1] <= 7)) return SH_BLOCKS;
+  var from = Math.max(win[0] > win[1] ? 0 : win[0], win[1] - 5), to = win[1]; if (to - from < 3 || (from === 0.5 && to === 5.5)) return SH_BLOCKS;
+  return SH_BLOCKS.map(function (b, i) { return i === 0 ? Object.assign({}, b, { to: from }) : i === 1 ? Object.assign({}, b, { from: from, to: to }) : i === 2 ? Object.assign({}, b, { from: to }) : b; }).filter(function (b) { return b.to > b.from; });
+}
 // England and Wales bank holidays (gov.uk). Extra days off go in the SH_DAYS_OFF setting.
 var SH_BANK_HOLIDAYS = ['2026-12-25', '2026-12-28', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28'];
 var SH_FROST_C = 7, SH_OFF_C = 10, SH_SOAK_COLD_C = 24, SH_SOAK_MILD_C = 22, SH_MILD_LOW_C = 8, SH_MIN_C = 5, SH_MAX_C = 25;
@@ -65,7 +74,7 @@ function shPlanBuild_(dateStr, workday, low, mean, opts) {
   var o = opts || {}, morning = o.morningC || 19, afternoon = o.afternoonC || 16, nightP = o.nightP || 9.4, dayP = o.dayP || 34.7, usable = o.usableKwh || 12.8;
   var soak = low !== null && low !== undefined && low >= SH_MILD_LOW_C ? SH_SOAK_MILD_C : SH_SOAK_COLD_C;
   var U = workday && o.until > 17 ? Math.min(24, o.until) : null;   // a booked day in that stays warm past 17:00: the afternoon runs on to then
-  var base = !workday ? [{ from: 0, to: 24, kind: 'off', name: 'Day off: frost protection only' }] : !U ? SH_BLOCKS : SH_BLOCKS.map(function (b) {
+  var base = !workday ? [{ from: 0, to: 24, kind: 'off', name: 'Day off: frost protection only' }] : !U ? shBlocksFor_(o.win) : shBlocksFor_(o.win).map(function (b) {
     if (b.kind === 'afternoon') return Object.assign({}, b, { to: U, name: 'Afternoon (booked to ' + shHm_(U) + ')' });
     if (b.from === 17) return U >= 24 ? null : Object.assign({}, b, { from: U });
     return b;
@@ -235,12 +244,12 @@ function shEstScale_() {
   return out;
 }
 
-function shPlanOpts_() {
+function shPlanOpts_(dateStr) {
   var p = {}; try { p = plannerOverrides_(); } catch (e) { p = {}; }
   var cap = p.capKwh || CONFIG.planner.capKwh, res = CONFIG.planner.reserveFrac || 0.11;
-  var tf = CONFIG.tariffs[CONFIG.tariffs.length - 1];
+  var tf = tariffAt_(dateStr || localDate_(new Date().getTime()));   // the deal in force that day
   var es = { night: 1, day: 1, n: 0 }; try { es = shEstScale_(); } catch (e) { /* model figures */ }
-  return { morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16), nightP: tf.night, dayP: tf.day, usableKwh: cap * (1 - res), estScale: es };
+  return { morningC: shNum_('SH_MORNING_C', 19), afternoonC: shNum_('SH_AFTERNOON_C', 16), nightP: tf.night, dayP: tf.day, usableKwh: cap * (1 - res), estScale: es, win: tf.fromDeal && tf.day - tf.night > 1 ? [tf.nightFrom, tf.nightTo] : null };
 }
 
 /** The plan for a date: kept once fixed (from 6pm the evening before), so the page shows what will really be done. */
@@ -248,7 +257,7 @@ function shPlanFor_(dateStr, nowMs) {
   var props = PropertiesService.getScriptProperties(), key = 'SH_PLAN_' + dateStr, saved = parseJson_(props.getProperty(key), null);
   if (saved && saved.blocks) { saved.fixed = true; return shPlanClamp_(saved, shHeaterRange_(), shHeaterModes_()); }
   var start = dayStartMs_(dateStr), wd = Number(Utilities.formatDate(new Date(start + 12 * 3600e3), CONFIG.tz, 'u'));
-  var o = shPlanOpts_(), bk = shCalFor_(dateStr); o.until = bk.until; o.booked = bk.kind;
+  var o = shPlanOpts_(dateStr), bk = shCalFor_(dateStr); o.until = bk.until; o.booked = bk.kind;
   var f = shForecastFor_(dateStr), plan = shPlanBuild_(dateStr, shWorkdayAt_(dateStr, wd), f.low, f.mean, o);
   plan.made = nowMs;
   if (nowMs >= start - 6 * 3600e3) { props.setProperty(key, JSON.stringify(plan)); plan.fixed = true; } else plan.fixed = false;

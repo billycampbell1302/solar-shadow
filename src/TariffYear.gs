@@ -15,12 +15,16 @@
  * well as it has really been sold (tyShareNow_, from the finished days), or as Helm would sell it month by month (CONFIG.helmYear); the range is the best and worst of the four. Export deals from other suppliers pay for solar only (the Smart Export Guarantee), so battery power bought from the grid is never sold on them.
  * Deals whose import price moves every half hour or day (Agile, trackers) have no year figure: two weeks of prices can't show their year.
  */
+// How much of what selling could add Helm gets on an export deal with one price all day, where it may sell battery power: 12 days through the year on EDF's prices, 24 Dec 2026, trimmed as helmYear is.
+var TY_FLAT_SHARE = [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8];
 var TY_STEP = 0.5;   // battery steps, kWh
 
 /** Pure: the best running of one day that repeats (the battery ends where it started). D: {load, pv} kW x48; I, E: p/kWh x48; B: {cap (usable kWh), kw, ac, exKw, ec, ed, wear, solarOnly (true: only spare solar is paid for, never battery power)}.
  *  Returns {impP, expP, impKwh, expKwh, soldKwh (of the export, what came from the battery), x48 (kWh exported each half hour)}: money and energy for the day. */
 function tyDay_(D, I, E, B) {
-  var M = Math.max(1, Math.round(B.cap / (B.step || TY_STEP))), S = B.cap / M, n = 3 * 48, lim = B.exKw * 0.5, paid = function (i, y) { var e = Math.min(-y, lim); return B.solarOnly ? Math.min(e, Math.max(0, (D.pv[i] - D.load[i]) * 0.5)) : e; }, VS = [], V = [], j, r, slots = [];
+  // one export price all day: battery power isn't sold in the hours it was bought in, as in the planner (cheapSellOverP, 24 Dec 2026)
+  var loI = Math.min.apply(null, I), one = !B.solarOnly && Math.max.apply(null, E) - Math.min.apply(null, E) < 1 && Math.max.apply(null, I) - loI > 1;
+  var M = Math.max(1, Math.round(B.cap / (B.step || TY_STEP))), S = B.cap / M, n = 3 * 48, lim = B.exKw * 0.5, paid = function (i, y) { var e = Math.min(-y, lim); return B.solarOnly || (one && I[i] <= loI + 0.01) ? Math.min(e, Math.max(0, (D.pv[i] - D.load[i]) * 0.5)) : e; }, VS = [], V = [], j, r, slots = [];
   // what each half hour allows: fixed steps in or out, plus exactly covering the house (or storing exactly the spare solar), as the inverter does by itself
   for (r = 0; r < 48; r++) {
     var net = (D.load[r] - D.pv[r]) * 0.5, out = Math.min(B.kw, Math.max(0, B.ac - D.pv[r])) * 0.5 / B.ed, inn = B.kw * 0.5 * B.ec, a = [], k;
@@ -184,7 +188,7 @@ function tyMonths_(n, b, W) {
  *  Agile prices), sum, win: [48 kWh a day exported, April to September and October to March], exName, exSid, opts: [{name, netP}]}.
  *  netP (24 Dec 2026, Billy: "go on the export prices from last year"): last year's Agile prices, with the battery sold as well as it has really been sold (tyShareNow_).
  *  lo and hi: the dearest and cheapest of never selling, selling at the best times, and either Agile year. */
-function tariffYearApply_(now, out, exps, curI, curStand) {
+function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the deal Dad has switched to (Deals.gs), or null
   var model = projModel_(projDaily_(now), now), P = plannerParams_(plannerOverrides_()), lat = CONFIG.lat || 51.80, CY = tyCarsNow_(now, model.months.slice(0, 12)), car = CY.b.map(function (v, i) { return v + CY.d[i]; }), H = tyShapesNow_(), AG = agileMonths_(0), AG1 = agileMonths_(1); if (AG1.some(function (x) { return !x; })) AG1 = null;
   if (AG.some(function (x) { return !x; })) return { error: 'Agile\'s monthly prices are still being collected' };
   var SH = { s: null, h: null, days: 0 }; try { SH = tyShareNow_(); } catch (eS) { /* the middle is used */ }
@@ -196,20 +200,23 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
   var B = { cap: P.capKwh - P.reserveKwh, kw: Math.min(P.maxChargeKw, P.maxDischargeKw), ac: 8, exKw: CONFIG.planner.exportLimitKw || 6, ec: P.etaCharge, ed: P.etaDischarge, wear: P.wearPencePerKwh || 3 };
   var flat = function (e) { return !e.slotP || Math.max.apply(null, e.slotP) - Math.min.apply(null, e.slotP) < 0.1; }, full = function (a) { return a && a.length === 48 && a.every(function (v) { return typeof v === 'number' && isFinite(v); }); };
   var isAgile = function (e) { return e && e.sid === 'octopus' && /agile outgoing/i.test(e.name); }, flatDay = function (v) { return tyFlat_(v || 0); };
+  // the export deal Dad has: Agile Outgoing, or the one he has switched to. If its supplier pays for battery power too (Billy says so when he enters it), it is played that way here as well.
+  var today = localDate_(now), exE = dealOn_(deals_().exp, today), mine = null;
+  if (exE && exE.kind !== 'agile') { mine = exps.filter(function (e) { return e.name === exE.name; })[0]; if (!mine) { mine = { name: exE.name, sid: exE.sid || 'other', blocked: 'only Dad\'s own', slotP: exE.p48 || tyFlat_(0), avgP: exE.p48 ? exE.p48.reduce(function (a, v) { return a + v; }, 0) / 48 : 0 }; } mine.all = exE.kind !== 'none' && exE.pays === 'all'; }
   // the ways an export deal is played: n never sells battery power, b sells it at the best times; n1 and b1 at the year before's Agile prices
   var ways = function (e) {
     if (!e) return { n: [function () { return flatDay(0); }, true] };
     if (isAgile(e)) { var W = { n: [function (m) { return AG[m]; }, true], b: [function (m) { return AG[m]; }, false] }; if (AG1) { W.n1 = [function (m) { return AG1[m]; }, true]; W.b1 = [function (m) { return AG1[m]; }, false]; } return W; }
     var a = full(e.slotP) ? e.slotP : flatDay(e.avgP), f = function () { return a; };
-    return e.sid === 'octopus' ? { n: [f, true], b: [f, false] } : { n: [f, true] };   // Octopus pays for whatever leaves the house; the others only have to pay for solar
+    return e.sid === 'octopus' || e.all ? { n: [f, true], b: [f, false] } : { n: [f, true] };   // Octopus pays for whatever leaves the house; the others only have to pay for solar
   };
   var t0 = new Date().getTime(), memo = {}, run = function (I, st, e, idx, rough, free) {   // free: the months the standing charge follows the forecast (not while a price is fixed)
-    var k = (rough ? 'r' : '') + I.join() + '|' + (!e ? '' : flat(e) ? (e.sid === 'octopus') + ' ' + e.avgP : e.name + e.code) + '|' + (idx ? idx.join() : '');
+    var k = (rough ? 'r' : '') + I.join() + '|' + (!e ? '' : flat(e) ? (e.sid === 'octopus' || !!e.all) + ' ' + e.avgP : e.name + e.code) + '|' + (idx ? idx.join() : '');
     if (!memo[k]) {
       if (new Date().getTime() - t0 > 150e3) throw new Error('ran out of time');   // Google stops a job at 6 minutes
       var W = ways(e), R = {}; Object.keys(W).forEach(function (w) { if (rough && /1/.test(w)) return; R[w] = tyPair_(model.months, H.s, lat, Object.assign({}, B, { solarOnly: W[w][1], step: rough ? 1.5 : 0 }), car, I, 0, W[w][0], idx, rough); });
       var N = Object.keys(R).map(function (w) { return R[w].netP; }), g = tyMonths_(R.n, R.b, SW);
-      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP, hp: tyMonths_(R.n, R.b, helmBy(Math.min.apply(null, I) * (idx ? idx.reduce(function (a, v) { return a + v; }, 0) / 12 : 1))) });   // hp: the same, as Helm would have sold it
+      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP, hp: tyMonths_(R.n, R.b, e && flat(e) ? TY_FLAT_SHARE : helmBy(Math.min.apply(null, I) * (idx ? idx.reduce(function (a, v) { return a + v; }, 0) / 12 : 1))) });   // hp: the same, as Helm would have sold it
     }
     var m = memo[k], SF = CONFIG.standForecast, sm = model.months.slice(0, 12).map(function (mm, i) { return (st + (idx && free && free[i] && SF && mm.ym + '-01' >= SF.from ? SF.addP : 0)) * (idx ? vat[i] : 1) * mm.days * 365 / m.days; }), s = sm.reduce(function (a, v) { return a + v; }, 0), mon = function (a) { return a.map(function (v, i) { return v + sm[i]; }); }; return Object.assign({}, m, { hp: Object.assign({}, m.hp, { standP: s, netP: m.hp.netP + s, m: mon(m.hp.m), loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s }), standP: s, netP: m.netP + s, loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s, m: mon(m.m) });
   };
@@ -239,9 +246,9 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
     r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
-  var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, ci = index({ known: PROJ_CUR_KNOWN_, variable: true, term: 0, kind: '' }), c = run(curI, curStand, ag, ci, false, tyFlat_(1)), c1 = run(curI, curStand, ag, vatIx), Y = slim(c, c1.netP, ag); Y.h = slim(c.hp, c1.hp.netP, ag);
+  var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, left = sw && sw.term && !sw.variable ? Math.max(0, Math.round((dealEndMs_(dealOn_(deals_().imp, today)) - now) / 2629800e3)) : 0, cr = { known: PROJ_CUR_KNOWN_, variable: !left, term: left, kind: '' }, ci = index(cr), cx = mine || ag, c = run(curI, curStand, cx, ci, false, freeOf(cr)), c1 = run(curI, curStand, cx, vatIx), Y = slim(c, c1.netP, cx); Y.h = slim(c.hp, c1.hp.netP, cx); Y.own = sw ? sw.name : null;
   // the sums against real life: what the last finished days really cost the house (car and standing charge apart) against what this run says for those months, at today's prices
-  var chk = null, L30 = SH.last || []; if (L30.length >= 14) { var c0 = run(curI, curStand, ag), mo = {}, q1 = 0, q2 = 0; model.months.slice(0, 12).forEach(function (m, i) { mo[m.ym.slice(5, 7)] = (c0.q[i].impP - c0.q[i].expP) / m.days; }); L30.forEach(function (d) { q1 += d.solis; q2 += mo[d.ym]; }); chk = { days: L30.length, from: L30[0].date, realP: Math.round(q1 / L30.length), modelP: Math.round(q2 / L30.length) }; }
+  var chk = null, L30 = SH.last || []; if (L30.length >= 14) { var c0 = run(curI, curStand, cx), mo = {}, q1 = 0, q2 = 0; model.months.slice(0, 12).forEach(function (m, i) { mo[m.ym.slice(5, 7)] = (c0.q[i].impP - c0.q[i].expP) / m.days; }); L30.forEach(function (d) { q1 += d.solis; q2 += mo[d.ym]; }); chk = { days: L30.length, from: L30[0].date, realP: Math.round(q1 / L30.length), modelP: Math.round(q2 / L30.length) }; }
   // Agile's own prices by half hour, the average summer and winter day, to set beside when Dad exports
   var agAvg = function (ms) { var o = tyFlat_(0); ms.forEach(function (m) { AG[m].forEach(function (v, i) { o[i] += v / ms.length; }); }); return R1(o); }, ax = null; try { var A = axleView_(); if (A && A.past.length) ax = { earnedP: A.earnedP, kwh: A.kwh, events: A.past.length, since: A.past[0].start }; } catch (eA) { ax = null; }
   var use = 0, pv = 0, dy = 0; model.months.slice(0, 12).forEach(function (m) { use += m.load * m.days; pv += m.pv * m.days; dy += m.days; });
@@ -290,7 +297,7 @@ function tariffNews_(now, res, exps, curI) {
   seen['own'] = { n: res.current.name || 'Dad\'s tariff', a: Math.round(Y.night * 100) / 100, d: Math.round(Y.day * 100) / 100, s: Y.standP1, own: true };
   var ch = st.seen ? tyChanges_(st.seen, seen, now) : [];
   st.log = ch.concat(st.log || []).slice(0, 60); Object.keys(st.seen || {}).forEach(function (k) { if (!seen[k]) seen[k] = st.seen[k]; });   // a deal missing from one run keeps its last price
-  var ok = res.tariffs.filter(function (r) { return r.yr && !(Y.axle && /intelligent octopus go/i.test(r.name)) && !/^octopus go$/i.test(r.name); }).sort(function (a, b) { return a.yr.netP - b.yr.netP; }), b = ok[0], old = st.told && b ? ok.filter(function (r) { return tyKey_(r.name) === st.told.bestK; })[0] : null;
+  var ok = res.tariffs.filter(function (r) { return r.yr && !(Y.axle && /intelligent octopus go/i.test(r.name)) && !(Y.own ? r.name === Y.own : /^octopus go$/i.test(r.name)); }).sort(function (a, b) { return a.yr.netP - b.yr.netP; }), b = ok[0], old = st.told && b ? ok.filter(function (r) { return tyKey_(r.name) === st.told.bestK; })[0] : null;
   var kn = (res.curKnown || []).filter(function (k) { return k && k.from > now; })[0] || null;
   var T = { bestK: b ? tyKey_(b.name) : '', best: b ? b.name.replace(/\s+v\d+(\.\d+)*$/i, '') : '', save: b ? Y.netP - b.yr.netP : 0, wasSave: old ? Y.netP - old.yr.netP : 0, step: kn ? 'A new price starts on ' + Utilities.formatDate(new Date(kn.from), CONFIG.tz, 'd MMMM') + '.' : '' };
   var m = tyNews_(st.told, T, ch); if (!st.told || m) st.told = { bestK: T.bestK, step: T.step };

@@ -19,7 +19,7 @@ var ASK_SYSTEM = [
   '- Helm is the app\'s own battery planner. It only plans alongside Solis AI (a dry run) and controls nothing; "With Helm" figures are what',
   '  the bill would have been had Helm been in charge, re-run minute by minute from the real readings. Battery wear is valued at about 3p per',
   '  kWh taken out of the battery and is always shown apart from money, never added to it.',
-  '- Tariffs: Octopus Go import (cheap about 7-9p from 00:30 to 05:30, day rate about 30-35p; exact rates are in the snapshot where given) and',
+  '- Tariffs: his import deal (a cheap overnight rate and a dearer day rate; the exact rates and hours are in the snapshot where given. It was Octopus Go, 00:30 to 05:30, until any switch) and',
   '  Agile Outgoing export (price changes every half hour), 6 kW export limit. East and West roofs, 10.78 kWp (little solar in winter).',
   '- A zappi charger for Billy\'s Tesla is on Dad\'s meter but outside the inverter\'s sensor, so the inverter does not see the car; the app',
   '  splits the bill into the house share and the car. Octopus meter figures arrive a day or two late; until then the bill is an estimate.',

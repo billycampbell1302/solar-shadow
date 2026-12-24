@@ -311,9 +311,9 @@ function zappiStatusSafe_() {
   } catch (e) { /* the hourly kWh still come through */ }
 }
 
-/** Pure: last night's charging (00:30-05:30) from status rows [{t, mode, state, chargeW}]: the modes seen while plugged in, and its charge rate. */
+/** Pure: last night's charging (22:00 to 07:00) from status rows [{t, mode, state, chargeW}]: the modes seen while plugged in, and its charge rate. */
 function zappiNight_(rows, nightStartMs) {
-  var a = nightStartMs + 1800e3, b = nightStartMs + 5.5 * 3600e3, seen = {}, n = 0, w = 0, mx = 0;
+  var a = nightStartMs - 2 * 3600e3, b = nightStartMs + 7 * 3600e3, seen = {}, n = 0, w = 0, mx = 0;
   rows.forEach(function (r) { if (r.t < a || r.t > b) return; seen[r.mode] = (seen[r.mode] || 0) + 1; if (r.chargeW > 50) { n++; w += r.chargeW; if (r.chargeW > mx) mx = r.chargeW; } });
   var modes = Object.keys(seen).sort(function (x, y) { return seen[y] - seen[x]; });
   return modes.length ? { modes: modes, avgW: n ? Math.round(w / n) : 0, maxW: Math.round(mx), samples: n } : null;
@@ -364,12 +364,15 @@ function carKwhPerPct_(zrows, carRows, hourOf) {
   ks.sort(function (a, b) { return b.m - a.m; }); ks = ks.slice(0, 10).map(function (x) { return x.k; }).sort(function (a, b) { return a - b; });
   return { k: ks.length >= 2 ? Math.round(ks[Math.floor(ks.length / 2)] * 1000) / 1000 : null, nights: ks.length };
 }
-/** Pure: spread kWh over the night hours the car usually charges in (or 00:30-05:30 on Go), at most 7.2 kWh an hour, half that in the half hours either end. */
+/** The hours a car may charge overnight, 22:00 to 07:00, so a cheap window that starts at 23:00 or 23:30 is seen whole (24 Dec 2026; it was 00:00 to 07:00, enough for Go). Hour of the day -> 0 (22:00) to 8 (06:00), or 9 and over by day. */
+var CAR_NIGHT_H = 9;
+function carHourIx_(h) { return (Math.floor(h + 1e-6) + 2) % 24; }
+/** Pure: spread kWh over the night hours the car usually charges in (or midnight to 6 when nothing is known), at most 7.2 kWh an hour, half that in the hours either end. prof: 9 hours from 22:00. */
 function carSpread_(kwh, prof) {
-  var out = [0, 0, 0, 0, 0, 0, 0], hours = [], tot = prof.reduce(function (a, b) { return a + b; }, 0);
-  for (var h = 0; h < 7; h++) if (tot > 1 ? prof[h] > 0.1 * Math.max.apply(null, prof) : (h <= 5)) hours.push(h);
+  var out = [0, 0, 0, 0, 0, 0, 0, 0, 0], hours = [], tot = prof.reduce(function (a, b) { return a + b; }, 0);
+  for (var h = 0; h < CAR_NIGHT_H; h++) if (tot > 1 ? prof[h] > 0.1 * Math.max.apply(null, prof) : (h >= 2 && h <= 7)) hours.push(h);
   var left = kwh;
-  hours.forEach(function (h, i) { var cap = tot > 1 ? 7.2 : (h === 0 || h === 5 ? 3.6 : 7.2); if (tot > 1 && (i === 0 || i === hours.length - 1)) cap = Math.max(cap / 2, Math.min(cap, prof[h] * 1.2)); var x = Math.min(cap, left); out[h] = x; left -= x; });
+  hours.forEach(function (h, i) { var cap = tot > 1 ? 7.2 : (h === 2 || h === 7 ? 3.6 : 7.2); if (tot > 1 && (i === 0 || i === hours.length - 1)) cap = Math.max(cap / 2, Math.min(cap, prof[h] * 1.2)); var x = Math.min(cap, left); out[h] = x; left -= x; });
   return out;
 }
 
@@ -391,17 +394,18 @@ function carPlanFrom_(rows, status, nowMs, hourOf, need, cheap) {
   var days = {}, from = nowMs - 14 * 86400e3;
   rows.forEach(function (r) {
     var p = r.date.split('-'), ms = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), r.hr); if (ms < from || ms >= nowMs) return;
-    var h = hr(ms); if (h >= 7) return;
-    var key = Math.floor((ms - h * 3600e3) / 86400e3); days[key] = days[key] || { kwh: 0, byH: [0, 0, 0, 0, 0, 0, 0] };
+    var h = carHourIx_(hr(ms)); if (h >= CAR_NIGHT_H) return;
+    var key = Math.floor((ms - h * 3600e3) / 86400e3); days[key] = days[key] || { kwh: 0, byH: [0, 0, 0, 0, 0, 0, 0, 0, 0] };
     var k = (r.boostKwh || 0) + (r.divertKwh || 0); days[key].kwh += k; days[key].byH[h] += k;
   });
+  var hNow = carHourIx_(hr(nowMs)); if (hNow < 2) delete days[Math.floor((nowMs - hNow * 3600e3) / 86400e3)];   // tonight has hardly begun: not yet a night without a charge
   var keys = Object.keys(days); if (keys.length < 3) return null;
-  var charged = keys.filter(function (k) { return days[k].kwh >= 2; }), prof = [0, 0, 0, 0, 0, 0, 0];
-  charged.forEach(function (k) { for (var h = 0; h < 7; h++) prof[h] += days[k].byH[h] / charged.length; });
+  var charged = keys.filter(function (k) { return days[k].kwh >= 2; }), prof = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  charged.forEach(function (k) { for (var h = 0; h < CAR_NIGHT_H; h++) prof[h] += days[k].byH[h] / charged.length; });
   var chance = charged.length / keys.length, basis = 'usual (' + charged.length + ' of the last ' + keys.length + ' nights)';
   var fresh = status && nowMs - status.t < 60 * 60e3, plug = fresh ? String(status.plug || '') : '';
   if (/^(B1|B2|C1|C2)$/.test(plug)) { chance = 1; basis = 'plugged in now'; }
-  else if (plug === 'A' && hr(nowMs) < 7) { chance = 0; basis = 'unplugged tonight'; }
+  else if (plug === 'A' && hNow < CAR_NIGHT_H) { chance = 0; basis = 'unplugged tonight'; }
   var night = prof.reduce(function (a, b) { return a + b; }, 0), use = prof, needTxt = null;
   if (need) {   // the car's own battery says how much it needs: same hours, that amount
     use = carSpread_(need.kwh, prof);
@@ -411,7 +415,7 @@ function carPlanFrom_(rows, status, nowMs, hourOf, need, cheap) {
   return {
     chance: chance, nightKwh: night, nights: charged.length, basis: basis, needKwh: need ? need.kwh : null,
     at: function (ms) {   // average kW in that half hour
-      if (ms - nowMs > 24 * 3600e3) return 0; var h = Math.floor(hr(ms) + 1e-6); if (h >= 7) return 0;
+      if (ms - nowMs > 24 * 3600e3) return 0; var h = carHourIx_(hr(ms)); if (h >= CAR_NIGHT_H) return 0;
       if (typeof cheap !== 'function') return chance * use[h];   // kWh in that hour = average kW across it
       var other = Math.floor(ms / 1800e3) % 2 ? ms - 1800e3 : ms + 1800e3;
       if (!cheap(ms)) return 0;

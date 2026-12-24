@@ -17,7 +17,7 @@ const ctx = { console, Math, JSON, Object, Number, String, Array, Date: D2, isFi
   Utilities: { formatDate: fmt, parseDate: s => new RealDate(s + ':00Z') }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
   sheet_: n => sheets[n] = sheets[n] || mk(), Logger: { log() {} } };
 vm.createContext(ctx);
-['Config.gs', 'Planner.gs', 'Score.gs', 'Battery2.gs', 'Projection.gs', 'Tariffs.gs', 'Zappi.gs', 'Capture.gs', 'Server.gs'].forEach(f => vm.runInContext(read(f), ctx, { filename: f }));
+['Config.gs', 'Deals.gs', 'Planner.gs', 'Score.gs', 'Battery2.gs', 'Projection.gs', 'Tariffs.gs', 'Zappi.gs', 'Capture.gs', 'Server.gs'].forEach(f => vm.runInContext(read(f), ctx, { filename: f }));
 Object.assign(ctx, { log_: (l, m) => logs.push(l + ' ' + m), alert_: (s, b) => mails.push([s, b]) });
 vm.runInContext('function parseJson_(s, d) { try { var v = JSON.parse(s); return v === null ? d : v; } catch (e) { return d; } } function round_(v, k) { var p = Math.pow(10, k); return Math.round(v * p) / p; }', ctx);
 vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(ms), 'Europe/London', 'yyyy-MM-dd'); } function dayStartMs_(ds) { var t = Date.parse(ds + 'T00:00:00Z'); return Number(Utilities.formatDate(new Date(t), '', 'H')) === 1 ? t - 3600e3 : t; } function nextDayStartMs_(s) { return dayStartMs_(localDate_(s + 36 * 3600e3)); }", ctx);
