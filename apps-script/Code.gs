@@ -3862,6 +3862,53 @@ function pvTomorrow_(nowMs) {
 }
 
 
+// ======== Actions.gs ========
+/**
+ * Actions.gs - the to-do list on Home (24 Dec 2026, Billy: "an actions part in the app, to show remaining actions with a tick off or buttons").
+ * Billy's link only. The built-in ones are below; he can add his own. What is ticked, and his own ones, are kept in one setting (ACTIONS_STATE).
+ * It only lists and remembers: ticking something never changes anything else. This file is public, so nothing private goes in the wording.
+ */
+var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (a screen in the app) or url, auto (a check that ticks it by itself)
+  { id: 'oracle-limit', t: 'Check the server limit at Oracle', d: 'Governance, then Limits, Quotas and Usage. Service: Compute, search for A1. It should allow 4 cores and 24 GB.', due: '2026-12-28', url: 'https://cloud.oracle.com/limits' },
+  { id: 'edf-export', t: 'Ask EDF about the 13p export deal', d: 'Can Dad have it with Go Electric, with a battery that charges at night, and with Axle? If not, ask Fuse.', due: '2026-12-31', go: 'tariffs' },
+  { id: 'mcs-dno', t: 'Find the MCS certificate and the network (DNO) letter', d: 'Any 13p export deal will want both.', due: '2026-12-31' },
+  { id: 'bright', t: 'Connect Bright', d: 'Settings, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
+  { id: 'optimisers', t: 'Find the make and model of the optimisers', d: 'On the label or the installer\'s paperwork. It decides whether the gateway can read each panel.' }
+];
+/** Pure: the list to show. st: {done: {id: ms}, mine: [{id, t, due, at}]}, auto: {check: true/false}. Open ones first, soonest due first; then the done ones, newest first. */
+function actionsList_(all, st, auto, today) {
+  var D = (st && st.done) || {}, L = all.concat(((st && st.mine) || []).map(function (m) { return Object.assign({ mine: true }, m); })).map(function (a) {
+    var self = !!(a.auto && auto && auto[a.auto]), o = { id: a.id, t: a.t, d: a.d || '', due: a.due || null, go: a.go || null, url: a.url || null, mine: !!a.mine, done: self ? 1 : Number(D[a.id]) || 0, self: self };
+    o.late = !o.done && !!o.due && o.due < today; return o;
+  });
+  return L.sort(function (a, b) { if (!!a.done !== !!b.done) return a.done ? 1 : -1; if (a.done) return b.done - a.done; return (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0; });
+}
+function actionsState_() { var s = parseJson_(prop_('ACTIONS_STATE', ''), null) || {}; return { done: s.done || {}, mine: s.mine || [] }; }
+function actionsSave_(s) { PropertiesService.getScriptProperties().setProperty('ACTIONS_STATE', JSON.stringify(s)); }
+function getActions(key) {
+  requireView_(key); if (!isOwner_()) return { list: [] };
+  var auto = { bright: !!prop_('BRIGHT_OK_AT') && !prop_('BRIGHT_ERR') };
+  return { list: actionsList_(ACTIONS_, actionsState_(), auto, localDate_(new Date().getTime())) };
+}
+function actionSet(key, id, done) {
+  requireView_(key); requireOwner_();
+  var s = actionsState_(), i = String(id || ''); if (!ACTIONS_.concat(s.mine).some(function (a) { return a.id === i; })) throw new Error('That one is no longer on the list');
+  if (done) s.done[i] = new Date().getTime(); else delete s.done[i];
+  actionsSave_(s); return getActions(key);
+}
+function actionAdd(key, text, due) {
+  requireView_(key); requireOwner_();
+  var t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140); if (!t) throw new Error('Type what needs doing first');
+  var s = actionsState_(); if (s.mine.length >= 40) throw new Error('The list is full: remove some old ones first');
+  s.mine.push({ id: 'm' + new Date().getTime(), t: t, due: /^\d{4}-\d{2}-\d{2}$/.test(String(due || '')) ? String(due) : null }); actionsSave_(s); return getActions(key);
+}
+/** Only his own can be removed; the built-in ones are ticked off. */
+function actionRemove(key, id) {
+  requireView_(key); requireOwner_();
+  var s = actionsState_(), i = String(id || ''); s.mine = s.mine.filter(function (a) { return a.id !== i; }); delete s.done[i]; actionsSave_(s); return getActions(key);
+}
+
+
 // ======== TariffYear.gs ========
 /**
  * TariffYear.gs - every deal over a full year (24 Dec 2026, Billy: "we need it to be over a full year"). Read only: public prices and our own sheets.
@@ -4001,7 +4048,7 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
   var model = projModel_(projDaily_(now), now), P = plannerParams_(plannerOverrides_()), lat = CONFIG.lat || 51.80, car = projCarKwhPerDay_(now), H = tyShape_(), AG = agileMonths_(0), AG1 = agileMonths_(1); if (AG1.some(function (x) { return !x; })) AG1 = null;
   if (AG.some(function (x) { return !x; })) return { error: 'Agile\'s monthly prices are still being collected' };
   var SH = { s: null, h: null, days: 0 }; try { SH = tyShareNow_(); } catch (eS) { /* the middle is used */ }
-  var share = SH.s === null ? 0.5 : SH.s;
+  var share = SH.s === null ? 0.5 : SH.s, hShare = SH.h === null || SH.h === undefined ? 0.5 : SH.h;
   var B = { cap: P.capKwh - P.reserveKwh, kw: Math.min(P.maxChargeKw, P.maxDischargeKw), ac: 8, exKw: CONFIG.planner.exportLimitKw || 6, ec: P.etaCharge, ed: P.etaDischarge, wear: P.wearPencePerKwh || 3 };
   var flat = function (e) { return !e.slotP || Math.max.apply(null, e.slotP) - Math.min.apply(null, e.slotP) < 0.1; }, full = function (a) { return a && a.length === 48 && a.every(function (v) { return typeof v === 'number' && isFinite(v); }); };
   var isAgile = function (e) { return e && e.sid === 'octopus' && /agile outgoing/i.test(e.name); }, flatDay = function (v) { return tyFlat_(v || 0); };
@@ -4018,9 +4065,9 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
       if (new Date().getTime() - t0 > 150e3) throw new Error('ran out of time');   // Google stops a job at 6 minutes
       var W = ways(e), R = {}; Object.keys(W).forEach(function (w) { if (rough && /1/.test(w)) return; R[w] = tyPair_(model.months, H.s, lat, Object.assign({}, B, { solarOnly: W[w][1], step: rough ? 1.5 : 0 }), car, I, 0, W[w][0], idx, rough); });
       var N = Object.keys(R).map(function (w) { return R[w].netP; }), g = tyMix_(R.n, R.b, share);
-      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP });
+      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP, hp: tyMix_(R.n, R.b, hShare) });   // hp: the same, as Helm would have sold it
     }
-    var m = memo[k], s = st * 365; return Object.assign({}, m, { standP: s, netP: m.netP + s, loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s, m: m.m.map(function (v, i) { return v + st * model.months[i].days * 365 / m.days; }) });
+    var m = memo[k], s = st * 365, mon = function (a) { return a.map(function (v, i) { return v + st * model.months[i].days * 365 / m.days; }); }; return Object.assign({}, m, { hp: Object.assign({}, m.hp, { standP: s, netP: m.hp.netP + s, m: mon(m.hp.m), loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s }), standP: s, netP: m.netP + s, loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s, m: mon(m.m) });
   };
   // each month's unit price against today's: the forecast for a variable deal, the supplier's own published steps where there are any, 1 while a fix lasts
   var path = tyCapPath_(projPath_(model), model.months, CONFIG.priceCap, localDate_(now)), index = function (row) { var p = projKnownPath_(path, model, row.known || []), term = projTerm_(row), fx = projFixed_(term, row.kind), o = []; for (var i = 0; i < 12; i++) o.push(fx && i < term ? 1 : Math.round(p[i].base * 1000) / 1000); return o.every(function (v) { return v === 1; }) ? null : o; };
@@ -4040,11 +4087,12 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
     var O = c.L.slice(0, 2); if (c.ag && !O.some(function (o) { return o.e === c.ag; })) O.push({ e: c.ag });
     O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx) }; }).sort(function (a, b) { return a.y.netP - b.y.netP; });
     var b = O[0]; r.yr = slim(b.y, c.idx ? run(r.slotI, r.standingP, b.e).netP : b.y.netP, b.e);
-    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
-    r.yr.win0 = tyWindow_(r.slotI);
+    var bh = O.slice().sort(function (x, y) { return x.y.hp.netP - y.y.hp.netP; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e).hp.netP : bh.y.hp.netP, bh.e);
+    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
+    r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
-  var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, ci = index({ known: PROJ_CUR_KNOWN_, variable: true, term: 0, kind: '' }), c = run(curI, curStand, ag, ci), Y = slim(c, run(curI, curStand, ag).netP, ag);
+  var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, ci = index({ known: PROJ_CUR_KNOWN_, variable: true, term: 0, kind: '' }), c = run(curI, curStand, ag, ci), c1 = run(curI, curStand, ag), Y = slim(c, c1.netP, ag); Y.h = slim(c.hp, c1.hp.netP, ag);
   // the sums against real life: what the last finished days really cost the house (car and standing charge apart) against what this run says for those months, at today's prices
   var chk = null, L30 = SH.last || []; if (L30.length >= 14) { var c0 = run(curI, curStand, ag), mo = {}, q1 = 0, q2 = 0; model.months.slice(0, 12).forEach(function (m, i) { mo[m.ym.slice(5, 7)] = c0.m[i] / m.days - curStand - car * tyCheap_(curI); }); L30.forEach(function (d) { q1 += d.solis; q2 += mo[d.ym]; }); chk = { days: L30.length, from: L30[0].date, realP: Math.round(q1 / L30.length), modelP: Math.round(q2 / L30.length) }; }
   // Agile's own prices by half hour, the average summer and winter day, to set beside when Dad exports
@@ -4102,6 +4150,8 @@ function tariffNews_(now, res, exps, curI) {
   st.since = st.since || now; if (sh.getLastRow() < 1) sh.appendRow(['made', 'json']);
   sh.getRange(2, 1, 1, 2).setValues([[now, JSON.stringify({ seen: seen, log: st.log, told: st.told, since: st.since })]]);
   res.changes = st.log.slice(0, 20); res.watchedSince = st.since;
+  // one line for Home, so it doesn't have to load the whole comparison
+  PropertiesService.getScriptProperties().setProperty('TARIFF_BRIEF', JSON.stringify({ at: now, best: b ? b.name : '', sup: b ? b.supplier || '' : '', save: Math.round(T.save), cap: Y.cap || null }));
   if (m) notify_(m.title, m.body, 'tariff');
 }
 if (typeof module !== 'undefined') module.exports = { tyDay_: tyDay_, tyCheap_: tyCheap_, tyGoes_: tyGoes_, tyShare_: tyShare_, tyMix_: tyMix_, tyWindow_: tyWindow_, tyKey_: tyKey_, tyChanges_: tyChanges_, tyNews_: tyNews_, tyNextCap_: tyNextCap_ };
@@ -4433,9 +4483,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '583';
-var BUILD_ID = 'fe65bb13dd';
-var BUILD_TIME = '2026-12-24 08:50 UTC';
+var BUILD_NO = '587';
+var BUILD_ID = '9457035111';
+var BUILD_TIME = '2026-12-24 10:12 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -8244,7 +8294,7 @@ function tariffHead_() {
   if (!ghConfigured_()) return null;
   try { var tx = ghReadText_(TF_GH_FILE), h = /^\{"made":(\d+),"region":"([^"]*)","from":(\d+),"until":(\d+)/.exec(tx.slice(0, 200)); return h ? { made: Number(h[1]), region: h[2], from: Number(h[3]), until: Number(h[4]) } : null; } catch (e) { return null; }
 }
-function tariffSig_(made, now) { return ['year3', made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
+function tariffSig_(made, now) { return ['year4', made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
 function tariffPeriodic() {
   try {
     var s = tariffScanState_(), now = new Date().getTime(); if (s && s.state === 'running') return;
@@ -13476,7 +13526,7 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -13674,6 +13724,7 @@ function dashboardBuild_() {
   // very long time to load" - built fresh, these 15 or so sheet reads took most of a minute whenever the 7-minute copy had run out)
   var H = dashHist_(now);
   ['daily', 'log', 'carOwner', 'setupDone', 'predbatEnabled', 'predbatDays', 'forecast', 'meter', 'tuning', 'solarBias', 'months'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  out.tariffBrief = parseJson_(prop_('TARIFF_BRIEF', ''), null);
   out.payback = H.months ? payback_(H.months, prop_('SYSTEM_COST')) : null;   // worked out here, so a price typed into Settings shows straight away
   out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
 
@@ -13876,7 +13927,7 @@ var SETTINGS = [
   { name: 'TUYA_SWITCH_CODE', label: 'Switch value name (only if needed)', group: 'Summerhouse heater (optional)', pattern: '^[\\w]{2,40}$', help: 'Only if the on/off value is not called switch.' },
   { name: 'ALERT_EMAIL', label: 'Alert email', group: 'Alerts', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where to email if three runs in a row fail.' },
   { name: 'SOLAR_MODEL_TOKEN', label: 'Solar-Model GitHub token', group: 'Solar forecast engine (separate app, optional)', secret: true, help: 'Fine-grained token for the Solar-Model repo only: Actions read and write, Contents read-only. Lets this app start the engine\'s runs and email you its daily summary.' },
-  { name: 'RUNNER_CODE', label: 'One-time code from GitHub', group: 'GitHub jobs on Dad\'s server (optional)', secret: true, pattern: '^[A-Z0-9]{20,60}$', help: 'In Safari: github.com, the solar-model repo, Settings, Actions, Runners, New self-hosted runner, Linux, ARM64. Under Configure, copy only the capital letters and numbers after --token. It works once, for an hour. Save it here and the server connects itself within about 10 minutes, then clears the code. Works for private repos only.' },
+  { name: 'RUNNER_CODE', label: 'One-time code from GitHub', group: 'GitHub jobs on Dad\'s server (optional)', secret: true, pattern: '^[A-Z0-9]{20,60}$', help: 'In Safari: github.com, the Solar-Model repo, Settings, Actions, Runners, New self-hosted runner, Linux, ARM64. Under Configure, copy only the capital letters and numbers after --token. It works once, for an hour. Save it here and the server connects itself within about 10 minutes, then clears the code. Works for private repos only.' },
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old by day, 6 hours overnight).' },
   { name: 'HELM_LOW_POWER', label: 'Helm charges overnight only as fast as it needs to', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'on (default): one gentle charge across the cheap night, full 30 minutes before it ends, leaving the main fuse clear for the cars. off: full power, then sit full.' },
