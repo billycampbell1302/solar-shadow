@@ -83,7 +83,7 @@ function tariffProducts_(src) {
  */
 function tariffLatest_(prods) {
   var key = function (p) {
-    return String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim();
+    return String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim() + (/_GAS(_|$)/.test(String(p.code)) ? '|gas' : '');   // E.ON sells each car deal as two products of one name, electricity and gas: the gas one used to win
   };
   var ver = function (p) { var m = /\bv(\d+)(?:\.(\d+))?/i.exec(String(p.display_name || p.full_name || p.code)); return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : 0; };
   var best = {};
@@ -412,7 +412,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
     var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
     var si = []; for (var q = 0; q < 48; q++) si.push(null); (days[days.length - 1].slots || []).forEach(function (s) { si[Math.round(hourOf_(new Date(s.t)) * 2) % 48] = tariffRateAt_(rates, s.t); });   // today's prices through the day, for the full-year run (TariffYear.gs)
-    rows.push({ slotI: si, known: isAgile ? [] : tariffKnown_(rates, TARIFF_W_, now), sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, cheapP: tariffCheapP_(rates, days), exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    rows.push({ slotI: si, known: isAgile ? [] : tariffKnown_(rates, TARIFF_W_, now), sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, cheapP: tariffCheapP_(rates, days), exitFeeP: tariffExitFee_(c.p), ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
   });
   diag.watch = watch.map(function (p) {
@@ -533,6 +533,12 @@ function tariffRateAt_(rates, t) {
   var v = find(t), k;
   for (k = 1; v === null && k <= 90; k++) v = find(t + k * 86400e3);
   return v;
+}
+
+/** Pure: the exit fee in pence: the feed's figure, or the one written in the deal's description when the feed leaves it blank. */
+function tariffExitFee_(p) {
+  if (p && p.exit_fees_inc_vat) return Number(p.exit_fees_inc_vat); var d = String((p && p.description) || '').replace(/<[^>]+>/g, ' '), m = /\u00a3\s?(\d+)\s+(?:early\s+)?exit fee/i.exec(d) || /exit fee of \u00a3\s?(\d+)/i.exec(d);
+  return m ? Number(m[1]) * 100 : 0;
 }
 
 function tariffKind_(p, rates) {
@@ -671,9 +677,10 @@ function tariffOtherExports_() {
     if (!name || r[1] === '' || isNaN(rate) || map[need] === undefined) return;
     out.push({ name: name, rate: rate, sid: map[need], needs: need ? String(r[2]).trim() : 'any' });
   });
-  // EDF's SEG deals open to Dad (EDF page, 27 Nov 2026; the 18p Export Exclusive needs a Contact Solar purchase after 2 Mar 2026 and the 13p one is withdrawn, so neither is listed). EDF's price feed has no export products, so they are built in. E.ON's page (29 Nov 2026): Export Exclusive 13p needs an E.ON Next import tariff (not time-of-use); Flex Export 6p variable does not; Premium 17.5p needs an E.ON-installed system, so is not listed. All E.ON export tariffs need an MCS-certified install and a smart export meter, which is not yet confirmed for Dad; a row of the same name in the sheet replaces one.
+  // Fuse Energy: 13p, variable and reviewed every quarter, open to customers of any import supplier; needs an MCS certificate and the network's approval (Fuse's SEG page, checked 24 Dec 2026).
+  // EDF's SEG deals open to Dad (EDF page, checked 24 Dec 2026: Export 12m V2 pays 13p fixed for a year to existing EDF electricity customers, no exit fee; it had been left out here as withdrawn, but that was the version before it. The 18p Export Exclusive needs a Contact Solar purchase after 2 Mar 2026, so it isn't listed). EDF's price feed has no export products, so they are built in. E.ON's page (29 Nov 2026): Export Exclusive 13p needs an E.ON Next import tariff (not time-of-use); Flex Export 6p variable does not; Premium 17.5p needs an E.ON-installed system, so is not listed. All E.ON export tariffs need an MCS-certified install and a smart export meter, which is not yet confirmed for Dad; a row of the same name in the sheet replaces one.
   var have = {}; out.forEach(function (o) { have[o.name.toLowerCase()] = 1; });
-  [['EDF SEG Export Variable Value (EDF customers)', 5.6, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any'], ['E.ON Next Export Exclusive v3 (12 months fixed, needs E.ON import)', 13, 'eonnext'], ['E.ON Next Flex Export v1 (variable, any import supplier)', 6, 'any']].forEach(function (d) {
+  [['EDF Export 12m V2 (fixed a year, existing EDF customers)', 13, 'edf'], ['EDF SEG Export Variable Value (EDF customers)', 5.6, 'edf'], ['EDF SEG Export Variable (anyone)', 2, 'any'], ['Fuse Energy export (variable, any import supplier)', 13, 'any'], ['E.ON Next Export Exclusive v3 (12 months fixed, needs E.ON import)', 13, 'eonnext'], ['E.ON Next Flex Export v1 (variable, any import supplier)', 6, 'any']].forEach(function (d) {
     if (!have[d[0].toLowerCase()]) out.push({ name: d[0], rate: d[1], sid: d[2], needs: d[2] === 'edf' ? 'EDF' : d[2] === 'eonnext' ? 'E.ON Next' : 'any' });
   });
   return out;
@@ -712,7 +719,7 @@ function tariffHead_() {
   if (!ghConfigured_()) return null;
   try { var tx = ghReadText_(TF_GH_FILE), h = /^\{"made":(\d+),"region":"([^"]*)","from":(\d+),"until":(\d+)/.exec(tx.slice(0, 200)); return h ? { made: Number(h[1]), region: h[2], from: Number(h[3]), until: Number(h[4]) } : null; } catch (e) { return null; }
 }
-function tariffSig_(made, now) { return ['year1', made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
+function tariffSig_(made, now) { return ['year2', made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
 function tariffPeriodic() {
   try {
     var s = tariffScanState_(), now = new Date().getTime(); if (s && s.state === 'running') return;
