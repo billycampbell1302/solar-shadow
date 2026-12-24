@@ -39,7 +39,7 @@ var CONFIG = {
   // What the house has, so the Tariffs tab only offers deals it can take. Billy's Tesla charges here from 28 Nov 2026 (Dad's own car comes later).
   // The cars. Billy's Tesla charges at the house from 28 Nov 2026; Dad's own car comes in 2027 (add it here when known).
   cars: [{ owner: 'Billy', model: 'Tesla Model 3 (LFP)', batteryKwh: 60, from: '2026-11-28', milesFrom: '2026-11-29', chargesAt: 'the house' }],   // milesFrom: odometer miles count from this day (28 Nov was the collection drive)
-  equipment: { smartMeter: true, solar: true, battery: true, ev: true, heatPump: false, storageHeaters: false },
+  equipment: { smartMeter: true, solar: true, battery: true, ev: true, evCharger: 'zappi', heatPump: false, storageHeaters: false, prepayMeter: false, mobilityScooter: false },
   octopus: {
     region: 'A',                                   // Eastern England
     agileOutgoingProduct: 'AGILE-OUTGOING-19-05-13' // CONFIRM from the Octopus API or your account

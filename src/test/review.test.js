@@ -179,6 +179,14 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
     pvKw: [0, 0, 0, 1.4, 0, 0, 0], loadKw: [1, 1, 1, 0.6, 1, 1, 1], carKw: [7, 7, 3.8, 0, 0, 0, 0] };
   assert.deepStrictEqual(JSON.parse(JSON.stringify(w.helmRuns(P))).map(r => r.a + ' ' + r.pctFrom + '>' + r.pctTo), ['GRID_CHARGE 12>100', 'CAR 100>82', 'GRID_CHARGE 83>90', 'EXPORT 90>80'], 'solar by day is not a grid charge; a sale while the car charges is the car');
 }
+{ // 24 Dec 2026 (Billy): only deals Dad can really take. He has a zappi, no heat pump and no prepayment meter
+  const s = read('Tariffs.gs'), g = (n) => { const k = s.indexOf('function ' + n + '('); return s.slice(k, s.indexOf('\n}\n', k) + 3); }, w = { CONFIG: { equipment: { solar: true, battery: true, ev: true, evCharger: 'zappi' } } }; vm.createContext(w); vm.runInContext(g('tariffBlockedBy_') + g('tariffNeedsKit_') + g('tariffRecheck_'), w);
+  const no = (n, code, re) => assert.ok(re.test(w.tariffBlockedBy_({ code: code }, n, 20, false)), n + ' should be left out'), yes = n => assert.strictEqual(w.tariffBlockedBy_({}, n, 20, false), '', n + ' should stay');
+  no('Pod Power 12m v3', 'EDF_PODPOINT_EV_FIX_POWER_12M_V3_HH', /Pod Point/); no('Pod Point Plug & Power 24m v4', '', /Pod Point/); no('Next Pumped Fixed 12m V19', '', /heat pump/); no('Next Fixed 12m v174 PAYG', '', /prepayment/); no('Prepay Standard Variable', '', /prepayment/);
+  no('Octopus Key and Card', '', /prepayment/); no('Octopus Scoot 12M Fixed', '', /scooter/); no('FPD 12m Test Do Not Use', '', /test entry/);
+  ['Octopus Go', 'Intelligent Octopus Go', 'Go Electric 12m v3', 'Next Drive Smart V8.1', 'Agile Octopus', 'Octopus 12M Fixed', 'Next Fixed 12m v174', 'Octopus Flux Import', 'Freephase Static 24m v12'].forEach(yes);
+  const r = w.tariffRecheck_({ days: 14, tariffs: [{ name: 'EDF Pod Power 12m v3', blocked: '' }, { name: 'Octopus Go', blocked: '' }, { name: 'EDF Heat Pump Tracker', blocked: 'needs a heat pump' }] }); assert.deepStrictEqual(r.tariffs.map(x => x.blocked), ['needs a Pod Point charger', '', 'needs a heat pump'], 'a comparison made before the rule is corrected too'); assert.strictEqual(w.tariffRecheck_(null), null);
+}
 { // 24 Dec 2026: Energy's bought and sold are the same figures as Money's (finished days) and Home's (today)
   const app = read('App.html'), k = app.indexOf('  function dayBought('), e = app.indexOf('\n  }\n', k) + 5, w = { Math, num: v => typeof v === 'number' && isFinite(v) }; vm.createContext(w); vm.runInContext(app.slice(k, e), w);
   const T = { importKwh: 20.6, importCheapKwh: 19.59, exportKwh: 0.2, exportP: 4, carKwh: 35.53, carFromBatteryKwh: 3 }, J = x => JSON.parse(JSON.stringify(x));

@@ -424,17 +424,36 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
  * Why a deal cannot be taken by this house, or '' if it can. Uses Octopus's own "restricted" flag, special-offer names and the
  * equipment in CONFIG.equipment (smart meter, electric car, heat pump, solar, battery).
  */
-function tariffBlockedBy_(p, nm, avgP, isAgile) {
+function tariffBlockedBy_(p, nm, avgP, isAgile) {   // the kit a deal needs, by name: tariffNeedsKit_
   var eq = CONFIG.equipment || {}, why = [];
   if (p.is_restricted) why.push('restricted offer (special customers only)');
   if (/\bzero\b|staff|employee|pilot|trial|loyalty|existing customer/i.test(nm)) why.push('special offer, not open to everyone');
   if (/\bOEV\b|EV saver/i.test(nm + ' ' + String((p && p.description) || ''))) why.push('only for Octopus Electric Vehicles (OEV) customers');
   if (/intelligent|\bIOG\b|go ?electric|\bEV\b|electric driver|pod power|pod point|charger|drive/i.test(nm) && !eq.ev) why.push('needs an electric car or charger (none yet)');
-  if (/heat ?pump/i.test(nm) && !eq.heatPump) why.push('needs a heat pump');
+  why = why.concat(tariffNeedsKit_(nm, p && p.code));
   if (/\bsnug\b|storage heat|night storage/i.test(nm) && !eq.storageHeaters) why.push('designed for electric storage heaters (none here)');
   if (/flux|solar|battery|export bundle/i.test(nm) && !(eq.solar && eq.battery)) why.push('needs solar and a battery');
   if (!isAgile && !p.is_tracker && avgP < 3) why.push('price looks wrong (about 0p)');
   return why.join('; ');
+}
+
+/**
+ * Pure: what a deal needs that this house doesn't have, from its name and code alone, so a saved comparison can be checked again (tariffRecheck_).
+ * 24 Dec 2026 (Billy): EDF's Pod Point deals are only for homes with a Pod Point charger; Dad has a zappi.
+ */
+function tariffNeedsKit_(nm, code) {
+  var eq = CONFIG.equipment || {}, why = [], s = String(nm || '') + ' ' + String(code || '').replace(/_/g, ' ');
+  if (/\bpod ?(point|power|drive)\b/i.test(s) && !/pod/i.test(String(eq.evCharger || ''))) why.push('needs a Pod Point charger');
+  if (/heat ?pump|\bnext pumped\b/i.test(s) && !eq.heatPump) why.push('needs a heat pump');
+  if (/\bpayg\b|pre-?pay|pay as you go|key and card/i.test(s) && !eq.prepayMeter) why.push('needs a prepayment meter');
+  if (/\bscoot\b/i.test(s) && !eq.mobilityScooter) why.push('for mobility scooters');
+  if (/do not use/i.test(s)) why.push('a test entry, not a real deal');
+  return why;
+}
+/** Pure: a saved comparison with today's rules applied, so a rule added since it was made counts straight away. */
+function tariffRecheck_(r) {
+  if (!r || !r.tariffs) return r;
+  return Object.assign({}, r, { tariffs: r.tariffs.map(function (t) { if (t.blocked) return t; var w = tariffNeedsKit_(t.name, t.code); return w.length ? Object.assign({}, t, { blocked: w.join('; ') }) : t; }) });
 }
 
 /** Our real grid purchases, half hour by half hour, over the last complete days that have enough readings. */
@@ -756,6 +775,6 @@ function tariffRead_(sh) {
 function getTariffs(key) {
   requireView_(key);
   var sh = sheet_('TariffScan'), r = null;
-  if (sh.getLastRow() >= 2) r = tariffRead_(sh);
+  if (sh.getLastRow() >= 2) r = tariffRecheck_(tariffRead_(sh));
   return { scan: r, owner: isOwner_(), postcode: prop_('TARIFF_POSTCODE') || '', generated: new Date().getTime(), state: tariffScanState_() };
 }
