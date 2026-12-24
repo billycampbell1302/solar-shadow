@@ -255,6 +255,7 @@ no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
     assert.ok(c.d[2] === 0 && near(c.d[3], 5) && near(c.d[4], 10) && c.dadFrom === '2027-04-16', 'Dad\'s car from the middle of April');
     const seen = { kwh: 30 * 30, days: 30, months: Array(12).fill(0).map((v, i) => i === 0 ? 30 : 0) }; c = w.tyCars_(C, mo, seen, { on: true, week: 280 }); assert.ok(near(c.b[5], 15), '30 cold days at 30 kWh are 20 on an average day, half way from 10: ' + c.b[5]); assert.ok(near(c.d[0], 30) && c.dadFrom === null, 'his own miles once his car is switched on');
     assert.ok(near(w.tyCars_(C, mo, Object.assign({}, seen, { days: 10 }), null).b[5], 10), 'ten days are too few');
+    c = w.tyCars_(Object.assign({}, C, { dadFrom: null }), mo, null, { on: false }); assert.ok(c.d.every(v => v === 0) && c.dadOn === false, 'Dad\'s car is left out until it is switched on'); assert.ok(w.tyCars_(Object.assign({}, C, { dadFrom: null }), mo, null, { on: true, week: 140 }).d[0] > 0);
     const cars = mo.map((m, i) => i < 3 ? 0 : 10), t = w.tyPair_(mo, F(1 / 48), 51.8, B, cars, F(20), 0, () => z); assert.ok(near(t.carP, 9 * 30 * 10 * 20) && near(t.q[0].cheap, 20), 'the second car only from April');
     const sh = w.tyShapes_(F(1), F(3), [1, 0.5, 0].concat(Array(9).fill(0))); assert.deepStrictEqual([sh[0][5], sh[1][5], sh[2][5]], [3, 2, 1]);
     const warm = JSON.parse('[' + read('Config.gs').match(/warmShape: \{ s: \[([^\]]+)\]/)[1] + ']'); assert.ok(warm.length === 48 && Math.abs(warm.reduce((x, y) => x + y) - 1000) < 2, 'a whole day'); }
