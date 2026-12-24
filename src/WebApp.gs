@@ -297,11 +297,10 @@ function dashHistBuild_(now) {
   var octx = octopusExportDays_();
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
-  var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
+  var nights = {}, pics = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) pics[ds] = pk; if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
   // 23 Dec 2026: until the meter's day arrives, the inverter's import is brought down by how much it has read above the meter lately (meterScale_), as
   // today's already is. Tested on 16 days with only earlier days known: the bill was 16p out on average (always too high) and is now 7.5p, either way.
   var mk = 1; try { mk = (H.meter && H.meter.k) || meterScale_().k || 1; } catch (emk2) { mk = 1; }
-  function plusSt_(v, st) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? null : n + st; }
   var logRows = Object.keys(logDays).sort().map(function (k) {
     var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
     (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
@@ -312,7 +311,7 @@ function dashHistBuild_(now) {
     var ns = Number(o.nosolar_cost_p), fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
       fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
-      ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
+      helm_save_p: helmSaveP_(o),   // Helm's other costs are not in this row: they are replay money, not bills, and must not be set against one (24 Dec 2026)
       actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)), exp_src: octx[o.date] ? 'meter' : 'inverter', inv_export_kwh: o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh),
       export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
@@ -328,6 +327,7 @@ function dashHistBuild_(now) {
   H.forecast = { enabled: solcastConfigured_(), days: cmp };
   H.daily = daily;
   H.log = logRows;
+  try { H.figures = figuresAgree_(logRows, pics, H.months, localDate_(now - 15 * 86400e3)); } catch (eFg) { H.figures = null; }   // 24 Dec 2026: shown on the System page, and on Home if any differ
   var pc = lastRows_('PVCheck', 3, now - 7 * 86400e3), sf = 0, sa = 0;
   pc.forEach(function (r) { var f = Number(r[1]), a = Number(r[2]); if (f > 0.1 && !isNaN(a)) { sf += f; sa += a; } });
   H.solarBias = { sf: sf, sa: sa };

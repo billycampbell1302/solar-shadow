@@ -211,7 +211,7 @@ function getHelm(key) {
   // so a day Helm would have run like Solis AI shows the same wear too; '–' on days without minute records.
   var wpk = 3; try { wpk = plannerParams_(plannerOverrides_()).wearPencePerKwh || 3; } catch (ewp) { wpk = 3; }
   var hrm = {}; try { hrm = helmRealMap_(); } catch (ehr) { hrm = {}; }
-  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] ? bills[r.date].octP : null, octEst: bills[r.date] ? bills[r.date].est : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
+  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), saveP: helmSaveP_(r), fair: r.fair || null, octP: bills[r.date] ? bills[r.date].octP : null, octEst: bills[r.date] ? bills[r.date].est : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
     wearSaveP: hrm[r.date] && hrm[r.date].method === 'min' && hrm[r.date].wear !== null ? Math.round(-hrm[r.date].wear * wpk * 10) / 10 : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
   return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,

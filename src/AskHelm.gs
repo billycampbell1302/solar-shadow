@@ -93,7 +93,7 @@ function askSnapshot_(nowMs, key) {
   safe('live_now', function () { return getLive(key); });
   safe('money_and_days', function () { var d = getDashboard(key, true);
     return { tariff: d.tariff, rateNowP: d.rateNowP, expNowP: d.expNowP, today: d.today, planNow: d.planNow, sell: d.sell, carToday: d.carToday, quality: d.quality,
-      forecast: d.forecast, results_day_by_day: (d.log || []).slice(-21), scored_days: (d.daily || []).slice(-14) }; });
+      forecast: d.forecast, results_day_by_day: (d.log || []).slice(-21), scored_days_grid_money_only: (dashHist_(nowMs).daily || []).slice(-14) }; });
   safe('helm_page', function () { return askDrop_(getHelm(key), ['askReady']); });
   safe('inverter_against_helm_today', function () { return askDrop_(getInverterDay(key, today), ['cells']); });
   safe('inverter_against_helm_yesterday', function () { return askDrop_(getInverterDay(key, yday), ['cells']); });
