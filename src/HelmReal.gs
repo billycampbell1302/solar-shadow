@@ -105,6 +105,30 @@ function helmRealRows_(rows, map) {
     return Object.assign({}, o, { ours_cost_p: r1(so + d('diff')), plain_cost_p: r1(so + d('plainDiff')), perfect_cost_p: r1(so + d('perfDiff')), fair: m ? m.method : 'wait' });
   });
 }
+/** Pure: what Helm would have saved that day (pence, + = cheaper than Solis AI) from a row helmRealRows_ has done. The one figure every screen shows: both costs come from the
+ *  same replay, so never take it from the bill (24 Dec 2026: Home said 16p and the Helm tab "same"). null when not scored, or not worked out yet. */
+function helmSaveP_(o) {
+  var s = o.solis_cost_p, h = o.ours_cost_p, no = function (v) { return v === '' || v === null || v === undefined || isNaN(Number(v)); };
+  return o.status !== 'ok' || o.fair === 'wait' || no(s) || no(h) ? null : Math.round((Number(s) - Number(h)) * 10) / 10;
+}
+/**
+ * Pure: do the figures that show on more than one screen agree? (24 Dec 2026, Billy: "we need to be checking for duplicate mismatch figures on everything we do")
+ * log: the dashboard's day rows (Home, Money and the Helm tab's table); pics: {date: day picture} (Energy and the Helm tab's day view); months: Money's months.
+ * from: the oldest day looked at. Returns { n: days compared, bad: ["Solar made on 2026-12-22: 4.5 and 4.2 kWh", ...] }.
+ */
+function figuresAgree_(log, pics, months, from) {
+  var bad = [], n = 0, isN = function (v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }, by = {};
+  var cmp = function (what, ds, a, b, tol, unit) { if (isN(a) && isN(b) && Math.abs(a - b) > tol) bad.push(what + ' on ' + ds + ': ' + Math.round(a * 10) / 10 + ' and ' + Math.round(b * 10) / 10 + unit); };
+  (log || []).forEach(function (r) {
+    if (isN(r.dad_p)) { var k = String(r.date).slice(0, 7), m = by[k] = by[k] || { d: 0, p: 0 }; m.d++; m.p += Number(r.dad_p); }
+    var P = pics && pics[r.date], T, C; if (!P || r.status !== 'ok' || r.date < from) return;
+    n++; P = helmRealPack_(P); T = P.totals || {}; C = P.costP;
+    cmp('Solar made', r.date, r.pv_kwh, T.pvKwh, 0.15, ' kWh'); cmp('House use', r.date, r.load_kwh, T.loadKwh, 0.15, ' kWh');
+    if (C && !P.helmWait) cmp('Helm\'s saving', r.date, r.helm_save_p, isN(C.solis) && isN(C.ours) ? C.solis - C.ours : null, 1, 'p');
+  });
+  (months || []).forEach(function (m) { var q = by[m.ym]; if (q && q.d === m.days) cmp('Dad\'s cost', m.ym, m.costP, q.p, 2, 'p'); });
+  return { n: n, bad: bad };
+}
 function helmRealApply_(rows) { try { return helmRealRows_(rows, helmRealMap_()); } catch (e) { log_('WARN', 'Helm\'s real cost: ' + String(e.message).slice(0, 120)); return rows; } }
 
 /** A day picture with its costs made realistic (a copy; the saved picture keeps the raw replay in costRawP). Today so far uses the half-hour allowances. */
@@ -112,7 +136,7 @@ function helmRealPack_(pack) {
   try {
     if (!pack || pack.error || !pack.costP || pack.costRawP) return pack;
     var C = pack.costP, r1 = function (v) { return Math.round(v * 10) / 10; }, D;
-    if (pack.fullDay) { var m = helmRealMap_()[pack.date]; D = m ? { ours: m.diff, plain: m.plainDiff, perfect: m.perfDiff } : { ours: 0, plain: 0, perfect: 0 }; }
+    if (pack.fullDay) { var m = helmRealMap_()[pack.date]; D = m ? { ours: m.diff, plain: m.plainDiff, perfect: m.perfDiff } : { ours: 0, plain: 0, perfect: 0 }; if (!m) pack = Object.assign({}, pack, { helmWait: true }); }
     else {
       var h = helmRealHalf_(pack, C); if (!h) return pack; var tl = function (v) { return helmRealTol_(v, HELMREAL_SAME_HALF_P) || 0; };
       D = { ours: tl(h.helm), plain: tl(h.plain) }; D.perfect = Math.min(0, D.ours, D.plain, h.perfect === null ? 0 : h.perfect);
@@ -151,4 +175,4 @@ function helmRealSave_(sh, map, ds, v, wear) {
   if (m && m.row) sh.getRange(m.row, 1, 1, row.length).setValues([row]); else { sh.appendRow(row); map[ds] = { row: sh.getLastRow(), method: v[0], made: 1 }; }
 }
 
-if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_, helmRealHalf_: helmRealHalf_, helmRealRows_: helmRealRows_, helmRealTol_: helmRealTol_ };
+if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_, helmRealHalf_: helmRealHalf_, helmRealRows_: helmRealRows_, helmRealTol_: helmRealTol_, helmSaveP_: helmSaveP_, figuresAgree_: figuresAgree_, helmRealPack_: helmRealPack_ };

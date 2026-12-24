@@ -169,7 +169,7 @@ function tariffLiveRefresh_(now) {
   var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(now - 2 * 86400e3).toISOString() + '&period_to=' + new Date(now + 150 * 86400e3).toISOString(), base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
   var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
   if (live && live.variable !== undefined && !/agile|tracker/i.test(live.name || '')) tariffHistKeep_((rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], live, now);
-  if (live) { live.rates = ((rs[1] && rs[1].results) || []).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
+  if (live) { live.rates = ddRates_(rs[1] && rs[1].results).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
     var keep = {}; Object.keys(live).forEach(function (k) { if (k !== 'rates') keep[k] = live[k]; }); keep.at = now;   // the rate list is too big for a property
     PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(keep)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
   return live;
@@ -361,7 +361,7 @@ function tariffRates_(src, cands, from, until, t0, now, diag) {
     idx.forEach(function (i, j) {
       var g = got[j]; if (g && g.next) { var pgs = 0; while (g.next && pgs++ < 8 && new Date().getTime() - t0 < TARIFF_BUDGET_MS) { var nx = tariffGet_(g.next); if (!nx) { g = null; break; } g = { results: g.results.concat(nx.results || []), next: nx.next }; } if (g && g.next) g = null; }   // long lists (half-hourly deals) come in pages: take them all, or none rather than a part
       res[i] = g;
-      if (g && g.results && g.results.length) tcPut_(keyOf(cands[i]), { from: from, until: until, rows: g.results.map(function (r) { return [new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)]; }) }, now);
+      if (g && g.results && g.results.length) tcPut_(keyOf(cands[i]), { from: from, until: until, rows: ddRates_(g.results).map(function (r) { return [new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)]; }) }, now);
     });
     tcSave_(now);
   }
@@ -374,7 +374,7 @@ function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
   var res = tariffRates_(src, cands, from, to, t0, now, null);
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length) return;
-    var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
+    var rates = ddRates_(rr.results).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
     var earn = 0, kwh = 0, lo = 1e9, hi = -1e9, ok = true;
     // peakP: price a battery sale would get. The history gives each half hour of the day an average price (so a lucky one-off spike on one day
     // does not count); the sale goes in that profile's six dearest half hours. slotP is that 48-slot profile.
@@ -407,7 +407,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   var rows = [], kwhAll = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhAll += s.kwh; }); });
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length || isNaN(c.standing)) { diag.noRates++; return; }
-    var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
+    var rates = ddRates_(rr.results).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
     var cost = 0, ok = true, lo = 1e9, hi = -1e9;
     days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } cost += s.kwh * v; if (v < lo) lo = v; if (v > hi) hi = v; }); cost += c.standing; });
     if (!ok) { diag.noRates++; return; }
@@ -428,6 +428,12 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
  * Why a deal cannot be taken by this house, or '' if it can. Uses Octopus's own "restricted" flag, special-offer names and the
  * equipment in CONFIG.equipment (smart meter, electric car, heat pump, solar, battery).
  */
+/** Pure: the Direct Debit prices only. Many flat deals list a dearer price for other ways to pay over the same dates (24 Dec 2026); the lower one is Direct Debit. */
+function ddRates_(results) {
+  var by = {}, out = [];
+  (results || []).forEach(function (r) { if (r.payment_method === 'NON_DIRECT_DEBIT') return; var k = r.valid_from + '|' + (r.valid_to || ''); if (by[k] === undefined) { by[k] = out.length; out.push(r); } else if (Number(r.value_inc_vat) < Number(out[by[k]].value_inc_vat)) out[by[k]] = r; });
+  return out;
+}
 function tariffBlockedBy_(p, nm, avgP, isAgile) {   // the kit a deal needs, by name: tariffNeedsKit_
   var eq = CONFIG.equipment || {}, why = [];
   if (p.is_restricted) why.push('restricted offer (special customers only)');

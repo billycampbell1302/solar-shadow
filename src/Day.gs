@@ -261,7 +261,7 @@ function warmCaches_() {
   }
   // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
   WARMING_ = false;
-  [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
+  [['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
     if (new Date().getTime() - t0 > 45e3 || !seen('seen_' + w[0])) return;             // only pages opened lately, and only while there is time
     try { if (cacheGetBig_(apiCacheKey_(w[0], w[1]))) return; } catch (ek) { /* build it */ }   // still ready: leave it
     try { REQ_OWNER_ = true; apiWarm_(w[0], w[1]); } catch (e) { /* the next request builds it */ } finally { REQ_OWNER_ = false; }
@@ -486,6 +486,8 @@ function getHealth(key) {
   // tariff scan
   var ss = tariffScanState_(), sh = sheet_('TariffScan'), made = 0; if (sh.getLastRow() >= 2) made = Number(sh.getRange(2, 1, 1, 1).getValues()[0][0]) || 0;
   add('Tariff comparison', !!made && now - made < 4 * 3600e3 && !(ss && ss.state === 'error'), (made ? 'Result from ' + ago(made) : 'No result yet') + (ss && ss.state === 'running' ? ', a scan is running now' : ss && ss.state === 'error' ? '. Last scan failed: ' + String(ss.msg || '').slice(0, 100) : ''));
+  // 24 Dec 2026: the same figure on every screen (figuresAgree_, worked out with the daily figures)
+  try { var fg = dashHist_(now).figures; if (fg) add('Figures across screens', !fg.bad.length, fg.bad.length ? fg.bad.slice(0, 2).join('. ') + (fg.bad.length > 2 ? ' and ' + (fg.bad.length - 2) + ' more' : '') : 'The same on every screen, last ' + fg.n + ' days checked'); } catch (efg) { /* the rest still shows */ }
   // schedule
   var names = {}; ScriptApp.getProjectTriggers().forEach(function (tr) { names[tr.getHandlerFunction()] = 1; });
   var need = ['tick', 'closeDay', 'tariffPeriodic'], miss = need.filter(function (n) { return !names[n]; });

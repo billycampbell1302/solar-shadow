@@ -287,7 +287,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   const dash = run('getDashboard()');
   (function noDates(o, p) { if (o instanceof Date) assert.fail('Date object at ' + p); if (o && typeof o === 'object') Object.keys(o).forEach(k => noDates(o[k], p + '.' + k)); })(dash, 'dash');
   assert.strictEqual(dash.mode, 'READ-ONLY'); assert.ok(dash.live && dash.live.socPct === 62, 'live reading');
-  assert.strictEqual(dash.plan.length, 48, 'next 24 h of plan'); assert.strictEqual(dash.daily.length, 1); assert.strictEqual(dash.daily[0].status, 'ok');
+  assert.strictEqual(dash.plan.length, 48, 'next 24 h of plan'); assert.strictEqual(dash.daily, undefined, 'the scored rows stay on the server'); { const dy = run('dashHist_(new Date().getTime()).daily'); assert.strictEqual(dy.length, 1); assert.strictEqual(dy[0].status, 'ok'); }
   assert.ok(dash.quality && dash.quality.hedge === 1 && dash.quality.readEveryMin === 10, 'quality block');
   assert.ok(dash.rateNowP === 34.71 || dash.rateNowP === 9.4, 'live rate');
 
@@ -336,7 +336,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   repo['outbox/2026-11-01.json'] = JSON.stringify({ date: '2026-11-01', costP: 'x' }); repo['inbox/2026-11-01.json'] = JSON.stringify(inp);
   assert.strictEqual(run('pullPredbat()'), 'added 0', 'a malformed result is refused');
   const dash2 = run('getDashboard()');
-  assert.ok(dash2.daily.some(d => Math.abs(d.predbat_cost_p - sheets.Predbat.rows[1][1]) < 1e-9), 'dashboard carries the Predbat cost');
+  assert.ok(run('dashHist_(new Date().getTime()).daily').some(d => Math.abs(d.predbat_cost_p - sheets.Predbat.rows[1][1]) < 1e-9), 'dashboard carries the Predbat cost');
 
   // SOLCAST: fetch is capped and saved with its time; the scorecard uses only forecasts made before the time predicted
   assert.strictEqual(run('solcastFetch()'), 'Solcast not set up');
@@ -365,9 +365,9 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   assert.ok(histCalls <= 2, 'the automatic gap fill made at most one call a run so far: ' + histCalls); histCalls = 0; sleeps.length = 0;   // 17 Dec 2026: the daily job and spare half hour now fill gaps by themselves
   { const hs = run('solisHistoryLoad()'); assert.ok(/Fetched 5 days/.test(hs), hs); assert.strictEqual(histCalls, 5, 'at most 5 history calls per click'); assert.ok(sleeps.length === 4 && sleeps.every(m => m >= 2000), 'a 2 second pause between calls');
     const row = sheets.SolisHistory.rows[1]; assert.ok(row[3] > 10 && row[4] > 4 && row[4] < row[3], 'import and cheap-rate import read from the counters: ' + JSON.stringify(row));
-    const dd = run('getDashboard()'); assert.ok(dd.log.some(r => r.status === 'history' && r.actual_bill_p > 0 && r.cap_bill_p > 0), 'log carries history days with both bills '); 
+    const dd = run('getDashboard()'); assert.ok(dd.log.some(r => r.status === 'history' && r.actual_bill_p > 0), 'log carries history days with a bill'); 
     assert.ok(dd.log.some(r => r.date === '2026-11-23'), 'our own scored day is in the log too');
-    assert.ok(!dd.daily.some(r => r.status === 'history'), 'history days never enter the scored list');
+    assert.ok(!run('dashHist_(new Date().getTime()).daily').some(r => r.status === 'history'), 'history days never enter the scored list');
     // OCTOPUS METER DAYS: meter import and cheap part replace the inverter's for the log
     const od = run('octopusDaysLoad()'); assert.ok(/Added 1 day/.test(od), od);
     const orow = sheets.OctopusDays.rows[1]; assert.ok(Math.abs(orow[1] - 12) < 1e-9 && Math.abs(orow[2] - 2.5) < 1e-9, 'meter import 12 kWh, 10 cheap half-hours = 2.5: ' + JSON.stringify(orow));
@@ -1035,6 +1035,9 @@ if (process.env.PERF) (function () {
   assert.ok(r.usage.annualKwh > 4000 && r.usage.annualKwh < 4400, 'annual kWh: ' + r.usage.annualKwh);
   assert.strictEqual(r.current.code, 'G-1R-B-A'); assert.strictEqual(r.deals[0].code, 'G-1R-C-A', 'cheapest first');
   assert.ok(r.deals.find(x => x.code === 'G-1R-C-A').blocked, 'a restricted offer is marked'); assert.ok(r.deals.find(x => x.code === 'G-1R-A-A').diffP < 0, 'cheaper than the current deal');
+  { // two prices over the same dates: Direct Debit's (the lower) is used, whichever is listed last
+    [[7, 8], [8, 7]].forEach(o => assert.strictEqual(ctx.gasRateAt_([[0, 100, 5], [100, null, o[0]], [100, null, o[1]]], 200), 7)); assert.strictEqual(ctx.gasRateAt_([[0, null, 5], [100, null, 7]], 200), 7, 'the newest start still wins');
+    const R = (p, m) => ({ valid_from: 'a', valid_to: null, value_inc_vat: p, payment_method: m }); assert.strictEqual(ctx.ddRates_([R(9), R(8)]).map(x => x.value_inc_vat).join(), '8'); assert.strictEqual(ctx.ddRates_([R(9, 'DIRECT_DEBIT'), R(8.5, 'NON_DIRECT_DEBIT')]).map(x => x.value_inc_vat).join(), '9'); assert.strictEqual(ctx.ddRates_(null).length, 0); }
   const kwhRun = ctx.gasCompute_(daily, src, null, 'kwh', now); assert.strictEqual(kwhRun.usage.unit, 'kwh');
   console.log('ok  gas: ' + r.usage.perDay + ' kWh a day, about ' + r.usage.annualKwh + ' kWh a year, deals priced and ranked');
 })();
@@ -1510,6 +1513,15 @@ if (process.env.PERF) (function () {
           assert.strictEqual(cp.n, 5); assert.ok(Math.abs(cp.ch - 0.5) < 1e-9, 'charges every other night'); assert.ok(Math.abs(cp.k - 18) < 1e-9, 'usual night 18 kWh');
           assert.ok(Math.abs(cp.a2 - 3) < 1e-9, '02:00 tonight: half the usual 6 kW'); assert.ok(Math.abs(cp.b2 - 6) < 1e-9, 'plugged in: the full 6 kW'); assert.strictEqual(cp.d, 0, '08:00: no car');
           console.log('ok  planner knows the car: never sells into it, sells around it, learns the usual night');
+          { // 24 Dec 2026: the hour is looked up whole (01:30 used to read as "no car"), and nothing is expected outside the cheap rate
+            const hf = ms => (ms % 86400e3) / 3600e3, cheap = ms => hf(ms) >= 0.5 && hf(ms) < 5.5, R = [], b0 = Date.UTC(2026, 11, 1);
+            for (let d = 0; d < 10; d++) { const ds = new Date(b0 + d * DAY).toISOString().slice(0, 10); [3.4, 7.2, 7.2, 7.2, 7.2, 3.6, d === 4 ? 7 : 0].forEach((k, h) => R.push({ date: ds, hr: h, boostKwh: k, divertKwh: 0 })); }
+            const t0 = b0 + 10 * DAY, P = ctx.carPlanFrom_(R, { t: t0, plug: 'B1' }, t0, hf, null, cheap), at = h => P.at(t0 + h * 3600e3);
+            [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5].forEach(h => assert.ok(Math.abs(at(h) - 7.2) < 1e-6, 'the car at ' + h + ': ' + at(h)));
+            assert.strictEqual(at(0), 0, 'not before 00:30'); assert.ok(Math.abs(at(0.5) - 6.8) < 1e-6 && Math.abs(at(5) - 7.2) < 1e-6, 'the first and last hours fall in the cheap half'); [5.5, 6, 6.5, 12].forEach(h => assert.strictEqual(at(h), 0, 'one odd morning is not a habit'));
+            let kwh = 0; for (let i = 0; i < 48; i++) kwh += at(i / 2) * 0.5; assert.ok(Math.abs(kwh - 35.8) < 0.1, 'the whole night is counted once: ' + kwh);
+            const O = ctx.carPlanFrom_(R, { t: t0, plug: 'B1' }, t0, hf); assert.ok(Math.abs(O.at(t0 + 1.5 * 3600e3) - 7.2) < 1e-6, 'half hours work without the tariff too');
+            const live = ctx.carCheapFn_(), d1 = ctx.dayStartMs_('2026-12-20'); assert.deepStrictEqual([0, 0.5, 5, 5.5, 12].map(h => live(d1 + h * 3600e3)).join(), 'false,true,true,false,false'); }
           // the car's own battery sizes the night (Tessie): same hours, the amount it needs
           const nd = JSON.parse(run("JSON.stringify((function(){ var n=carNeedFrom_({t:" + now + ",soc:47,limit:60}, null, " + now + "); var c=carPlanFrom_(" + JSON.stringify(rows) + ", {t:" + now + ", plug:'B1'}, " + now + ", null, n); var full=carNeedFrom_({t:" + now + ",soc:80,limit:80}, {k:0.9}, " + now + "); var old=carNeedFrom_({t:" + (now - 13 * 3600e3) + ",soc:40,limit:80}, null, " + now + "); return {n:n, h1:c.at(" + (now + 5 * 3600e3) + "), h2:c.at(" + (now + 6 * 3600e3) + "), h3:c.at(" + (now + 7 * 3600e3) + "), b:c.basis, full:full.kwh, old:old}; })())"));
           assert.ok(Math.abs(nd.n.kwh - 10.4) < 1e-9, '13% at 0.8 kWh per 1% = 10.4 kWh');

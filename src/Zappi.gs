@@ -373,7 +373,20 @@ function carSpread_(kwh, prof) {
   return out;
 }
 
-function carPlanFrom_(rows, status, nowMs, hourOf, need) {
+/** For carPlanFrom_: is this half hour on the cheap rate? Remembered, as a replay asks thousands of times. */
+function carCheapFn_() {
+  var seen = {};
+  return function (ms) { var k = Math.floor(ms / 1800e3); if (seen[k] === undefined) { var d = new Date(k * 1800e3); seen[k] = importRate_(d) <= tariffAt_(localDate_(k * 1800e3)).night + 0.01; } return seen[k]; };
+}
+
+/**
+ * cheap(ms): is that half hour on the cheap rate (optional). 24 Dec 2026, found by comparing Helm with Predbat:
+ *  - The usual night is kept by the hour, but was looked up with half hours too (1.5), found nothing and read as "no car". So Helm saw the car stop every other half
+ *    hour and planned to sell in the gaps, into the car.
+ *  - One night still charging at 06:00 made the average say "a little at 06:00" every day, and Helm sold battery power to a car that wasn't there, at the day rate's
+ *    value. The car charges on the cheap rate, so nothing is expected outside it, and the first and last hours' charge falls in the cheap half.
+ */
+function carPlanFrom_(rows, status, nowMs, hourOf, need, cheap) {
   var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); };
   var days = {}, from = nowMs - 14 * 86400e3;
   rows.forEach(function (r) {
@@ -397,7 +410,13 @@ function carPlanFrom_(rows, status, nowMs, hourOf, need) {
   }
   return {
     chance: chance, nightKwh: night, nights: charged.length, basis: basis, needKwh: need ? need.kwh : null,
-    at: function (ms) { if (ms - nowMs > 24 * 3600e3) return 0; var h = hr(ms); return h < 7 ? chance * use[h] : 0; }   // kWh in that hour = average kW across it
+    at: function (ms) {   // average kW in that half hour
+      if (ms - nowMs > 24 * 3600e3) return 0; var h = Math.floor(hr(ms) + 1e-6); if (h >= 7) return 0;
+      if (typeof cheap !== 'function') return chance * use[h];   // kWh in that hour = average kW across it
+      var other = Math.floor(ms / 1800e3) % 2 ? ms - 1800e3 : ms + 1800e3;
+      if (!cheap(ms)) return 0;
+      return chance * (cheap(other) ? use[h] : Math.min(7.4, 2 * use[h]));
+    }
   };
 }
 
@@ -417,7 +436,7 @@ function carPlan_(nowMs) {
         need = carNeedFrom_(tess, per, nowMs);
       }
     } catch (et) { need = null; }
-    return carPlanFrom_(rows, parseJson_(P.getProperty('ZAPPI_STATUS'), null), nowMs, hf, need);
+    return carPlanFrom_(rows, parseJson_(P.getProperty('ZAPPI_STATUS'), null), nowMs, hf, need, carCheapFn_());
   } catch (e) { return null; }
 }
 

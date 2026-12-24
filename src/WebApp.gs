@@ -31,7 +31,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
-  var t = HtmlService.createTemplateFromFile(e && e.parameter && e.parameter.ui === 'classic' ? 'Index' : 'App');   // 11 Dec 2026: the new app; the old page at ?ui=classic
+  var t = HtmlService.createTemplateFromFile('App');   // the old page (Index.html, ?ui=classic) went on 24 Dec 2026
   t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
   // The two capable tags make "Add to Home Screen" open it full screen like an app (no browser bars). Apps Script allows only these meta tags.
   return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover').addMetaTag('apple-mobile-web-app-capable', 'yes').addMetaTag('mobile-web-app-capable', 'yes');
@@ -39,7 +39,8 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+// 24 Dec 2026: the calls only the classic page made are off this list, so nothing outside can ask for its figures
+var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -49,7 +50,7 @@ function ownerKeyOk_(key) {
 }
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
-var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getHelm: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
+var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSummerhouse: 150, getAppliances: 1500, getHelm: 300, getGasTariffs: 1500 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
 function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
@@ -236,10 +237,10 @@ function dashboardBuild_() {
   // finished days, the daily log and the rest that only change a few times a day: kept ready for 3 hours (11 Dec 2026, Billy: "everything takes a
   // very long time to load" - built fresh, these 15 or so sheet reads took most of a minute whenever the 7-minute copy had run out)
   var H = dashHist_(now);
-  ['daily', 'log', 'carOwner', 'setupDone', 'predbatEnabled', 'predbatDays', 'forecast', 'meter', 'tuning', 'solarBias', 'months'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  ['log', 'carOwner', 'forecast', 'meter', 'solarBias', 'months'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  try { out.trouble = troublesNow_(now); } catch (eT) { out.trouble = []; }
   out.tariffBrief = parseJson_(prop_('TARIFF_BRIEF', ''), null);
   out.payback = H.months ? payback_(H.months, prop_('SYSTEM_COST')) : null;   // worked out here, so a price typed into Settings shows straight away
-  out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
 
   // data quality and learning
   var cov = today && !today.error ? today.coverage : null, fcov = today && !today.error ? today.forecastCoverage : null;
@@ -296,45 +297,36 @@ function dashHistBuild_(now) {
   var octx = octopusExportDays_();
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
-  var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
+  var nights = {}, pics = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) pics[ds] = pk; if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
   // 23 Dec 2026: until the meter's day arrives, the inverter's import is brought down by how much it has read above the meter lately (meterScale_), as
   // today's already is. Tested on 16 days with only earlier days known: the bill was 16p out on average (always too high) and is now 7.5p, either way.
   var mk = 1; try { mk = (H.meter && H.meter.k) || meterScale_().k || 1; } catch (emk2) { mk = 1; }
-  function plusSt_(v, st) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? null : n + st; }
   var logRows = Object.keys(logDays).sort().map(function (k) {
-    var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
-    (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
+    var o = logDays[k], st = 0, t = tariffAt_(o.date);
     st = standingAt_(o.date);
     var om = oct[o.date], src = om ? 'meter' : 'inverter';
     var imp = om ? Number(om[1]) : round_(Number(o.import_kwh) * mk, 2), ch = om ? Number(om[2]) : round_(Number(o.import_cheap_kwh) * mk, 2), load = Number(o.load_kwh);
     var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
-    var ns = Number(o.nosolar_cost_p), fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
+    var ns = Number(o.nosolar_cost_p);
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
-      fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
-      ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
-      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)), exp_src: octx[o.date] ? 'meter' : 'inverter', inv_export_kwh: o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh),
+      notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
+      helm_save_p: helmSaveP_(o),   // Helm's other costs are not in this row: they are replay money, not bills, and must not be set against one (24 Dec 2026)
+      actual_bill_p: bill, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)),
       export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
   // Billy's car and Dad's share of each day, and why a dear day cost more (10 Dec 2026, Billy)
   try { var car0 = carByLocalDay_(now), hfrom = localDate_(now - 40 * 86400e3); logSplit_(logRows, car0, heaterByDay_(hfrom, localDate_(now)), tariffAt_); H.carOwner = car0 === null ? 'dad' : 'billy'; } catch (eLs) { log_('WARN', 'Results split: ' + String(eLs.message).slice(0, 120)); }
   try { H.months = moneyMonthsKeep_(logRows); } catch (emo) { H.months = null; log_('WARN', 'Month by month: ' + String(emo.message).slice(0, 120)); }   // 24 Dec 2026: Extras.gs
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
-  H.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
-  H.predbatEnabled = ghConfigured_();
-  H.predbatDays = Object.keys(pr).length;
   var cmp = lastRows_('ForecastCompare', COMPARE_HEAD.length, 0).slice(0, 14).map(function (r) {
     var o = {}; COMPARE_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); return o; }).reverse();
   H.forecast = { enabled: solcastConfigured_(), days: cmp };
   H.daily = daily;
   H.log = logRows;
+  try { H.figures = figuresAgree_(logRows, pics, H.months, localDate_(now - 15 * 86400e3)); } catch (eFg) { H.figures = null; }   // 24 Dec 2026: shown on the System page, and on Home if any differ
   var pc = lastRows_('PVCheck', 3, now - 7 * 86400e3), sf = 0, sa = 0;
   pc.forEach(function (r) { var f = Number(r[1]), a = Number(r[2]); if (f > 0.1 && !isNaN(a)) { sf += f; sa += a; } });
   H.solarBias = { sf: sf, sa: sa };
-  var tl = sheet_('Tuning'), tn = tl.getLastRow(), tuning = [];
-  if (tn > 1) tl.getRange(Math.max(2, tn - 4), 1, Math.min(5, tn - 1), 5).getValues().forEach(function (r) {
-    tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
-  });
-  H.tuning = tuning.reverse();
   return H;
 }
 

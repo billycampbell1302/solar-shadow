@@ -1305,6 +1305,30 @@ function helmRealRows_(rows, map) {
     return Object.assign({}, o, { ours_cost_p: r1(so + d('diff')), plain_cost_p: r1(so + d('plainDiff')), perfect_cost_p: r1(so + d('perfDiff')), fair: m ? m.method : 'wait' });
   });
 }
+/** Pure: what Helm would have saved that day (pence, + = cheaper than Solis AI) from a row helmRealRows_ has done. The one figure every screen shows: both costs come from the
+ *  same replay, so never take it from the bill (24 Dec 2026: Home said 16p and the Helm tab "same"). null when not scored, or not worked out yet. */
+function helmSaveP_(o) {
+  var s = o.solis_cost_p, h = o.ours_cost_p, no = function (v) { return v === '' || v === null || v === undefined || isNaN(Number(v)); };
+  return o.status !== 'ok' || o.fair === 'wait' || no(s) || no(h) ? null : Math.round((Number(s) - Number(h)) * 10) / 10;
+}
+/**
+ * Pure: do the figures that show on more than one screen agree? (24 Dec 2026, Billy: "we need to be checking for duplicate mismatch figures on everything we do")
+ * log: the dashboard's day rows (Home, Money and the Helm tab's table); pics: {date: day picture} (Energy and the Helm tab's day view); months: Money's months.
+ * from: the oldest day looked at. Returns { n: days compared, bad: ["Solar made on 2026-12-22: 4.5 and 4.2 kWh", ...] }.
+ */
+function figuresAgree_(log, pics, months, from) {
+  var bad = [], n = 0, isN = function (v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }, by = {};
+  var cmp = function (what, ds, a, b, tol, unit) { if (isN(a) && isN(b) && Math.abs(a - b) > tol) bad.push(what + ' on ' + ds + ': ' + Math.round(a * 10) / 10 + ' and ' + Math.round(b * 10) / 10 + unit); };
+  (log || []).forEach(function (r) {
+    if (isN(r.dad_p)) { var k = String(r.date).slice(0, 7), m = by[k] = by[k] || { d: 0, p: 0 }; m.d++; m.p += Number(r.dad_p); }
+    var P = pics && pics[r.date], T, C; if (!P || r.status !== 'ok' || r.date < from) return;
+    n++; P = helmRealPack_(P); T = P.totals || {}; C = P.costP;
+    cmp('Solar made', r.date, r.pv_kwh, T.pvKwh, 0.15, ' kWh'); cmp('House use', r.date, r.load_kwh, T.loadKwh, 0.15, ' kWh');
+    if (C && !P.helmWait) cmp('Helm\'s saving', r.date, r.helm_save_p, isN(C.solis) && isN(C.ours) ? C.solis - C.ours : null, 1, 'p');
+  });
+  (months || []).forEach(function (m) { var q = by[m.ym]; if (q && q.d === m.days) cmp('Dad\'s cost', m.ym, m.costP, q.p, 2, 'p'); });
+  return { n: n, bad: bad };
+}
 function helmRealApply_(rows) { try { return helmRealRows_(rows, helmRealMap_()); } catch (e) { log_('WARN', 'Helm\'s real cost: ' + String(e.message).slice(0, 120)); return rows; } }
 
 /** A day picture with its costs made realistic (a copy; the saved picture keeps the raw replay in costRawP). Today so far uses the half-hour allowances. */
@@ -1312,7 +1336,7 @@ function helmRealPack_(pack) {
   try {
     if (!pack || pack.error || !pack.costP || pack.costRawP) return pack;
     var C = pack.costP, r1 = function (v) { return Math.round(v * 10) / 10; }, D;
-    if (pack.fullDay) { var m = helmRealMap_()[pack.date]; D = m ? { ours: m.diff, plain: m.plainDiff, perfect: m.perfDiff } : { ours: 0, plain: 0, perfect: 0 }; }
+    if (pack.fullDay) { var m = helmRealMap_()[pack.date]; D = m ? { ours: m.diff, plain: m.plainDiff, perfect: m.perfDiff } : { ours: 0, plain: 0, perfect: 0 }; if (!m) pack = Object.assign({}, pack, { helmWait: true }); }
     else {
       var h = helmRealHalf_(pack, C); if (!h) return pack; var tl = function (v) { return helmRealTol_(v, HELMREAL_SAME_HALF_P) || 0; };
       D = { ours: tl(h.helm), plain: tl(h.plain) }; D.perfect = Math.min(0, D.ours, D.plain, h.perfect === null ? 0 : h.perfect);
@@ -1351,7 +1375,7 @@ function helmRealSave_(sh, map, ds, v, wear) {
   if (m && m.row) sh.getRange(m.row, 1, 1, row.length).setValues([row]); else { sh.appendRow(row); map[ds] = { row: sh.getLastRow(), method: v[0], made: 1 }; }
 }
 
-if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_, helmRealHalf_: helmRealHalf_, helmRealRows_: helmRealRows_, helmRealTol_: helmRealTol_ };
+if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_, helmRealHalf_: helmRealHalf_, helmRealRows_: helmRealRows_, helmRealTol_: helmRealTol_, helmSaveP_: helmSaveP_, figuresAgree_: figuresAgree_, helmRealPack_: helmRealPack_ };
 
 
 // ======== Battery2.gs ========
@@ -2962,11 +2986,11 @@ function scoreCtx_() {
 function carForecastFn_() {
   try {
     if (String(prop_('ZAPPI_SEEN', '')) === 'true' || !String(prop_('ZAPPI_KEY', '') || '').trim()) return null;
-    var rows = zappiRowsAll_(), hf = function (ms) { return hourOf_(new Date(ms)); }, cache = {}, none = { at: function () { return 0; } };
+    var rows = zappiRowsAll_(), hf = function (ms) { return hourOf_(new Date(ms)); }, cheap = carCheapFn_(), cache = {}, none = { at: function () { return 0; } };
     if (!rows.length) return null;
     return function (nowMs, chargingNow) {
       var key = Math.floor(nowMs / 1800e3) + (chargingNow ? 'c' : '');
-      if (!cache[key]) cache[key] = carPlanFrom_(rows, chargingNow ? { t: nowMs, plug: 'C2' } : null, nowMs, hf) || none;
+      if (!cache[key]) cache[key] = carPlanFrom_(rows, chargingNow ? { t: nowMs, plug: 'C2' } : null, nowMs, hf, null, cheap) || none;
       return cache[key];
     };
   } catch (e) { return null; }
@@ -3820,6 +3844,25 @@ function invFault_(status) {
   var hex = s.toString(16).toUpperCase(); return { code: hex, text: INV_FAULTS_[s] || 'Unknown fault' };
 }
 
+/**
+ * Pure: what is wrong right now at the house, for the line at the top of Home (24 Dec 2026, Billy). x: {fault: {code, text} or null, faultSeen (the notifier saw the same one
+ * on two checks, or doesn't run), panels (panelHealth_), gwAgeMin, loggerDownMin}. Returns [{k, t, d, go, bad}], worst first; empty when all is well.
+ */
+function troubles_(x) {
+  var out = [], quiet = x.gwAgeMin !== null && x.gwAgeMin !== undefined && x.gwAgeMin >= 15;
+  if (x.fault && x.faultSeen && !quiet) out.push({ k: 'fault', bad: true, t: 'Inverter fault: ' + x.fault.text, d: 'Code ' + x.fault.code + '. If it doesn\'t clear by itself, call the installer.', go: 'system' });
+  Object.keys((x.panels && x.panels.roofs) || {}).forEach(function (n) { var r = x.panels.roofs[n]; if (r && r.low) out.push({ k: 'roof-' + n, bad: !!r.stopped, t: r.stopped ? 'The ' + n + ' panels have almost stopped' : 'The ' + n + ' panels are making less than they should', d: 'About ' + Math.round(r.pct) + '% of what they usually make in the same sunshine.', go: 'energy' }); });
+  if (quiet) out.push({ k: 'gateway', bad: true, t: 'The gateway has gone quiet', d: 'No live readings for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or its power may be off.', go: 'system' });
+  else if (x.loggerDownMin !== null && x.loggerDownMin !== undefined && x.loggerDownMin >= 15) out.push({ k: 'logger', bad: true, t: 'The inverter\'s logger isn\'t answering', d: 'For ' + Math.round(x.loggerDownMin) + ' minutes now, so SolisCloud will be missing readings too.', go: 'system' });
+  return out;
+}
+function troublesNow_(now) {
+  var p = PropertiesService.getScriptProperties(), lr = parseJson_(p.getProperty('LOCAL_READING'), null), age = p.getProperty('GW_KEY_HASH') && lr && lr.time ? (now - msOf_(lr.time)) / 60e3 : null, st = parseJson_(p.getProperty('NOTIFY_STATE'), null), f = lr && lr.extra ? invFault_(lr.extra.status) : null, net = null, pn = null;
+  try { net = localNetSummary_(now); } catch (e) { net = null; }
+  try { pn = panelHealth_(now); } catch (e2) { pn = null; }
+  return troubles_({ fault: f, faultSeen: !st || !st.fault || (st.fault.told && f && st.fault.code === f.code), panels: pn, gwAgeMin: age, loggerDownMin: net ? net.loggerDownNowMin : null });
+}
+
 /** The engine's nightly roof check: { day, roofs: { east: { pct, low }, west: ... } }. null when not there or over 3 days old. Read at most every 6 hours. */
 function panelHealth_(nowMs) {
   var p = PropertiesService.getScriptProperties(), c = parseJson_(p.getProperty('PANEL_HEALTH'), null);
@@ -4483,9 +4526,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '587';
-var BUILD_ID = '9457035111';
-var BUILD_TIME = '2026-12-24 10:12 UTC';
+var BUILD_NO = '595';
+var BUILD_ID = 'fafa7b2c92';
+var BUILD_TIME = '2026-12-24 12:30 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5833,7 +5876,7 @@ function getHelm(key) {
   // so a day Helm would have run like Solis AI shows the same wear too; '–' on days without minute records.
   var wpk = 3; try { wpk = plannerParams_(plannerOverrides_()).wearPencePerKwh || 3; } catch (ewp) { wpk = 3; }
   var hrm = {}; try { hrm = helmRealMap_(); } catch (ehr) { hrm = {}; }
-  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), fair: r.fair || null, octP: bills[r.date] ? bills[r.date].octP : null, octEst: bills[r.date] ? bills[r.date].est : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
+  var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), saveP: helmSaveP_(r), fair: r.fair || null, octP: bills[r.date] ? bills[r.date].octP : null, octEst: bills[r.date] ? bills[r.date].est : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
     wearSaveP: hrm[r.date] && hrm[r.date].method === 'min' && hrm[r.date].wear !== null ? Math.round(-hrm[r.date].wear * wpk * 10) / 10 : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
   return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
@@ -7192,7 +7235,7 @@ function warmCaches_() {
   }
   // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
   WARMING_ = false;
-  [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
+  [['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
     if (new Date().getTime() - t0 > 45e3 || !seen('seen_' + w[0])) return;             // only pages opened lately, and only while there is time
     try { if (cacheGetBig_(apiCacheKey_(w[0], w[1]))) return; } catch (ek) { /* build it */ }   // still ready: leave it
     try { REQ_OWNER_ = true; apiWarm_(w[0], w[1]); } catch (e) { /* the next request builds it */ } finally { REQ_OWNER_ = false; }
@@ -7417,6 +7460,8 @@ function getHealth(key) {
   // tariff scan
   var ss = tariffScanState_(), sh = sheet_('TariffScan'), made = 0; if (sh.getLastRow() >= 2) made = Number(sh.getRange(2, 1, 1, 1).getValues()[0][0]) || 0;
   add('Tariff comparison', !!made && now - made < 4 * 3600e3 && !(ss && ss.state === 'error'), (made ? 'Result from ' + ago(made) : 'No result yet') + (ss && ss.state === 'running' ? ', a scan is running now' : ss && ss.state === 'error' ? '. Last scan failed: ' + String(ss.msg || '').slice(0, 100) : ''));
+  // 24 Dec 2026: the same figure on every screen (figuresAgree_, worked out with the daily figures)
+  try { var fg = dashHist_(now).figures; if (fg) add('Figures across screens', !fg.bad.length, fg.bad.length ? fg.bad.slice(0, 2).join('. ') + (fg.bad.length > 2 ? ' and ' + (fg.bad.length - 2) + ' more' : '') : 'The same on every screen, last ' + fg.n + ' days checked'); } catch (efg) { /* the rest still shows */ }
   // schedule
   var names = {}; ScriptApp.getProjectTriggers().forEach(function (tr) { names[tr.getHandlerFunction()] = 1; });
   var need = ['tick', 'closeDay', 'tariffPeriodic'], miss = need.filter(function (n) { return !names[n]; });
@@ -7740,7 +7785,7 @@ function tariffLiveRefresh_(now) {
   var rs = tariffFetchMany_([base, base + 'electricity-tariffs/' + tcode + '/standard-unit-rates/?page_size=1500&period_from=' + new Date(now - 2 * 86400e3).toISOString() + '&period_to=' + new Date(now + 150 * 86400e3).toISOString(), base + 'electricity-tariffs/' + tcode + '/standing-charges/?page_size=10']);
   var live = tariffLiveParse_(ag, rs[0], (rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], now, CONFIG.tz);
   if (live && live.variable !== undefined && !/agile|tracker/i.test(live.name || '')) tariffHistKeep_((rs[1] && rs[1].results) || [], (rs[2] && rs[2].results) || [], live, now);
-  if (live) { live.rates = ((rs[1] && rs[1].results) || []).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
+  if (live) { live.rates = ddRates_(rs[1] && rs[1].results).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).filter(function (r) { return r.to === null || r.to > now - 3 * 86400e3; }).slice(0, 200);
     var keep = {}; Object.keys(live).forEach(function (k) { if (k !== 'rates') keep[k] = live[k]; }); keep.at = now;   // the rate list is too big for a property
     PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE', JSON.stringify(keep)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
   return live;
@@ -7932,7 +7977,7 @@ function tariffRates_(src, cands, from, until, t0, now, diag) {
     idx.forEach(function (i, j) {
       var g = got[j]; if (g && g.next) { var pgs = 0; while (g.next && pgs++ < 8 && new Date().getTime() - t0 < TARIFF_BUDGET_MS) { var nx = tariffGet_(g.next); if (!nx) { g = null; break; } g = { results: g.results.concat(nx.results || []), next: nx.next }; } if (g && g.next) g = null; }   // long lists (half-hourly deals) come in pages: take them all, or none rather than a part
       res[i] = g;
-      if (g && g.results && g.results.length) tcPut_(keyOf(cands[i]), { from: from, until: until, rows: g.results.map(function (r) { return [new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)]; }) }, now);
+      if (g && g.results && g.results.length) tcPut_(keyOf(cands[i]), { from: from, until: until, rows: ddRates_(g.results).map(function (r) { return [new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)]; }) }, now);
     });
     tcSave_(now);
   }
@@ -7945,7 +7990,7 @@ function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
   var res = tariffRates_(src, cands, from, to, t0, now, null);
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length) return;
-    var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
+    var rates = ddRates_(rr.results).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
     var earn = 0, kwh = 0, lo = 1e9, hi = -1e9, ok = true;
     // peakP: price a battery sale would get. The history gives each half hour of the day an average price (so a lucky one-off spike on one day
     // does not count); the sale goes in that profile's six dearest half hours. slotP is that 48-slot profile.
@@ -7978,7 +8023,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
   var rows = [], kwhAll = 0; days.forEach(function (d) { d.slots.forEach(function (s) { kwhAll += s.kwh; }); });
   cands.forEach(function (c, i) {
     var rr = res[i]; if (!rr || !rr.results || !rr.results.length || isNaN(c.standing)) { diag.noRates++; return; }
-    var rates = rr.results.map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
+    var rates = ddRates_(rr.results).map(function (r) { return { f: new Date(r.valid_from).getTime(), to: r.valid_to ? new Date(r.valid_to).getTime() : null, v: Number(r.value_inc_vat) }; }).sort(function (a, b) { return a.f - b.f; });
     var cost = 0, ok = true, lo = 1e9, hi = -1e9;
     days.forEach(function (d) { d.slots.forEach(function (s) { var v = tariffRateAt_(rates, s.t); if (v === null || isNaN(v)) { ok = false; return; } cost += s.kwh * v; if (v < lo) lo = v; if (v > hi) hi = v; }); cost += c.standing; });
     if (!ok) { diag.noRates++; return; }
@@ -7999,6 +8044,12 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
  * Why a deal cannot be taken by this house, or '' if it can. Uses Octopus's own "restricted" flag, special-offer names and the
  * equipment in CONFIG.equipment (smart meter, electric car, heat pump, solar, battery).
  */
+/** Pure: the Direct Debit prices only. Many flat deals list a dearer price for other ways to pay over the same dates (24 Dec 2026); the lower one is Direct Debit. */
+function ddRates_(results) {
+  var by = {}, out = [];
+  (results || []).forEach(function (r) { if (r.payment_method === 'NON_DIRECT_DEBIT') return; var k = r.valid_from + '|' + (r.valid_to || ''); if (by[k] === undefined) { by[k] = out.length; out.push(r); } else if (Number(r.value_inc_vat) < Number(out[by[k]].value_inc_vat)) out[by[k]] = r; });
+  return out;
+}
 function tariffBlockedBy_(p, nm, avgP, isAgile) {   // the kit a deal needs, by name: tariffNeedsKit_
   var eq = CONFIG.equipment || {}, why = [];
   if (p.is_restricted) why.push('restricted offer (special customers only)');
@@ -8872,7 +8923,7 @@ function gasShareOfDay_(dateStr) {
 
 /** Pure: price at a moment from rate rows [[from, to|null, p]] (the last one that has started). */
 function gasRateAt_(rows, t) {
-  var v = null; (rows || []).forEach(function (r) { if (r[0] <= t && (r[1] === null || r[1] === undefined || t < r[1])) v = r[2]; });
+  var v = null, f = null; (rows || []).forEach(function (r) { if (r[0] <= t && (r[1] === null || r[1] === undefined || t < r[1]) && (f === null || r[0] > f || (r[0] === f && r[2] < v))) { v = r[2]; f = r[0]; } });   // two prices from the same day: the lower is Direct Debit
   if (v === null && rows && rows.length) v = rows[rows.length - 1][2];
   return v;
 }
@@ -8983,8 +9034,8 @@ function gasCompute_(daily, sources, cur, unit, now, temps, monthly) {
   var label = { octopus: 'Octopus', edf: 'EDF', eonnext: 'E.ON Next' }, deals = [], keep = {};
   Object.keys(sources || {}).forEach(function (sid) {
     (sources[sid] || []).forEach(function (g) {
-      keep[g.code] = g; var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false);
-      deals.push({ sid: sid, supplier: label[sid] || sid, name: sid === 'octopus' ? nm : label[sid] + ' ' + nm, code: g.code, product: g.product, variable: !!g.variable, tracker: !!g.tracker, term: g.term || 0, exitFeeP: g.exitP || 0,
+      keep[g.code] = g; var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false) || (/\b(drive|pumped|optimise|ev)\b/i.test(nm) ? 'only comes with an electricity deal for an electric car, heat pump or battery' : '');
+      deals.push({ sid: sid, supplier: label[sid] || sid, name: sid === 'octopus' ? nm : label[sid] + ' ' + nm, code: g.code, product: g.product, variable: !!g.variable || /\btrack/i.test(nm), tracker: !!g.tracker, term: g.term || 0, exitFeeP: g.exitP || 0,
         unitP: Math.round(avg * 100) / 100, standingP: Math.round(g.standing * 100) / 100, costP: Math.round(gasYearCost_(monthKwh, g.rows, g.standing, now)), blocked: blocked });
     });
   });
@@ -9027,7 +9078,7 @@ function getGasTariffs(key, force) {
         var pm = /^G-1R-(.+)-([A-P])$/.exec(m.code);
         if (pm) {
           var base = TARIFF_API + '/products/' + pm[1] + '/', rs = tariffFetchMany_([base, base + 'gas-tariffs/' + m.code + '/standard-unit-rates/?page_size=100', base + 'gas-tariffs/' + m.code + '/standing-charges/?page_size=5']);
-          var p0 = rs[0] || {}, rr = (rs[1] && rs[1].results) || [], st = (rs[2] && rs[2].results) || [];
+          var p0 = rs[0] || {}, rr = ddRates_(rs[1] && rs[1].results), st = (rs[2] && rs[2].results) || [];
           cur.name = p0.display_name || pm[1]; cur.standing = st.length ? Number(st[0].value_inc_vat) : 0;
           cur.variable = !!p0.is_variable; var ge = (p0.single_register_gas_tariffs || {})['_' + pm[2]], gp = ge && (ge.direct_debit_monthly || ge[Object.keys(ge)[0]]); cur.exitP = gp ? Number(gp.exit_fees_inc_vat) || 0 : 0;
           cur.rows = rr.map(function (x) { return [new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : null, Number(x.value_inc_vat)]; }).sort(function (a, b) { return a[0] - b[0]; });
@@ -10513,7 +10564,20 @@ function carSpread_(kwh, prof) {
   return out;
 }
 
-function carPlanFrom_(rows, status, nowMs, hourOf, need) {
+/** For carPlanFrom_: is this half hour on the cheap rate? Remembered, as a replay asks thousands of times. */
+function carCheapFn_() {
+  var seen = {};
+  return function (ms) { var k = Math.floor(ms / 1800e3); if (seen[k] === undefined) { var d = new Date(k * 1800e3); seen[k] = importRate_(d) <= tariffAt_(localDate_(k * 1800e3)).night + 0.01; } return seen[k]; };
+}
+
+/**
+ * cheap(ms): is that half hour on the cheap rate (optional). 24 Dec 2026, found by comparing Helm with Predbat:
+ *  - The usual night is kept by the hour, but was looked up with half hours too (1.5), found nothing and read as "no car". So Helm saw the car stop every other half
+ *    hour and planned to sell in the gaps, into the car.
+ *  - One night still charging at 06:00 made the average say "a little at 06:00" every day, and Helm sold battery power to a car that wasn't there, at the day rate's
+ *    value. The car charges on the cheap rate, so nothing is expected outside it, and the first and last hours' charge falls in the cheap half.
+ */
+function carPlanFrom_(rows, status, nowMs, hourOf, need, cheap) {
   var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); };
   var days = {}, from = nowMs - 14 * 86400e3;
   rows.forEach(function (r) {
@@ -10537,7 +10601,13 @@ function carPlanFrom_(rows, status, nowMs, hourOf, need) {
   }
   return {
     chance: chance, nightKwh: night, nights: charged.length, basis: basis, needKwh: need ? need.kwh : null,
-    at: function (ms) { if (ms - nowMs > 24 * 3600e3) return 0; var h = hr(ms); return h < 7 ? chance * use[h] : 0; }   // kWh in that hour = average kW across it
+    at: function (ms) {   // average kW in that half hour
+      if (ms - nowMs > 24 * 3600e3) return 0; var h = Math.floor(hr(ms) + 1e-6); if (h >= 7) return 0;
+      if (typeof cheap !== 'function') return chance * use[h];   // kWh in that hour = average kW across it
+      var other = Math.floor(ms / 1800e3) % 2 ? ms - 1800e3 : ms + 1800e3;
+      if (!cheap(ms)) return 0;
+      return chance * (cheap(other) ? use[h] : Math.min(7.4, 2 * use[h]));
+    }
   };
 }
 
@@ -10557,7 +10627,7 @@ function carPlan_(nowMs) {
         need = carNeedFrom_(tess, per, nowMs);
       }
     } catch (et) { need = null; }
-    return carPlanFrom_(rows, parseJson_(P.getProperty('ZAPPI_STATUS'), null), nowMs, hf, need);
+    return carPlanFrom_(rows, parseJson_(P.getProperty('ZAPPI_STATUS'), null), nowMs, hf, need, carCheapFn_());
   } catch (e) { return null; }
 }
 
@@ -12495,7 +12565,7 @@ function askSnapshot_(nowMs, key) {
   safe('live_now', function () { return getLive(key); });
   safe('money_and_days', function () { var d = getDashboard(key, true);
     return { tariff: d.tariff, rateNowP: d.rateNowP, expNowP: d.expNowP, today: d.today, planNow: d.planNow, sell: d.sell, carToday: d.carToday, quality: d.quality,
-      forecast: d.forecast, results_day_by_day: (d.log || []).slice(-21), scored_days: (d.daily || []).slice(-14) }; });
+      forecast: d.forecast, results_day_by_day: (d.log || []).slice(-21), scored_days_grid_money_only: (dashHist_(nowMs).daily || []).slice(-14) }; });
   safe('helm_page', function () { return askDrop_(getHelm(key), ['askReady']); });
   safe('inverter_against_helm_today', function () { return askDrop_(getInverterDay(key, today), ['cells']); });
   safe('inverter_against_helm_yesterday', function () { return askDrop_(getInverterDay(key, yday), ['cells']); });
@@ -13033,7 +13103,7 @@ function getInverterDay(key, dateStr) {
     var sh = sheet_('Daily'), last = sh.getLastRow();
     if (last > 1) sh.getRange(Math.max(2, last - 10), 1, Math.min(11, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) {
       var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
-      if (d === ds && r[1] === 'ok') { var mr = helmRealApply_([{ date: ds, solis_cost_p: r[DAILY_HEAD.indexOf('solis_cost_p')], ours_cost_p: r[DAILY_HEAD.indexOf('ours_cost_p')] }])[0]; out.money = { solisP: Number(mr.solis_cost_p), helmP: Number(mr.ours_cost_p) }; }
+      if (d === ds && r[1] === 'ok') { var mr = helmRealApply_([{ date: ds, solis_cost_p: r[DAILY_HEAD.indexOf('solis_cost_p')], ours_cost_p: r[DAILY_HEAD.indexOf('ours_cost_p')] }])[0]; out.money = { solisP: Number(mr.solis_cost_p), helmP: mr.fair === 'wait' ? null : Number(mr.ours_cost_p) }; }
     });
   } catch (em) { /* money is extra */ }
   return out;
@@ -13518,7 +13588,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.api) return e.parameter.fn ? apiJsonp_(e.parameter) : apiJson_({ ok: true, ping: true });
   var key = e && e.parameter && e.parameter.k ? String(e.parameter.k) : '', owner = isOwner_();
   if (!owner && !keyOk_(key)) return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">This page is not available.</p>').setTitle('Not available');
-  var t = HtmlService.createTemplateFromFile(e && e.parameter && e.parameter.ui === 'classic' ? 'Index' : 'App');   // 11 Dec 2026: the new app; the old page at ?ui=classic
+  var t = HtmlService.createTemplateFromFile('App');   // the old page (Index.html, ?ui=classic) went on 24 Dec 2026
   t.access = JSON.stringify({ owner: owner, key: owner ? '' : key }).replace(/</g, '\\u003c');
   // The two capable tags make "Add to Home Screen" open it full screen like an app (no browser bars). Apps Script allows only these meta tags.
   return t.evaluate().setTitle('Solar shadow run').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover').addMetaTag('apple-mobile-web-app-capable', 'yes').addMetaTag('mobile-web-app-capable', 'yes');
@@ -13526,7 +13596,8 @@ function doGet(e) {
 
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
-var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'tapoFresh', 'plugSwitch', 'plugSwitchAll', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'recheckDay', 'getDashboard', 'getActivity', 'getBrain', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getDays', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getSolarAccuracy', 'getBaseLoad', 'getPreSolarBase', 'getGasTariffs', 'getSolarModel', 'getNotes', 'noteAdd', 'getSystemLosses', 'getAuditChecks', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getBigLoads', 'getTariffs', 'tariffScanStart', 'tariffScanPoll', 'carLogAdd', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting', 'tariffScan'];
+// 24 Dec 2026: the calls only the classic page made are off this list, so nothing outside can ask for its figures
+var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -13536,7 +13607,7 @@ function ownerKeyOk_(key) {
 }
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
-var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSolarModel: 1500, getSummerhouse: 150, getAppliances: 1500, getBrain: 300, getHelm: 300, getSolarAccuracy: 900, getBaseLoad: 1800, getSystemLosses: 1800, getPreSolarBase: 3600, getBigLoads: 900, getActivity: 60, getNotes: 300 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
+var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSummerhouse: 150, getAppliances: 1500, getHelm: 300, getGasTariffs: 1500 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
 function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
 function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
@@ -13723,10 +13794,10 @@ function dashboardBuild_() {
   // finished days, the daily log and the rest that only change a few times a day: kept ready for 3 hours (11 Dec 2026, Billy: "everything takes a
   // very long time to load" - built fresh, these 15 or so sheet reads took most of a minute whenever the 7-minute copy had run out)
   var H = dashHist_(now);
-  ['daily', 'log', 'carOwner', 'setupDone', 'predbatEnabled', 'predbatDays', 'forecast', 'meter', 'tuning', 'solarBias', 'months'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  ['log', 'carOwner', 'forecast', 'meter', 'solarBias', 'months'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  try { out.trouble = troublesNow_(now); } catch (eT) { out.trouble = []; }
   out.tariffBrief = parseJson_(prop_('TARIFF_BRIEF', ''), null);
   out.payback = H.months ? payback_(H.months, prop_('SYSTEM_COST')) : null;   // worked out here, so a price typed into Settings shows straight away
-  out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
 
   // data quality and learning
   var cov = today && !today.error ? today.coverage : null, fcov = today && !today.error ? today.forecastCoverage : null;
@@ -13783,45 +13854,36 @@ function dashHistBuild_(now) {
   var octx = octopusExportDays_();
   var pr = {};
   lastRows_('Predbat', PREDBAT_HEAD.length, 0).forEach(function (r) { pr[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = r; });
-  var nights = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
+  var nights = {}, pics = {}; try { var dps = sheet_('DayPacks'), dpl = dps.getLastRow(); if (dpl >= 2) dps.getRange(Math.max(2, dpl - 60), 1, Math.min(61, dpl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), pk = parseJson_(r[2], null); if (pk && pk.fullDay) pics[ds] = pk; if (pk && pk.fullDay) nights[ds] = nightTrade_(pk, 0.9, Math.round((CONFIG.planner.reserveFrac || 0.11) * 100)); }); } catch (eN) { nights = {}; }
   // 23 Dec 2026: until the meter's day arrives, the inverter's import is brought down by how much it has read above the meter lately (meterScale_), as
   // today's already is. Tested on 16 days with only earlier days known: the bill was 16p out on average (always too high) and is now 7.5p, either way.
   var mk = 1; try { mk = (H.meter && H.meter.k) || meterScale_().k || 1; } catch (emk2) { mk = 1; }
-  function plusSt_(v, st) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? null : n + st; }
   var logRows = Object.keys(logDays).sort().map(function (k) {
-    var o = logDays[k], cap = null, st = 0, t = tariffAt_(o.date);
-    (CONFIG.priceCap || []).forEach(function (x) { if (x.from <= o.date) cap = x; });
+    var o = logDays[k], st = 0, t = tariffAt_(o.date);
     st = standingAt_(o.date);
     var om = oct[o.date], src = om ? 'meter' : 'inverter';
     var imp = om ? Number(om[1]) : round_(Number(o.import_kwh) * mk, 2), ch = om ? Number(om[2]) : round_(Number(o.import_cheap_kwh) * mk, 2), load = Number(o.load_kwh);
     var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
-    var ns = Number(o.nosolar_cost_p), fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
+    var ns = Number(o.nosolar_cost_p);
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,
-      fixed_bill_p: prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') && !isNaN(fx) && !isNaN(fs) && !isNaN(load) ? load * fx + fs : null, notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
-      ours_bill_p: plusSt_(o.ours_cost_p, st), perfect_bill_p: plusSt_(o.perfect_cost_p, st), plain_bill_p: plusSt_(o.plain_cost_p, st), predbat_bill_p: pr[o.date] ? plusSt_(pr[o.date][1], st) : null,
-      actual_bill_p: bill, cap_bill_p: cap && !isNaN(load) ? load * cap.unitP + cap.standingP : null, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)), exp_src: octx[o.date] ? 'meter' : 'inverter', inv_export_kwh: o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh),
+      notes: o.notes, pv_kwh: o.pv_kwh, load_kwh: o.load_kwh, import_kwh: isNaN(imp) ? o.import_kwh : imp, import_cheap_kwh: isNaN(ch) ? null : ch, src: src,
+      helm_save_p: helmSaveP_(o),   // Helm's other costs are not in this row: they are replay money, not bills, and must not be set against one (24 Dec 2026)
+      actual_bill_p: bill, night: nights[o.date] || null, export_kwh: octx[o.date] ? octx[o.date].kwh : (o.export_kwh === '' || o.export_kwh === undefined ? null : Number(o.export_kwh)),
       export_p: octx[o.date] && octx[o.date].p !== null ? Math.round(octx[o.date].p * 10) / 10 : o.export_income_p === '' || o.export_income_p === undefined || o.export_income_p === null || isNaN(Number(o.export_income_p)) ? null : Math.round(Number(o.export_income_p) * 10) / 10 };
   });
   // Billy's car and Dad's share of each day, and why a dear day cost more (10 Dec 2026, Billy)
   try { var car0 = carByLocalDay_(now), hfrom = localDate_(now - 40 * 86400e3); logSplit_(logRows, car0, heaterByDay_(hfrom, localDate_(now)), tariffAt_); H.carOwner = car0 === null ? 'dad' : 'billy'; } catch (eLs) { log_('WARN', 'Results split: ' + String(eLs.message).slice(0, 120)); }
   try { H.months = moneyMonthsKeep_(logRows); } catch (emo) { H.months = null; log_('WARN', 'Month by month: ' + String(emo.message).slice(0, 120)); }   // 24 Dec 2026: Extras.gs
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
-  H.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
-  H.predbatEnabled = ghConfigured_();
-  H.predbatDays = Object.keys(pr).length;
   var cmp = lastRows_('ForecastCompare', COMPARE_HEAD.length, 0).slice(0, 14).map(function (r) {
     var o = {}; COMPARE_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); return o; }).reverse();
   H.forecast = { enabled: solcastConfigured_(), days: cmp };
   H.daily = daily;
   H.log = logRows;
+  try { H.figures = figuresAgree_(logRows, pics, H.months, localDate_(now - 15 * 86400e3)); } catch (eFg) { H.figures = null; }   // 24 Dec 2026: shown on the System page, and on Home if any differ
   var pc = lastRows_('PVCheck', 3, now - 7 * 86400e3), sf = 0, sa = 0;
   pc.forEach(function (r) { var f = Number(r[1]), a = Number(r[2]); if (f > 0.1 && !isNaN(a)) { sf += f; sa += a; } });
   H.solarBias = { sf: sf, sa: sa };
-  var tl = sheet_('Tuning'), tn = tl.getLastRow(), tuning = [];
-  if (tn > 1) tl.getRange(Math.max(2, tn - 4), 1, Math.min(5, tn - 1), 5).getValues().forEach(function (r) {
-    tuning.push({ time: msOf_(r[0]), what: r[1], old: r[2], next: r[3], basis: r[4] });
-  });
-  H.tuning = tuning.reverse();
   return H;
 }
 

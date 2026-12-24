@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const root = path.join(__dirname, '..');
-const pages = ['App.html', 'Index.html', 'web/index.html', 'web/classic/index.html', 'web/next/index.html'].map(p => path.join(root, p)).filter(p => fs.existsSync(p));
+const pages = ['App.html', 'web/index.html', 'web/classic/index.html', 'web/next/index.html'].map(p => path.join(root, p)).filter(p => fs.existsSync(p));
 let n = 0;
 for (const p of pages) {
   const html = fs.readFileSync(p, 'utf8').replace(/<\?!?=?[\s\S]*?\?>/g, '0');   // Apps Script template tags stand in as a value
@@ -11,6 +11,13 @@ for (const p of pages) {
   let m, i = 0;
   while ((m = re.exec(html))) { i++; try { new vm.Script(m[1], { filename: path.relative(root, p) + ' script ' + i }); n++; } catch (e) { assert.fail(path.relative(root, p) + ' script ' + i + ' does not parse: ' + e.message); } }
   assert.ok(i > 0, path.relative(root, p) + ' has no scripts');
+}
+{ // 24 Dec 2026: the classic page is gone. Its old address opens the app with the key kept, and every call the app makes is one the server answers
+  assert.ok(!fs.existsSync(path.join(root, 'Index.html')), 'no classic page'); const app = fs.readFileSync(path.join(root, 'App.html'), 'utf8'), wa = fs.readFileSync(path.join(root, 'WebApp.gs'), 'utf8');
+  assert.ok(!/ui=classic|classic\//.test(app), 'nothing links to it'); const api = [...wa.match(/var API_FUNCS_ = \[(.*?)\];/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
+  const asked = [...new Set([...app.matchAll(/\bgs\('(\w+)'/g)].map(m => m[1]))]; assert.ok(asked.length > 15); assert.deepStrictEqual(asked.filter(f => !api.includes(f)), [], 'the app asks for a call the server refuses');
+  assert.deepStrictEqual(api.filter(f => !new RegExp('\\b' + f + '\\b').test(app)), [], 'a call is open that no page makes');
+  const cl = path.join(root, 'web/classic/index.html'); if (fs.existsSync(cl)) assert.ok(/location\.replace\("\.\.\/" \+ location\.search \+ location\.hash\)/.test(fs.readFileSync(cl, 'utf8')) && fs.statSync(cl).size < 1000);
 }
 console.log('page scripts parse: ' + n + ' scripts in ' + pages.length + ' pages');
 

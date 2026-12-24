@@ -23,7 +23,8 @@ if [ -n "$TOKEN" ] && [ -n "$REPO" ]; then
   else git -C "$ROOT/repo" -c http.extraHeader="$AUTH" fetch -q --depth 1 origin main && git -C "$ROOT/repo" reset -q --hard origin/main || exit 1; fi
   install_rt "$ROOT/repo/src/server"
   appchg=0
-  for f in Code.gs App.html Index.html; do
+  rm -f "$ROOT/app/Index.html"   # the classic page went on 24 Dec 2026
+  for f in Code.gs App.html; do
     cmp -s "$ROOT/repo/apps-script/$f" "$ROOT/app/$f" || { cp "$ROOT/repo/apps-script/$f" "$ROOT/app/$f.new" && mv "$ROOT/app/$f.new" "$ROOT/app/$f" && appchg=1; }
   done
   chown -R campbell:campbell "$ROOT/app"
