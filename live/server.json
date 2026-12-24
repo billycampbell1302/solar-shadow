@@ -1,67 +1,53 @@
 {
- "at": "2026-12-24T08:50:43.368Z",
+ "at": "2026-12-24T09:50:47.277Z",
  "mode": "live",
- "build": "6ea3b9f ",
+ "build": "79174b4 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 0,
+ "uptimeMin": 60,
  "load": [
-  0.14,
-  0.18,
-  0.12
+  0.09,
+  0.17,
+  0.34
  ],
- "memFreeMb": 11096,
- "disk": "/dev/sda1        45G  5.8G   39G  14% /",
+ "memFreeMb": 10879,
+ "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 33,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-24T08:50:42.103Z",
-   "last": "2026-12-24T08:45:42.103Z",
-   "ms": 16,
+   "next": "2026-12-24T09:51:15.642Z",
+   "last": "2026-12-24T09:46:15.642Z",
+   "ms": 807,
    "err": null
   },
   {
    "fn": "tariffPeriodic",
-   "next": "2026-12-24T08:52:39.214Z",
-   "last": "2026-12-24T07:52:39.214Z",
-   "ms": 555,
+   "next": "2026-12-24T09:52:40.044Z",
+   "last": "2026-12-24T08:52:40.044Z",
+   "ms": 578,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-24T08:53:09.447Z",
-   "last": "2026-12-24T08:48:09.447Z",
-   "ms": 1117,
+   "next": "2026-12-24T09:53:50.468Z",
+   "last": "2026-12-24T09:48:50.468Z",
+   "ms": 1151,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-24T08:57:14.666Z",
-   "last": "2026-12-24T08:47:14.666Z",
-   "ms": 24749,
+   "next": "2026-12-24T09:57:26.725Z",
+   "last": "2026-12-24T09:47:26.725Z",
+   "ms": 8681,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-24T08:57:33.865Z",
-   "last": "2026-12-24T08:42:33.865Z",
-   "ms": 11,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-24T09:07:19.587Z",
-   "last": "2026-12-24T08:37:19.587Z",
-   "ms": 651,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-24T09:42:44.071Z",
-   "last": "2026-12-24T08:42:44.071Z",
-   "ms": 4,
+   "next": "2026-12-24T09:57:43.288Z",
+   "last": "2026-12-24T09:42:43.288Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -69,6 +55,20 @@
    "next": "2026-12-24T10:05:00.000Z",
    "last": null,
    "ms": null,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-24T10:08:17.010Z",
+   "last": "2026-12-24T09:38:17.010Z",
+   "ms": 2937,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-24T10:42:48.304Z",
+   "last": "2026-12-24T09:42:48.304Z",
+   "ms": 5,
    "err": null
   },
   {
@@ -118,57 +118,57 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11467,
+   "n": 11491,
    "bad": 0,
-   "avgMs": 74,
+   "avgMs": 60,
    "maxMs": 72815
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 872,
+   "n": 884,
    "bad": 0,
    "avgMs": 6,
-   "maxMs": 35
+   "maxMs": 78
   },
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 285,
+   "n": 286,
    "bad": 0,
-   "avgMs": 1212,
+   "avgMs": 1216,
    "maxMs": 5014
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 285,
+   "n": 284,
    "bad": 0,
-   "avgMs": 34,
+   "avgMs": 39,
    "maxMs": 822
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10972,
+   "avgMs": 10977,
    "maxMs": 82727
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 92,
+   "n": 96,
    "bad": 0,
-   "avgMs": 13310,
+   "avgMs": 12756,
    "maxMs": 79360
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6510,
+   "avgMs": 6440,
    "maxMs": 57245
   },
   {
@@ -176,13 +176,13 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1095,
+   "avgMs": 1017,
    "maxMs": 2530
   },
   {
    "kind": "trigger",
    "fn": "brightTick",
-   "n": 17,
+   "n": 18,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 30
@@ -190,9 +190,9 @@
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 14,
    "bad": 0,
-   "avgMs": 15442,
+   "avgMs": 17330,
    "maxMs": 42176
   },
   {
@@ -212,20 +212,20 @@
    "maxMs": 2173
   },
   {
-   "kind": "command",
-   "fn": "installTriggers",
-   "n": 2,
-   "bad": 0,
-   "avgMs": 8,
-   "maxMs": 8
-  },
-  {
    "kind": "call",
    "fn": "battery2Year_",
    "n": 1,
    "bad": 0,
    "avgMs": 73449,
    "maxMs": 73449
+  },
+  {
+   "kind": "command",
+   "fn": "installTriggers",
+   "n": 1,
+   "bad": 0,
+   "avgMs": 8,
+   "maxMs": 8
   },
   {
    "kind": "trigger",
@@ -247,45 +247,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-24T08:47:14.933Z",
-  70,
-  0.239,
-  0.239,
-  4.88,
+  "2026-12-24T09:47:27.046Z",
+  61,
+  0.43,
+  0.429,
+  0.77,
   0,
-  -4.963,
-  0,
+  -0.448,
+  0.4,
   14.5,
   0,
-  5.5,
+  7.2,
   11.2,
-  3
+  4.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-24T08:47:14.933Z",
-  "soc": 70
+  "time": "2026-12-24T09:47:27.046Z",
+  "soc": 61
  },
  "appLog": [
-  [
-   "2026-12-23T11:14:22.987Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-23T11:14:23.429Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-23T11:31:56.122Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-03."
-  ],
-  [
-   "2026-12-23T12:14:42.627Z",
-   "WARN",
-   "Engine check: 3 engine runs failed in the last 6 hours."
-  ],
   [
    "2026-12-23T13:14:51.826Z",
    "INFO",
@@ -390,6 +370,26 @@
    "2026-12-24T08:37:10.801Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-24T09:08:03.657Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-24T09:08:04.119Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-24T09:14:03.596Z",
+   "INFO",
+   "Setting saved: RUNNER_CODE (secret, not shown)"
+  ],
+  [
+   "2026-12-24T09:38:19.946Z",
+   "INFO",
+   "Predbat: sent 1"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -400,5 +400,5 @@
  },
  "backupError": null,
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
- "githubJobs": null
+ "githubJobs": "2026-12-24T09:22Z solar-model: connected and running"
 }
