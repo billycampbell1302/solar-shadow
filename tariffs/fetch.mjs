@@ -2,6 +2,13 @@
 // Reads live/tariff-request.json = { asked, region:'_C', from:ms, until:ms }; writes live/tariffs.json = { made, region, from, until, sources:{ id:{ plist, cand:{code:entry}, rates:{tariffCode:{from,until,rows}} } } }.
 // The shapes match the app's own saved-price cache, so the app can drop them straight in. Keeps the old file if nothing could be fetched.
 import fs from 'node:fs';
+// 24 Dec 2026: many flat deals list two prices for the same dates, one for Direct Debit and a dearer one for other ways to pay. Dad pays by Direct Debit, so only that one
+// is kept. Where the feed doesn't say which is which, the lower of the two is the Direct Debit one.
+export function directDebit(results) {
+  const by = new Map();
+  (results || []).filter(r => r.payment_method !== 'NON_DIRECT_DEBIT').forEach(r => { const k = r.valid_from + '|' + (r.valid_to || ''), o = by.get(k); if (!o || Number(r.value_inc_vat) < Number(o.value_inc_vat)) by.set(k, r); });
+  return [...by.values()];
+}
 const req = JSON.parse(fs.readFileSync('live/tariff-request.json', 'utf8'));
 const region = req.region || '_A', from = Number(req.from), until = Number(req.until), now = Date.now();
 if (!from || !until) { console.error('Request has no dates'); process.exit(1); }
@@ -55,7 +62,7 @@ for (const src of SOURCES) {
   });
   await pool(cands.filter(c => c.four), 4, async c => {
     const base = `${src.base}/products/${c.p.code}/electricity-tariffs/${c.code}`;
-    const grab = async kind => { let u = `${base}/${kind}-unit-rates/?page_size=1500&period_from=${iso(from)}&period_to=${iso(until)}`, pg = 0, r = []; while (u && pg++ < 20) { const j = await get(u); if (!j) return null; (j.results || []).forEach(x => r.push([new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : Infinity, Number(x.value_inc_vat)])); u = j.next; } return r; };
+    const grab = async kind => { let u = `${base}/${kind}-unit-rates/?page_size=1500&period_from=${iso(from)}&period_to=${iso(until)}`, pg = 0, r = []; while (u && pg++ < 20) { const j = await get(u); if (!j) return null; directDebit(j.results).forEach(x => r.push([new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : Infinity, Number(x.value_inc_vat)])); u = j.next; } return r; };
     const day = await grab('day'), night = await grab('night'); if (!day || !night || !day.length || !night.length) return;
     const at = (list, t) => { const h = list.filter(r => r[0] <= t && t < r[1]); return h.length ? h[h.length - 1][2] : null; };
     // the cheap window is 23:30 to 05:30 on the clock in Britain, so build each day's three pieces from the clock, not from UTC
@@ -73,7 +80,7 @@ for (const src of SOURCES) {
   });
   await pool(cands.filter(c => !c.four), 8, async c => {
     let u = `${src.base}/products/${c.p.code}/electricity-tariffs/${c.code}/standard-unit-rates/?page_size=1500&period_from=${iso(from)}&period_to=${iso(until)}`, pg = 0, rows = [];
-    while (u && pg++ < 20) { const j = await get(u); if (!j) { rows = null; break; } (j.results || []).forEach(r => rows.push([new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)])); u = j.next; }
+    while (u && pg++ < 20) { const j = await get(u); if (!j) { rows = null; break; } directDebit(j.results).forEach(r => rows.push([new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)])); u = j.next; }
     if (!rows || !rows.length) return;
     rows.sort((a, b) => a[0] - b[0]);
     const m = [];   // join neighbouring pieces that carry the same price, to keep the file small
@@ -85,7 +92,7 @@ for (const src of SOURCES) {
   prods.forEach((p, i) => { const d = details[i]; if (!d) return; const g = d.single_register_gas_tariffs && d.single_register_gas_tariffs[region], pay = g && (g.direct_debit_monthly || g[Object.keys(g)[0]]); if (pay && pay.code) gasList.push({ p, d, pay }); });
   GAS.sources[src.id] = await pool(gasList, 6, async x => {
     let u = `${src.base}/products/${x.p.code}/gas-tariffs/${x.pay.code}/standard-unit-rates/?page_size=200&period_from=${iso(now - 86400e3)}&period_to=${iso(now + 400 * 86400e3)}`, rows = [], pg = 0;
-    while (u && pg++ < 5) { const j = await get(u); if (!j) { rows = null; break; } (j.results || []).forEach(r => rows.push([new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)])); u = j.next; }
+    while (u && pg++ < 5) { const j = await get(u); if (!j) { rows = null; break; } directDebit(j.results).forEach(r => rows.push([new Date(r.valid_from).getTime(), r.valid_to ? new Date(r.valid_to).getTime() : null, Number(r.value_inc_vat)])); u = j.next; }
     if (!rows || !rows.length) return null;
     rows.sort((a, b) => a[0] - b[0]);
     return { code: x.pay.code, product: x.p.code, name: x.p.display_name || x.p.full_name, full: x.p.full_name, desc: x.p.description || '', variable: !!x.p.is_variable, tracker: !!x.p.is_tracker, restricted: !!x.p.is_restricted, term: x.p.term || 0, exitP: Number(x.pay.exit_fees_inc_vat) || 0, standing: Number(x.pay.standing_charge_inc_vat), from: x.p.available_from || null, rows };

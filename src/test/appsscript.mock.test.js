@@ -1035,6 +1035,9 @@ if (process.env.PERF) (function () {
   assert.ok(r.usage.annualKwh > 4000 && r.usage.annualKwh < 4400, 'annual kWh: ' + r.usage.annualKwh);
   assert.strictEqual(r.current.code, 'G-1R-B-A'); assert.strictEqual(r.deals[0].code, 'G-1R-C-A', 'cheapest first');
   assert.ok(r.deals.find(x => x.code === 'G-1R-C-A').blocked, 'a restricted offer is marked'); assert.ok(r.deals.find(x => x.code === 'G-1R-A-A').diffP < 0, 'cheaper than the current deal');
+  { // two prices over the same dates: Direct Debit's (the lower) is used, whichever is listed last
+    [[7, 8], [8, 7]].forEach(o => assert.strictEqual(ctx.gasRateAt_([[0, 100, 5], [100, null, o[0]], [100, null, o[1]]], 200), 7)); assert.strictEqual(ctx.gasRateAt_([[0, null, 5], [100, null, 7]], 200), 7, 'the newest start still wins');
+    const R = (p, m) => ({ valid_from: 'a', valid_to: null, value_inc_vat: p, payment_method: m }); assert.strictEqual(ctx.ddRates_([R(9), R(8)]).map(x => x.value_inc_vat).join(), '8'); assert.strictEqual(ctx.ddRates_([R(9, 'DIRECT_DEBIT'), R(8.5, 'NON_DIRECT_DEBIT')]).map(x => x.value_inc_vat).join(), '9'); assert.strictEqual(ctx.ddRates_(null).length, 0); }
   const kwhRun = ctx.gasCompute_(daily, src, null, 'kwh', now); assert.strictEqual(kwhRun.usage.unit, 'kwh');
   console.log('ok  gas: ' + r.usage.perDay + ' kWh a day, about ' + r.usage.annualKwh + ' kWh a year, deals priced and ranked');
 })();

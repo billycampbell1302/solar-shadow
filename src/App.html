@@ -463,7 +463,7 @@
     $('stampDot').className = 'dot' + (age > 40 ? ' bad' : age > 20 ? ' old' : '');
   }
   setInterval(stamp, 30000);
-  $('refresh').addEventListener('click', function () { if (screen === 'helm') S.helm = null; S.dayCache = {}; S.batt2 = null; S.ver = null; S.acts = null; S.health = null; S.hlAsk = 0; S.tariffs = null; boot(true);   /* 17 Dec 2026: every loaded day is fetched again (the Energy screen kept a half-filled yesterday) */ if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
+  $('refresh').addEventListener('click', function () { if (screen === 'helm') S.helm = null; S.dayCache = {}; S.batt2 = null; S.ver = null; S.acts = null; S.health = null; S.hlAsk = 0; S.tariffs = null; S.gas = null; boot(true);   /* 17 Dec 2026: every loaded day is fetched again (the Energy screen kept a half-filled yesterday) */ if (screen === 'devices') { lazy('cars', 'getCars', [key()], true); lazy('sh', 'getSummerhouse', [key()], true); lazy('appl', 'getAppliances', [key(), 8], true); } if (screen === 'system') { S.health = null; S.helm = null; } });
   // 23 Dec 2026: a home-screen app keeps the owner key it was saved with, separately from Safari, so after a new owner link is made the old app is
   // refused. Say what to do instead of a bare 'Not allowed'.
   function errText(m) {
@@ -1276,6 +1276,23 @@
   function clock(h) { return hm(h % 24); }
   function winText(w) { return w ? clock(w[0]) + ' to ' + clock(w[1]) : ''; }
   function p1(v) { return num(v) ? fmt(v, Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1) + 'p' : '–'; }
+  /** Pure: Dad's gas deals set beside his own over 12 months, best first (24 Dec 2026, moved from the classic app; worked out in Gas.gs). null when there is nothing to compare. */
+  function gasName(d) { return dealName(d).replace(/\s*v\d+(\.\d+)?$/i, ''); }   // without the supplier's version number
+  function gasView(G) {
+    var c = G && G.current; if (!c || !num(c.costP) || !(G.usage && G.usage.days)) return null;
+    var D = (G.deals || []).filter(function (d) { return !d.blocked && !d.tracker && d.code !== c.code && num(d.diffP); })   /* a deal that changes every day can't be priced for a year */.map(function (d) { return { d: d, save: -d.diffP }; }).sort(function (a, b) { return b.save - a.save; }), b = D[0];
+    return { cur: c, deals: D, best: b || null, head: !b || b.save <= 0 ? 'Nothing beats ' + c.name + '.' : b.save < 2000 ? c.name + ' is fine. The best other deal saves about ' + yearPounds(b.save) + ' a year.' : gasName(b.d) + ' would save about ' + yearPounds(b.save) + ' a year.' };
+  }
+  function gasCard(p) {
+    var G = S.gas, V = gasView(G), U = G.usage || {}; if (!V) { p.appendChild(el('div', { class: 'small' }, G.error ? 'Couldn\'t read the gas meter just now. ' + errText(G.error) : G.note || 'There aren\'t enough gas readings to compare deals yet.')); return; }
+    var c = V.cur, kind = function (d) { return (d.term && !d.variable ? 'fixed ' + d.term + ' months' : d.tracker ? 'tracks the market daily' : d.variable ? 'variable' : 'fixed') + (d.exitFeeP ? ', ' + yearPounds(d.exitFeeP) + ' to leave early' : ''); }, price = function (d) { return fmt(d.unitP, 2) + 'p a kWh, ' + fmt(d.standingP, 1) + 'p a day'; };
+    p.appendChild(el('div', { style: 'font-size:18px;font-weight:800;line-height:1.3' }, V.head)); var R = el('div', { class: 'rows', style: 'margin-top:8px' }); p.appendChild(R);
+    R.appendChild(row('Now: ' + c.name, kind(c) + '. ' + price(c), yearPounds(c.costP), 'over a year'));
+    V.deals.slice(0, S.gasAll ? 40 : 4).forEach(function (x) { R.appendChild(row(gasName(x.d), kind(x.d) + '. ' + price(x.d), yearPounds(x.d.costP + (x.d.feeP || 0)), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better' : ' worse'))); });
+    if (V.deals.length > 4) p.appendChild(el('button', { type: 'button', class: 'btn sm ghost', style: 'width:100%;margin-top:10px', onclick: function () { S.gasAll = !S.gasAll; gasCard(clear(p)); } }, S.gasAll ? 'Show fewer' : 'Show all ' + V.deals.length));
+    if (c.exitNowP && c.endMs > Date.now()) p.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'His deal ends ' + dayIn(localDate(c.endMs)) + '. The ' + yearPounds(c.exitNowP) + ' for leaving before then is counted.'));
+    p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'About ' + fmt(U.annualKwh) + ' kWh a year, ' + (U.basis === 'history' ? 'from the gas meter\'s last 12 months' : U.basis === 'history+estimate' ? 'from ' + U.realMonths + ' months on the gas meter and an estimate for the rest' : 'estimated from ' + U.days + ' days on the gas meter') + '. Only price changes already published are counted, so a variable deal can still go up. Check a deal can be taken for gas alone.'));
+  }
   function kvs(host, L) { L.forEach(function (l) { host.appendChild(el('div', { style: 'display:flex;justify-content:space-between;gap:12px;padding:3px 0' + (l[2] ? ';border-top:1px solid var(--line);margin-top:4px;padding-top:7px' : '') }, el('span', null, l[0]), el('b', { style: 'text-align:right;white-space:nowrap' }, l[1]))); }); }
   function yearLines(y) { return [['House and battery, ' + fmt(y.impKwh) + ' kWh', yearPounds(y.impP)], ['Car charging', yearPounds(y.carP)], ['Standing charge', yearPounds(y.standP)], ['Sold, ' + fmt(y.expKwh) + ' kWh', '−' + yearPounds(y.expP)], ['Over a year, Dad', yearGbp(y.netP), 1]]; }
   /** Pure: a deal's year set beside Dad's now, biggest reason first: [{k, now, it, save (pence a year), why}]. */
@@ -1375,7 +1392,9 @@
     else { var cr = el('div', { class: 'rows' }); p.appendChild(cr); L.slice(0, 8).forEach(function (c) { cr.appendChild(row(dealName({ name: c.n }) + ' ' + ({ night: 'night rate', day: 'day rate', standing: 'standing charge', export: 'export price' }[c.w] || c.w), dayName(localDate(c.at)) + ', was ' + p1(c.o), p1(c.v), c.v > c.o ? 'up' : 'down')); }); }
     var pg = sc.pages || {}, pn = function (id, n) { var x = pg[id]; return !x ? '' : x.err ? n + '\'s page couldn\'t be read' + (x.at ? '; its price is from ' + ago(x.at) : '') + '.' : ''; };
     say(p, 'Octopus, EDF and E.ON prices are read from the suppliers every couple of hours, and everything here is worked out again when one moves. ' + [pn('edf12', 'EDF'), pn('fuse', 'Fuse')].filter(Boolean).join(' ') + ' Last worked out ' + ago(sc.made) + '.', true);
-    // 7. how it is worked out
+    // 7. gas
+    var gp = sect('Gas'); if (!S.gas) { gp.appendChild(el('div', { class: 'small muted' }, 'Checking gas deals…')); if (!S.gasAsk) { S.gasAsk = 1; gs('getGasTariffs', [key()], function (r) { S.gasAsk = 0; S.gas = r || {}; if (screen === 'tariffs') gasCard(clear(gp)); }, function (m) { S.gasAsk = 0; S.gas = { error: m }; if (screen === 'tariffs') gasCard(clear(gp)); }); } } else gasCard(gp);
+    // 8. how it is worked out
     p = sect('What it\'s worked out from');
     kvs(p, [['House use', fmt(Y.useKwh) + ' kWh a year'], ['Solar', fmt(Y.pvKwh) + ' kWh a year'], ['Car', num(Y.carKwh) ? fmt(Y.carKwh, 1) + ' kWh a day' : '–'], ['Deals compared', fmt(Y.screened)]]);
     if (Y.chk && Y.chk.days) say(p, 'Check against real life: over the last ' + Y.chk.days + ' finished days the house really cost ' + gbp(Y.chk.realP, true) + ' a day before the car and standing charge. These sums say ' + gbp(Y.chk.modelP, true) + '.' + (Y.chk.realP > Y.chk.modelP * 1.05 ? ' So expect every deal to come out a little dearer than shown; the gaps between them hold.' : ''));

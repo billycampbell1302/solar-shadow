@@ -292,6 +292,14 @@ console.log('review tests passed');
     assert.ok(!/(ours|perfect|plain|predbat)_bill_p/.test(wa), 'the daily rows carry no replay money dressed as a bill'); assert.ok(!/\boursP\b\s*[<>-]\s*d\.houseP|houseP\s*-\s*d\.oursP/.test(app)); }
   const ap = read('App.html'); assert.ok(!/ours_bill_p/.test(ap), 'no screen takes Helm\'s saving from the bill'); assert.ok(/num\(r\.helm_save_p\)/.test(ap) && /num\(d\.saveP\)/.test(ap));
 }
+{ // 24 Dec 2026: gas deals on the Tariffs page (moved from the classic app)
+  const ap = read('App.html'), kf = n => { const q = ap.indexOf('  function ' + n + '('), l = ap.slice(q, ap.indexOf('\n', q)); return /\}$/.test(l) ? l + '\n' : ap.slice(q, ap.indexOf('\n  }\n', q) + 5); }, g = { Math, Number, String, Intl, isFinite, Array }; vm.createContext(g);
+  vm.runInContext(['num', 'fmt', 'dealName', 'yearPounds', 'gasName', 'gasView'].map(kf).join(''), g);
+  const cur = { code: 'A', name: 'Flexible Octopus', costP: 90000 }, U = { days: 30 }, D = (code, name, diffP, blocked) => ({ code, name, supplier: '', diffP, costP: 90000 + diffP, blocked: blocked || '' });
+  const v = g.gasView({ current: cur, usage: U, deals: [D('A', 'Flexible Octopus', 0), D('B', 'Dear', 5000), D('C', 'Octopus 12M Fixed', -6000), D('X', 'Members only', -9000, 'not open')] });
+  assert.strictEqual(v.best.d.code, 'C', 'never a deal he can\'t take, nor his own'); assert.ok(/would save about £60 a year/.test(v.head)); assert.ok(/Nothing beats/.test(g.gasView({ current: cur, usage: U, deals: [D('B', 'Dear', 5000)] }).head)); assert.ok(/is fine/.test(g.gasView({ current: cur, usage: U, deals: [D('B', 'Near', -900)] }).head));
+  assert.strictEqual(g.gasView({ error: 'x' }), null); assert.strictEqual(g.gasView({ current: cur, usage: { days: 0 } }), null);
+}
 { // 24 Dec 2026: "Needs attention" at the top of Home: only when something does
   const w = { Object, Number, String, Math, Date, Intl, INV_FAULTS_: {}, INV_NOT_FAULTS_: {} }; vm.createContext(w); const ex = read('Extras.gs'); vm.runInContext(ex.slice(ex.indexOf('function troubles_('), ex.indexOf('function troublesNow_(')), w);
   const ok = { fault: null, faultSeen: true, panels: { roofs: { east: { pct: 107, low: false } } }, gwAgeMin: 0.2, loggerDownMin: 0 }; assert.strictEqual(w.troubles_(ok).length, 0);

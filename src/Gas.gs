@@ -57,7 +57,7 @@ function gasShareOfDay_(dateStr) {
 
 /** Pure: price at a moment from rate rows [[from, to|null, p]] (the last one that has started). */
 function gasRateAt_(rows, t) {
-  var v = null; (rows || []).forEach(function (r) { if (r[0] <= t && (r[1] === null || r[1] === undefined || t < r[1])) v = r[2]; });
+  var v = null, f = null; (rows || []).forEach(function (r) { if (r[0] <= t && (r[1] === null || r[1] === undefined || t < r[1]) && (f === null || r[0] > f || (r[0] === f && r[2] < v))) { v = r[2]; f = r[0]; } });   // two prices from the same day: the lower is Direct Debit
   if (v === null && rows && rows.length) v = rows[rows.length - 1][2];
   return v;
 }
@@ -168,8 +168,8 @@ function gasCompute_(daily, sources, cur, unit, now, temps, monthly) {
   var label = { octopus: 'Octopus', edf: 'EDF', eonnext: 'E.ON Next' }, deals = [], keep = {};
   Object.keys(sources || {}).forEach(function (sid) {
     (sources[sid] || []).forEach(function (g) {
-      keep[g.code] = g; var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false);
-      deals.push({ sid: sid, supplier: label[sid] || sid, name: sid === 'octopus' ? nm : label[sid] + ' ' + nm, code: g.code, product: g.product, variable: !!g.variable, tracker: !!g.tracker, term: g.term || 0, exitFeeP: g.exitP || 0,
+      keep[g.code] = g; var nm = String(g.name || g.full || g.product), avg = gasRateAt_(g.rows, now), blocked = tariffBlockedBy_({ is_restricted: g.restricted, description: g.desc }, nm, avg, false) || (/\b(drive|pumped|optimise|ev)\b/i.test(nm) ? 'only comes with an electricity deal for an electric car, heat pump or battery' : '');
+      deals.push({ sid: sid, supplier: label[sid] || sid, name: sid === 'octopus' ? nm : label[sid] + ' ' + nm, code: g.code, product: g.product, variable: !!g.variable || /\btrack/i.test(nm), tracker: !!g.tracker, term: g.term || 0, exitFeeP: g.exitP || 0,
         unitP: Math.round(avg * 100) / 100, standingP: Math.round(g.standing * 100) / 100, costP: Math.round(gasYearCost_(monthKwh, g.rows, g.standing, now)), blocked: blocked });
     });
   });
@@ -212,7 +212,7 @@ function getGasTariffs(key, force) {
         var pm = /^G-1R-(.+)-([A-P])$/.exec(m.code);
         if (pm) {
           var base = TARIFF_API + '/products/' + pm[1] + '/', rs = tariffFetchMany_([base, base + 'gas-tariffs/' + m.code + '/standard-unit-rates/?page_size=100', base + 'gas-tariffs/' + m.code + '/standing-charges/?page_size=5']);
-          var p0 = rs[0] || {}, rr = (rs[1] && rs[1].results) || [], st = (rs[2] && rs[2].results) || [];
+          var p0 = rs[0] || {}, rr = ddRates_(rs[1] && rs[1].results), st = (rs[2] && rs[2].results) || [];
           cur.name = p0.display_name || pm[1]; cur.standing = st.length ? Number(st[0].value_inc_vat) : 0;
           cur.variable = !!p0.is_variable; var ge = (p0.single_register_gas_tariffs || {})['_' + pm[2]], gp = ge && (ge.direct_debit_monthly || ge[Object.keys(ge)[0]]); cur.exitP = gp ? Number(gp.exit_fees_inc_vat) || 0 : 0;
           cur.rows = rr.map(function (x) { return [new Date(x.valid_from).getTime(), x.valid_to ? new Date(x.valid_to).getTime() : null, Number(x.value_inc_vat)]; }).sort(function (a, b) { return a[0] - b[0]; });
