@@ -154,4 +154,17 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   const left = c.zappiBillyRows_(rows).filter(r => r.boostKwh + r.divertKwh > 0).map(r => r.date.slice(8) + ':' + r.hr);
   require('assert').deepStrictEqual(Array.from(left), ['22:0', '22:1', '22:5', '22:4']);
 }
+{ // 24 Dec 2026: the data checks (DataCheck.gs)
+  const vm3 = require('vm'), f3 = require('fs'), P = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN };
+  vm3.createContext(c); vm3.runInContext(f3.readFileSync(P.join(__dirname, '..', 'DataCheck.gs'), 'utf8'), c);
+  const T = { day: 34.71, night: 9.4, nightFrom: 0.5, nightTo: 5.5 }, hm = m => ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2) + ':00';
+  const day = (top, stopMin, floor) => { const r = []; for (let m = 0; m < 1440; m += 5) { const ch = m >= 30 && m < stopMin, late = m >= 1260; r.push({ timeStr: '2026-12-10 ' + hm(m), batteryCapacitySoc: m < 30 ? 12 : ch ? Math.min(top, 12 + (m - 30) / (stopMin - 30) * (top - 12)) : m < 330 ? top : floor && late ? 12 : 50, batteryPower: ch ? 4600 : m < 330 ? 0 : -500, familyLoadPower: 500, pSum: floor && late ? -500 : 0 }); } return r; };
+  let s1 = c.dataDay_(day(91, 210, true), T, 0.145); A.strictEqual(s1.early, true); A(Math.abs(s1.lostP - 1.305 * (34.71 - 9.4 / 0.9)) < 0.2, 'costs only the 9% it was short: ' + s1.lostP); A(Math.abs(s1.floorKwh - 1.5) < 0.1);
+  A.strictEqual(c.dataDay_(day(91, 210, false), T, 0.145).lostP, 0, 'no cost when the battery never ran flat'); A.strictEqual(c.dataDay_(day(100, 210, true), T, 0.145).early, false, 'full is not early'); A.strictEqual(c.dataDay_(day(91, 325, true), T, 0.145).early, false, 'charging to the end is not early');
+  A.strictEqual(c.dataDay_(day(91, 210, true).slice(0, 100), T, 0.145), null, 'a part day is left out');
+  const D = (n, o) => Array.from({ length: n }, (_, k) => ({ date: '2026-12-' + ('0' + (k + 1)).slice(-2), s: Object.assign({ early: false, lostP: 0, top: 100, baseW: 500, useKwh: 22, gapMin: 5 }, k >= n - 7 ? o : {}), meterGap: -1 }));
+  A.deepStrictEqual(Array.from(c.dataOdd_(D(28, {}), [])), [], 'a quiet week says nothing'); const keys = (o, z) => Array.from(c.dataOdd_(D(28, o), z || [])).map(x => x.key).filter((k, i, a) => a.indexOf(k) === i);
+  A.deepStrictEqual(keys({ early: true, lostP: 20, top: 92 }), ['early']); A.deepStrictEqual(keys({ baseW: 900 }), ['base']); A.deepStrictEqual(keys({ useKwh: 32 }), ['use']); A.deepStrictEqual(keys({ gapMin: 45 }), ['gap']); A.deepStrictEqual(keys({}, [{ date: '2026-12-25', kwh: 0.3 }, { date: '2026-12-02', kwh: 0.3 }]), ['zappi']);
+  const gap = D(28, {}); gap[25].meterGap = -5; A.deepStrictEqual(Array.from(c.dataOdd_(gap, [])).map(x => x.key), ['meter']);
+}
 console.log('review tests passed');

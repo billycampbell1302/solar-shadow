@@ -1353,6 +1353,14 @@
     else helmDay(dp, P, isToday, M);
     wide.appendChild(dsec); body.appendChild(wide);
     var isec = el('section', { class: 'sect' }, el('h2', null, 'Inverter against Helm')), ipn = el('div', { class: 'panel' }); isec.appendChild(ipn); body.appendChild(isec); invDayCard(ipn, ds);
+    if (M && M.checks) {   // 24 Dec 2026: nights Solis AI stopped charging early, and anything odd this week (DataCheck.gs)
+      var K = M.checks, ks = el('section', { class: 'sect' }, el('h2', null, 'Stopped charging early')), kp = el('div', { class: 'panel' }); ks.appendChild(kp);
+      kp.appendChild(el('div', { class: 'small' }, !K.early.length ? 'Solis AI filled the battery, or charged to the end of the cheap rate, on each of the last ' + K.n + ' nights.'
+        : 'On ' + K.early.length + ' of the last ' + K.n + ' nights Solis AI stopped with cheap rate left. ' + (K.lostP >= 1 ? 'The house then bought about ' + gbp(K.lostP) + ' more at the day rate than it needed to.' : 'It made no difference to the cost.')));
+      K.early.forEach(function (x) { kp.appendChild(row(dayName(x.date), num(x.stopH) ? 'Stopped at ' + ('0' + Math.floor(x.stopH)).slice(-2) + ':' + ('0' + Math.floor(x.stopH % 1 * 60)).slice(-2) : '', fmt(x.top) + '%', x.lostP >= 1 ? 'cost ' + gbp(x.lostP) : 'no cost')); });
+      if (K.odd.length) { kp.appendChild(el('div', { style: 'font-weight:700;margin:12px 0 4px' }, 'Odd this week')); K.odd.forEach(function (x) { kp.appendChild(status('warn', x.head, x.text)); }); }
+      body.appendChild(ks);
+    }
     // 3. today: the plan for the rest of the day (what Helm would put on the inverter)
     if (isToday && M && M.todayPlan && M.todayPlan.windows) {
       var tp = el('section', { class: 'sect' }, el('h2', null, 'Helm\'s plan for the rest of today')), pp = el('div', { class: 'panel' }); tp.appendChild(pp);

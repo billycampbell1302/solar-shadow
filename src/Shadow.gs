@@ -278,6 +278,7 @@ function dailyChecksBody_() {
   step('archive', function () { archiveDays_(); });
   step('battery gauge', function () { return gaugeBackfill_(); });
   step('battery model', function () { return battDaily_(); });
+  step('data checks', function () { return dataDaily_(new Date().getTime()); });
   step('weather actual', function () { captureWeatherActual_(); });
   step('predbat collect', function () { return ghConfigured_() ? pullPredbat() : 'GitHub not set up'; });   // last: the slowest and least important
   // the Predbat send (about 2 minutes a day) runs from the half-hourly scoreboard job instead, one day at a time (predbatSendOne_)
