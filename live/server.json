@@ -1,60 +1,25 @@
 {
- "at": "2026-12-24T10:35:51.436Z",
+ "at": "2026-12-24T10:50:52.825Z",
  "mode": "live",
- "build": "c9cd99c ",
+ "build": "44516dd ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 105,
+ "uptimeMin": 120,
  "load": [
-  0.16,
-  0.09,
-  0.13
+  0.06,
+  0.12,
+  0.11
  ],
- "memFreeMb": 10800,
+ "memFreeMb": 10809,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 33,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-24T10:36:39.657Z",
-   "last": "2026-12-24T10:31:39.657Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-24T10:37:35.515Z",
-   "last": "2026-12-24T10:27:35.515Z",
-   "ms": 16653,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-24T10:38:20.878Z",
-   "last": "2026-12-24T10:08:20.878Z",
-   "ms": 7830,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-24T10:39:10.008Z",
-   "last": "2026-12-24T10:34:10.008Z",
-   "ms": 1123,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-24T10:42:48.304Z",
-   "last": "2026-12-24T09:42:48.304Z",
-   "ms": 5,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-24T10:42:52.169Z",
-   "last": "2026-12-24T10:27:52.169Z",
-   "ms": 11,
+   "next": "2026-12-24T10:51:48.308Z",
+   "last": "2026-12-24T10:46:48.308Z",
+   "ms": 19,
    "err": null
   },
   {
@@ -62,6 +27,41 @@
    "next": "2026-12-24T10:52:44.293Z",
    "last": "2026-12-24T09:52:44.293Z",
    "ms": 482,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-24T10:54:16.431Z",
+   "last": "2026-12-24T10:49:16.431Z",
+   "ms": 1123,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-24T10:57:43.375Z",
+   "last": "2026-12-24T10:47:43.375Z",
+   "ms": 17745,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-24T10:57:56.302Z",
+   "last": "2026-12-24T10:42:56.302Z",
+   "ms": 10,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-24T11:08:23.209Z",
+   "last": "2026-12-24T10:38:23.209Z",
+   "ms": 639,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-24T11:42:51.292Z",
+   "last": "2026-12-24T10:42:51.292Z",
+   "ms": 5,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11566,
+   "n": 11520,
    "bad": 0,
-   "avgMs": 56,
+   "avgMs": 55,
    "maxMs": 72815
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 809,
+   "n": 785,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 78
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10347,
+   "avgMs": 10483,
    "maxMs": 82727
   },
   {
@@ -160,15 +160,15 @@
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 11348,
+   "avgMs": 11032,
    "maxMs": 79360
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6152,
+   "avgMs": 6037,
    "maxMs": 57245
   },
   {
@@ -182,7 +182,7 @@
   {
    "kind": "trigger",
    "fn": "brightTick",
-   "n": 18,
+   "n": 19,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 30
@@ -239,30 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-24T10:33:00.515Z",
+  "2026-12-24T10:47:43.639Z",
   59,
-  0.645,
-  0.644,
-  0.72,
+  0.652,
+  "",
+  1.69,
   0,
-  -0.137,
-  0.8,
+  -1.145,
+  1,
   14.5,
   0,
-  7.9,
+  8.1,
   11.2,
-  4.8
+  4.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-24T10:33:00.515Z",
+  "time": "2026-12-24T10:41:25.465Z",
   "soc": 59
  },
  "appLog": [
-  [
-   "2026-12-23T13:14:52.280Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-23T15:15:19.526Z",
    "INFO",
@@ -382,6 +377,11 @@
    "2026-12-24T10:23:47.998Z",
    "INFO",
    "Helm gap breakdown worked out for 2026-12-23."
+  ],
+  [
+   "2026-12-24T10:47:43.997Z",
+   "ERROR",
+   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
