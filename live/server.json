@@ -1,53 +1,53 @@
 {
- "at": "2026-12-24T19:06:10.331Z",
+ "at": "2026-12-24T19:21:12.508Z",
  "mode": "live",
- "build": "c8f3eb3 ",
+ "build": "2d1f542 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 391,
+ "uptimeMin": 406,
  "load": [
-  0.13,
-  0.13,
-  0.1
+  0.19,
+  0.19,
+  0.13
  ],
- "memFreeMb": 10846,
+ "memFreeMb": 10835,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 34,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-24T19:06:27.408Z",
-   "last": "2026-12-24T19:01:27.408Z",
-   "ms": 20,
+   "next": "2026-12-24T19:21:38.325Z",
+   "last": "2026-12-24T19:16:38.325Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-24T19:09:33.904Z",
-   "last": "2026-12-24T19:04:33.904Z",
-   "ms": 1184,
+   "next": "2026-12-24T19:24:43.846Z",
+   "last": "2026-12-24T19:19:43.846Z",
+   "ms": 1127,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-24T19:09:51.548Z",
-   "last": "2026-12-24T18:59:51.548Z",
-   "ms": 15539,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-24T19:10:05.801Z",
-   "last": "2026-12-24T18:40:05.801Z",
-   "ms": 697,
+   "next": "2026-12-24T19:29:54.979Z",
+   "last": "2026-12-24T19:19:54.979Z",
+   "ms": 17117,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-24T19:15:07.088Z",
-   "last": "2026-12-24T19:00:07.088Z",
-   "ms": 11,
+   "next": "2026-12-24T19:30:08.080Z",
+   "last": "2026-12-24T19:15:08.080Z",
+   "ms": 10,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-24T19:40:06.513Z",
+   "last": "2026-12-24T19:10:06.513Z",
+   "ms": 13988,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11836,
+   "n": 11837,
    "bad": 0,
    "avgMs": 53,
    "maxMs": 53430
@@ -134,7 +134,7 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 285,
+   "n": 286,
    "bad": 0,
    "avgMs": 1215,
    "maxMs": 3679
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 12991,
+   "avgMs": 13058,
    "maxMs": 82727
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 4705,
+   "avgMs": 4899,
    "maxMs": 18610
   },
   {
@@ -206,9 +206,9 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 3,
+   "n": 2,
    "bad": 0,
-   "avgMs": 5,
+   "avgMs": 6,
    "maxMs": 6
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-24T18:59:51.556Z",
+  "2026-12-24T19:19:54.987Z",
   12,
   0,
   0,
-  2.244,
-  2.321,
+  1.09,
+  1.17,
   0,
   2.8,
-  18.8,
+  19.3,
   0.1,
-  20.8,
+  21.2,
   11.3,
   12.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-24T18:59:51.556Z",
+  "time": "2026-12-24T19:19:54.987Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-24T02:10:16.105Z",
-   "INFO",
-   "Setting saved: SYSTEM_COST"
-  ],
-  [
-   "2026-12-24T06:40:05.825Z",
-   "INFO",
-   "Evening house-use correction x0.92 (last 3 evenings: 21.8 kWh used, 21.9 forecast)."
-  ],
   [
    "2026-12-24T06:40:07.272Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-24T17:19:27.341Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-24T19:08:54.536Z",
+   "INFO",
+   "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
+  ],
+  [
+   "2026-12-24T19:19:55.930Z",
+   "INFO",
+   "Octopus export days: added 1 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
