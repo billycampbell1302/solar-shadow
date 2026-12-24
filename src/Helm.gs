@@ -194,7 +194,7 @@ function getHelm(key) {
     heat = shHeaterBatteryDays_(localDate_(now - 7 * 86400e3), localDate_(now), ps);
     if (evening) evening.heater = heat.filter(function (d) { return d.date === localDate_(now); })[0] || null;
     var hmm = function (m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }, k1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); };
-    if (heat.length) sections.push({ title: 'The summerhouse heater and the battery', intro: 'When the heater ran and where its power came from. 00:30–05:30 is bought from the grid at the cheap rate. At other times it comes from the battery while the battery is above its floor, otherwise from the grid at the day rate. "Of the battery" is the battery\'s share against its usable ' + k1(heat[0].usableKwh) + ' kWh.',
+    if (heat.length) sections.push({ title: 'The summerhouse heater and the battery', intro: 'When the heater ran and where its power came from. In the cheap hours it is bought from the grid. At other times it comes from the battery while the battery is above its floor, otherwise from the grid at the day rate. "Of the battery" is the battery\'s share against its usable ' + k1(heat[0].usableKwh) + ' kWh.',
       table: { cols: ['Day', 'Ran', 'Night kWh', 'From battery', 'Of the battery', 'Day-rate grid'], rows: heat.slice().reverse().map(function (d) {
         return [helmDay_(d.date), d.runs.length ? d.runs.map(function (r) { return hmm(r.from) + '–' + hmm(r.to); }).join(', ') : 'off', k1(d.nightKwh), k1(d.battKwh) + (d.unknownKwh > 0.05 ? ' (+' + k1(d.unknownKwh) + ' not yet known)' : ''), Math.round(d.battPct) + '%', k1(d.gridDayKwh)]; }) } });
   } catch (eh) { /* optional */ }

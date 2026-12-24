@@ -40,7 +40,7 @@ function doGet(e) {
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
 // 24 Dec 2026: the calls only the classic page made are off this list, so nothing outside can ask for its figures
-var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
+var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushCarPaid', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'dealSwitch', 'dealUndo', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');

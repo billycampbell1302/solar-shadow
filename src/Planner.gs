@@ -41,6 +41,12 @@ var PLANNER_DEFAULTS = {
   carYields: false,        // true: under the import limit the battery charges first and the car takes what is left (the zappi's own grid limit turns it down), and any car
                            // energy it could not take is charged later in the replay; false: the car keeps its rate and the battery fits around it
   carMaxKw: 7.4,           // the zappi's top rate, for catching up car energy that was held back
+  cheapSellOverP: 2,       // battery power may be sold during the cheap rate only when that half hour pays this much more than the plan's average (24 Dec 2026). On a deal
+                           // that pays one price all day, buying and selling in the same cheap hours looked worth 1.8p a kWh, so the plan went round and round every half
+                           // hour all night: about two extra battery fills a day for pennies, and a supplier could object. null = no rule (the best-possible run)
+  sellLaterPence: 0.003,   // on a deal with set export prices, per kWh sold and half hour early: with one price all day the plan sold at the first chance, then ran short at the
+                           // day rate when the day turned out worse. Selling late is worth the same and leaves room for a poor forecast (24 Dec 2026)
+  cheapSellMinP: 2,        // on an export deal whose price moves (Agile), or this much profit a kWh after the refill, losses and wear: worth about 10p a day on Intelligent Go
   sellReserveKwh: 0,       // kWh kept back when selling before the next cheap window: the plan sells as if the house will use this much more after the first sale
   terminalAuto: true       // value energy left at the end of the plan at what it would cost to refill (cheapest import ahead, plus losses and wear), as Predbat does; false = terminalPencePerKwh
 };
@@ -132,16 +138,19 @@ function plan(slots, soc0, over, constraint) {
   var downSteps = Math.floor(p.maxDischargeKw * p.dt / p.etaDischarge / p.step + 1e-9);
   // A move's cost in a slot depends only on how many levels the battery moves (d = j - i), not where it starts, so it is worked out once per move and slot
   // (audit 16 Dec 2026: 13.5x faster, identical plans; the additions happen in the same order, so the results are the same to the last bit).
+  var lowI = 1e9, highI = 0, avX = 0, xs = {}; for (k = 0; k < K; k++) { xs[Math.round(slots[k].exp * 10)] = 1; if (slots[k].imp < lowI) lowI = slots[k].imp; if (slots[k].imp > highI) highI = slots[k].imp; avX += slots[k].exp / K; }
+  var moves = Object.keys(xs).length > 6;   // a deal with set prices has one to three, and perhaps an Axle event
+  var noSell = p.cheapSellOverP === null || !(highI - lowI > 1) ? null : function (s) { return s.imp <= lowI + 0.01 && s.exp <= avX + p.cheapSellOverP && !(moves && s.exp * p.etaDischarge - lowI / p.etaCharge - p.wearPencePerKwh >= p.cheapSellMinP); };
   var nMoves = upSteps + downSteps + 1, moveCost = new Float64Array(nMoves), moveOk = new Uint8Array(nMoves), d, q;
   for (k = K - 1; k >= 0; k--) {
-    var s = slots[k];
+    var s = slots[k], shut = noSell && noSell(s), spare = Math.min(0, s.load - s.pv);
     for (d = -downSteps; d <= upSteps; d++) {
       var dE = d * p.step;
       var b = powerFor_(dE, p);
       var g = gridFor_(s, b, p);
       q = d + downSteps;
-      moveOk[q] = (b > 0 && ((p.importMaxKw && g > p.importMaxKw + 1e-9) || (p.supplyMaxKw && !p.carYields && s.car > 0 && g + s.car > p.supplyMaxKw + 1e-9))) ? 0 : 1;   // charging would take the inverter over its limit, or the supply over the main fuse with the car (with carYields the car makes room)
-      moveCost[q] = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0);
+      moveOk[q] = (b > 0 && ((p.importMaxKw && g > p.importMaxKw + 1e-9) || (p.supplyMaxKw && !p.carYields && s.car > 0 && g + s.car > p.supplyMaxKw + 1e-9))) || (shut && b < 0 && g < spare - 1e-9) ? 0 : 1;   // selling on the cheap rate; or charging would take the inverter over its limit, or the supply over the main fuse with the car (with carYields the car makes room)
+      moveCost[q] = slotCostP_(s, g, p) + (dE < 0 ? -dE * p.wearPencePerKwh : 0) + (b > 0 && g > 0 ? Math.min(b, g) * p.dt * (p.tradeMarginPencePerKwh || 0) : 0) + ((b > 0.05 && g > 0.05) || (b < -0.05 && g < -0.05) ? (p.slotPenaltyPence || 0) : 0) + (!moves && p.sellLaterPence && b < 0 && g < spare ? Math.min(-b, spare - g) * p.dt * p.sellLaterPence * (K - k) : 0) + (p.chargeSoonerPence && b > 0 && g > 0 ? Math.min(b, g) * p.dt * p.chargeSoonerPence * k : 0);
     }
     var next = (k + 1) * W;
     for (i = p.minLevel; i <= N; i++) {
@@ -418,7 +427,7 @@ function hindsightCeiling(actual, soc0, over) {
   // grid sizes and the best result is kept: the true best can only be at or below every one of them.
   var best = null, sizes = [240, 360, 480, 720, 960], base = Math.max((over && over.levels) || 60, 240);
   sizes.forEach(function (n, si) {
-    var fine = Object.assign({}, over || {}, { levels: si === 0 ? base : n });
+    var fine = Object.assign({}, over || {}, { levels: si === 0 ? base : n, cheapSellOverP: null });
     var pl = plan(actual, soc0, fine), p = plannerParams_(fine), prev = soc0, wear = 0;
     pl.slots.forEach(function (r) { if (r.soc < prev) wear += (prev - r.soc) * p.wearPencePerKwh; prev = r.soc; });
     // plan() reports pure cash cost; add wear so this is comparable with simulateSelfUse and replayMPC, which include it

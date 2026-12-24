@@ -156,7 +156,7 @@ function plannerOverrides_() {
   var o = {}, k;
   for (k in CONFIG.planner) o[k] = CONFIG.planner[k];
   o.exportEnabled = prop_('EXPORT_ENABLED', 'false') === 'true';
-  o.brownExportOk = prop_('BROWN_EXPORT_OK', 'false') === 'true';
+  o.brownExportOk = dealBrownOk_(localDate_(new Date().getTime()), prop_('BROWN_EXPORT_OK', 'false') === 'true');
   var fit = lossFit_();   // what the real system loses, learned from every finished day (see getSystemLosses)
   // 16 Dec 2026: the day-books loss fit no longer sets the efficiency or size. It charged the inverter's idle draw to cycling (88% each way against a
   // measured 92.4%) and took the nominal 14.4 kWh; the measured values above stand. It is still worked out and shown on the Helm page.
@@ -237,7 +237,7 @@ function tariffRaw_(dateStr) {
 }
 /** THE tariff for a day. The typed one, except that today and later take what Octopus lists for the agreement (the same figures the Tariffs tab shows). Past days keep the rates in force then. Every page, plan and score asks here. */
 function tariffAt_(dateStr) {
-  var t = tariffRaw_(dateStr);
+  var t = tariffRaw_(dateStr), sw = dealImport_(dateStr); if (sw) return sw;   // a deal Dad has switched to since (Deals.gs)
   // 23 Dec 2026: Octopus's own prices, kept with the date each one started (tariffHist_), so a finished day keeps the price it was really bought at
   // after Octopus changes its rates, and tomorrow's plan uses a change already announced.
   var hx = tariffHistAt_(dateStr);
@@ -260,6 +260,7 @@ function tariffAt_(dateStr) {
 function currentTariff_() { return tariffAt_(Utilities.formatDate(new Date(), CONFIG.tz, 'yyyy-MM-dd')); }
 /** The standing charge (p/day) in force on a day: typed, with today's and later taken from Octopus when it lists one. */
 function standingAt_(dateStr) {
+  var ds = dealStanding_(dateStr); if (ds !== null) return ds;
   var hx = tariffHistAt_(dateStr);
   if (hx && hx.standing !== null && hx.standing !== undefined && !isNaN(Number(hx.standing))) return Number(hx.standing);
   var st = null; (CONFIG.standing || []).forEach(function (x) { if (x.from <= dateStr) st = x; });
@@ -271,6 +272,7 @@ function standingAt_(dateStr) {
 /** Import price (p/kWh) for the slot starting at a Date. */
 function importRate_(d) {
   var t = tariffAt_(Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd')), h = hourOf_(d);
+  if (t.p48) return t.p48[Math.floor(h * 2 + 1e-6) % 48];   // any number of rates
   var night = t.nightFrom > t.nightTo ? (h >= t.nightFrom || h < t.nightTo) : (h >= t.nightFrom && h < t.nightTo);
   return night ? t.night : t.day;
 }
