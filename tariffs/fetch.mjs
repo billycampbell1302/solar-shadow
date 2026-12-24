@@ -24,7 +24,7 @@ async function pool(items, n, fn) { const out = new Array(items.length); let i =
 // the same rules as the app: only deals on sale now, and only the newest version of each
 const open = p => !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now);
 function latest(prods) {
-  const key = p => String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim();
+  const key = p => String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim() + (/_GAS(_|$)/.test(String(p.code)) ? '|gas' : '');   // E.ON sells each car deal as two products of the same name, electricity and gas
   const ver = p => { const m = /\bv(\d+)(?:\.(\d+))?/i.exec(String(p.display_name || p.full_name || p.code)); return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : 0; };
   const best = {};
   prods.forEach(p => { const k = key(p), f = p.available_from ? new Date(p.available_from).getTime() : 0, b = best[k]; if (!b || f > b.f || (f === b.f && ver(p) > b.v)) best[k] = { p, f, v: ver(p) }; });
@@ -64,7 +64,7 @@ for (const src of SOURCES) {
     const rows = [], s0 = new Date(from - 86400e3);
     for (let ms = Date.UTC(s0.getUTCFullYear(), s0.getUTCMonth(), s0.getUTCDate()); ms <= until + 86400e3; ms += 86400e3) {
       const d0 = new Date(ms), y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1, dd = d0.getUTCDate();
-      const a = localMs(y, m, dd, 0, 0), b = localMs(y, m, dd, 5, 30), c2 = localMs(y, m, dd, 23, 30), e2 = localMs(y, m, dd + 1, 0, 0);
+      const eon = src.id === 'eonnext', a = localMs(y, m, dd, 0, 0), b = eon ? localMs(y, m, dd, 6, 0) : localMs(y, m, dd, 5, 30), c2 = eon ? localMs(y, m, dd + 1, 0, 0) : localMs(y, m, dd, 23, 30), e2 = localMs(y, m, dd + 1, 0, 0);
       [[a, b, night], [b, c2, day], [c2, e2, night]].forEach(([f, to, list]) => { const v = at(list, f); if (v !== null && to > from && f < until) rows.push([f, to, v]); });
     }
     rows.sort((x, y) => x[0] - y[0]);
