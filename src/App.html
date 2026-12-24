@@ -1181,7 +1181,11 @@
       list.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, dayName(d.date)), el('div', { class: 'd' }, fmt(d.owedKwh, 1) + ' kWh')), v));
     });
     if (led.length) p.appendChild(list);
+    /* 24 Dec 2026: undo a mistaken tap (it was only in the classic app) */
+    var pd = C.owner ? (Z.ledger || []).filter(function (d) { return d.paidKwh > 0; }).slice(-7).reverse() : [], paidBox = null;
+    if (pd.length) { var pl = el('div', { class: 'body' }); pd.forEach(function (d) { pl.appendChild(row(dayName(d.date), fmt(d.paidKwh, 1) + ' kWh paid', el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Undo the payment for ' + dayName(d.date), onclick: function (e) { var b = e.currentTarget; b.disabled = true; gs('zappiUnpay', [d.date], function (r) { S.cars = r; render(); }, function (m) { b.disabled = false; alert('Could not undo it: ' + m); }); } }, 'Undo'))); }); paidBox = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main', style: 'font-weight:600' }, 'Paid days')), pl); }
     if (C.owner && led.length > 1) p.appendChild(el('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px', onclick: function (e) { pay('all', e.currentTarget); } }, 'Mark all as paid · ' + gbp(Z.owedP, true)));
+    if (paidBox) p.appendChild(paidBox);
     return sec;
   }
   function pay(what, btn) { btn.disabled = true; gs('zappiMarkPaid', [what], function (r) { S.cars = r; render();
@@ -1541,8 +1545,6 @@
     var more = el('section', { class: 'sect' }, el('h2', null, 'More'));
     var mp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' });
     if (owner()) mp.appendChild(el('button', { type: 'button', class: 'row', style: 'width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;cursor:pointer', onclick: function () { show('settings'); } }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Settings'), el('div', { class: 'd' }, 'Keys, connections, plan assumptions, sharing'))));
-    var classic = window.__STATIC__ ? 'classic/' : '?ui=classic' + (key() ? '&k=' + encodeURIComponent(key()) : '');
-    mp.appendChild(el('a', { href: classic, class: 'row', style: 'text-decoration:none;color:inherit' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Classic app'), el('div', { class: 'd' }, 'The previous app: settings and setup, the full tariff comparison, solar model detail and summerhouse days off.')), el('div', { class: 'v' }, '›')));
     more.appendChild(mp);
     body.appendChild(more);
   }
@@ -1902,8 +1904,6 @@
       .forEach(function (r) { if (r[1]) fp.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, r[0]), el('div', { class: 'd' }, r[1])))); });
     fp.appendChild(el('div', { class: 'tiny muted', style: 'padding:8px 0' }, 'These are set in the code (Config), not here.'));
     body.appendChild(fx);
-    var classic = window.__STATIC__ ? 'classic/' : '?ui=classic' + (key() ? '&k=' + encodeURIComponent(key()) : '');
-    body.appendChild(el('div', { class: 'small', style: 'margin:18px 2px 0' }, el('a', { href: classic }, 'Open the classic app')));
   }
   function copyBox(text) {
     var w = el('div', { style: 'margin-top:8px' }), inp = el('input', { type: 'text', readonly: 'readonly', class: 'setsearch', 'aria-label': 'Link' }); inp.value = text;

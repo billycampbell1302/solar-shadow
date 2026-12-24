@@ -18,7 +18,7 @@ const code = `function __t(){ return [
   Utilities.base64Decode(Utilities.base64Encode('héllo')).length, Utilities.newBlob('héllo').getDataAsString() ]; }`;
 fs.appendFileSync(path.join(process.env.CS_APP, 'Code.gs'), '');   // (the test function is added through a scratch copy below)
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-app-'));
-['App.html', 'Index.html'].forEach(f => fs.copyFileSync(path.join(process.env.CS_APP, f), path.join(scratch, f)));
+['App.html'].forEach(f => fs.copyFileSync(path.join(process.env.CS_APP, f), path.join(scratch, f)));
 fs.writeFileSync(path.join(scratch, 'Code.gs'), fs.readFileSync(path.join(process.env.CS_APP, 'Code.gs'), 'utf8') + '\n' + code + `
 function __sheets(){ var sh = sheet_('T'); sh.appendRow(['2026-12-18', '12', 'x', new Date(${t2}), '07:30', 'TRUE']); sh.getRange(2, 1, 1, 2).setValues([['2026-01-01', 5]]);
   sh.getRange(3, 1).setNumberFormat('@').setValue('2026-02-02'); var v = sh.getRange(1, 1, 3, 6).getValues();

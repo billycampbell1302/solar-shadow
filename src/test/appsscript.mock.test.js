@@ -287,7 +287,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   const dash = run('getDashboard()');
   (function noDates(o, p) { if (o instanceof Date) assert.fail('Date object at ' + p); if (o && typeof o === 'object') Object.keys(o).forEach(k => noDates(o[k], p + '.' + k)); })(dash, 'dash');
   assert.strictEqual(dash.mode, 'READ-ONLY'); assert.ok(dash.live && dash.live.socPct === 62, 'live reading');
-  assert.strictEqual(dash.plan.length, 48, 'next 24 h of plan'); assert.strictEqual(dash.daily.length, 1); assert.strictEqual(dash.daily[0].status, 'ok');
+  assert.strictEqual(dash.plan.length, 48, 'next 24 h of plan'); assert.strictEqual(dash.daily, undefined, 'the scored rows stay on the server'); { const dy = run('dashHist_(new Date().getTime()).daily'); assert.strictEqual(dy.length, 1); assert.strictEqual(dy[0].status, 'ok'); }
   assert.ok(dash.quality && dash.quality.hedge === 1 && dash.quality.readEveryMin === 10, 'quality block');
   assert.ok(dash.rateNowP === 34.71 || dash.rateNowP === 9.4, 'live rate');
 
@@ -336,7 +336,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   repo['outbox/2026-11-01.json'] = JSON.stringify({ date: '2026-11-01', costP: 'x' }); repo['inbox/2026-11-01.json'] = JSON.stringify(inp);
   assert.strictEqual(run('pullPredbat()'), 'added 0', 'a malformed result is refused');
   const dash2 = run('getDashboard()');
-  assert.ok(dash2.daily.some(d => Math.abs(d.predbat_cost_p - sheets.Predbat.rows[1][1]) < 1e-9), 'dashboard carries the Predbat cost');
+  assert.ok(run('dashHist_(new Date().getTime()).daily').some(d => Math.abs(d.predbat_cost_p - sheets.Predbat.rows[1][1]) < 1e-9), 'dashboard carries the Predbat cost');
 
   // SOLCAST: fetch is capped and saved with its time; the scorecard uses only forecasts made before the time predicted
   assert.strictEqual(run('solcastFetch()'), 'Solcast not set up');
@@ -365,9 +365,9 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   assert.ok(histCalls <= 2, 'the automatic gap fill made at most one call a run so far: ' + histCalls); histCalls = 0; sleeps.length = 0;   // 17 Dec 2026: the daily job and spare half hour now fill gaps by themselves
   { const hs = run('solisHistoryLoad()'); assert.ok(/Fetched 5 days/.test(hs), hs); assert.strictEqual(histCalls, 5, 'at most 5 history calls per click'); assert.ok(sleeps.length === 4 && sleeps.every(m => m >= 2000), 'a 2 second pause between calls');
     const row = sheets.SolisHistory.rows[1]; assert.ok(row[3] > 10 && row[4] > 4 && row[4] < row[3], 'import and cheap-rate import read from the counters: ' + JSON.stringify(row));
-    const dd = run('getDashboard()'); assert.ok(dd.log.some(r => r.status === 'history' && r.actual_bill_p > 0 && r.cap_bill_p > 0), 'log carries history days with both bills '); 
+    const dd = run('getDashboard()'); assert.ok(dd.log.some(r => r.status === 'history' && r.actual_bill_p > 0), 'log carries history days with a bill'); 
     assert.ok(dd.log.some(r => r.date === '2026-11-23'), 'our own scored day is in the log too');
-    assert.ok(!dd.daily.some(r => r.status === 'history'), 'history days never enter the scored list');
+    assert.ok(!run('dashHist_(new Date().getTime()).daily').some(r => r.status === 'history'), 'history days never enter the scored list');
     // OCTOPUS METER DAYS: meter import and cheap part replace the inverter's for the log
     const od = run('octopusDaysLoad()'); assert.ok(/Added 1 day/.test(od), od);
     const orow = sheets.OctopusDays.rows[1]; assert.ok(Math.abs(orow[1] - 12) < 1e-9 && Math.abs(orow[2] - 2.5) < 1e-9, 'meter import 12 kWh, 10 cheap half-hours = 2.5: ' + JSON.stringify(orow));

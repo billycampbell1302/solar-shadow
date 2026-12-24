@@ -261,7 +261,7 @@ function warmCaches_() {
   }
   // the slow tabs, ready before anyone opens them (as long as the reading has time to spare)
   WARMING_ = false;
-  [['getSolarModel', ['', '']], ['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
+  [['getSummerhouse', ['']], ['getAppliances', ['', 8]]].forEach(function (w) {
     if (new Date().getTime() - t0 > 45e3 || !seen('seen_' + w[0])) return;             // only pages opened lately, and only while there is time
     try { if (cacheGetBig_(apiCacheKey_(w[0], w[1]))) return; } catch (ek) { /* build it */ }   // still ready: leave it
     try { REQ_OWNER_ = true; apiWarm_(w[0], w[1]); } catch (e) { /* the next request builds it */ } finally { REQ_OWNER_ = false; }

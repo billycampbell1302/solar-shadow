@@ -12,9 +12,10 @@ const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, p
 };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'WebApp.gs'), 'utf8'), ctx);
-vm.runInContext("function getTariffs(k){requireView_(k);return {ok:1,owner:isOwner_()};} function getSetup(){requireOwner_();return {items:[]};} function getDays(k,d){requireView_(k);return {n:d.length};} function secretFn(){return 'nope';}", ctx);
+vm.runInContext("function getTariffs(k){requireView_(k);return {ok:1,owner:isOwner_()};} function getSetup(){requireOwner_();return {items:[]};} function getDay(k,d){requireView_(k);return {n:d.length};} function getDays(k,d){requireView_(k);return {n:d.length};} function secretFn(){return 'nope';}", ctx);
 const post = o => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).getContent());
-let r; r = post({ fn: 'getDays', args: ['v'.repeat(40), ['2026-11-20']] }); assert(r.ok && r.r.n === 1, 'getDays whitelisted'); r = post({ fn: 'getDays', args: ['bad', []] }); assert(!r.ok, 'getDays needs a key');
+let r; r = post({ fn: 'getDay', args: ['v'.repeat(40), ['2026-11-20']] }); assert(r.ok && r.r.n === 1, 'getDay whitelisted'); r = post({ fn: 'getDay', args: ['bad', []] }); assert(!r.ok, 'getDay needs a key');
+r = post({ fn: 'getDays', args: ['v'.repeat(40), ['2026-11-20']] }); assert(!r.ok && /Unknown/.test(r.e), 'the classic page\'s calls are closed');
 r = post({ fn: 'getTariffs', args: ['v'.repeat(40)] }); assert(r.ok && r.r.owner === false, 'view key works, not owner');
 r = post({ fn: 'getTariffs', args: ['wrong'] }); assert(!r.ok && /Not allowed/.test(r.e), 'wrong view key refused');
 r = post({ fn: 'getTariffs', args: [''] }); assert(!r.ok, 'no key refused');
