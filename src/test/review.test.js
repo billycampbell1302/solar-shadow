@@ -146,4 +146,12 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   st = null; mails = []; step(0, 2, false); step(10, 2, false); assert.deepStrictEqual(mails, ['Dad\'s server has stopped'], 'jobs running but the page dead');
   console.log('ok  the server watched from Google: one email down, one back');
 }
+{ // 24 Dec 2026: small amounts the zappi logs with no car plugged in are never billed; a real charge keeps every hour, its small ones too
+  const vm2 = require('vm'), f2 = require('fs'), c = { Date, Math, String, Number, Object, Array, JSON, prop_: (k, d) => d };
+  vm2.createContext(c); vm2.runInContext(f2.readFileSync(require('path').join(__dirname, '..', 'Zappi.gs'), 'utf8'), c);
+  const h = (date, hr, b, d) => ({ date, hr, boostKwh: b, divertKwh: d || 0 });
+  const rows = [h('2026-12-21', 19, 0.382), h('2026-12-21', 20, 0), h('2026-12-22', 0, 3.211), h('2026-12-22', 1, 7.033), h('2026-12-22', 5, 0.3), h('2026-12-22', 4, 7.26), h('2026-12-22', 11, 0, 0.277), h('2026-12-22', 23, 0.424), h('2026-12-23', 11, 0.245)];
+  const left = c.zappiBillyRows_(rows).filter(r => r.boostKwh + r.divertKwh > 0).map(r => r.date.slice(8) + ':' + r.hr);
+  require('assert').deepStrictEqual(Array.from(left), ['22:0', '22:1', '22:5', '22:4']);
+}
 console.log('review tests passed');
