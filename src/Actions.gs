@@ -5,7 +5,8 @@
  */
 var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (a screen in the app) or url, auto (a check that ticks it by itself)
   { id: 'oracle-limit', t: 'Check the server limit at Oracle', d: 'Governance, then Limits, Quotas and Usage. Service: Compute, search for A1. It should allow 4 cores and 24 GB.', due: '2026-12-28', url: 'https://cloud.oracle.com/limits' },
-  { id: 'edf-export', t: 'Ask EDF about the 13p export deal', d: 'Can Dad have it with Go Electric, with a battery that charges at night, and with Axle? If not, ask Fuse.', due: '2026-12-31', go: 'tariffs' },
+  { id: 'edf-export', t: 'Ask EDF about the 13p export deal', d: 'Can Dad have it with Go Electric, with a battery that charges at night, and with Axle? Also ask if his smart meter works with them: Fuse said it doesn\'t with theirs.', due: '2026-12-31', go: 'tariffs' },
+  { id: 'fuse-confirm', t: 'Ask Fuse two things before any switch to it', d: 'Will it pay 13p for battery power bought from the grid (the app counts it as a yes), and why isn\'t Dad\'s smart meter compatible? Get it in writing.', go: 'tariffs' },
   { id: 'mcs-dno', t: 'Find the MCS certificate and the network (DNO) letter', d: 'Any 13p export deal will want both.', due: '2026-12-31' },
   { id: 'bright', t: 'Connect Bright', d: 'Settings, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
   { id: 'optimisers', t: 'Find the make and model of the optimisers', d: 'On the label or the installer\'s paperwork. It decides whether the gateway can read each panel.' }

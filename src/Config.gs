@@ -86,6 +86,11 @@ var CONFIG = {
   // milesPerWallKwh: a year's average from the charger. Measured 13 to 24 Dec 2026: 370 miles on 156 kWh, 2.37 in December, which season[] turns into 2.8.
   // miles: what Billy said each car would do in a year. His own moves to what the zappi really logs as days build up.
   carYear: { milesPerWallKwh: 2.8, season: [1.18, 1.15, 1.06, 0.97, 0.9, 0.87, 0.86, 0.87, 0.91, 0.98, 1.08, 1.17], billyMiles: 8000, dadMiles: 8000, dadFrom: null },
+  // Deals Dad can't have although the price lists still show them, found out by asking (Billy). re is matched against the deal's name and code, import and export.
+  // EDF's own page shows only the 12-month Go Electric; a newer version of the 18-month one (v6 on) would be shown again.
+  cantHave: [
+    { re: 'go ?electric 18m v[1-5]\\b', why: 'EDF doesn\'t offer it any more', at: '2026-12-24' }
+  ],
   // How the house uses its power through a day when nothing is heated, in thousandths of the day: the smart meter, 28 Aug to 30 Sep 2026, before the panels.
   // coldBy: how far each month is towards the winter shape (heating degree days against December's).
   warmShape: { s: [15.8, 14.9, 13.5, 15.3, 14.1, 13.9, 13.7, 13.7, 13.5, 12.5, 12.4, 12.4, 12.9, 12.2, 13.8, 14.6, 17.4, 20.3, 23.2, 23.6, 23.1, 23.3, 25.3, 32.1, 26.1, 23.6, 26.2, 31.7, 25.3, 29.0, 25.1, 24.0, 23.9, 25.2, 20.8, 26.6, 26.7, 26.8, 27.3, 27.4, 23.8, 27.2, 28.0, 22.2, 20.2, 20.1, 18.9, 16.6], coldBy: [1, 0.95, 0.8, 0.5, 0.2, 0, 0, 0, 0.05, 0.4, 0.75, 1] },

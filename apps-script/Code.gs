@@ -87,6 +87,11 @@ var CONFIG = {
   // milesPerWallKwh: a year's average from the charger. Measured 13 to 24 Dec 2026: 370 miles on 156 kWh, 2.37 in December, which season[] turns into 2.8.
   // miles: what Billy said each car would do in a year. His own moves to what the zappi really logs as days build up.
   carYear: { milesPerWallKwh: 2.8, season: [1.18, 1.15, 1.06, 0.97, 0.9, 0.87, 0.86, 0.87, 0.91, 0.98, 1.08, 1.17], billyMiles: 8000, dadMiles: 8000, dadFrom: null },
+  // Deals Dad can't have although the price lists still show them, found out by asking (Billy). re is matched against the deal's name and code, import and export.
+  // EDF's own page shows only the 12-month Go Electric; a newer version of the 18-month one (v6 on) would be shown again.
+  cantHave: [
+    { re: 'go ?electric 18m v[1-5]\\b', why: 'EDF doesn\'t offer it any more', at: '2026-12-24' }
+  ],
   // How the house uses its power through a day when nothing is heated, in thousandths of the day: the smart meter, 28 Aug to 30 Sep 2026, before the panels.
   // coldBy: how far each month is towards the winter shape (heating degree days against December's).
   warmShape: { s: [15.8, 14.9, 13.5, 15.3, 14.1, 13.9, 13.7, 13.7, 13.5, 12.5, 12.4, 12.4, 12.9, 12.2, 13.8, 14.6, 17.4, 20.3, 23.2, 23.6, 23.1, 23.3, 25.3, 32.1, 26.1, 23.6, 26.2, 31.7, 25.3, 29.0, 25.1, 24.0, 23.9, 25.2, 20.8, 26.6, 26.7, 26.8, 27.3, 27.4, 23.8, 27.2, 28.0, 22.2, 20.2, 20.1, 18.9, 16.6], coldBy: [1, 0.95, 0.8, 0.5, 0.2, 0, 0, 0, 0.05, 0.4, 0.75, 1] },
@@ -349,6 +354,21 @@ function dealPrices_(m, now) {
     d = localDate_(z + 3600e3);
   }
   Object.defineProperty(m, '_deal', { value: mark, enumerable: false, configurable: true }); return m;
+}
+
+/**
+ * Pure: does this export deal pay for battery power that was bought from the grid (24 Dec 2026, Billy: "review if arbitrage is allowed for each supplier")? The one source:
+ * the comparison, the Tariffs page and the switch form all ask here. Read from the suppliers' own terms that day; Ofgem lets a supplier refuse.
+ * k: 'yes' it is paid (counted in the figures), 'no' don't count on it, 'ask' they don't say. Only 'yes' is ever counted. check: true when it is counted but the supplier hasn't confirmed it. url: where the rule is.
+ */
+function exportRule_(sid, name) {
+  var n = String(name || '');
+  if (/fuse/i.test(n)) return { k: 'yes', check: true, s: 'battery power counted, to confirm', why: 'Fuse\'s guides describe charging from the grid overnight and selling at peak, but its export page and terms don\'t say it pays for that.', url: 'https://www.fuseenergy.com/blog/seg-licensee' };   // Billy, 24 Dec 2026: "take that as a yes for now, we will confirm before switching"
+  if (/^edf\b/i.test(n) || sid === 'edf') return { k: 'no', s: 'solar only', why: 'EDF takes homes with a battery, but its terms let it decide how much of the export to pay for when a battery is involved, and hold back or reclaim money. Count on solar only unless EDF agrees in writing.', url: 'https://www.edfenergy.com/sites/default/files/2025-10/R1458%20AW1%20V6.pdf' };
+  if (/^e\.?on\b|^next\b/i.test(n) || sid === 'eonnext') return { k: 'no', s: 'solar only', why: 'E.ON says power taken from the grid and stored just to sell may be restricted, and its 13p export deal can\'t be joined to a tariff with cheap hours.', url: 'https://www.eonnext.com/electricity-and-gas/smart-export-guarantee' };
+  if (sid === 'octopus' && /smart export guarantee|\bseg\b/i.test(n)) return { k: 'no', s: 'solar only', why: 'This is Octopus\'s basic scheme for solar. Its terms say it doesn\'t have to pay for battery power.', url: 'https://octopus.energy/policies/export-tariffs-terms-conditions/' };
+  if (sid === 'octopus') return { k: 'yes', s: 'battery power paid too', why: 'Octopus pays for it, and tells battery owners to store when prices are low and sell when they are high. But its terms say it doesn\'t have to pay for battery power, so it could stop.', url: 'https://octopus.energy/policies/export-tariffs-terms-conditions/' };
+  return { k: 'ask', s: 'solar only until they say', why: 'Not known. Ask before counting on it.', url: '' };
 }
 
 /** Pure: add or replace one deal in the list. Same start day: replaced. */
@@ -4077,7 +4097,8 @@ function pvTomorrow_(nowMs) {
  */
 var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (a screen in the app) or url, auto (a check that ticks it by itself)
   { id: 'oracle-limit', t: 'Check the server limit at Oracle', d: 'Governance, then Limits, Quotas and Usage. Service: Compute, search for A1. It should allow 4 cores and 24 GB.', due: '2026-12-28', url: 'https://cloud.oracle.com/limits' },
-  { id: 'edf-export', t: 'Ask EDF about the 13p export deal', d: 'Can Dad have it with Go Electric, with a battery that charges at night, and with Axle? If not, ask Fuse.', due: '2026-12-31', go: 'tariffs' },
+  { id: 'edf-export', t: 'Ask EDF about the 13p export deal', d: 'Can Dad have it with Go Electric, with a battery that charges at night, and with Axle? Also ask if his smart meter works with them: Fuse said it doesn\'t with theirs.', due: '2026-12-31', go: 'tariffs' },
+  { id: 'fuse-confirm', t: 'Ask Fuse two things before any switch to it', d: 'Will it pay 13p for battery power bought from the grid (the app counts it as a yes), and why isn\'t Dad\'s smart meter compatible? Get it in writing.', go: 'tariffs' },
   { id: 'mcs-dno', t: 'Find the MCS certificate and the network (DNO) letter', d: 'Any 13p export deal will want both.', due: '2026-12-31' },
   { id: 'bright', t: 'Connect Bright', d: 'Settings, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
   { id: 'optimisers', t: 'Find the make and model of the optimisers', d: 'On the label or the installer\'s paperwork. It decides whether the gateway can read each panel.' }
@@ -4244,6 +4265,9 @@ function tyShapesNow_() {
   return { days: H.days, s: tyShapes_(warm, cold, W.coldBy) };
 }
 
+/** Pure: what to add to an export deal's yearly cost when putting deals in order (never to the figure shown): nothing when the supplier's word is known; when it is only taken as a yes
+ *  (exportRule_ check), 20 pounds, plus a tenth of what would be lost if the answer were no (against the best deal here that is sure). So a near tie goes to the deal that is sure, or has one to fall back on. */
+function tyRisk_(costP, check, sureP) { return check ? 2000 + 0.1 * Math.min(30000, Math.max(0, sureP === null ? 30000 : sureP - costP)) : 0; }
 /** Pure: may this import deal go with this export deal? */
 function tyGoes_(row, e) {
   if (e.blocked || !(e.sid === (row.sid || 'other') || e.sid === 'any')) return false;
@@ -4322,15 +4346,16 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
   // the export deal Dad has: Agile Outgoing, or the one he has switched to. If its supplier pays for battery power too (Billy says so when he enters it), it is played that way here as well.
   var today = localDate_(now), exE = dealOn_(deals_().exp, today), mine = null;
   if (exE && exE.kind !== 'agile') { mine = exps.filter(function (e) { return e.name === exE.name; })[0]; if (!mine) { mine = { name: exE.name, sid: exE.sid || 'other', blocked: 'only Dad\'s own', slotP: exE.p48 || tyFlat_(0), avgP: exE.p48 ? exE.p48.reduce(function (a, v) { return a + v; }, 0) / 48 : 0 }; } mine.all = exE.kind !== 'none' && exE.pays === 'all'; }
+  var pays = function (e) { return !e.sol && (!!e.all || exportRule_(e.sid, e.name).k === 'yes'); };   // sol: solar only, to see what the rest adds. Deals.gs: one source for who pays for battery power
   // the ways an export deal is played: n never sells battery power, b sells it at the best times; n1 and b1 at the year before's Agile prices
   var ways = function (e) {
     if (!e) return { n: [function () { return flatDay(0); }, true] };
     if (isAgile(e)) { var W = { n: [function (m) { return AG[m]; }, true], b: [function (m) { return AG[m]; }, false] }; if (AG1) { W.n1 = [function (m) { return AG1[m]; }, true]; W.b1 = [function (m) { return AG1[m]; }, false]; } return W; }
     var a = full(e.slotP) ? e.slotP : flatDay(e.avgP), f = function () { return a; };
-    return e.sid === 'octopus' || e.all ? { n: [f, true], b: [f, false] } : { n: [f, true] };   // Octopus pays for whatever leaves the house; the others only have to pay for solar
+    return pays(e) ? { n: [f, true], b: [f, false] } : { n: [f, true] };   // Octopus pays for whatever leaves the house; the others only have to pay for solar
   };
   var t0 = new Date().getTime(), memo = {}, run = function (I, st, e, idx, rough, free) {   // free: the months the standing charge follows the forecast (not while a price is fixed)
-    var k = (rough ? 'r' : '') + I.join() + '|' + (!e ? '' : flat(e) ? (e.sid === 'octopus' || !!e.all) + ' ' + e.avgP : e.name + e.code) + '|' + (idx ? idx.join() : '');
+    var k = (rough ? 'r' : '') + I.join() + '|' + (!e ? '' : flat(e) ? pays(e) + ' ' + e.avgP : e.name + e.code) + '|' + (idx ? idx.join() : '');
     if (!memo[k]) {
       if (new Date().getTime() - t0 > 150e3) throw new Error('ran out of time');   // Google stops a job at 6 minutes
       var W = ways(e), R = {}; Object.keys(W).forEach(function (w) { if (rough && /1/.test(w)) return; R[w] = tyPair_(model.months, H.s, lat, Object.assign({}, B, { solarOnly: W[w][1], step: rough ? 1.5 : 0 }), car, I, 0, W[w][0], idx, rough); });
@@ -4358,10 +4383,14 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
   C.forEach(function (c, i) {
     var r = c.r, fixGo = /^octopus go .*fix/i.test(r.name); if (i >= 12 && !fixGo && !(i < 30 && /intelligent octopus go/i.test(r.name))) return;
     var O = c.L.slice(0, 2); if (c.ag && !O.some(function (o) { return o.e === c.ag; })) O.push({ e: c.ag });
-    O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx, false, freeOf(r)) }; }).sort(function (a, b) { return a.y.netP - b.y.netP; });
+    O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx, false, freeOf(r)), check: !!(o.e && exportRule_(o.e.sid, o.e.name).check) }; });
+    var least = function (f) { var v = O.filter(function (o) { return !o.check; }).map(f); return v.length ? Math.min.apply(null, v) : null; }, cN = function (o) { return o.y.netP; }, cH = function (o) { return o.y.hp.netP; }, sN = least(cN), sH = least(cH);
+    O.forEach(function (o) { o.ad = tyRisk_(cN(o), o.check, sN); o.hAd = tyRisk_(cH(o), o.check, sH); }); O.sort(function (a, b) { return cN(a) + a.ad - cN(b) - b.ad; });
     var b = O[0]; r.yr = slim(b.y, c.idx ? run(r.slotI, r.standingP, b.e, vatIx).netP : b.y.netP, b.e);
-    var bh = O.slice().sort(function (x, y) { return x.y.hp.netP - y.y.hp.netP; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e, vatIx).hp.netP : bh.y.hp.netP, bh.e);
-    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
+    var bh = O.slice().sort(function (x, y) { return cH(x) + x.hAd - cH(y) - y.hAd; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e, vatIx).hp.netP : bh.y.hp.netP, bh.e);
+    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP), ad: Math.round(o.ad) || undefined, hAd: Math.round(o.hAd) || undefined }; }); r.yr.ad = Math.round(b.ad);
+    // what buying cheap to sell adds with each one-rate export deal: counted already (in) where the supplier pays for it, else what it would add if they agreed. The first few deals only, to save time
+    if (i < 6) { r.yr.arb = {}; O.forEach(function (o) { if (!o.e || !flat(o.e)) return; var y1 = o.y.hp, y2 = run(r.slotI, r.standingP, Object.assign({}, o.e, pays(o.e) ? { sol: true } : { all: true }), c.idx, false, freeOf(r)).hp, d = Math.abs(y1.netP - y2.netP), k = Math.abs(y1.soldKwh - y2.soldKwh); r.yr.arb[o.e.name] = { p: Math.round(d), kwh: Math.round(k), wearP: Math.round(k / B.ed * B.wear), 'in': pays(o.e) }; }); }
     r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
@@ -4416,7 +4445,7 @@ function tariffNews_(now, res, exps, curI) {
   seen['own'] = { n: res.current.name || 'Dad\'s tariff', a: Math.round(Y.night * 100) / 100, d: Math.round(Y.day * 100) / 100, s: Y.standP1, own: true };
   var ch = st.seen ? tyChanges_(st.seen, seen, now) : [];
   st.log = ch.concat(st.log || []).slice(0, 60); Object.keys(st.seen || {}).forEach(function (k) { if (!seen[k]) seen[k] = st.seen[k]; });   // a deal missing from one run keeps its last price
-  var ok = res.tariffs.filter(function (r) { return r.yr && !(Y.axle && /intelligent octopus go/i.test(r.name)) && !(Y.own ? r.name === Y.own : /^octopus go$/i.test(r.name)); }).sort(function (a, b) { return a.yr.netP - b.yr.netP; }), b = ok[0], old = st.told && b ? ok.filter(function (r) { return tyKey_(r.name) === st.told.bestK; })[0] : null;
+  var ok = res.tariffs.filter(function (r) { return r.yr && !(Y.axle && /intelligent octopus go/i.test(r.name)) && !(Y.own ? r.name === Y.own : /^octopus go$/i.test(r.name)); }).sort(function (a, b) { return a.yr.netP + (a.yr.ad || 0) - b.yr.netP - (b.yr.ad || 0); }), b = ok[0], old = st.told && b ? ok.filter(function (r) { return tyKey_(r.name) === st.told.bestK; })[0] : null;
   var kn = (res.curKnown || []).filter(function (k) { return k && k.from > now; })[0] || null;
   var T = { bestK: b ? tyKey_(b.name) : '', best: b ? b.name.replace(/\s+v\d+(\.\d+)*$/i, '') : '', save: b ? Y.netP - b.yr.netP : 0, wasSave: old ? Y.netP - old.yr.netP : 0, step: kn ? 'A new price starts on ' + Utilities.formatDate(new Date(kn.from), CONFIG.tz, 'd MMMM') + '.' : '' };
   var m = tyNews_(st.told, T, ch); if (!st.told || m) st.told = { bestK: T.bestK, step: T.step };
@@ -4756,9 +4785,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '610';
-var BUILD_ID = '104ebbd9cd';
-var BUILD_TIME = '2026-12-24 16:44 UTC';
+var BUILD_NO = '616';
+var BUILD_ID = 'd09d2b7722';
+var BUILD_TIME = '2026-12-24 17:54 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -8312,6 +8341,7 @@ function tariffNeedsKit_(nm, code) {
   if (/\bpayg\b|pre-?pay|pay as you go|key and card/i.test(s) && !eq.prepayMeter) why.push('needs a prepayment meter');
   if (/\bscoot\b/i.test(s) && !eq.mobilityScooter) why.push('for mobility scooters');
   if (/do not use/i.test(s)) why.push('a test entry, not a real deal');
+  (CONFIG.cantHave || []).forEach(function (c) { if (new RegExp(c.re, 'i').test(s)) why.push(c.why); });   // asked for and refused
   return why;
 }
 /** Pure: a saved comparison with today's rules applied (import deals; export deals are paired when the scan runs), so a rule added since it was made counts straight away. */
@@ -8454,7 +8484,7 @@ function tariffScanRun_(now) {
   });
   if (TARIFF_INCOMPLETE_) throw new Error('CONTINUE_FETCH');
   tariffOtherExports_().forEach(function (o) {
-    var e = round_(exKwh * o.rate, 0); exps.push({ peakP: o.rate, name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: '', manual: true });
+    var e = round_(exKwh * o.rate, 0); exps.push({ peakP: o.rate, name: o.name, code: '', sid: o.sid, supplier: o.needs, kind: 'One rate (entered by hand)', earnP: e, lowP: o.rate, highP: o.rate, avgP: o.rate, term: 0, exitFeeP: 0, flux: false, blocked: tariffNeedsKit_(o.name, '').join('; '), manual: true });
   });
   // a year ahead, Agile Outgoing is taken at what each month really paid last time, not at the last two weeks (Projection.gs)
   var agY = agileYearPays_(); if (agY) exps.forEach(function (e) { if (e.sid === 'octopus' && /agile outgoing/i.test(e.name)) e.monthPays = agY; });
@@ -8521,7 +8551,8 @@ function tariffScanRun_(now) {
     exp: exps.filter(function (e) { return !e.blocked; }).map(function (e) { var ag = e.sid === 'octopus' && /agile outgoing/i.test(e.name), p = deal48_(e.slotP) ? e.slotP : typeof e.avgP === 'number' ? tyFlat_(e.avgP) : null; return { name: e.name, sid: e.sid, kind: ag ? 'agile' : 'slots', p48: ag ? null : p, term: e.term || 0 }; }).filter(function (e) { return e.kind === 'agile' || deal48_(e.p48); }) };
   dealsFollow_(out, now);
   out.forEach(function (r) { delete r.slotI; }); lap('A full year of each deal');
-  var res = { deals: dealList, year: year, build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', endMs: sw ? dealEndMs_(swE) : liveCur && liveCur.end ? liveCur.end : 0, exitP: sw ? (dealEndMs_(swE) > now ? swE.exitFeeP || 0 : 0) : liveCur && liveCur.exitP ? liveCur.exitP : 0, variableDeal: sw ? !(sw.term && !sw.variable) : liveCur ? !!liveCur.variable : true, switched: !!sw, sid: sw ? sw.sid : 'octopus', name: sw ? sw.name : curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
+  var rules = {}; exps.forEach(function (e) { rules[e.name] = exportRule_(e.sid, e.name); });
+  var res = { deals: dealList, sellRules: rules, year: year, build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', endMs: sw ? dealEndMs_(swE) : liveCur && liveCur.end ? liveCur.end : 0, exitP: sw ? (dealEndMs_(swE) > now ? swE.exitFeeP || 0 : 0) : liveCur && liveCur.exitP ? liveCur.exitP : 0, variableDeal: sw ? !(sw.term && !sw.variable) : liveCur ? !!liveCur.variable : true, switched: !!sw, sid: sw ? sw.sid : 'octopus', name: sw ? sw.name : curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   res.pages = TF_PAGES_; try { tariffNews_(now, res, exps, null); } catch (eN) { log_('WARN', 'Tariff price changes: ' + eN.message); }
   var json = JSON.stringify(res), sh = sheet_('TariffScan');
   // a spreadsheet cell holds at most 50,000 characters and a full scan is longer than that, so the result is split over several cells of the same row (read back by tariffRead_)
