@@ -65,6 +65,21 @@ function dealPrices_(m, now) {
   Object.defineProperty(m, '_deal', { value: mark, enumerable: false, configurable: true }); return m;
 }
 
+/**
+ * Pure: does this export deal pay for battery power that was bought from the grid (24 Dec 2026, Billy: "review if arbitrage is allowed for each supplier")? The one source:
+ * the comparison, the Tariffs page and the switch form all ask here. Read from the suppliers' own terms that day; Ofgem lets a supplier refuse.
+ * k: 'yes' it is paid (counted in the figures), 'no' don't count on it, 'ask' they don't say. Only 'yes' is ever counted. url: where the rule is.
+ */
+function exportRule_(sid, name) {
+  var n = String(name || '');
+  if (/fuse/i.test(n)) return { k: 'ask', s: 'solar only until Fuse says', why: 'Fuse\'s page takes homes with a battery but doesn\'t say if it pays for power bought from the grid. Ask before counting on it.', url: 'https://www.fuseenergy.com/blog/seg-licensee' };
+  if (/^edf\b/i.test(n) || sid === 'edf') return { k: 'no', s: 'solar only', why: 'EDF takes homes with a battery, but its terms let it decide how much of the export to pay for when a battery is involved, and hold back or reclaim money. Count on solar only unless EDF agrees in writing.', url: 'https://www.edfenergy.com/sites/default/files/2025-10/R1458%20AW1%20V6.pdf' };
+  if (/^e\.?on\b|^next\b/i.test(n) || sid === 'eonnext') return { k: 'no', s: 'solar only', why: 'E.ON says power taken from the grid and stored just to sell may be restricted, and its 13p export deal can\'t be joined to a tariff with cheap hours.', url: 'https://www.eonnext.com/electricity-and-gas/smart-export-guarantee' };
+  if (sid === 'octopus' && /smart export guarantee|\bseg\b/i.test(n)) return { k: 'no', s: 'solar only', why: 'This is Octopus\'s basic scheme for solar. Its terms say it doesn\'t have to pay for battery power.', url: 'https://octopus.energy/policies/export-tariffs-terms-conditions/' };
+  if (sid === 'octopus') return { k: 'yes', s: 'battery power paid too', why: 'Octopus pays for it, and tells battery owners to store when prices are low and sell when they are high. But its terms say it doesn\'t have to pay for battery power, so it could stop.', url: 'https://octopus.energy/policies/export-tariffs-terms-conditions/' };
+  return { k: 'ask', s: 'solar only until they say', why: 'Not known. Ask before counting on it.', url: '' };
+}
+
 /** Pure: add or replace one deal in the list. Same start day: replaced. */
 function dealPut_(list, e) { return (list || []).filter(function (x) { return x.from !== e.from; }).concat([e]).sort(function (a, b) { return a.from < b.from ? -1 : 1; }); }
 

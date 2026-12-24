@@ -203,15 +203,16 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
   // the export deal Dad has: Agile Outgoing, or the one he has switched to. If its supplier pays for battery power too (Billy says so when he enters it), it is played that way here as well.
   var today = localDate_(now), exE = dealOn_(deals_().exp, today), mine = null;
   if (exE && exE.kind !== 'agile') { mine = exps.filter(function (e) { return e.name === exE.name; })[0]; if (!mine) { mine = { name: exE.name, sid: exE.sid || 'other', blocked: 'only Dad\'s own', slotP: exE.p48 || tyFlat_(0), avgP: exE.p48 ? exE.p48.reduce(function (a, v) { return a + v; }, 0) / 48 : 0 }; } mine.all = exE.kind !== 'none' && exE.pays === 'all'; }
+  var pays = function (e) { return !!e.all || exportRule_(e.sid, e.name).k === 'yes'; };   // Deals.gs: one source for who pays for battery power
   // the ways an export deal is played: n never sells battery power, b sells it at the best times; n1 and b1 at the year before's Agile prices
   var ways = function (e) {
     if (!e) return { n: [function () { return flatDay(0); }, true] };
     if (isAgile(e)) { var W = { n: [function (m) { return AG[m]; }, true], b: [function (m) { return AG[m]; }, false] }; if (AG1) { W.n1 = [function (m) { return AG1[m]; }, true]; W.b1 = [function (m) { return AG1[m]; }, false]; } return W; }
     var a = full(e.slotP) ? e.slotP : flatDay(e.avgP), f = function () { return a; };
-    return e.sid === 'octopus' || e.all ? { n: [f, true], b: [f, false] } : { n: [f, true] };   // Octopus pays for whatever leaves the house; the others only have to pay for solar
+    return pays(e) ? { n: [f, true], b: [f, false] } : { n: [f, true] };   // Octopus pays for whatever leaves the house; the others only have to pay for solar
   };
   var t0 = new Date().getTime(), memo = {}, run = function (I, st, e, idx, rough, free) {   // free: the months the standing charge follows the forecast (not while a price is fixed)
-    var k = (rough ? 'r' : '') + I.join() + '|' + (!e ? '' : flat(e) ? (e.sid === 'octopus' || !!e.all) + ' ' + e.avgP : e.name + e.code) + '|' + (idx ? idx.join() : '');
+    var k = (rough ? 'r' : '') + I.join() + '|' + (!e ? '' : flat(e) ? pays(e) + ' ' + e.avgP : e.name + e.code) + '|' + (idx ? idx.join() : '');
     if (!memo[k]) {
       if (new Date().getTime() - t0 > 150e3) throw new Error('ran out of time');   // Google stops a job at 6 minutes
       var W = ways(e), R = {}; Object.keys(W).forEach(function (w) { if (rough && /1/.test(w)) return; R[w] = tyPair_(model.months, H.s, lat, Object.assign({}, B, { solarOnly: W[w][1], step: rough ? 1.5 : 0 }), car, I, 0, W[w][0], idx, rough); });
@@ -243,6 +244,8 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
     var b = O[0]; r.yr = slim(b.y, c.idx ? run(r.slotI, r.standingP, b.e, vatIx).netP : b.y.netP, b.e);
     var bh = O.slice().sort(function (x, y) { return x.y.hp.netP - y.y.hp.netP; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e, vatIx).hp.netP : bh.y.hp.netP, bh.e);
     r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
+    // what it would add if a supplier that doesn't promise it did pay for battery power (never in the figures): the first few deals only, to save time
+    if (i < 6 && b.e && !pays(b.e) && flat(b.e)) { var al = run(r.slotI, r.standingP, Object.assign({}, b.e, { all: true }), c.idx, false, freeOf(r)).hp; r.yr.arb = { p: Math.round(b.y.hp.netP - al.netP), kwh: Math.round(al.soldKwh - b.y.hp.soldKwh), wearP: Math.round((al.soldKwh - b.y.hp.soldKwh) / B.ed * B.wear) }; }
     r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
