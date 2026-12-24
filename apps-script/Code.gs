@@ -3956,9 +3956,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '555';
-var BUILD_ID = '0642f2100d';
-var BUILD_TIME = '2026-12-23 23:44 UTC';
+var BUILD_NO = '556';
+var BUILD_ID = '40986bed2e';
+var BUILD_TIME = '2026-12-24 00:05 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9701,8 +9701,22 @@ function zappiRowsByCar_(rows, carRows, dflt, twoCars) {
   return out;
 }
 
+/**
+ * Pure: only real charges. The zappi logs small amounts with no car plugged in (0.2-0.4 kWh, from 21 Dec 2026; Billy: no car took it), and those were
+ * billed to him. Hours with power that follow each other (gaps under 2 hours) are one charge; a charge under ZAPPI_MIN_KWH in all is left out.
+ */
+var ZAPPI_MIN_KWH = 1;
+function zappiRealRows_(rows) {
+  var on = (rows || []).map(function (r, i) { return { i: i, k: r.boostKwh + r.divertKwh, m: Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10), r.hr) }; })
+    .filter(function (x) { return x.k > 0; }).sort(function (a, b) { return a.m - b.m; }), ses = [], drop = {};
+  on.forEach(function (x) { var s = ses[ses.length - 1]; if (s && x.m - s.end < 2 * 3600e3) { s.end = x.m + 3600e3; s.k += x.k; s.i.push(x.i); } else ses.push({ end: x.m + 3600e3, k: x.k, i: [x.i] }); });
+  ses.forEach(function (s) { if (s.k < ZAPPI_MIN_KWH) s.i.forEach(function (i) { drop[i] = 1; }); });
+  return (rows || []).filter(function (r, i) { return !drop[i]; });
+}
+
 /** The zappi hours that went into Billy's car (Billy pays Dad for these). All of them until Dad's car is on. */
 function zappiBillyRows_(rows) {
+  rows = zappiRealRows_(rows);
   var dflt = String(prop_('ZAPPI_CAR', 'billy')).toLowerCase() === 'dad' ? 'dad' : 'billy', two = String(prop_('CAR_DAD', 'off')).toLowerCase() === 'on';
   if (!two) return dflt === 'billy' ? rows : [];
   var cr = []; try { cr = carLogRows_(); } catch (e) { cr = []; }
