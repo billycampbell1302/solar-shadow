@@ -185,6 +185,9 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   no('Pod Power 12m v3', 'EDF_PODPOINT_EV_FIX_POWER_12M_V3_HH', /Pod Point/); no('Pod Point Plug & Power 24m v4', '', /Pod Point/); no('Next Pumped Fixed 12m V19', '', /heat pump/); no('Next Fixed 12m v174 PAYG', '', /prepayment/); no('Prepay Standard Variable', '', /prepayment/);
   no('Octopus Key and Card', '', /prepayment/); no('Octopus Scoot 12M Fixed', '', /scooter/); no('FPD 12m Test Do Not Use', '', /test entry/);
   ['Octopus Go', 'Intelligent Octopus Go', 'Go Electric 12m v3', 'Next Drive Smart V8.1', 'Agile Octopus', 'Octopus 12M Fixed', 'Next Fixed 12m v174', 'Octopus Flux Import', 'Freephase Static 24m v12'].forEach(yes);
+  no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
+  const ap = read('App.html'), kf = n => ap.slice(ap.indexOf('  function ' + n + '('), ap.indexOf('\n', ap.indexOf('  function ' + n + '('))); w.num = v => typeof v === 'number' && isFinite(v); vm.runInContext(kf('tariffYear') + kf('dealName'), w);
+  assert.strictEqual(w.tariffYear({ curProj: { 12: [0, 0, 25600] } }, { proj: { 12: [0, 0, 19600] } }), 500); assert.strictEqual(w.tariffYear({}, {}), null); assert.strictEqual(w.dealName({ supplier: 'EDF', name: 'EDF Go Electric' }), 'EDF Go Electric'); assert.strictEqual(w.dealName({ supplier: 'Fuse', name: 'Smart' }), 'Fuse Smart');
   const r = w.tariffRecheck_({ days: 14, tariffs: [{ name: 'EDF Pod Power 12m v3', blocked: '' }, { name: 'Octopus Go', blocked: '' }, { name: 'EDF Heat Pump Tracker', blocked: 'needs a heat pump' }] }); assert.deepStrictEqual(r.tariffs.map(x => x.blocked), ['needs a Pod Point charger', '', 'needs a heat pump'], 'a comparison made before the rule is corrected too'); assert.strictEqual(w.tariffRecheck_(null), null);
 }
 { // 24 Dec 2026: Energy's bought and sold are the same figures as Money's (finished days) and Home's (today)

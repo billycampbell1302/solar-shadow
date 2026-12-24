@@ -387,6 +387,7 @@ function tariffExports_(src, regionCode, days, from, to, t0, now, useEst) {
     var nm = String(c.p.display_name || c.p.full_name), blocked = [];
     if (c.p.is_restricted) blocked.push('restricted offer (special customers only)');
     if (/\bzero\b|staff|employee|pilot|trial|loyalty/i.test(nm)) blocked.push('special offer, not open to everyone');
+    blocked = blocked.concat(tariffNeedsKit_(nm, c.p.code));
     out.push({ peakP: pkN ? round_(pk, 1) : null, slotP: prof.map(function (v) { return v === null ? null : round_(v, 1); }), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, sid: src.id, supplier: src.label, kind: /agile/i.test(nm) ? 'Half-hourly prices (Agile)' : (lo === hi ? 'One rate' : 'Rate changes by time of day'), earnP: round_(earn, 0), lowP: round_(lo, 1), highP: round_(hi, 1), avgP: kwh > 0 ? round_(earn / kwh, 1) : round_(lo, 1), term: Number(c.p.term) || 0, variable: !!c.p.is_variable, exitFeeP: c.p.exit_fees_inc_vat ? Number(c.p.exit_fees_inc_vat) : 0, flux: /flux/i.test(nm), blocked: blocked.join('; ') });
   });
   return out;
@@ -444,13 +445,14 @@ function tariffBlockedBy_(p, nm, avgP, isAgile) {   // the kit a deal needs, by 
 function tariffNeedsKit_(nm, code) {
   var eq = CONFIG.equipment || {}, why = [], s = String(nm || '') + ' ' + String(code || '').replace(/_/g, ' ');
   if (/\bpod ?(point|power|drive)\b/i.test(s) && !/pod/i.test(String(eq.evCharger || ''))) why.push('needs a Pod Point charger');
+  if (/battery boost/i.test(s)) why.push('needs an E.ON Battery Boost battery');
   if (/heat ?pump|\bnext pumped\b/i.test(s) && !eq.heatPump) why.push('needs a heat pump');
   if (/\bpayg\b|pre-?pay|pay as you go|key and card/i.test(s) && !eq.prepayMeter) why.push('needs a prepayment meter');
   if (/\bscoot\b/i.test(s) && !eq.mobilityScooter) why.push('for mobility scooters');
   if (/do not use/i.test(s)) why.push('a test entry, not a real deal');
   return why;
 }
-/** Pure: a saved comparison with today's rules applied, so a rule added since it was made counts straight away. */
+/** Pure: a saved comparison with today's rules applied (import deals; export deals are paired when the scan runs), so a rule added since it was made counts straight away. */
 function tariffRecheck_(r) {
   if (!r || !r.tariffs) return r;
   return Object.assign({}, r, { tariffs: r.tariffs.map(function (t) { if (t.blocked) return t; var w = tariffNeedsKit_(t.name, t.code); return w.length ? Object.assign({}, t, { blocked: w.join('; ') }) : t; }) });

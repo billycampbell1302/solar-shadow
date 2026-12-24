@@ -1106,6 +1106,8 @@
       var pn = r && r.paidNow; if (pn && !pn.notified && pn.p > 0) gs('pushCarPaid', [key(), pn.p, pn.kwh, pn.n], function () {}, function () {}, { server: true });   /* Dad's phone hears about it (from the server) */
     }, function (m) { btn.disabled = false; alert('Could not save: ' + m); }); }
   function dealName(t) { var n = String(t.name || ''), s = String(t.supplier || ''); return !s || n.toLowerCase().indexOf(s.toLowerCase()) >= 0 ? n : s + ' ' + n; }
+  /** Pure: pence a month a deal would save over 12 months, export counted, against staying (minus = dearer); null when the scan has no year figure. */
+  function tariffYear(sc, t) { var a = sc && sc.curProj && sc.curProj[12], b = t && t.proj && t.proj[12]; return a && b && num(a[2]) && num(b[2]) ? Math.round((a[2] - b[2]) / 12) : null; }
   function tariffCard() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Is Dad on the best tariff?')), T = S.tariffs;
     if (!T) { gs('getTariffs', [key()], function (r) { S.tariffs = r; if (screen === 'money') renderMoney(); }, function (m) { S.tariffs = { __err: m }; if (screen === 'money') renderMoney(); }); sec.appendChild(el('div', { class: 'msg' }, 'Checking…')); return sec; }
@@ -1116,6 +1118,9 @@
     var stay = !best || bestDay >= curDay - 3;
     p.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, stay ? 'Yes. Nothing on offer beats ' + (cur.name || 'Dad\'s tariff') + '.' : dealName(best) + ' would be about ' + gbp((curDay - bestDay) * 30, true) + ' a month cheaper.'));
     p.appendChild(el('div', { class: 'small muted', style: 'margin-top:4px' }, 'Priced on Dad\'s own last ' + (sc.days || 14) + ' days of use, export included. ' + (cur.name || '') + ': about ' + gbp(curDay, true) + ' a day' + (best ? '; the next best (' + dealName(best) + '): ' + gbp(bestDay, true) + '.' : '.') + ' Checked ' + ago(sc.made) + '.'));
+    // 24 Dec 2026: two winter weeks say little about a year (Dad's export pays in summer), so the scan's own 12-month figure is shown beside them
+    var yr = tariffYear(sc, best);
+    if (yr !== null && !stay) p.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'Those are ' + (sc.days || 14) + ' days only. Over a whole year, summer export included, it would be ' + (Math.abs(yr) < 100 ? 'about the same as staying.' : 'about ' + gbp(Math.abs(yr), true) + ' a month ' + (yr > 0 ? 'cheaper.' : 'dearer.')) + (best.sid && best.sid !== 'octopus' ? ' It means leaving Octopus, so Agile export would end.' : '')));
     return sec;
   }
 
