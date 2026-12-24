@@ -78,6 +78,17 @@ var CONFIG = {
   // 15% for what real life takes (HelmReal), and set against a month's average day as TariffYear.gs plays it. Doc: claude/helm-year.md
   helmYear: { made: '2026-12-24', at: [{ nightP: 8.2, share: [0.9, 0.77, 0.73, 0.65, 0.68, 0.66, 0.61, 0.57, 0.66, 0.69, 0.77, 0.5] }, { nightP: 11.7, share: [0.83, 0.28, 0.57, 0.48, 0.45, 0.49, 0.4, 0.53, 0.69, 0.75, 0.69, 0.77] }] },
   vatBackFrom: '2027-07-01',
+  // The April standing charge, p/day on top of January's: Cornwall Insight forecasts 64p against 54.77p (prices to 23 Nov 2026). Deals that aren't fixed follow it.
+  // Set to null once the April cap is in priceCap.
+  standForecast: { from: '2027-04-01', addP: 9.2 },
+  // The cars over a year, for the tariff comparison. Only Billy's for now (24 Dec 2026, Billy: "I don't want to include the 2 cars in the app just the one for now"):
+  // Dad's counts once CAR_DAD is switched on in Settings, or from dadFrom if a date is put there.
+  // milesPerWallKwh: a year's average from the charger. Measured 13 to 24 Dec 2026: 370 miles on 156 kWh, 2.37 in December, which season[] turns into 2.8.
+  // miles: what Billy said each car would do in a year. His own moves to what the zappi really logs as days build up.
+  carYear: { milesPerWallKwh: 2.8, season: [1.18, 1.15, 1.06, 0.97, 0.9, 0.87, 0.86, 0.87, 0.91, 0.98, 1.08, 1.17], billyMiles: 8000, dadMiles: 8000, dadFrom: null },
+  // How the house uses its power through a day when nothing is heated, in thousandths of the day: the smart meter, 28 Aug to 30 Sep 2026, before the panels.
+  // coldBy: how far each month is towards the winter shape (heating degree days against December's).
+  warmShape: { s: [15.8, 14.9, 13.5, 15.3, 14.1, 13.9, 13.7, 13.7, 13.5, 12.5, 12.4, 12.4, 12.9, 12.2, 13.8, 14.6, 17.4, 20.3, 23.2, 23.6, 23.1, 23.3, 25.3, 32.1, 26.1, 23.6, 26.2, 31.7, 25.3, 29.0, 25.1, 24.0, 23.9, 25.2, 20.8, 26.6, 26.7, 26.8, 27.3, 27.4, 23.8, 27.2, 28.0, 22.2, 20.2, 20.1, 18.9, 16.6], coldBy: [1, 0.95, 0.8, 0.5, 0.2, 0, 0, 0, 0.05, 0.4, 0.75, 1] },
 
   // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.
   shadow: {
