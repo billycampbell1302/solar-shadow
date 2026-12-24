@@ -109,13 +109,23 @@ function helmSendDecide_(sent, wins, nowMs) {
 
 /**
  * Pure: the last gate before anything is written. Any 'refuse' finding stops the send, and so does reaching the day's change limit (maxChangesPerDay
- * writes already made today). Adds an 'info' (refused) or 'refuse' (limit) finding saying why. Returns the decision, possibly with send turned off.
+ * writes already made today). The one thing it never stops is a hand-back to plain self-use (dec.handBack, 24 Dec 2026, Billy): safety always goes
+ * through, whatever has been refused and however many changes there have been. Adds an 'info' (refused) or 'refuse' (limit) finding saying why. Returns the decision, possibly with send turned off.
  */
 function helmSendGate_(dec, issues, changesToday, K) {
+  if (dec && dec.handBack) return { send: true, handBack: true, diffAt: dec.diffAt };
   if (!dec || !dec.send) return dec;
   if (issues.some(function (x) { return x.level === 'refuse'; })) { issues.push({ level: 'info', window: null, what: 'not sent: a command above would be refused, so the inverter keeps what it has' }); return { send: false, diffAt: dec.diffAt, blocked: 'refused' }; }
   if (changesToday >= K.maxChangesPerDay) { issues.push({ level: 'refuse', window: null, what: 'not sent: the inverter has already been rewritten ' + changesToday + ' times today (limit ' + K.maxChangesPerDay + ')' }); return { send: false, diffAt: dec.diffAt, blocked: 'limit' }; }
   return dec;
+}
+
+/** 24 Dec 2026, Billy: Helm normally makes 2 or 3 changes a day, so reaching the limit means something is wrong. One message a day. Never throws. */
+function helmLimitAlert_(p, ds, n) {
+  if (p.getProperty('HELM_LIMIT_SAID') === ds) return false;
+  p.setProperty('HELM_LIMIT_SAID', ds);
+  try { alert_('Helm reached its limit of ' + n + ' changes today', 'It normally makes 2 or 3, so something may be wrong with its readings or its plan.' + (String(prop_('HELM_CONTROL', 'off')) === 'on' ? ' It will make no more changes today, except to hand the battery back.' : ' This is only a dry run: Helm controls nothing, so the battery is not affected.')); } catch (e) { /* mail is optional */ }
+  return true;
 }
 
 /**
@@ -197,6 +207,7 @@ function helmSafetyRun_(nowMs, m, plan) {
       } catch (ew) { /* without the estimate, the change goes ahead as before */ }
     }
     dec = helmSendGate_(dec, issues, ch.n, HELM_SAFE);   // a refused command, or the day's change limit, stops the send: the inverter keeps what it has
+    if (dec.blocked === 'limit') helmLimitAlert_(p, ds, HELM_SAFE.maxChangesPerDay);
     if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
     ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
@@ -226,7 +237,8 @@ function helmSafetyRun_(nowMs, m, plan) {
       sh.appendRow([new Date(nowMs), rec.refuse.map(function (x) { return x.what; }).join(' | '), rec.warn.map(function (x) { return x.what; }).join(' | '), wd.map(function (x) { return x.level + ': ' + x.what; }).join(' | ')]);
       var day = parseJson_(p.getProperty('HELM_SAFETY_DAY'), { date: '', n: 0, mailed: false });
       if (day.date !== ds) day = { date: ds, n: 0, mailed: false }; day.n++;
-      if (!day.mailed && (rec.refuse.length || wd.some(function (x) { return x.level === 'handback'; }))) { day.mailed = true; try { alert_('Helm safety check (read-only)', 'Helm controls nothing yet, but its safety check found this:\n\n' + rec.refuse.concat(wd).map(function (x) { return '- ' + x.what; }).join('\n') + '\n\nSee the Helm page.'); } catch (em) { /* no email set */ } }
+      var others = rec.refuse.filter(function (x) { return !/already been rewritten/.test(x.what); });   // the limit has its own message
+      if (!day.mailed && (others.length || wd.some(function (x) { return x.level === 'handback'; }))) { day.mailed = true; try { alert_('Helm safety check (read-only)', 'Helm controls nothing yet, but its safety check found this:\n\n' + rec.refuse.concat(wd).map(function (x) { return '- ' + x.what; }).join('\n') + '\n\nSee the Helm page.'); } catch (em) { /* no email set */ } }
       p.setProperty('HELM_SAFETY_DAY', JSON.stringify(day));
     }
   } catch (e) { try { log_('WARN', 'Helm safety check: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }

@@ -1721,6 +1721,9 @@ if (process.env.PERF) (function () {
     iss = []; g = JSON.parse(JSON.stringify(ctx.helmSendGate_(go, iss, 12, K))); assert.ok(!g.send && g.blocked === 'limit' && iss[0].level === 'refuse', 'limit reached: not sent');
     iss = [{ level: 'warn', what: 'close to the limit' }]; assert.ok(ctx.helmSendGate_(go, iss, 11, K).send, 'warnings alone and under the limit: sent');
     assert.ok(!ctx.helmSendGate_({ send: false }, [], 0, K).send, 'nothing to send stays nothing');
+    assert.ok(ctx.helmSendGate_({ send: true, handBack: true }, [{ level: 'refuse', what: 'x' }], 99, K).send, 'a hand-back always goes through, past the limit and past a refusal');
+    { const mem = {}, said = [], keep = ctx.alert_; ctx.alert_ = (t, b) => said.push(t + ' ' + b); const pp = { getProperty: k => mem[k] || null, setProperty: (k, v) => { mem[k] = v; } };
+      ctx.helmLimitAlert_(pp, '2026-12-24', 12); ctx.helmLimitAlert_(pp, '2026-12-24', 12); assert.strictEqual(said.length, 1, 'told once a day'); assert.ok(/12 changes/.test(said[0]) && /dry run/.test(said[0])); ctx.helmLimitAlert_(pp, '2026-12-25', 12); assert.strictEqual(said.length, 2); ctx.alert_ = keep; }
     console.log('ok  Helm send gate: refusals and the daily limit block the write'); }
   { // automation audit, 9 Dec: the battery doing the opposite of the slot on the inverter is counted, in a row
     const T = Date.UTC(2026, 11, 3, 17, 10), sell = [{ kind: 'export', from: Date.UTC(2026, 11, 2, 17, 0), to: Date.UTC(2026, 11, 2, 18, 0) }];
