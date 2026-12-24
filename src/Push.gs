@@ -23,6 +23,7 @@ var NOTIFY_TYPES_ = [
   { tag: 'logger', label: 'Inverter logger not answering, or back', billy: true, dad: false },
   { tag: 'fault', label: 'Inverter or battery fault, or weak panels', billy: true, dad: true },
   { tag: 'month', label: 'Last month in one line, on the 1st', billy: false, dad: true },
+  { tag: 'tariff', label: 'Dad\'s electricity price changes, or a better deal', billy: true, dad: false },
   { tag: 'alert', label: 'The app\'s email alerts', billy: true, dad: false }
 ];
 /** Pure: is this kind on for this phone? Its own choice if it made one, else the default for Billy's or Dad's link. Tests always arrive. */

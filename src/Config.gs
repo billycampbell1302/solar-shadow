@@ -70,6 +70,9 @@ var CONFIG = {
     { from: '2026-10-01', unitP: 26.32, standingP: 54.83 },
     { from: '2027-01-01', unitP: 32.69, standingP: 54.77 }   // Ofgem, 1 Jan to 31 Mar 2027
   ],
+  // when Ofgem has said it will publish the next caps, and when VAT comes back onto electricity (Ofgem's cap page, checked 24 Dec 2026)
+  capAnnounce: [{ from: '2027-04-01', by: '2027-02-23' }, { from: '2027-07-01', by: '2027-05-26' }],
+  vatBackFrom: '2027-07-01',
 
   // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.
   shadow: {

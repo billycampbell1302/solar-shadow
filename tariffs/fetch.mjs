@@ -24,7 +24,7 @@ async function pool(items, n, fn) { const out = new Array(items.length); let i =
 // the same rules as the app: only deals on sale now, and only the newest version of each
 const open = p => !p.is_prepay && !p.is_business && (!p.available_to || new Date(p.available_to).getTime() > now) && (!p.available_from || new Date(p.available_from).getTime() <= now);
 function latest(prods) {
-  const key = p => String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim();
+  const key = p => String(p.direction || '') + '|' + String(p.display_name || p.full_name || p.code).toLowerCase().replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b/g, '').replace(/\bv\d+(\.\d+)*\b/g, '').replace(/\s+/g, ' ').trim() + (/_GAS(_|$)/.test(String(p.code)) ? '|gas' : '');   // E.ON sells each car deal as two products of the same name, electricity and gas
   const ver = p => { const m = /\bv(\d+)(?:\.(\d+))?/i.exec(String(p.display_name || p.full_name || p.code)); return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : 0; };
   const best = {};
   prods.forEach(p => { const k = key(p), f = p.available_from ? new Date(p.available_from).getTime() : 0, b = best[k]; if (!b || f > b.f || (f === b.f && ver(p) > b.v)) best[k] = { p, f, v: ver(p) }; });
@@ -64,7 +64,7 @@ for (const src of SOURCES) {
     const rows = [], s0 = new Date(from - 86400e3);
     for (let ms = Date.UTC(s0.getUTCFullYear(), s0.getUTCMonth(), s0.getUTCDate()); ms <= until + 86400e3; ms += 86400e3) {
       const d0 = new Date(ms), y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1, dd = d0.getUTCDate();
-      const a = localMs(y, m, dd, 0, 0), b = localMs(y, m, dd, 5, 30), c2 = localMs(y, m, dd, 23, 30), e2 = localMs(y, m, dd + 1, 0, 0);
+      const eon = src.id === 'eonnext', a = localMs(y, m, dd, 0, 0), b = eon ? localMs(y, m, dd, 6, 0) : localMs(y, m, dd, 5, 30), c2 = eon ? localMs(y, m, dd + 1, 0, 0) : localMs(y, m, dd, 23, 30), e2 = localMs(y, m, dd + 1, 0, 0);
       [[a, b, night], [b, c2, day], [c2, e2, night]].forEach(([f, to, list]) => { const v = at(list, f); if (v !== null && to > from && f < until) rows.push([f, to, v]); });
     }
     rows.sort((x, y) => x[0] - y[0]);
@@ -94,6 +94,28 @@ for (const src of SOURCES) {
   out.sources[src.id] = S;
   console.log(src.id, prods.length, 'deals,', Object.keys(S.rates).length, 'with rates');
 }
+// Export deals with no price feed (24 Dec 2026, Billy: "updates every time the price changes on each tariff"): the price is read off the supplier's own page. The last good
+// price is kept with the time it was read, so a page that can't be read, or has changed its wording, never passes off an old price as today's.
+const PAGES = TEST ? [] : [
+  { id: 'edf12', url: 'https://www.edfenergy.com/node/20365', name: /\bExport 12m V\d+\b/i },
+  { id: 'fuse', url: 'https://www.fuseenergy.com/blog/seg-licensee', name: /Single Rate Variable Export/i }
+];
+export function pagePrice(html, name) {
+  const t = String(html).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ');
+  // the first price within 200 characters after the deal's own name; "Export Exclusive" is another deal
+  const re = new RegExp(name.source, 'gi'); let m;
+  while ((m = re.exec(t))) { const q = /(\d{1,2}(?:\.\d{1,2})?)\s?p\s?(?:per|\/)\s?kWh/i.exec(t.slice(m.index + m[0].length, m.index + m[0].length + 200)); if (q && Number(q[1]) > 0 && Number(q[1]) < 40) return { p: Number(q[1]), name: m[0] }; }
+  return null;
+}
+let was = {}; try { was = JSON.parse(fs.readFileSync('live/tariffs.json', 'utf8')).pages || {}; } catch (e) { was = {}; }
+out.pages = {};
+for (const g of PAGES) {
+  let hit = null, why = '';
+  try { const r = await fetch(g.url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; solar-shadow tariff check)', accept: 'text/html' }, signal: AbortSignal.timeout(20000) }); if (r.ok) { hit = pagePrice(await r.text(), g.name); if (!hit) why = 'no price found on the page'; } else why = 'HTTP ' + r.status; } catch (e) { why = String(e.message).slice(0, 60); }
+  out.pages[g.id] = hit ? { p: hit.p, name: hit.name, at: now } : Object.assign({}, was[g.id] || {}, { err: why, errAt: now });
+  console.log('page', g.id, JSON.stringify(out.pages[g.id]));
+}
+
 fs.mkdirSync('live', { recursive: true });
 if (Object.values(GAS.sources).some(a => a.length)) { fs.writeFileSync('live/gas.json', JSON.stringify(GAS)); console.log('Saved live/gas.json', Object.values(GAS.sources).map(a => a.length).join('/'), 'gas deals'); }
 if (!any) { console.error('No rates fetched: keeping the old file'); process.exit(1); }
