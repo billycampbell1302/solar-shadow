@@ -185,10 +185,29 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   no('Pod Power 12m v3', 'EDF_PODPOINT_EV_FIX_POWER_12M_V3_HH', /Pod Point/); no('Pod Point Plug & Power 24m v4', '', /Pod Point/); no('Next Pumped Fixed 12m V19', '', /heat pump/); no('Next Fixed 12m v174 PAYG', '', /prepayment/); no('Prepay Standard Variable', '', /prepayment/);
   no('Octopus Key and Card', '', /prepayment/); no('Octopus Scoot 12M Fixed', '', /scooter/); no('FPD 12m Test Do Not Use', '', /test entry/);
   ['Octopus Go', 'Intelligent Octopus Go', 'Go Electric 12m v3', 'Next Drive Smart V8.1', 'Agile Octopus', 'Octopus 12M Fixed', 'Next Fixed 12m v174', 'Octopus Flux Import', 'Freephase Static 24m v12'].forEach(yes);
-  no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
-  const ap = read('App.html'), kf = n => ap.slice(ap.indexOf('  function ' + n + '('), ap.indexOf('\n', ap.indexOf('  function ' + n + '('))); w.num = v => typeof v === 'number' && isFinite(v); vm.runInContext(kf('tariffYear') + kf('dealName'), w);
-  assert.strictEqual(w.tariffYear({ curProj: { 12: [0, 0, 25600] } }, { proj: { 12: [0, 0, 19600] } }), 500); assert.strictEqual(w.tariffYear({}, {}), null); assert.strictEqual(w.dealName({ supplier: 'EDF', name: 'EDF Go Electric' }), 'EDF Go Electric'); assert.strictEqual(w.dealName({ supplier: 'Fuse', name: 'Smart' }), 'Fuse Smart');
+    no('Cosy Octopus', 'COSY-22-12-08', /electric boiler/);
+no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
+  no('Next Export Premium v2', '', /E\.ON installed/);
+  const ap = read('App.html'), kf = n => { const q = ap.indexOf('  function ' + n + '('), l = ap.slice(q, ap.indexOf('\n', q)); return /\}$/.test(l) ? l + '\n' : ap.slice(q, ap.indexOf('\n  }\n', q) + 5); }; w.num = v => typeof v === 'number' && isFinite(v); vm.runInContext(kf('yearDeals') + kf('dealName'), w);
+  const yd = w.yearDeals({ year: { netP: 10000 }, tariffs: [{ name: 'A', yr: { netP: 9000 } }, { name: 'B', yr: { netP: 4000 } }, { name: 'Pod', blocked: 'x', yr: { netP: 1 } }, { name: 'Intelligent Octopus Go Max', yr: { netP: 100 } }, { name: 'Agile Octopus' }] });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(yd.deals.map(x => x.t.name + x.save))), ['B6000', 'A1000']); assert.strictEqual(yd.iog.save, 9900); assert.strictEqual(w.yearDeals({ tariffs: [] }), null);
+  assert.strictEqual(w.dealName({ supplier: 'EDF', name: 'EDF Go Electric' }), 'EDF Go Electric'); assert.strictEqual(w.dealName({ supplier: 'Fuse', name: 'Smart' }), 'Fuse Smart');
   const r = w.tariffRecheck_({ days: 14, tariffs: [{ name: 'EDF Pod Power 12m v3', blocked: '' }, { name: 'Octopus Go', blocked: '' }, { name: 'EDF Heat Pump Tracker', blocked: 'needs a heat pump' }] }); assert.deepStrictEqual(r.tariffs.map(x => x.blocked), ['needs a Pod Point charger', '', 'needs a heat pump'], 'a comparison made before the rule is corrected too'); assert.strictEqual(w.tariffRecheck_(null), null);
+}
+{ // 24 Dec 2026: a day played with the battery at its best (TariffYear.gs)
+  const w = { Math }; vm.createContext(w); vm.runInContext(read('TariffYear.gs').replace(/^if \(typeof module[^\n]*$/m, ''), w);
+  const B = { cap: 14, kw: 7.5, ac: 8, exKw: 6, ec: 1, ed: 1, wear: 3 }, F = v => Array(48).fill(v), go = F(30).map((v, i) => i >= 1 && i < 11 ? 10 : v), z = F(0);
+  let d = w.tyDay_({ load: F(0.5), pv: z }, F(20), z, B); assert.ok(Math.abs(d.impKwh - 12) < 1e-6 && Math.abs(d.impP - 240) < 1e-6, 'one price: the battery stays out of it');
+  d = w.tyDay_({ load: F(0.5), pv: z }, go, z, B); assert.ok(Math.abs(d.impP - 120) < 1e-6, 'a day that fits in the battery is all bought cheap: ' + d.impP);
+  d = w.tyDay_({ load: F(1), pv: z }, go, z, B); assert.ok(Math.abs(d.impP - (19 * 10 + 5 * 30)) < 1e-6, 'five kWh too many are bought at the day rate: ' + d.impP);
+  const pk = z.map((v, i) => i >= 32 && i < 38 ? 32 : v); d = w.tyDay_({ load: z, pv: z }, go, pk, B); assert.ok(Math.abs(d.expKwh - 14) < 1e-6 && Math.abs(d.expP - 448) < 1e-6, 'fills cheap and sells at the peak');
+  d = w.tyDay_({ load: z, pv: z }, go, F(12), B); assert.strictEqual(d.expKwh, 0, '2p a kWh does not cover 3p of wear');
+  d = w.tyDay_({ load: z, pv: F(0).map((v, i) => i >= 20 && i < 30 ? 8 : 0) }, go, F(12), B); assert.ok(d.expKwh <= 40.01 && d.expKwh >= 29.9, 'export stays under 6 kW: ' + d.expKwh);
+  w.PROJ_WEATHER = [{ w: 1, k: 1 }]; w.battery2SolarLocal_ = () => z; const mo = Array.from({ length: 12 }, (_, i) => ({ ym: '2027-' + String(i + 1).padStart(2, '0'), days: 30, pv: 0, load: 12 })), pr = idx => w.tyPair_(mo, F(1 / 48), 51.8, B, 0, F(20), 0, () => z, idx).netP;
+  assert.ok(Math.abs(pr() - 12 * 20 * 360) < 1e-3 && Math.abs(pr(Array(12).fill(1).map((v, i) => i < 6 ? 1 : 1.25)) - 12 * 20 * 360 * 1.125) < 1e-3, 'a rise half way through the year costs half of it');
+  const cp = w.tyCapPath_([1.26, 1.26, 1.26, 1.25, 1.134].map(b => ({ base: b, lo: b, hi: b })), ['2027-01', '2027-02', '2027-03', '2027-04', '2027-07'].map(ym => ({ ym })), [{ from: '2026-10-01', unitP: 26.32 }, { from: '2027-01-01', unitP: 32.69 }], '2026-12-24').map(x => Math.round(x.base * 1000) / 1000);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cp)), [1.242, 1.242, 1.242, 1.232, 1.118], 'electricity has its own rise, then follows the forecast');
+  assert.ok(!w.tyGoes_({ sid: 'eonnext', name: 'Next Drive', slotI: go }, { sid: 'eonnext', name: 'Export Exclusive' }) && w.tyGoes_({ sid: 'eonnext', name: 'Next Fixed', slotI: F(25) }, { sid: 'eonnext', name: 'Export Exclusive' }) && !w.tyGoes_({ sid: 'edf', name: 'x', slotI: go }, { sid: 'octopus', name: 'Agile Outgoing' }), 'only export deals that go with it');
 }
 { // 24 Dec 2026: Energy's bought and sold are the same figures as Money's (finished days) and Home's (today)
   const app = read('App.html'), k = app.indexOf('  function dayBought('), e = app.indexOf('\n  }\n', k) + 5, w = { Math, num: v => typeof v === 'number' && isFinite(v) }; vm.createContext(w); vm.runInContext(app.slice(k, e), w);
