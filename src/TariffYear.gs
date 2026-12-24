@@ -185,10 +185,17 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
   // Agile's own prices by half hour, the average summer and winter day, to set beside when Dad exports
   var agAvg = function (ms) { var o = tyFlat_(0); ms.forEach(function (m) { AG[m].forEach(function (v, i) { o[i] += v / ms.length; }); }); return R1(o); }, ax = null; try { var A = axleView_(); if (A && A.past.length) ax = { earnedP: A.earnedP, kwh: A.kwh, events: A.past.length, since: A.past[0].start }; } catch (eA) { ax = null; }
   var use = 0, pv = 0, dy = 0; model.months.slice(0, 12).forEach(function (m) { use += m.load * m.days; pv += m.pv * m.days; dy += m.days; });
-  return Object.assign(Y, { idx: ci, ownSteps: !!(PROJ_CUR_KNOWN_ && PROJ_CUR_KNOWN_.length), years: AG1 ? 2 : 1, axle: !!prop_('AXLE_TOKEN'), axleSoFar: ax, share: SH.s, helmShare: SH.h, shareDays: SH.days, chk: chk, agSum: agAvg([3, 4, 5, 6, 7, 8]), agWin: agAvg([9, 10, 11, 0, 1, 2]), yms: model.months.slice(0, 12).map(function (m) { return m.ym; }),
+  return Object.assign(Y, { idx: ci, ownSteps: !!(PROJ_CUR_KNOWN_ && PROJ_CUR_KNOWN_.length), years: AG1 ? 2 : 1, axle: !!prop_('AXLE_TOKEN'), axleSoFar: ax, cap: tyNextCap_(CONFIG.priceCap, CONFIG.capAnnounce, localDate_(now)), capAfter: (CONFIG.capAnnounce || []).filter(function (a) { return a.from > localDate_(now); })[0] || null, vatFrom: CONFIG.vatBackFrom || null, share: SH.s, helmShare: SH.h, shareDays: SH.days, chk: chk, agSum: agAvg([3, 4, 5, 6, 7, 8]), agWin: agAvg([9, 10, 11, 0, 1, 2]), yms: model.months.slice(0, 12).map(function (m) { return m.ym; }),
     useKwh: Math.round(use), pvKwh: Math.round(pv), carKwh: car, shapeDays: H.days, solarDays: model.daysObserved, win0: tyWindow_(curI), night: Math.min.apply(null, curI), day: Math.max.apply(null, curI), standP1: curStand, screened: C.length, secs: Math.round((new Date().getTime() - t0) / 1000) });
 }
 
+/** Pure: the next price cap change, for the warnings: {from, pct (electricity's unit price against the cap now), set} where Ofgem has set it, else {from, by (when it will
+ *  be announced), set: false}. */
+function tyNextCap_(caps, announce, today) {
+  var cur = null, next = null; (caps || []).forEach(function (c) { if (c.from <= today) cur = c; else if (!next) next = c; });
+  if (next && cur) return { from: next.from, pct: Math.round((next.unitP / cur.unitP - 1) * 1000) / 10, set: true };
+  var a = (announce || []).filter(function (x) { return x.from > today; })[0]; return a ? { from: a.from, by: a.by, set: false } : null;
+}
 /** Pure: the cheapest stretch of a 48-price day as [from hour, to hour], or null for one price all day. It may run over midnight. */
 function tyWindow_(I) {
   var lo = Math.min.apply(null, I), hi = Math.max.apply(null, I), ch = function (i) { return I[(i + 48) % 48] < lo + 0.05; }; if (hi - lo < 0.5) return null;
@@ -232,4 +239,4 @@ function tariffNews_(now, res, exps, curI) {
   res.changes = st.log.slice(0, 20); res.watchedSince = st.since;
   if (m) notify_(m.title, m.body, 'tariff');
 }
-if (typeof module !== 'undefined') module.exports = { tyDay_: tyDay_, tyCheap_: tyCheap_, tyGoes_: tyGoes_, tyShare_: tyShare_, tyMix_: tyMix_, tyWindow_: tyWindow_, tyKey_: tyKey_, tyChanges_: tyChanges_, tyNews_: tyNews_ };
+if (typeof module !== 'undefined') module.exports = { tyDay_: tyDay_, tyCheap_: tyCheap_, tyGoes_: tyGoes_, tyShare_: tyShare_, tyMix_: tyMix_, tyWindow_: tyWindow_, tyKey_: tyKey_, tyChanges_: tyChanges_, tyNews_: tyNews_, tyNextCap_: tyNextCap_ };
