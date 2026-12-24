@@ -818,13 +818,13 @@
       // a lane of its own for selling, on its own scale, so even a small sale shows up next to a big car charge
       clear(sbox); var sold = (D.sold || []).map(function (v) { return num(v) && v < -0.05 ? -v : 0; }), smax = Math.max.apply(null, sold.concat([0]));
       if (vis('sold') && smax > 0) {
-        var SH = 52, base = SH - 6, top = 18, kwh = 0, pp = 0, first = -1, lastS = -1;
+        var SH = 52, base = SH - 6, top = 18, first = -1, lastS = -1;
         var ls = sv('svg', { viewBox: '0 0 ' + W + ' ' + SH, role: 'img', 'aria-label': 'When power was sold to the grid' });
         ls.appendChild(sv('line', { x1: L, x2: W - R, y1: base, y2: base, class: 'gl' }));
-        sold.forEach(function (v, i) { if (!v) return; kwh += v / 2; var ep = at(P.expP, i); if (num(ep)) pp += v / 2 * ep; if (first < 0) first = i; lastS = i;
+        sold.forEach(function (v, i) { if (!v) return; if (first < 0) first = i; lastS = i;
           var h = Math.max(3, (base - top) * v / smax); ls.appendChild(sv('rect', { x: x(i) + 0.5, y: base - h, width: Math.max(1, x(i + 1) - x(i) - 1), height: h, rx: 1.5, fill: css('--exp') })); });
         ls.appendChild(sv('text', { x: L - 6, y: base - 2, class: 'ax', 'text-anchor': 'end' }, ['Sold']));
-        ls.appendChild(sv('text', { x: L, y: 12, class: 'ax', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold ' + fmt(kwh, 1) + ' kWh' + (pp > 0.5 ? ' for ' + gbp(pp) : '') + ' · ' + hhmm(P.startMs + first * 1800e3) + '–' + hhmm(P.startMs + (lastS + 1) * 1800e3) + ' · up to ' + fmt(smax, 1) + ' kW']));
+        ls.appendChild(sv('text', { x: L, y: 12, class: 'ax', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold between ' + hhmm(P.startMs + first * 1800e3) + ' and ' + hhmm(P.startMs + (lastS + 1) * 1800e3) + ', up to ' + fmt(smax, 1) + ' kW']));
         sbox.appendChild(ls);
       }
       // prices underneath, on the same time axis
@@ -902,14 +902,23 @@
     }
   }
   function pad48(a) { var o = []; for (var i = 0; i < 48; i++) o.push(a && a[i] !== undefined ? a[i] : null); return o; }
+  /** Pure (24 Dec 2026): a day's bought and sold, the same figures as the other pages. A finished day: Money's row L (the smart meter once it is in, which sees
+   *  house and car together; before that the inverter's count matched to it). Today: Home's figures, matched to the meter too. */
+  function dayBought(P, L) {
+    var T = P.totals || {}, V = P.live || {}, car = num(T.carKwh) ? Math.max(0, T.carKwh - (T.carFromBatteryKwh || 0)) : 0;
+    if (L && num(L.import_kwh)) return { kwh: L.import_kwh, cheapKwh: L.import_cheap_kwh, carKwh: car, carIn: L.src === 'meter', soldKwh: num(L.export_kwh) ? L.export_kwh : T.exportKwh, soldP: num(L.export_p) ? L.export_p : T.exportP };
+    if (!P.fullDay && num(V.cheapKwh) && num(V.otherKwh)) return { kwh: V.cheapKwh + V.otherKwh, cheapKwh: V.cheapKwh, carKwh: car, carIn: false, soldKwh: num(V.exportKwh) ? V.exportKwh : T.exportKwh, soldP: num(V.exportP) ? V.exportP : T.exportP };
+    return { kwh: T.importKwh, cheapKwh: T.importCheapKwh, carKwh: car, carIn: false, soldKwh: T.exportKwh, soldP: T.exportP };
+  }
   function energyDay(body, P) {
     var labels = halfHourLabels(P.startMs, 48), T = P.totals || {};
     // figures
     var figs = el('div', { class: 'figs' });
     figs.appendChild(fig('Solar made', 'var(--sun)', fmt(T.pvKwh, 1), 'kWh', pvExpect(P)));
     figs.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', null));
-    figs.appendChild(fig('Bought', 'var(--grid)', fmt(T.importKwh, 1), 'kWh', [num(T.importCheapKwh) ? fmt(T.importCheapKwh, 1) + ' kWh of it at the cheap rate' : '', num(T.meterImportKwh) && T.meterImportKwh - (T.importKwh || 0) > 0.1 ? 'plus ' + fmt(T.meterImportKwh - (T.importKwh || 0), 1) + ' kWh bought for the car' : ''].filter(Boolean).join(', ') || null));
-    figs.appendChild(fig('Sold', 'var(--exp)', fmt(T.exportKwh, 1), 'kWh', num(T.exportP) && T.exportP > 0 ? 'Earned ' + gbp(T.exportP, true) : null));
+    var B = dayBought(P, P.fullDay ? logRows().filter(function (r) { return r.date === P.date; })[0] : null);
+    figs.appendChild(fig('Bought', 'var(--grid)', fmt(B.kwh, 1), 'kWh', [num(B.cheapKwh) ? fmt(B.cheapKwh, 1) + ' kWh of it at the cheap rate' : '', B.carKwh > 0.1 ? (B.carIn ? 'including ' : 'plus ') + fmt(B.carKwh, 1) + ' kWh for the car' : ''].filter(Boolean).join(', ') || null));
+    figs.appendChild(fig('Sold', 'var(--exp)', fmt(B.soldKwh, 1), 'kWh', num(B.soldP) && B.soldP > 0.5 ? 'Earned ' + gbp(B.soldP, true) : null));
     body.appendChild(figs);
     var pf = el('div', { class: 'panel', style: 'margin-top:10px' }); body.appendChild(pf); dayFlow(pf, P, {});
     // solar and house

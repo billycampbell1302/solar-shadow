@@ -179,6 +179,14 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
     pvKw: [0, 0, 0, 1.4, 0, 0, 0], loadKw: [1, 1, 1, 0.6, 1, 1, 1], carKw: [7, 7, 3.8, 0, 0, 0, 0] };
   assert.deepStrictEqual(JSON.parse(JSON.stringify(w.helmRuns(P))).map(r => r.a + ' ' + r.pctFrom + '>' + r.pctTo), ['GRID_CHARGE 12>100', 'CAR 100>82', 'GRID_CHARGE 83>90', 'EXPORT 90>80'], 'solar by day is not a grid charge; a sale while the car charges is the car');
 }
+{ // 24 Dec 2026: Energy's bought and sold are the same figures as Money's (finished days) and Home's (today)
+  const app = read('App.html'), k = app.indexOf('  function dayBought('), e = app.indexOf('\n  }\n', k) + 5, w = { Math, num: v => typeof v === 'number' && isFinite(v) }; vm.createContext(w); vm.runInContext(app.slice(k, e), w);
+  const T = { importKwh: 20.6, importCheapKwh: 19.59, exportKwh: 0.2, exportP: 4, carKwh: 35.53, carFromBatteryKwh: 3 }, J = x => JSON.parse(JSON.stringify(x));
+  let b = J(w.dayBought({ fullDay: true, totals: T }, { import_kwh: 50.55, import_cheap_kwh: 49.71, src: 'meter', export_kwh: 0.15, export_p: 3 })); assert.deepStrictEqual([b.kwh, b.cheapKwh, Math.round(b.carKwh * 100) / 100, b.carIn, b.soldKwh, b.soldP], [50.55, 49.71, 32.53, true, 0.15, 3], 'the meter sees house and car');
+  b = J(w.dayBought({ fullDay: true, totals: T }, { import_kwh: 19.9, import_cheap_kwh: 18.9, src: 'inverter', export_kwh: 0.2, export_p: 4 })); assert.deepStrictEqual([b.kwh, b.carIn], [19.9, false], 'before the meter day is in, the car is on top');
+  b = J(w.dayBought({ fullDay: false, totals: T, live: { cheapKwh: 18, otherKwh: 0.7, exportKwh: 0.1, exportP: 2 } }, null)); assert.deepStrictEqual([Math.round(b.kwh * 10) / 10, b.cheapKwh, b.soldKwh, b.soldP], [18.7, 18, 0.1, 2], "today is Home's figure");
+  b = J(w.dayBought({ fullDay: true, totals: { importKwh: 5, importCheapKwh: 4, exportKwh: 1, exportP: 9 } }, null)); assert.deepStrictEqual([b.kwh, b.carKwh, b.soldP], [5, 0, 9]);
+}
 { // 24 Dec 2026: months, payback, faults, this morning's forecast (Extras.gs) and how long the battery lasts (App.html)
   const vmx = require('vm'), fx = require('fs'), Px = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN };
   vmx.createContext(c); vmx.runInContext(fx.readFileSync(Px.join(__dirname, '..', 'Extras.gs'), 'utf8'), c);
