@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'f1e8f36892', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '2ce5679ce7', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1231,10 +1231,13 @@
   function tfView(sc, mode) {
     if (mode !== 'helm' || !sc || !sc.year || !num(sc.year.netP)) return sc;
     var w = num(sc.year.helmShare) ? sc.year.helmShare : 0.5, h = function (o) { return num(o.hP) ? o.hP : num(o.bP) ? o.nP + (o.bP - o.nP) * w : o.netP; }, Y = sc.year;
-    return Object.assign({}, sc, { year: Object.assign({}, Y, Y.h || (Y.sell && num(Y.sell.b) ? { netP: Y.sell.n + (Y.sell.b - Y.sell.n) * w } : {})), tariffs: (sc.tariffs || []).map(function (t) {
+    var H = Y.h || (Y.sell && num(Y.sell.b) ? { netP: Y.sell.n + (Y.sell.b - Y.sell.n) * w } : { netP: Y.netP });
+    return Object.assign({}, sc, { year: Object.assign({}, Y, H.sum ? { sum: H.sum, win: H.win } : {}, { hv: H }), tariffs: (sc.tariffs || []).map(function (t) {
       if (!t.yr) return t; var O = (t.yr.opts || []).map(function (o) { return Object.assign({}, o, { netP: h(o), ad: o.hAd }); }).sort(function (a, b) { return a.netP + (a.ad || 0) - b.netP - (b.ad || 0); }), ag = O.filter(function (o) { return /agile/i.test(o.name); })[0], y = Object.assign({}, t.yr, t.yr.h || (O[0] ? { netP: O[0].netP, exName: O[0].name, exSid: O[0].sid } : {}), { opts: O });
       if (num(y.agP) && ag) y.agP = ag.netP; return Object.assign({}, t, { yr: y }); }) });
   }
+  /* In both views "better off" is against Dad's bill as it really is now, Solis AI running the battery (24 Dec 2026, Billy: "as it is now is cheaper than with Helm": the Helm view used to
+   * set each deal against his own tariff with Helm on it too, so the gap looked smaller). hv: his own tariff with Helm on it, shown as a row of its own. */
   /** Pure: the deals Dad can take, best first, over a full year (TariffYear.gs). mode: 'now' = the battery sold as well as Solis AI has really sold it; 'helm' = as well
    *  as Helm would have; 'best' = every half hour got right. only: 'axle' marks the Intelligent Go deals, which Octopus doesn't allow with a battery service like Axle. stay: Dad's own deal with another export deal. */
   function yearDeals(sc, mode) {
@@ -1246,14 +1249,14 @@
     var ok = (sc.tariffs || []).filter(function (t) { return !t.blocked && t.yr && num(t.yr.netP); });
     var isOwn = function (t) { return Y.own ? t.name === Y.own : /^octopus go$/i.test(t.name); };   // Y.own: the deal Dad has switched to
     var all = ok.filter(function (t) { return !isOwn(t); }).map(mk).sort(function (a, b) { return b.save - ((b.ex || {}).ad || 0) - a.save + ((a.ex || {}).ad || 0); });   // ad: a deal that rests on something not confirmed is put lower (tyRisk_); its figure isn't changed. Not Dad's own deal against itself
-    var own = ok.filter(isOwn).map(mk)[0], stay = own && own.ex && own.ex.name !== (Y.exName || 'Agile Outgoing Octopus') && own.save > 0 ? own : null;
+    var own = ok.filter(isOwn).map(mk)[0], same = own && own.ex && own.ex.name === (Y.exName || 'Agile Outgoing Octopus'), stay = own && own.ex && (Y.hv || !same) && own.save > 0 ? own : null, Q = Y.hv && num(Y.hv.nowP) ? Y.hv : Y;
     var fix = all.filter(function (x) { return /^octopus go .*fix/i.test(x.t.name); })[0] || null, rise = null;
     // how far Go has to go up before fixing it pays: between today's price (nowP) and the forecast one (netP) the year's cost moves in a straight line
-    if (fix && Y.idx && Y.netP - Y.nowP > 500) { var pk = num(Y.capPk) ? Y.capPk : Math.max.apply(null, Y.idx) - 1; rise = Math.max(0, ((num(fix.t.yr.agP) ? fix.t.yr.agP : fix.t.yr.netP) - Y.nowP) / (Y.netP - Y.nowP) * pk * 100); }
+    if (fix && Y.idx && Q.netP - Q.nowP > 500) { var pk = num(Y.capPk) ? Y.capPk : Math.max.apply(null, Y.idx) - 1; rise = Math.max(0, ((num(fix.t.yr.agP) ? fix.t.yr.agP : fix.t.yr.netP) - Q.nowP) / (Q.netP - Q.nowP) * pk * 100); }
     // one row a supplier's family: the best version of each deal, so four versions of one don't fill the list
     // (24 Dec 2026, Billy: "is there not variable and fixed versions?": both are kept)
     var seen = {}, top = all.filter(function (x) { var f = (x.t.term && !x.t.variable ? 'fixed ' : 'variable ') + dealName(x.t).toLowerCase().replace(/\bv?\d+(\.\d+)?m?\b|max|\(.*?\)|sainsburys ev|drive smart|drive/g, function (m) { return /sains|drive/.test(m) ? 'drive' : ''; }).replace(/\s+/g, ' ').trim(); if (seen[f]) return false; seen[f] = 1; return true; });
-    return { cur: cur, deals: top, all: all, fix: fix, risePct: rise, stay: stay, best: top.filter(function (x) { return !x.only; })[0] || null };
+    return { cur: cur, deals: top, all: all, fix: fix, risePct: rise, stay: stay, staySame: !!(stay && same), helmP: Y.hv ? Math.max(0, cur - Y.hv.netP) : 0, best: top.filter(function (x) { return !x.only; })[0] || null };
   }
   /** Pure: is the price fixed, and for how long. */
   function dealTerm(t) { return t.term && !t.variable ? 'fixed ' + t.term + ' months' : 'variable'; }
@@ -1265,7 +1268,7 @@
   function tfHead(sc, Y) {
     var yy = sc.year, b = Y.best, sv = b ? b.save : 0, name = sc.current.name || 'Dad\'s tariff';
     return !b || sv <= 0 ? 'Yes. Over a full year, nothing he can take beats ' + name + '.' : sv < TF_CLOSE ? 'Yes, near enough. The best other deal saves about ' + yearPounds(sv) + ' a year.'
-      : dealName(b.t) + ' (' + dealTerm(b.t) + ') looks best: about ' + yearPounds(sv) + ' a year better off.';
+      : dealName(b.t) + ' (' + dealTerm(b.t) + ')' + (yy.hv ? ', with Helm,' : '') + ' looks best: about ' + yearPounds(sv) + ' a year better off than now.';
   }
   /** Pure: whose saving it is. Billy pays back what his own car costs, so a cheaper night rate on it is his saving and not Dad's (24 Dec 2026 audit). */
   function tfWhose(Y, b) {
@@ -1446,13 +1449,15 @@
     p.appendChild(el('div', { style: 'font-size:20px;font-weight:800;letter-spacing:-0.01em;line-height:1.3;margin-top:14px' }, tfHead(sc, Y0)));
     var wh = tfWhose(Y, b0); if (wh) say(p, wh);
     if (b0 && b0.save >= TF_CLOSE && num(Y.loP) && num(Y.hiP)) { var lo = Y.loP - b0.t.yr.hiP, hi = Y.hiP - b0.t.yr.loP; say(p, lo > 0 ? 'It comes out ahead in every case tried, by ' + yearPounds(lo) + ' to ' + yearPounds(hi) + '.' : 'In the worst case tried it would be ' + yearPounds(lo) + ' dearer; in the best, ' + yearPounds(hi) + ' cheaper.'); }
-    var om = mode === 'helm' ? 'now' : 'helm', bo = yearDeals(tfView(T.scan, om)).best, ow = om === 'helm' ? 'If Helm ran the battery' : 'With the battery run as it is now'; if (b0 && bo && bo.save <= 0) say(p, ow + ', nothing would beat it either.'); else if (b0 && bo) say(p, ow + ', ' + (bo.t.name === b0.t.name ? 'it would still be the best, by about ' + yearPounds(bo.save) + ' a year.' : dealName(bo.t) + ' would come out first instead, by about ' + yearPounds(bo.save) + ' a year.'));
+    var bo = yearDeals(tfView(T.scan, mode === 'helm' ? 'now' : 'helm')).best, sw = mode === 'helm' ? bo : b0, hm2 = mode === 'helm' ? b0 : bo;
+    if (sw && hm2 && sw.t.name === hm2.t.name && sw.save > 0) { var add = hm2.save - sw.save; say(p, 'Switching gives about ' + yearPounds(sw.save) + ' of saving by itself. ' + (add >= 500 ? 'Helm would add about ' + yearPounds(add) + ' more, making ' + yearPounds(hm2.save) + '.' : 'Helm would add next to nothing on this deal, as the price is the same all day and only solar is paid for.')); }
+    else if (hm2 && sw) say(p, (mode === 'helm' ? 'With the battery run as it is now, ' : 'If Helm ran the battery, ') + (bo.save <= 0 ? 'nothing would beat what he has.' : dealName(bo.t) + ' would come out first instead, about ' + yearPounds(bo.save) + ' a year better off than now.'));
     var rel = tfRelies(b0); if (rel) say(p, rel);
     var hi2 = b0 && D.deals.filter(function (x) { return !x.only && x.save > b0.save + 100; }).sort(function (a, b) { return b.save - a.save; })[0]; if (hi2) say(p, dealName(hi2.t) + ' comes out ' + yearPounds(hi2.save - b0.save) + ' higher, but only if ' + exShort((hi2.ex || {}).name) + ' takes his export, which isn\'t confirmed. So it\'s put below.');
-    if (Y0.stay && Y0.stay.save >= TF_CLOSE) say(p, 'Without switching supplier: staying on ' + name + ' and selling to ' + exShort(Y0.stay.ex.name) + ' instead of ' + (/agile/i.test(Y.exName || 'agile') ? 'Agile' : exShort(Y.exName)) + ' would save about ' + yearPounds(Y0.stay.save) + ' a year' + (mode === 'helm' ? '' : ', while the battery is hardly sold') + (Y0.stay.ex.ad ? ', if ' + exShort(Y0.stay.ex.name) + ' confirms it can take it.' : '.'));
+    if (Y0.staySame) say(p, 'Without switching at all, Helm on ' + name + ' would save about ' + yearPounds(Y0.stay.save) + ' a year.'); else if (Y0.stay && Y0.stay.save >= TF_CLOSE) say(p, 'Without switching supplier: staying on ' + name + ' and selling to ' + exShort(Y0.stay.ex.name) + ' instead of ' + (/agile/i.test(Y.exName || 'agile') ? 'Agile' : exShort(Y.exName)) + ' would save about ' + yearPounds(Y0.stay.save) + ' a year' + (mode === 'helm' ? '' : ', while the battery is hardly sold') + (Y0.stay.ex.ad ? ', if ' + exShort(Y0.stay.ex.name) + ' confirms it can take it.' : '.'));
     var WN = tfWarnings(sc, Date.now()); if (WN.length) { p = sect('Prices likely to change'); var wl = el('div', { class: 'rows' }); p.appendChild(wl); WN.forEach(function (x) { var r = row(x.t, x.d, null); if (x.hot) r.querySelector('.t').appendChild(el('span', { class: 'badge hot' }, 'soon')); wl.appendChild(r); }); }
     // 2. every deal
-    p = sect('Every deal over a year'); p.appendChild(yearKey());
+    p = sect('Every deal over a year'); p.appendChild(yearKey()); say(p, '"Better off" is always against what Dad has now: ' + name + ', with Solis AI running the battery.', true);
     var rows = el('div', { class: 'rows', style: 'margin-top:6px' }); p.appendChild(rows);
     var det = function (title, d, v, vs, draw, best) { var de = el('details', { class: 'more' }), done = false; de.appendChild(el('summary', null, el('div', { class: 'main' }, el('div', { class: 't' }, title, best ? el('span', { class: 'badge good' }, 'best') : null), d ? el('div', { class: 'd' }, d) : null), el('div', { class: 'v' }, v, vs ? el('small', null, vs) : null))); de.addEventListener('toggle', function () { S.open['tf' + title] = de.open; if (de.open && !done) { done = true; de.appendChild(draw()); } }); if (S.open['tf' + title]) de.open = true; rows.appendChild(de); };
     det('Now: ' + name, (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to ' + exShort(Y.exName || 'Agile Outgoing'), yearV(D.cur), 'over a year', function () {
@@ -1461,7 +1466,7 @@
       if (num(Y.nowP)) bd.appendChild(el('div', { style: 'margin-top:8px' }, 'If today\'s prices held all year, it would be ' + yearGbp(Y.nowP) + '. ' + (Y.idx ? 'The figure above lets it follow the price cap (' + (Y.idx[0] >= 1 ? 'up ' : 'down ') + fmt(Math.abs(Y.idx[0] - 1) * 100) + '% from January).' : '')));
       return bd; });
     var list = S.tfAll ? D.all : D.deals.filter(function (x) { return x.save > 0; }); list = list.slice(0, S.tfAll ? 99 : 7); if (D.fix && list.indexOf(D.fix) < 0) list = list.concat([D.fix]); if (D.stay && D.stay.save >= 1000) list = list.concat([D.stay]).sort(function (a, b) { return b.save - ((b.ex || {}).ad || 0) - a.save + ((a.ex || {}).ad || 0); });
-    list.forEach(function (x) { det(x === D.stay ? name + ', other export' : dealName(x.t), [dealTerm(x.t), 'sell to ' + exShort((x.ex || {}).name) + ((sellRule(sc, (x.ex || {}).name) || {}).s ? ' (' + sellRule(sc, x.ex.name).s + ')' : ''), x.only ? 'only without Axle' : ''].filter(Boolean).join(', '), yearV(x.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better off' : ' worse off'), function () { return dealDetail(x, sc); }, x === b0 && x.save > 0); });
+    list.forEach(function (x) { det(x === D.stay ? name + (D.staySame ? ', with Helm' : ', other export') : dealName(x.t), [dealTerm(x.t), 'sell to ' + exShort((x.ex || {}).name) + ((sellRule(sc, (x.ex || {}).name) || {}).s ? ' (' + sellRule(sc, x.ex.name).s + ')' : ''), x.only ? 'only without Axle' : ''].filter(Boolean).join(', '), yearV(x.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' better off' : ' worse off'), function () { return dealDetail(x, sc); }, x === b0 && x.save > 0); });
     if (D.all.length + (D.stay && D.stay.save >= 1000 ? 1 : 0) > list.length || S.tfAll) p.appendChild(el('button', { type: 'button', class: 'btn sm ghost', style: 'width:100%;margin-top:10px', onclick: function () { S.tfAll = !S.tfAll; renderTariffs(); } }, S.tfAll ? 'Show fewer' : 'Show all ' + D.all.length));
     // 3. month by month
     if (b0 && Y.m && b0.t.yr.m) {
@@ -1484,7 +1489,7 @@
     // 5. what would change the answer
     p = sect('What would change the answer'); var wr = el('div', { class: 'rows' }); p.appendChild(wr); var why = function (t, d) { wr.appendChild(row(t, d, null)); };
     var B1 = yearDeals(T.scan, 'best'), b1 = B1.deals[0]; if (b1 && b0 && b1.t !== b0.t && num(b1.ex.bP) && b1.ex.nP > b1.ex.bP) { var need = (b1.ex.nP - b0.netP) / (b1.ex.nP - b1.ex.bP); why('How well the battery is sold', dealName(b1.t) + ' with ' + exShort(b1.ex.name) + ' overtakes once about ' + Math.round(need * 100) + '% of perfect selling is reached' + (b1.only ? ', and only without Axle' : '') + '.' + (num(Y.helmShare) ? ' Helm would have managed about ' + Math.round(Y.helmShare * 100) + '% over the last ' + Y.shareDays + ' scored days' + (/^(11|12|01|02)$/.test(localDate(Date.now()).slice(5, 7)) ? ', which are winter days.' : '.') : '')); }
-    if (b0 && b0.save > 0 && num((b0.ex || {}).exP) && b0.t.yr.expKwh > 500) { var be = b0.ex.exP - b0.save / b0.t.yr.expKwh; why('The export price', exShort(b0.ex.name) + ' would have to drop below about ' + p1(Math.max(0, be)) + ' before staying put was better.'); }
+    if (b0 && b0.save > 0 && num((b0.ex || {}).exP) && b0.t.yr.expKwh > 500) { var be = b0.ex.exP - (b0.save - D.helmP) / b0.t.yr.expKwh; why('The export price', exShort(b0.ex.name) + ' would have to drop below about ' + p1(Math.max(0, be)) + ' before staying put' + (Y.hv ? ', with Helm,' : '') + ' was better.'); }
     if (Y0.fix && Y0.risePct !== null) why(name + '\'s price', (Y.ownSteps ? 'Octopus has published the next one, and it is counted.' : 'Octopus hasn\'t published the next one yet.') + ' Fixing it pays once it rises by more than about ' + fmt(Math.max(1, Y0.risePct)) + '%.');
     if (b0 && b0.save > 0 && Y.cars && b0.t.yr.cars && Y.cars.d - b0.t.yr.cars.d > 1000) why('Dad\'s car', 'Without it, the saving would be about ' + yearPounds(b0.save - (Y.cars.d - b0.t.yr.cars.d)) + ' a year instead of ' + yearPounds(b0.save) + '. The more the two cars charge, the more the night rate matters.');
     if (Y.axle) why('Axle', (Y.axleSoFar ? 'About ' + gbp(Y.axleSoFar.earnedP) + ' so far from ' + Y.axleSoFar.events + ' event' + (Y.axleSoFar.events === 1 ? '' : 's') + ' since ' + dayName(localDate(Y.axleSoFar.since)) + '. ' : '') + 'It isn\'t in any figure here. A new supplier has to allow it too.');
