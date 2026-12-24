@@ -72,7 +72,7 @@ function dealPrices_(m, now) {
  */
 function exportRule_(sid, name) {
   var n = String(name || '');
-  if (/fuse/i.test(n)) return { k: 'ask', s: 'solar only until Fuse says', why: 'Fuse\'s page takes homes with a battery but doesn\'t say if it pays for power bought from the grid. Ask before counting on it.', url: 'https://www.fuseenergy.com/blog/seg-licensee' };
+  if (/fuse/i.test(n)) return { k: 'ask', s: 'solar only until Fuse says', why: 'Fuse\'s guides describe charging from the grid overnight and selling at peak, but its export page and terms don\'t say it pays for that. Ofgem lets it choose. Get a yes in writing first.', url: 'https://www.fuseenergy.com/blog/seg-licensee' };
   if (/^edf\b/i.test(n) || sid === 'edf') return { k: 'no', s: 'solar only', why: 'EDF takes homes with a battery, but its terms let it decide how much of the export to pay for when a battery is involved, and hold back or reclaim money. Count on solar only unless EDF agrees in writing.', url: 'https://www.edfenergy.com/sites/default/files/2025-10/R1458%20AW1%20V6.pdf' };
   if (/^e\.?on\b|^next\b/i.test(n) || sid === 'eonnext') return { k: 'no', s: 'solar only', why: 'E.ON says power taken from the grid and stored just to sell may be restricted, and its 13p export deal can\'t be joined to a tariff with cheap hours.', url: 'https://www.eonnext.com/electricity-and-gas/smart-export-guarantee' };
   if (sid === 'octopus' && /smart export guarantee|\bseg\b/i.test(n)) return { k: 'no', s: 'solar only', why: 'This is Octopus\'s basic scheme for solar. Its terms say it doesn\'t have to pay for battery power.', url: 'https://octopus.energy/policies/export-tariffs-terms-conditions/' };
