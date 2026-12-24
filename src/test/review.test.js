@@ -277,3 +277,10 @@ no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
   A.strictEqual(w.battLasts(plan(21, 1), 12, 16, 0).say, 'empty'); A.strictEqual(w.battLasts(plan(1, 1), 50, 16, 0), null, 'nothing to say in the cheap rate'); A.strictEqual(w.battLasts(plan(21, 1, 2), 12, 16, 0).say, 'lasts', 'solar carries it');
 }
 console.log('review tests passed');
+{ // 24 Dec 2026: the to-do list on Home
+  const w = { Object, Number, String }; vm.createContext(w); vm.runInContext(read('Actions.gs'), w);
+  const A = [{ id: 'a', t: 'A', due: '2026-12-31' }, { id: 'b', t: 'B', auto: 'bright' }, { id: 'c', t: 'C', due: '2026-12-20' }], L = w.actionsList_(A, { done: { a: 5 }, mine: [{ id: 'm1', t: 'Mine', due: '2026-12-25' }] }, { bright: false }, '2026-12-24');
+  assert.strictEqual(L.map(x => x.id).join(), 'c,m1,b,a', 'late first, then by date, then undated, done last'); assert.ok(L[0].late && !L[1].late); assert.strictEqual(w.actionsList_(A, null, { bright: true }, '2026-12-24').find(x => x.id === 'b').self, true, 'Bright ticks itself off once it is connected');
+  const ids = w.ACTIONS_.map(x => x.id); assert.strictEqual(new Set(ids).size, ids.length); w.ACTIONS_.forEach(x => assert.ok(x.t.length <= 70 && (!x.url || /^https:/.test(x.url)) && (!x.go || new RegExp("'" + x.go + "'").test(read('App.html'))), x.id));
+  assert.ok(/requireOwner_\(\)/.test(String(w.actionSet)) && /requireOwner_\(\)/.test(String(w.actionAdd)) && /requireOwner_\(\)/.test(String(w.actionRemove)) && /isOwner_\(\)/.test(String(w.getActions)), 'Billy\'s link only');
+}

@@ -238,6 +238,8 @@ function tariffNews_(now, res, exps, curI) {
   st.since = st.since || now; if (sh.getLastRow() < 1) sh.appendRow(['made', 'json']);
   sh.getRange(2, 1, 1, 2).setValues([[now, JSON.stringify({ seen: seen, log: st.log, told: st.told, since: st.since })]]);
   res.changes = st.log.slice(0, 20); res.watchedSince = st.since;
+  // one line for Home, so it doesn't have to load the whole comparison
+  PropertiesService.getScriptProperties().setProperty('TARIFF_BRIEF', JSON.stringify({ at: now, best: b ? b.name : '', sup: b ? b.supplier || '' : '', save: Math.round(T.save), cap: Y.cap || null }));
   if (m) notify_(m.title, m.body, 'tariff');
 }
 if (typeof module !== 'undefined') module.exports = { tyDay_: tyDay_, tyCheap_: tyCheap_, tyGoes_: tyGoes_, tyShare_: tyShare_, tyMix_: tyMix_, tyWindow_: tyWindow_, tyKey_: tyKey_, tyChanges_: tyChanges_, tyNews_: tyNews_, tyNextCap_: tyNextCap_ };
