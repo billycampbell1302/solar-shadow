@@ -818,13 +818,13 @@
       // a lane of its own for selling, on its own scale, so even a small sale shows up next to a big car charge
       clear(sbox); var sold = (D.sold || []).map(function (v) { return num(v) && v < -0.05 ? -v : 0; }), smax = Math.max.apply(null, sold.concat([0]));
       if (vis('sold') && smax > 0) {
-        var SH = 52, base = SH - 6, top = 18, first = -1, lastS = -1;
+        var SH = 52, base = SH - 6, top = 18, spells = [];
         var ls = sv('svg', { viewBox: '0 0 ' + W + ' ' + SH, role: 'img', 'aria-label': 'When power was sold to the grid' });
         ls.appendChild(sv('line', { x1: L, x2: W - R, y1: base, y2: base, class: 'gl' }));
-        sold.forEach(function (v, i) { if (!v) return; if (first < 0) first = i; lastS = i;
+        sold.forEach(function (v, i) { if (!v) return; var sp = spells[spells.length - 1]; if (sp && sp[1] === i) sp[1] = i + 1; else spells.push([i, i + 1]);
           var h = Math.max(3, (base - top) * v / smax); ls.appendChild(sv('rect', { x: x(i) + 0.5, y: base - h, width: Math.max(1, x(i + 1) - x(i) - 1), height: h, rx: 1.5, fill: css('--exp') })); });
         ls.appendChild(sv('text', { x: L - 6, y: base - 2, class: 'ax', 'text-anchor': 'end' }, ['Sold']));
-        ls.appendChild(sv('text', { x: L, y: 12, class: 'ax', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold between ' + hhmm(P.startMs + first * 1800e3) + ' and ' + hhmm(P.startMs + (lastS + 1) * 1800e3) + ', up to ' + fmt(smax, 1) + ' kW']));
+        ls.appendChild(sv('text', { x: L, y: 12, class: 'ax', style: 'font-weight:600;fill:' + css('--ink') }, ['Sold ' + soldWhen(spells, function (i) { return hhmm(P.startMs + i * 1800e3); }) + ', up to ' + fmt(smax, 1) + ' kW']));
         sbox.appendChild(ls);
       }
       // prices underneath, on the same time axis
@@ -832,7 +832,7 @@
         var PH = 64, pmax = niceMax(Math.max.apply(null, P.impP.concat(P.expP || []).filter(num).concat([10]))), py = function (v) { return 6 + (PH - 18) * (1 - v / pmax); };
         var ps = sv('svg', { viewBox: '0 0 ' + W + ' ' + PH, role: 'img', 'aria-label': 'Buy and sell prices, pence per kWh' });
         [0, pmax].forEach(function (v) { ps.appendChild(sv('line', { x1: L, x2: W - R, y1: py(v), y2: py(v), class: 'gl' })); ps.appendChild(sv('text', { x: L - 6, y: py(v) + 4, class: 'ax', 'text-anchor': 'end' }, [fmt(v) + 'p'])); });
-        var step = function (arr) { var d = ''; arr.forEach(function (v, i) { if (!num(v)) return; d += (d ? 'L' : 'M') + x(i).toFixed(1) + ' ' + py(v).toFixed(1) + 'L' + x(i + 1).toFixed(1) + ' ' + py(v).toFixed(1); }); return d; };
+        var step = function (arr) { var d = '', on = false; arr.forEach(function (v, i) { if (!num(v)) { on = false; return; } d += (on ? 'L' : 'M') + x(i).toFixed(1) + ' ' + py(v).toFixed(1) + 'L' + x(i + 1).toFixed(1) + ' ' + py(v).toFixed(1); on = true; }); return d; };
         ps.appendChild(sv('path', { d: step(P.impP), fill: 'none', stroke: css('--grid'), 'stroke-width': 1.8 }));
         if (P.expP) ps.appendChild(sv('path', { d: step(P.expP), fill: 'none', stroke: css('--exp'), 'stroke-width': 1.8 }));
         if (P.expP && D.sold) ps.appendChild(sv('path', { d: step(P.expP.map(function (v, i) { return num(D.sold[i]) && D.sold[i] < -0.1 ? v : null; })), fill: 'none', stroke: css('--exp'), 'stroke-width': 5, 'stroke-linecap': 'round' }));
@@ -846,6 +846,11 @@
     var T2 = P.totals || {};
     if (num(T2.carKwh) && T2.carKwh > 0.1) runs.push('Car ' + fmt(T2.carKwh, 1) + ' kWh' + (T2.carFromBatteryKwh > 0.05 ? ' (' + fmt(T2.carFromBatteryKwh, 1) + ' from the battery)' : ''));
     if (runs.length) host.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'Also: ' + runs.join(' · ') + '.'));
+  }
+  /** Pure: when it sold, in words. spells: [[from, to]] in half hours. */
+  function soldWhen(spells, at) {
+    if (spells.length < 3) return spells.map(function (s) { return at(s[0]) + '–' + at(s[1]); }).join(' and ');
+    return spells.length + ' times between ' + at(spells[0][0]) + ' and ' + at(spells[spells.length - 1][1]);
   }
   function niceMax(v) { if (!(v > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 3 ? 3 : m <= 4 ? 4 : m <= 5 ? 5 : m <= 6 ? 6 : m <= 8 ? 8 : 10) * p; }
   // ---- minute by minute (18 Dec 2026): the gateway's own once-a-minute readings for one day (each minute is the average of its 10-second reads)
