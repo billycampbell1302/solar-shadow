@@ -136,7 +136,7 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
   var model = projModel_(projDaily_(now), now), P = plannerParams_(plannerOverrides_()), lat = CONFIG.lat || 51.80, car = projCarKwhPerDay_(now), H = tyShape_(), AG = agileMonths_(0), AG1 = agileMonths_(1); if (AG1.some(function (x) { return !x; })) AG1 = null;
   if (AG.some(function (x) { return !x; })) return { error: 'Agile\'s monthly prices are still being collected' };
   var SH = { s: null, h: null, days: 0 }; try { SH = tyShareNow_(); } catch (eS) { /* the middle is used */ }
-  var share = SH.s === null ? 0.5 : SH.s;
+  var share = SH.s === null ? 0.5 : SH.s, hShare = SH.h === null || SH.h === undefined ? 0.5 : SH.h;
   var B = { cap: P.capKwh - P.reserveKwh, kw: Math.min(P.maxChargeKw, P.maxDischargeKw), ac: 8, exKw: CONFIG.planner.exportLimitKw || 6, ec: P.etaCharge, ed: P.etaDischarge, wear: P.wearPencePerKwh || 3 };
   var flat = function (e) { return !e.slotP || Math.max.apply(null, e.slotP) - Math.min.apply(null, e.slotP) < 0.1; }, full = function (a) { return a && a.length === 48 && a.every(function (v) { return typeof v === 'number' && isFinite(v); }); };
   var isAgile = function (e) { return e && e.sid === 'octopus' && /agile outgoing/i.test(e.name); }, flatDay = function (v) { return tyFlat_(v || 0); };
@@ -153,9 +153,9 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
       if (new Date().getTime() - t0 > 150e3) throw new Error('ran out of time');   // Google stops a job at 6 minutes
       var W = ways(e), R = {}; Object.keys(W).forEach(function (w) { if (rough && /1/.test(w)) return; R[w] = tyPair_(model.months, H.s, lat, Object.assign({}, B, { solarOnly: W[w][1], step: rough ? 1.5 : 0 }), car, I, 0, W[w][0], idx, rough); });
       var N = Object.keys(R).map(function (w) { return R[w].netP; }), g = tyMix_(R.n, R.b, share);
-      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP });
+      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP, hp: tyMix_(R.n, R.b, hShare) });   // hp: the same, as Helm would have sold it
     }
-    var m = memo[k], s = st * 365; return Object.assign({}, m, { standP: s, netP: m.netP + s, loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s, m: m.m.map(function (v, i) { return v + st * model.months[i].days * 365 / m.days; }) });
+    var m = memo[k], s = st * 365, mon = function (a) { return a.map(function (v, i) { return v + st * model.months[i].days * 365 / m.days; }); }; return Object.assign({}, m, { hp: Object.assign({}, m.hp, { standP: s, netP: m.hp.netP + s, m: mon(m.hp.m), loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s }), standP: s, netP: m.netP + s, loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s, m: mon(m.m) });
   };
   // each month's unit price against today's: the forecast for a variable deal, the supplier's own published steps where there are any, 1 while a fix lasts
   var path = tyCapPath_(projPath_(model), model.months, CONFIG.priceCap, localDate_(now)), index = function (row) { var p = projKnownPath_(path, model, row.known || []), term = projTerm_(row), fx = projFixed_(term, row.kind), o = []; for (var i = 0; i < 12; i++) o.push(fx && i < term ? 1 : Math.round(p[i].base * 1000) / 1000); return o.every(function (v) { return v === 1; }) ? null : o; };
@@ -175,11 +175,12 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
     var O = c.L.slice(0, 2); if (c.ag && !O.some(function (o) { return o.e === c.ag; })) O.push({ e: c.ag });
     O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx) }; }).sort(function (a, b) { return a.y.netP - b.y.netP; });
     var b = O[0]; r.yr = slim(b.y, c.idx ? run(r.slotI, r.standingP, b.e).netP : b.y.netP, b.e);
-    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
+    var bh = O.slice().sort(function (x, y) { return x.y.hp.netP - y.y.hp.netP; })[0]; r.yr.h = slim(bh.y.hp, c.idx ? run(r.slotI, r.standingP, bh.e).hp.netP : bh.y.hp.netP, bh.e);
+    r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), hP: Math.round(o.y.hp.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
     r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
-  var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, ci = index({ known: PROJ_CUR_KNOWN_, variable: true, term: 0, kind: '' }), c = run(curI, curStand, ag, ci), Y = slim(c, run(curI, curStand, ag).netP, ag);
+  var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, ci = index({ known: PROJ_CUR_KNOWN_, variable: true, term: 0, kind: '' }), c = run(curI, curStand, ag, ci), c1 = run(curI, curStand, ag), Y = slim(c, c1.netP, ag); Y.h = slim(c.hp, c1.hp.netP, ag);
   // the sums against real life: what the last finished days really cost the house (car and standing charge apart) against what this run says for those months, at today's prices
   var chk = null, L30 = SH.last || []; if (L30.length >= 14) { var c0 = run(curI, curStand, ag), mo = {}, q1 = 0, q2 = 0; model.months.slice(0, 12).forEach(function (m, i) { mo[m.ym.slice(5, 7)] = c0.m[i] / m.days - curStand - car * tyCheap_(curI); }); L30.forEach(function (d) { q1 += d.solis; q2 += mo[d.ym]; }); chk = { days: L30.length, from: L30[0].date, realP: Math.round(q1 / L30.length), modelP: Math.round(q2 / L30.length) }; }
   // Agile's own prices by half hour, the average summer and winter day, to set beside when Dad exports
