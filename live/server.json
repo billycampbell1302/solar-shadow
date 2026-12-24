@@ -1,81 +1,67 @@
 {
- "at": "2026-12-24T03:27:28.562Z",
+ "at": "2026-12-24T07:28:00.824Z",
  "mode": "live",
- "build": "54a8507 ",
+ "build": "a9ebf34 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 105,
+ "uptimeMin": 346,
  "load": [
-  0.08,
-  0.12,
-  0.09
+  0.15,
+  0.2,
+  0.14
  ],
- "memFreeMb": 10977,
+ "memFreeMb": 10870,
  "disk": "/dev/sda1        45G  5.8G   39G  13% /",
- "dbMb": 32,
+ "dbMb": 33,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-24T03:28:29.679Z",
-   "last": "2026-12-24T03:23:29.679Z",
-   "ms": 18,
+   "next": "2026-12-24T07:30:09.520Z",
+   "last": "2026-12-24T07:25:09.520Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-24T03:30:15.243Z",
-   "last": "2026-12-24T03:25:15.243Z",
-   "ms": 1414,
+   "next": "2026-12-24T07:32:19.231Z",
+   "last": "2026-12-24T07:27:19.231Z",
+   "ms": 1357,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-24T03:35:46.688Z",
-   "last": "2026-12-24T03:25:46.688Z",
-   "ms": 11597,
+   "next": "2026-12-24T07:36:45.379Z",
+   "last": "2026-12-24T07:26:45.379Z",
+   "ms": 13822,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-24T03:36:56.769Z",
-   "last": "2026-12-24T03:06:56.769Z",
-   "ms": 2564,
+   "next": "2026-12-24T07:37:14.527Z",
+   "last": "2026-12-24T07:07:14.527Z",
+   "ms": 5367,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-24T03:40:58.286Z",
-   "last": "2026-12-24T03:25:58.286Z",
-   "ms": 10,
+   "next": "2026-12-24T07:41:59.202Z",
+   "last": "2026-12-24T07:26:59.202Z",
+   "ms": 11,
    "err": null
   },
   {
    "fn": "brightTick",
-   "next": "2026-12-24T03:42:30.226Z",
-   "last": "2026-12-24T02:42:30.226Z",
-   "ms": 5,
+   "next": "2026-12-24T07:42:39.605Z",
+   "last": "2026-12-24T06:42:39.605Z",
+   "ms": 4,
    "err": null
   },
   {
    "fn": "tariffPeriodic",
-   "next": "2026-12-24T03:52:32.953Z",
-   "last": "2026-12-24T02:52:32.953Z",
-   "ms": 961,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-24T06:05:00.000Z",
-   "last": null,
-   "ms": null,
-   "err": null
-  },
-  {
-   "fn": "dailyChecks",
-   "next": "2026-12-24T06:40:00.000Z",
-   "last": null,
-   "ms": null,
+   "next": "2026-12-24T07:52:38.729Z",
+   "last": "2026-12-24T06:52:38.729Z",
+   "ms": 1869,
    "err": null
   },
   {
@@ -107,6 +93,20 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-25T06:05:00.000Z",
+   "last": "2026-12-24T06:05:03.321Z",
+   "ms": 1971,
+   "err": null
+  },
+  {
+   "fn": "dailyChecks",
+   "next": "2026-12-25T06:40:00.000Z",
+   "last": "2026-12-24T06:40:05.191Z",
+   "ms": 22472,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2026-12-27T03:00:00.000Z",
    "last": null,
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11465,
+   "n": 11471,
    "bad": 0,
    "avgMs": 71,
    "maxMs": 72815
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 836,
+   "n": 866,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 35
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1227,
+   "avgMs": 1216,
    "maxMs": 5014
   },
   {
@@ -152,63 +152,63 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 11140,
+   "avgMs": 11226,
    "maxMs": 82727
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
-   "n": 71,
+   "n": 87,
    "bad": 0,
-   "avgMs": 17244,
+   "avgMs": 14075,
    "maxMs": 79360
-  },
-  {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 56,
-   "bad": 0,
-   "avgMs": 4,
-   "maxMs": 7
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
    "n": 47,
    "bad": 0,
-   "avgMs": 6509,
+   "avgMs": 6510,
    "maxMs": 57245
+  },
+  {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 36,
+   "bad": 0,
+   "avgMs": 4,
+   "maxMs": 7
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1071,
+   "avgMs": 1085,
    "maxMs": 2530
   },
   {
    "kind": "trigger",
-   "fn": "tariffScanBg_",
-   "n": 12,
+   "fn": "brightTick",
+   "n": 15,
    "bad": 0,
-   "avgMs": 7158,
-   "maxMs": 42176
+   "avgMs": 6,
+   "maxMs": 30
   },
   {
    "kind": "trigger",
-   "fn": "brightTick",
-   "n": 11,
+   "fn": "tariffScanBg_",
+   "n": 13,
    "bad": 0,
-   "avgMs": 7,
-   "maxMs": 30
+   "avgMs": 12619,
+   "maxMs": 42176
   },
   {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2089,
+   "avgMs": 2092,
    "maxMs": 2173
   },
   {
@@ -240,62 +240,32 @@
    "fn": "dailyChecks",
    "n": 1,
    "bad": 0,
-   "avgMs": 5646,
-   "maxMs": 5646
+   "avgMs": 22472,
+   "maxMs": 22472
   }
  ],
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-24T03:25:47.030Z",
-  90,
+  "2026-12-24T07:26:45.759Z",
+  82,
   0,
   0,
-  0.422,
-  2.629,
-  2.12,
+  0.415,
+  0.078,
+  -0.392,
   0,
-  12.7,
+  14.5,
   0,
-  1.7,
-  10.8,
-  0.4
+  3.7,
+  11.2,
+  1.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-24T03:25:47.030Z",
-  "soc": 90
+  "time": "2026-12-24T07:26:45.759Z",
+  "soc": 82
  },
  "appLog": [
-  [
-   "2026-12-23T07:06:43.339Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-23T09:07:13.104Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-23T09:07:13.600Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-23T09:33:33.581Z",
-   "WARN",
-   "live read: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
-  ],
-  [
-   "2026-12-23T09:51:42.303Z",
-   "INFO",
-   "Predbat: sent 1"
-  ],
-  [
-   "2026-12-23T10:15:07.531Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-22."
-  ],
   [
    "2026-12-23T10:53:03.054Z",
    "INFO",
@@ -390,13 +360,43 @@
    "2026-12-24T02:10:16.105Z",
    "INFO",
    "Setting saved: SYSTEM_COST"
+  ],
+  [
+   "2026-12-24T06:40:05.825Z",
+   "INFO",
+   "Evening house-use correction x0.92 (last 3 evenings: 21.8 kWh used, 21.9 forecast)."
+  ],
+  [
+   "2026-12-24T06:40:07.272Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-24T06:40:07.755Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-24T06:40:27.662Z",
+   "INFO",
+   "Daily job done in 22s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, rates 0s, blend 0s, arc"
+  ],
+  [
+   "2026-12-24T07:06:43.784Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-24T07:06:44.269Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
  "backup": {
-  "day": "2026-12-23",
-  "mb": 3,
-  "at": "2026-12-23T03:35:37.166Z"
+  "day": "2026-12-24",
+  "mb": 3.3,
+  "at": "2026-12-24T03:33:07.588Z"
  },
  "backupError": null,
  "ownerKeySynced": "2026-12-23T07:34:53.075Z"
