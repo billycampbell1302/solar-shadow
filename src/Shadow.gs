@@ -98,11 +98,11 @@ function scoreCtx_() {
 function carForecastFn_() {
   try {
     if (String(prop_('ZAPPI_SEEN', '')) === 'true' || !String(prop_('ZAPPI_KEY', '') || '').trim()) return null;
-    var rows = zappiRowsAll_(), hf = function (ms) { return hourOf_(new Date(ms)); }, cache = {}, none = { at: function () { return 0; } };
+    var rows = zappiRowsAll_(), hf = function (ms) { return hourOf_(new Date(ms)); }, cheap = carCheapFn_(), cache = {}, none = { at: function () { return 0; } };
     if (!rows.length) return null;
     return function (nowMs, chargingNow) {
       var key = Math.floor(nowMs / 1800e3) + (chargingNow ? 'c' : '');
-      if (!cache[key]) cache[key] = carPlanFrom_(rows, chargingNow ? { t: nowMs, plug: 'C2' } : null, nowMs, hf) || none;
+      if (!cache[key]) cache[key] = carPlanFrom_(rows, chargingNow ? { t: nowMs, plug: 'C2' } : null, nowMs, hf, null, cheap) || none;
       return cache[key];
     };
   } catch (e) { return null; }

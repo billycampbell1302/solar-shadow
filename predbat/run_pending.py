@@ -15,13 +15,14 @@ for f in sorted(glob.glob(os.path.join(inbox, "*.json"))):
     eta = round(float(data["params"].get("etaCharge", 0.95)), 4)
     if os.path.exists(out):
         try:
-            if abs(float(json.load(open(out)).get("etaUsed", -1)) - eta) < 0.0005:
+            old = json.load(open(out))
+            if abs(float(old.get("etaUsed", -1)) - eta) < 0.0005 and old.get("setup") == pr.SETUP:
                 continue          # already replayed on this machine; a changed efficiency (a recalibrated day) is replayed again
         except Exception:
             pass
     res = pr.replay(data)
     json.dump({"date": date, "costP": round(res["costP"], 3), "socEnd": res["socEnd"], "socPathKwh": res["socPathKwh"],
-               "predbatVersion": res["predbatVersion"], "etaUsed": eta, "labels": [r["label"] for r in res["rows"]]}, open(out, "w"))
+               "predbatVersion": res["predbatVersion"], "etaUsed": eta, "setup": pr.SETUP, "labels": [r["label"] for r in res["rows"]]}, open(out, "w"))
     print("replayed", date, round(res["costP"], 1), "p")
     done += 1
 print("done", done)

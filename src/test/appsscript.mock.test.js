@@ -1513,6 +1513,15 @@ if (process.env.PERF) (function () {
           assert.strictEqual(cp.n, 5); assert.ok(Math.abs(cp.ch - 0.5) < 1e-9, 'charges every other night'); assert.ok(Math.abs(cp.k - 18) < 1e-9, 'usual night 18 kWh');
           assert.ok(Math.abs(cp.a2 - 3) < 1e-9, '02:00 tonight: half the usual 6 kW'); assert.ok(Math.abs(cp.b2 - 6) < 1e-9, 'plugged in: the full 6 kW'); assert.strictEqual(cp.d, 0, '08:00: no car');
           console.log('ok  planner knows the car: never sells into it, sells around it, learns the usual night');
+          { // 24 Dec 2026: the hour is looked up whole (01:30 used to read as "no car"), and nothing is expected outside the cheap rate
+            const hf = ms => (ms % 86400e3) / 3600e3, cheap = ms => hf(ms) >= 0.5 && hf(ms) < 5.5, R = [], b0 = Date.UTC(2026, 11, 1);
+            for (let d = 0; d < 10; d++) { const ds = new Date(b0 + d * DAY).toISOString().slice(0, 10); [3.4, 7.2, 7.2, 7.2, 7.2, 3.6, d === 4 ? 7 : 0].forEach((k, h) => R.push({ date: ds, hr: h, boostKwh: k, divertKwh: 0 })); }
+            const t0 = b0 + 10 * DAY, P = ctx.carPlanFrom_(R, { t: t0, plug: 'B1' }, t0, hf, null, cheap), at = h => P.at(t0 + h * 3600e3);
+            [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5].forEach(h => assert.ok(Math.abs(at(h) - 7.2) < 1e-6, 'the car at ' + h + ': ' + at(h)));
+            assert.strictEqual(at(0), 0, 'not before 00:30'); assert.ok(Math.abs(at(0.5) - 6.8) < 1e-6 && Math.abs(at(5) - 7.2) < 1e-6, 'the first and last hours fall in the cheap half'); [5.5, 6, 6.5, 12].forEach(h => assert.strictEqual(at(h), 0, 'one odd morning is not a habit'));
+            let kwh = 0; for (let i = 0; i < 48; i++) kwh += at(i / 2) * 0.5; assert.ok(Math.abs(kwh - 35.8) < 0.1, 'the whole night is counted once: ' + kwh);
+            const O = ctx.carPlanFrom_(R, { t: t0, plug: 'B1' }, t0, hf); assert.ok(Math.abs(O.at(t0 + 1.5 * 3600e3) - 7.2) < 1e-6, 'half hours work without the tariff too');
+            const live = ctx.carCheapFn_(), d1 = ctx.dayStartMs_('2026-12-20'); assert.deepStrictEqual([0, 0.5, 5, 5.5, 12].map(h => live(d1 + h * 3600e3)).join(), 'false,true,true,false,false'); }
           // the car's own battery sizes the night (Tessie): same hours, the amount it needs
           const nd = JSON.parse(run("JSON.stringify((function(){ var n=carNeedFrom_({t:" + now + ",soc:47,limit:60}, null, " + now + "); var c=carPlanFrom_(" + JSON.stringify(rows) + ", {t:" + now + ", plug:'B1'}, " + now + ", null, n); var full=carNeedFrom_({t:" + now + ",soc:80,limit:80}, {k:0.9}, " + now + "); var old=carNeedFrom_({t:" + (now - 13 * 3600e3) + ",soc:40,limit:80}, null, " + now + "); return {n:n, h1:c.at(" + (now + 5 * 3600e3) + "), h2:c.at(" + (now + 6 * 3600e3) + "), h3:c.at(" + (now + 7 * 3600e3) + "), b:c.basis, full:full.kwh, old:old}; })())"));
           assert.ok(Math.abs(nd.n.kwh - 10.4) < 1e-9, '13% at 0.8 kWh per 1% = 10.4 kWh');
