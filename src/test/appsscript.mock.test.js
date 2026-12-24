@@ -1356,6 +1356,7 @@ if (process.env.PERF) (function () {
     const rows = run('helmHoldRule_(' + JSON.stringify([mk('HOLD', 34.7, 30, 1), mk('HOLD', 34.7, 32, 1), mk('EXPORT', 34.7, 50, -5), mk('HOLD', 9.4, 20, 1), mk('HOLD', 34.7, 20, 1)]) + ', ' + JSON.stringify(p) + ')');
     assert.deepStrictEqual(JSON.parse(JSON.stringify(rows.map(r => r.a))), ['HOLD', 'HOLD', 'EXPORT', 'HOLD', 'SELF_USE'], 'kept for the 50p export; the cheap-rate hold stays; nothing worth keeping for at the end');
     const r2 = run('helmHoldRule_(' + JSON.stringify([mk('HOLD', 34.7, 30, 1), mk('EXPORT', 34.7, 40, -5), mk('GRID_CHARGE', 9.4, 20, 5)]) + ', ' + JSON.stringify(p) + ')');
+    { const sun = (pv, g) => ({ a: 'HOLD', imp: 34.7, exp: 12, g: g, load: 0.5, pv: pv }), r3 = run('helmHoldRule_(' + JSON.stringify([sun(3, -2.5), sun(1.2, -0.7), sun(0.6, -0.1), mk('GRID_CHARGE', 9.4, 10, 5)]) + ', ' + JSON.stringify(p) + ')'); assert.strictEqual(r3.map(r => r.a).join(), 'HOLD,SELF_USE,SELF_USE,GRID_CHARGE', 'spare solar goes out while it is worth more sold, but only with a kilowatt to spare'); }
     assert.strictEqual(r2[0].a, 'SELF_USE', '40p export does not pay for 34.7p bought now, after losses, wear and the margin');
     assert.strictEqual(run('dayHoldPays_([{exp:0},{exp:50.65}], 34.71, ' + JSON.stringify(p) + ')'), true);
     assert.strictEqual(run('dayHoldPays_([{exp:0},{exp:40}], 34.71, ' + JSON.stringify(p) + ')'), false);

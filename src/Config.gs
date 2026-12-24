@@ -72,6 +72,11 @@ var CONFIG = {
   ],
   // when Ofgem has said it will publish the next caps, and when VAT comes back onto electricity (Ofgem's cap page, checked 24 Dec 2026)
   capAnnounce: [{ from: '2027-04-01', by: '2027-02-23' }, { from: '2027-07-01', by: '2027-05-26' }],
+  // How much of what perfect selling could add Helm would get on Agile, January first (24 Dec 2026, Billy: the winter days' 39% isn't right for the year). From
+  // Helm's own planner and commands run through 22 Dec 2025 - 21 Dec 2026: real Agile prices, this roof's solar from satellite records, knowing only what it could
+  // have known. At two night prices, as a cheaper refill makes more sales worth while. Already trimmed: 10% for real forecasts (26 real days: 82% against 91%),
+  // 15% for what real life takes (HelmReal), and set against a month's average day as TariffYear.gs plays it. Doc: claude/helm-year.md
+  helmYear: { made: '2026-12-24', at: [{ nightP: 8.2, share: [0.9, 0.77, 0.73, 0.65, 0.68, 0.66, 0.61, 0.57, 0.66, 0.69, 0.77, 0.5] }, { nightP: 11.7, share: [0.83, 0.28, 0.57, 0.48, 0.45, 0.49, 0.4, 0.53, 0.69, 0.75, 0.69, 0.77] }] },
   vatBackFrom: '2027-07-01',
 
   // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.

@@ -277,14 +277,17 @@ function planRobust(slots, soc0, over) {
   return out;
 }
 
-/** Pure: the same rule as the replay's, for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, or by day when a later export price pays for it; otherwise it is self-use. */
+/** Pure: for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, by day when a later export price pays for it, or while spare solar is worth more sold than stored; otherwise it is self-use. */
 function helmHoldRule_(rows, p) {
   var minImp = rows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9), after = [], best = 0;
   for (var i = rows.length - 1; i >= 0; i--) { after[i] = best; if (Number(rows[i].exp) > best) best = Number(rows[i].exp); }
   rows.forEach(function (r, i) {
     if (r.a !== 'HOLD') return;
     var cheap = r.imp <= minImp * 1.02 && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
-    if (!(cheap || day)) r.a = 'SELF_USE';
+    // 24 Dec 2026, from a year of real days: solar well above the house, going out now because the plan fills the battery from later, cheaper solar. A hold slot
+    // (almost no battery current) lets it out; plain self-use would fill the battery with it first. 1 kW to spare, so a passing cloud doesn't buy at the day rate.
+    var solarOut = (Number(r.g) || 0) < -0.5 && (Number(r.pv) || 0) - (Number(r.load) || 0) >= 1;
+    if (!(cheap || day || solarOut)) r.a = 'SELF_USE';
   });
   return rows;
 }
@@ -371,6 +374,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
       b = first.b; kind = lab === 'EXPORT' ? 'discharge' : 'charge'; // the only things we really set on the inverter: a charge window and an export window
     } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (f.imp <= cheapImp_(horizon) * 1.02 || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
       b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house, on the cheap rate (same price as the battery, without the losses and wear) or, from 11 Dec 2026, by day when a later export price pays for it (replay of 1-10 Dec: never dearer, 14p and 21p cheaper on 3 and 4 Dec)
+    } else if (lab === 'HOLD' && !(over && over.noHold) && first.g < -0.5 && f.pv - f.load >= 1) {
+      b = 0; kind = 'charge';   // 24 Dec 2026: spare solar worth more sold now than stored (helmHoldRule_ sets the same hold slot)
     } else {
       // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
       b = selfUse();
