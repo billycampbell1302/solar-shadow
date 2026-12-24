@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '6251464487', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '6bc38e8ca5', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1138,16 +1138,32 @@
   function pay(what, btn) { btn.disabled = true; gs('zappiMarkPaid', [what], function (r) { S.cars = r; render();
       var pn = r && r.paidNow; if (pn && !pn.notified && pn.p > 0) gs('pushCarPaid', [key(), pn.p, pn.kwh, pn.n], function () {}, function () {}, { server: true });   /* Dad's phone hears about it (from the server) */
     }, function (m) { btn.disabled = false; alert('Could not save: ' + m); }); }
+  function dealName(t) { var n = String(t.name || ''), s = String(t.supplier || ''); return !s || n.toLowerCase().indexOf(s.toLowerCase()) >= 0 ? n : s + ' ' + n; }
+  /** Pure: the deals Dad can take, best first, over a full year (TariffYear.gs), and Intelligent Go apart: it wants to run the car's charging, which clashes with another firm running the battery. */
+  function yearDeals(sc) {
+    var Y = sc && sc.year, all = Y && num(Y.netP) ? (sc.tariffs || []).filter(function (t) { return !t.blocked && t.yr && num(t.yr.netP); }).map(function (t) { return { t: t, save: Y.netP - t.yr.netP, now: num(t.yr.nowP) && num(Y.nowP) ? Y.nowP - t.yr.nowP : null }; }).filter(function (x) { return !(Math.abs(x.save) < 100 && /^octopus go$/i.test(x.t.name)); }).sort(function (a, b) { return b.save - a.save; }) : null;   // not Dad's own deal against itself
+    if (!all) return null;
+    var smart = function (x) { return /intelligent octopus go/i.test(x.t.name); };
+    return { cur: Y.netP, deals: all.filter(function (x) { return !smart(x); }), iog: all.filter(smart)[0] || null };
+  }
+  function yearPounds(p) { return '£' + fmt(Math.round(Math.abs(p) / 100)); }
+  function yearGbp(p) { return yearPounds(p) + (p <= -50 ? ' in credit' : ''); }
   function tariffCard() {
     var sec = el('section', { class: 'sect' }, el('h2', null, 'Is Dad on the best tariff?')), T = S.tariffs;
     if (!T) { gs('getTariffs', [key()], function (r) { S.tariffs = r; if (screen === 'money') renderMoney(); }, function (m) { S.tariffs = { __err: m }; if (screen === 'money') renderMoney(); }); sec.appendChild(el('div', { class: 'msg' }, 'Checking…')); return sec; }
     var sc = T.scan; if (!sc || !sc.current || !sc.tariffs) { sec.appendChild(el('div', { class: 'msg' }, T.__err ? errText(T.__err) : 'No comparison yet.')); return sec; }
-    var cur = sc.current, best = sc.tariffs.filter(function (t) { return !t.blocked && num(t.netDayP || t.dayP); }).sort(function (a, b) { return (a.netDayP || a.dayP) - (b.netDayP || b.dayP); })[0];
-    var p = el('div', { class: 'panel' }); sec.appendChild(p);
-    var curDay = num(cur.netDayP) ? cur.netDayP : cur.dayP, bestDay = best ? (num(best.netDayP) ? best.netDayP : best.dayP) : null;
-    var stay = !best || bestDay >= curDay - 3;
-    p.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, stay ? 'Yes. Nothing on offer beats ' + (cur.name || 'Dad\'s tariff') + '.' : best.supplier + ' ' + best.name + ' would be about ' + gbp((curDay - bestDay) * 30, true) + ' a month cheaper.'));
-    p.appendChild(el('div', { class: 'small muted', style: 'margin-top:4px' }, 'Priced on Dad\'s own last ' + (sc.days || 14) + ' days of use, export included. ' + (cur.name || '') + ': about ' + gbp(curDay, true) + ' a day' + (best ? '; the next best (' + best.supplier + ' ' + best.name + '): ' + gbp(bestDay, true) + '.' : '.') + ' Checked ' + ago(sc.made) + '.'));
+    var Y = yearDeals(sc), p = el('div', { class: 'panel' }), name = sc.current.name || 'Dad\'s tariff'; sec.appendChild(p);
+    if (!Y) { p.appendChild(el('div', null, 'The full-year comparison hasn\'t run yet. It runs by itself within a few hours.')); return sec; }
+    var b = Y.deals[0], sv = b ? b.save : 0, close = 5000;   // under £50 a year is too close to call
+    p.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !b || sv <= 0 ? 'Yes. Over a full year, nothing he can take beats ' + name + '.' : sv < close ? 'Yes, near enough. The best other deal saves about ' + yearPounds(sv) + ' a year.' : dealName(b.t) + ' would save about ' + yearPounds(sv) + ' a year.'));
+    var pk = sc.year.idx ? Math.round((Math.max.apply(null, sc.year.idx) - 1) * 100) : 0;
+    if (b && sv >= close && pk > 1 && b.now !== null) p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'That rests on ' + name + ' going up about ' + pk + '%' + (sc.year.ownSteps ? ', as Octopus has published.' : ' with the price cap. Its new prices aren\'t out yet.') + ' At today\'s prices it would ' + (Math.abs(b.now) < 2500 ? 'make no real difference.' : (b.now > 0 ? 'save about ' : 'cost about ') + yearPounds(b.now) + (b.now > 0 ? '.' : ' more.'))));
+    if (b && sv >= close && b.t.sid && b.t.sid !== 'octopus') p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'It means leaving Octopus, so Agile export would end. That is already counted.'));
+    var rows = el('div', { class: 'rows', style: 'margin-top:8px' }); p.appendChild(rows);
+    rows.appendChild(row('Now: ' + name, 'with Agile Outgoing', yearGbp(Y.cur), 'over a year'));
+    Y.deals.slice(0, 3).forEach(function (x) { rows.appendChild(row(dealName(x.t), (x.t.yr.exName ? 'with ' + x.t.yr.exName.replace(/ \(.*\)$/, '') : 'no export deal') + (x.t.term && !x.t.variable ? ', fixed ' + x.t.term + ' months' : ''), yearGbp(x.t.yr.netP), Math.abs(x.save) < 100 ? 'the same' : yearPounds(x.save) + (x.save > 0 ? ' less' : ' more'))); });
+    if (Y.iog && Y.iog.save > Math.max(sv, close)) p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, dealName(Y.iog.t) + ' would save about ' + yearPounds(Y.iog.save) + ', but Octopus would time the car\'s charging, and it says that can\'t run beside another firm\'s battery service. Left out while Solis AI runs the battery.'));
+    p.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'A typical year, half hour by half hour: Dad\'s own roofs and house use, the battery used well, the car, standing charges, and the best export deal each one can go with. Variable deals follow the price-cap forecast month by month; fixed deals stay put. Agile export is at last year\'s prices. Checked ' + ago(sc.made) + '.'));
     return sec;
   }
 

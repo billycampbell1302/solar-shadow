@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '9abbc1d018', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '210aab7507', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2540,6 +2540,7 @@
     };
     var mo = function (v) { return (v >= 0 ? '+' : '-') + pounds(Math.abs(v)) + ' / month'; };
     var hd = el('div', { class: 'card headline tfhero', style: 'margin-top:10px' });
+    hd.appendChild(el('div', { class: 'tfs', style: 'margin-bottom:6px' }, 'This page uses simple monthly averages and a price forecast. The new app\'s Money page plays every deal through a full year, half hour by half hour: go by that one.'));
     hd.appendChild(el('div', { class: 'tfl' }, 'Best result over ' + hB + ' months, against ' + cur.name));
     hd.appendChild(el('div', { class: 'tfbig' }, -dB / hB > 0.5 ? 'Save ' + pounds(-dB / hB) + ' a month' : 'Stay on ' + cur.name));
     hd.appendChild(el('div', { class: 'tfs' }, -dB / hB > 0.5 ? best.name + ' with ' + (exName(best, hB) || 'no export deal') + ' (' + pounds(-dB) + ' over ' + hB + ' months)' : 'Nothing we can get beats it'));
