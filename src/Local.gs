@@ -273,9 +273,10 @@ function gatewayQuick_(b, props, now) {
   var t = Number(b.t) * 1000; if (!(t > now - 120e3 && t < now + 60e3)) t = now;
   var prev = parseJson_(props.getProperty('LOCAL_READING'), null);
   if (prev && msOf_(prev.time) >= t) return gatewayPlugReply_({ ok: true, old: true }, b, props, now);
-  var m = localDecode_(raw).m;
+  var dq = localDecode_(raw), m = dq.m, ex = prev ? prev.extra : null;
+  if (dq.extra && dq.extra.status !== null && dq.extra.status !== undefined) { ex = Object.assign({}, ex || {}); ex.status = dq.extra.status; }   // 24 Dec 2026: the inverter's state comes with every quick read, for the fault alert
   if (prev && prev.m) Object.keys(prev.m).forEach(function (k) { if (m[k] === null || m[k] === undefined) m[k] = prev.m[k]; });
-  props.setProperty('LOCAL_READING', JSON.stringify({ time: new Date(t).toISOString(), m: m, extra: prev ? prev.extra : null, n: Object.keys(raw).length, samples: prev ? prev.samples : null, quick: true }));
+  props.setProperty('LOCAL_READING', JSON.stringify({ time: new Date(t).toISOString(), m: m, extra: ex, n: Object.keys(raw).length, samples: prev ? prev.samples : null, quick: true }));
   return gatewayPlugReply_({ ok: true }, b, props, now);
 }
 

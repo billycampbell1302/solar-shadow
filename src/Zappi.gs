@@ -159,6 +159,24 @@ function zappiRealRows_(rows) {
   return (rows || []).filter(function (r, i) { return !drop[i]; });
 }
 
+/**
+ * Pure: the same rule for a day's picture, so Energy and Money give one figure for the car. carKw: average kW in each half hour, null where unknown.
+ * Runs of charging (gaps under 2 hours) under ZAPPI_MIN_KWH in all are taken out. Returns the picture itself when nothing changes.
+ */
+function dayCarTidy_(p) {
+  var c = p && p.carKw; if (!c || !c.length) return p;
+  var runs = [], out = c.slice(), cut = 0;
+  c.forEach(function (v, i) { v = Number(v) || 0; if (v <= 0) return; var s = runs[runs.length - 1]; if (s && i - s.end <= 4) { s.end = i; s.k += v / 2; s.i.push(i); } else runs.push({ end: i, k: v / 2, i: [i] }); });
+  runs.forEach(function (s) { if (s.k < ZAPPI_MIN_KWH) { cut += s.k; s.i.forEach(function (i) { out[i] = 0; }); } });
+  if (!(cut > 0)) return p;
+  var T = Object.assign({}, p.totals || {}), was = Number(T.carKwh) || 0, now = Math.max(0, Math.round((was - cut) * 100) / 100);
+  if (was > 0) {
+    if (now < 0.05) { delete T.carKwh; delete T.carFromBatteryKwh; delete T.meterImportKwh; }
+    else { T.carKwh = now; if (T.meterImportKwh !== undefined && T.meterImportKwh !== null) T.meterImportKwh = Math.round((T.meterImportKwh - cut) * 100) / 100; }
+  }
+  return Object.assign({}, p, { carKw: out, totals: T });
+}
+
 /** The zappi hours that went into Billy's car (Billy pays Dad for these). All of them until Dad's car is on. */
 function zappiBillyRows_(rows) {
   rows = zappiRealRows_(rows);

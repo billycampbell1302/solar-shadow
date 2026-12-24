@@ -44,7 +44,7 @@ async function copyAll() {
   const db = host.open();
   // 18 Dec 2026: what the server makes itself is kept, not replaced by Google's copy: the gateway's minutes (Google keeps only 14 days of them),
   // the phones signed up for notifications and Helm's 5-minute record, and the settings that go with them.
-  const KEEP_SHEETS = ['LocalMin', 'GatewayNet', 'PushSubs', 'HelmVsInverter', 'Battery2', 'BrightDays'], KEEP_PROPS = ['NOTIFY_STATE', 'HELM_REPLAN', 'LOCAL_READING', 'LOCAL_LAST_T', 'LOCAL_NET', 'LOCAL_SETTINGS'];
+  const KEEP_SHEETS = ['LocalMin', 'GatewayNet', 'PushSubs', 'HelmVsInverter', 'Battery2', 'BrightDays', 'DataChecks', 'PvMorning'], KEEP_PROPS = ['NOTIFY_STATE', 'HELM_REPLAN', 'LOCAL_READING', 'LOCAL_LAST_T', 'LOCAL_NET', 'LOCAL_SETTINGS', 'MONEY_MONTHS', 'PV_MORNING'];
   const kept = {}; for (const n of KEEP_SHEETS) { const rows = db.prepare('SELECT r, v FROM cells WHERE sheet=? ORDER BY r').all(n); if (rows.length > 1) kept[n] = rows; }
   const keptProps = {}; for (const k of KEEP_PROPS) { const v = host.propGet(k); if (v !== null && v !== undefined) keptProps[k] = v; }
   db.exec('DELETE FROM sheets; DELETE FROM cells; DELETE FROM textfmt;');

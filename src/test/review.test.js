@@ -154,6 +154,12 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   const left = c.zappiBillyRows_(rows).filter(r => r.boostKwh + r.divertKwh > 0).map(r => r.date.slice(8) + ':' + r.hr);
   require('assert').deepStrictEqual(Array.from(left), ['22:0', '22:1', '22:5', '22:4']);
 }
+{ // Energy and Money give one figure for the car
+  const vm4 = require('vm'), c = { Date, Math, String, Number, Object, Array, JSON }; vm4.createContext(c); vm4.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'Zappi.gs'), 'utf8'), c); const A = require('assert');
+  const kw = Array(48).fill(0); for (let i = 1; i < 11; i++) kw[i] = 7.1; kw[22] = 0.28; kw[23] = 0.28; const p = { carKw: kw, totals: { carKwh: 35.78, carFromBatteryKwh: 0, meterImportKwh: 62.4, importKwh: 26.7 } }, q = c.dayCarTidy_(p);
+  A.strictEqual(q.totals.carKwh, 35.5); A.strictEqual(q.totals.meterImportKwh, 62.12); A.strictEqual(q.carKw[22], 0); A.strictEqual(q.carKw[5], 7.1); A.strictEqual(p.carKw[22], 0.28, 'the saved picture is untouched');
+  const t = c.dayCarTidy_({ carKw: [0, 0.4, 0.4, null], totals: { carKwh: 0.4, meterImportKwh: 5, importKwh: 4.6 } }); A.strictEqual(t.totals.carKwh, undefined); A.strictEqual(t.totals.meterImportKwh, undefined); const none = { carKw: [0, 0], totals: {} }; A.strictEqual(c.dayCarTidy_(none), none);
+}
 { // 24 Dec 2026: the data checks (DataCheck.gs)
   const vm3 = require('vm'), f3 = require('fs'), P = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN };
   vm3.createContext(c); vm3.runInContext(f3.readFileSync(P.join(__dirname, '..', 'DataCheck.gs'), 'utf8'), c);
@@ -166,5 +172,26 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   A.deepStrictEqual(Array.from(c.dataOdd_(D(28, {}), [])), [], 'a quiet week says nothing'); const keys = (o, z) => Array.from(c.dataOdd_(D(28, o), z || [])).map(x => x.key).filter((k, i, a) => a.indexOf(k) === i);
   A.deepStrictEqual(keys({ early: true, lostP: 20, top: 92 }), ['early']); A.deepStrictEqual(keys({ baseW: 900 }), ['base']); A.deepStrictEqual(keys({ useKwh: 32 }), ['use']); A.deepStrictEqual(keys({ gapMin: 45 }), ['gap']); A.deepStrictEqual(keys({}, [{ date: '2026-12-25', kwh: 0.3 }, { date: '2026-12-02', kwh: 0.3 }]), ['zappi']);
   const gap = D(28, {}); gap[25].meterGap = -5; A.deepStrictEqual(Array.from(c.dataOdd_(gap, [])).map(x => x.key), ['meter']);
+}
+{ // 24 Dec 2026: months, payback, faults, this morning's forecast (Extras.gs) and how long the battery lasts (App.html)
+  const vmx = require('vm'), fx = require('fs'), Px = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN };
+  vmx.createContext(c); vmx.runInContext(fx.readFileSync(Px.join(__dirname, '..', 'Extras.gs'), 'utf8'), c);
+  const M = c.moneyMonths_([{ date: '2026-11-29', dad_p: 200, nosolar_bill_p: 700, export_p: 50, pv_kwh: 5 }, { date: '2026-12-01', dad_p: 300, nosolar_bill_p: 650, export_p: 0, pv_kwh: 2, car: { p: 334 } }, { date: '2026-12-02', dad_p: null, pv_kwh: 1 }]);
+  A.deepStrictEqual(JSON.parse(JSON.stringify(M)).map(m => [m.ym, m.days, m.costP, m.savedP, m.carP]), [['2026-11', 1, 200, 500, 0], ['2026-12', 1, 300, 350, 334]]);
+  A.strictEqual(c.payback_(M, '100').pct, 8.5); A.strictEqual(c.payback_(M, '').pct, null); A.strictEqual(c.monthText_(M, '2026-11'), null, 'a part month is not summed up');
+  { const wa = fx.readFileSync(Px.join(__dirname, '..', 'WebApp.gs'), 'utf8'); A(/'solarBias', 'months'\]\.forEach/.test(wa) && /out\.payback = /.test(wa), 'the months reach the screen'); }
+  A.strictEqual(c.invFault_(3), null); A.strictEqual(c.invFault_(6), null, 'bypass is not a fault'); A.strictEqual(c.invFault_(null), null); A.strictEqual(c.invFault_(0x1060), null); A.strictEqual(c.invFault_(0x2012).text, 'Lost contact with the battery'); A.strictEqual(c.invFault_(0x1010).code, '1010'); A.strictEqual(c.invFault_(0x1999).text, 'Unknown fault');
+  A.deepStrictEqual(JSON.parse(JSON.stringify(c.pvMorningLine_({ east: [null, 0.5], west: [0, 0.25] }))).east.slice(0, 2), [0, 0.5]); A.strictEqual(c.pvMorningLine_({ east: [null], west: [] }), null);
+  { // this morning's prediction stays put once the sun is up, and is kept for later days
+    const props = {}, tab = []; let day = { east: [0, 1], west: [0, 1] }, H = 3; Object.assign(c, { PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) }, localDate_: t => new Date(t).toISOString().slice(0, 10), Date,
+      parseJson_: (x, d) => { try { return JSON.parse(x) || d; } catch (e) { return d; } }, hourOf_: d => d.getUTCHours(), smEngineDay_: () => day, dayStartMs_: d => Date.parse(d + 'T00:00:00Z'), msOf_: x => new Date(x).getTime(), sheet_: () => ({ appendRow: r => tab.push(r) }), lastRows_: () => tab });
+    const T = h => Date.parse('2026-12-24T00:00:00Z') + h * 3600e3; c.pvMorningKeep_(T(3)); day = { east: [0, 2], west: [0, 2] }; A.strictEqual(c.pvMorningKeep_(T(6.5)).east[1], 2, 'newer before sunrise'); day = { east: [0, 9], west: [0, 9] };
+    A.strictEqual(c.pvMorningKeep_(T(8)).east[1], 2, 'fixed after 07:00'); c.pvMorningKeep_(T(12)); A.strictEqual(tab.length, 1, 'kept once'); A.strictEqual(c.pvMorningFor_('2026-12-24', T(40)).east[1], 2, 'a past day shows the prediction it showed'); A.strictEqual(c.pvMorningFor_('2026-12-20', T(40)), null);
+    A.strictEqual(c.pvTomorrow_(T(8)), 9); }
+  const app = fx.readFileSync(Px.join(__dirname, '..', 'App.html'), 'utf8'), k = app.indexOf('  function battLasts('), e = app.indexOf('\n  }\n', k) + 5, w = { Math, num: v => v !== null && v !== undefined && v !== '' && isFinite(Number(v)) };
+  vmx.createContext(w); vmx.runInContext(app.slice(k, e), w); const plan = (n, load, pv) => Array.from({ length: n }, (_, i) => ({ t: i * 1800e3, impP: i < n - 1 ? 34.7 : 9.4, loadKw: load, pvKw: pv || 0 }));
+  let b = w.battLasts(plan(21, 1), 100, 16, 0); A(b.say === 'lasts' && b.emptyAt === null && Math.abs(b.marginKwh - (0.88 * 16 * 0.94 - 10.4)) < 0.01, 'spare after 10 hours at 1 kW'); b = w.battLasts(plan(21, 1), 42, 16, 0);
+  A.strictEqual(b.say, 'out'); A(Math.abs(b.emptyAt / 3600e3 - 4.512 / 1.04) < 0.01); A(Math.abs(b.costP - (10.4 - 4.512) * 34.7) < 1); A.strictEqual(w.battLasts(plan(21, 1), 75, 16, 0).say, 'close', 'a kWh short is too close to call');
+  A.strictEqual(w.battLasts(plan(21, 1), 12, 16, 0).say, 'empty'); A.strictEqual(w.battLasts(plan(1, 1), 50, 16, 0), null, 'nothing to say in the cheap rate'); A.strictEqual(w.battLasts(plan(21, 1, 2), 12, 16, 0).say, 'lasts', 'solar carries it');
 }
 console.log('review tests passed');

@@ -175,6 +175,7 @@ function tick() {
   return r;
 }
 function tickBody_() {
+  try { pvMorningKeep_(new Date().getTime()); } catch (epm) { /* tried again next time */ }   // 24 Dec 2026: this morning's solar forecast, kept before the sun is up
   try { prof_('housekeeping', function () { ensureRescore_(); ensureLossFit_(); }); } catch (e00) { /* a rescore problem must never stop a reading */ }
   try { ensureDailyScan_(); } catch (e0) { /* trigger housekeeping must never stop a reading */ }
   var lock = LockService.getScriptLock();

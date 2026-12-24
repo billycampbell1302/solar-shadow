@@ -21,6 +21,8 @@ var NOTIFY_TYPES_ = [
   { tag: 'axle', label: 'Axle grid event announced', billy: true, dad: true },
   { tag: 'gateway', label: 'Gateway gone quiet, or back', billy: true, dad: false },
   { tag: 'logger', label: 'Inverter logger not answering, or back', billy: true, dad: false },
+  { tag: 'fault', label: 'Inverter or battery fault, or weak panels', billy: true, dad: true },
+  { tag: 'month', label: 'Last month in one line, on the 1st', billy: false, dad: true },
   { tag: 'alert', label: 'The app\'s email alerts', billy: true, dad: false }
 ];
 /** Pure: is this kind on for this phone? Its own choice if it made one, else the default for Billy's or Dad's link. Tests always arrive. */
@@ -130,7 +132,22 @@ function notify_(title, body, tag, to) {
  * nowMs, carState, carT, washer: {running}, dishW, axle: [{start, when, kind}]}. Returns {state, msgs: [{title, body, tag, to}]}.
  */
 function notifyDecide_(st, x) {
-  st = st || {}; var out = { gwDown: !!st.gwDown, gwSince: st.gwSince || null, backAt: st.backAt || null, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '', wash: st.wash || '', dish: st.dish || null, axle: st.axle || null, rec: st.rec || null }, msgs = [];
+  st = st || {}; var out = { gwDown: !!st.gwDown, gwSince: st.gwSince || null, backAt: st.backAt || null, logDown: !!st.logDown, lowDay: st.lowDay || '', car: st.car || '', wash: st.wash || '', dish: st.dish || null, axle: st.axle || null, rec: st.rec || null, fault: st.fault || null, panel: st.panel || {}, month: st.month || '' }, msgs = [];
+  // 24 Dec 2026: the inverter's own fault code. Told when it is still there on the next check, 5 minutes on, so a blip that clears itself says nothing.
+  if (x.fault !== undefined && x.gwAgeMin !== null && x.gwAgeMin !== undefined && x.gwAgeMin < 5) {
+    var fo = out.fault;
+    if (x.fault && (!fo || fo.code !== x.fault.code)) out.fault = { code: x.fault.code, text: x.fault.text, told: !!(fo && fo.told && fo.code === x.fault.code) };
+    else if (x.fault && !fo.told) { fo.told = true; msgs.push({ title: 'Inverter fault: ' + x.fault.text, body: 'The inverter at Dad\'s is showing code ' + x.fault.code + '. If it doesn\'t clear by itself, call the installer.', tag: 'fault', to: 'all' }); }
+    else if (!x.fault && fo) { if (fo.told) msgs.push({ title: 'Inverter fault cleared', body: fo.text + ' (code ' + fo.code + ') has gone.', tag: 'fault', to: 'all' }); out.fault = null; }
+  }
+  // each roof against satellite sunshine over 7 days: told once when low, and once when it is right again
+  Object.keys((x.panels && x.panels.roofs) || {}).forEach(function (n) {
+    var r = x.panels.roofs[n]; if (!r) return;
+    if (r.low && !out.panel[n]) { out.panel = Object.assign({}, out.panel); out.panel[n] = 1; msgs.push(r.stopped ? { title: 'The ' + n + ' panels have almost stopped', body: 'Over the last two days they made about ' + Math.round(r.pct) + '% of what they usually make in the same sunshine. Check the inverter, and call the installer if it doesn\'t come back.', tag: 'fault', to: 'all' }
+      : { title: 'The ' + n + ' panels are making less than they should', body: 'Over the last week they made about ' + Math.round(r.pct) + '% of what they usually make in the same sunshine. It could be a fault, dirt or new shade.', tag: 'fault', to: 'all' }); }
+    else if (!r.low && r.pct >= 92 && out.panel[n]) { out.panel = Object.assign({}, out.panel); delete out.panel[n]; msgs.push({ title: 'The ' + n + ' panels are back to normal', body: 'This week they made about ' + Math.round(r.pct) + '% of what they usually make in the same sunshine.', tag: 'fault', to: 'all' }); }
+  });
+  if (x.monthText && out.month !== x.monthYm) { out.month = x.monthYm; msgs.push({ title: 'Last month at Dad\'s', body: x.monthText, tag: 'month', to: 'all' }); }
   if (x.gwAgeMin !== null && x.gwAgeMin !== undefined) {
     if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; out.gwSince = x.nowMs ? x.nowMs - x.gwAgeMin * 60e3 : null; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.', tag: 'gateway', to: 'billy' }); }
     // back once the minutes it queued while quiet have arrived too (recAgeMin), so the message can say why it went quiet (23 Dec 2026)
@@ -197,6 +214,11 @@ function notifyTick() {
   x.nowMs = now;
   var lt = Number(p.getProperty('LOCAL_LAST_T') || 0); x.recAgeMin = lt ? (now - lt) / 60e3 : null; x.recHm = lt ? Utilities.formatDate(new Date(lt), CONFIG.tz, 'HH:mm') : null;
   x.gapCause = function (from, to) { if (!from) return ''; var rows = []; try { rows = lastRows_('GatewayNet', 4, from).filter(function (r) { var t = new Date(r[0]).getTime(); return t >= from && t <= to; }); } catch (e) { rows = []; } return gwGapCause_(rows, (to - from) / 60e3); };
+  x.fault = lr && lr.extra ? invFault_(lr.extra.status) : undefined;
+  try { x.panels = panelHealth_(now); } catch (eph) { x.panels = null; }
+  if (/-0[1-4]$/.test(x.date) && x.hhmm >= '10:00') {   // the 1st, or up to the 4th: the last days wait for Octopus
+    try { var pm = localDate_(dayStartMs_(x.date.slice(0, 8) + '01') - 3600e3).slice(0, 7), mm = parseJson_(p.getProperty('MONEY_MONTHS'), {}) || {}; x.monthYm = pm; x.monthText = monthText_(Object.keys(mm).map(function (k) { return mm[k]; }), pm); } catch (emt) { x.monthText = null; }
+  }
   try { var wl = washerLatest_(); if (wl && now - wl.t < 40 * 60e3) x.washer = { running: !!wl.w.running }; } catch (ew) { /* no washer */ }
   try { var hp = localPlugsFresh_(now), dp = hp ? hp.plugs.filter(function (q) { return /dish/i.test(q.name); })[0] : null; if (dp && dp.w !== null) x.dishW = dp.on === false ? 0 : dp.w; } catch (ed) { /* no plug reads */ }
   try { x.axle = axleEventsFull_().filter(function (e) { return !e.optedOut && e.end > now; }).map(function (e) { return { start: e.start, kind: e.kind, when: Utilities.formatDate(new Date(e.start), CONFIG.tz, 'EEE d MMM HH:mm') + '–' + Utilities.formatDate(new Date(e.end), CONFIG.tz, 'HH:mm') }; }); } catch (ea) { x.axle = []; }

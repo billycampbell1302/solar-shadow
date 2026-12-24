@@ -215,6 +215,7 @@ function dashboardBuild_() {
   } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   try { out.axle = axleView_(); } catch (eax) { out.axle = { err: String(eax.message).slice(0, 80) }; }
+  try { out.pvTomorrowKwh = pvTomorrow_(now); } catch (ept) { out.pvTomorrowKwh = null; }   // 24 Dec 2026: Extras.gs
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
   out.exportEnabled = !!status.exportEnabled;
@@ -235,7 +236,8 @@ function dashboardBuild_() {
   // finished days, the daily log and the rest that only change a few times a day: kept ready for 3 hours (11 Dec 2026, Billy: "everything takes a
   // very long time to load" - built fresh, these 15 or so sheet reads took most of a minute whenever the 7-minute copy had run out)
   var H = dashHist_(now);
-  ['daily', 'log', 'carOwner', 'setupDone', 'predbatEnabled', 'predbatDays', 'forecast', 'meter', 'tuning', 'solarBias'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  ['daily', 'log', 'carOwner', 'setupDone', 'predbatEnabled', 'predbatDays', 'forecast', 'meter', 'tuning', 'solarBias', 'months'].forEach(function (k) { if (H[k] !== undefined) out[k] = H[k]; });
+  out.payback = H.months ? payback_(H.months, prop_('SYSTEM_COST')) : null;   // worked out here, so a price typed into Settings shows straight away
   out.fixedLabel = prop_('FIXED_UNIT_P') && prop_('FIXED_STANDING_P') ? (prop_('FIXED_LABEL') || 'Best fixed rate') + ' (' + prop_('FIXED_UNIT_P') + 'p, ' + prop_('FIXED_STANDING_P') + 'p/day)' : null;
 
   // data quality and learning
@@ -314,6 +316,7 @@ function dashHistBuild_(now) {
   });
   // Billy's car and Dad's share of each day, and why a dear day cost more (10 Dec 2026, Billy)
   try { var car0 = carByLocalDay_(now), hfrom = localDate_(now - 40 * 86400e3); logSplit_(logRows, car0, heaterByDay_(hfrom, localDate_(now)), tariffAt_); H.carOwner = car0 === null ? 'dad' : 'billy'; } catch (eLs) { log_('WARN', 'Results split: ' + String(eLs.message).slice(0, 120)); }
+  try { H.months = moneyMonthsKeep_(logRows); } catch (emo) { H.months = null; log_('WARN', 'Month by month: ' + String(emo.message).slice(0, 120)); }   // 24 Dec 2026: Extras.gs
   daily.forEach(function (o) { var r = pr[o.date]; o.predbat_cost_p = r ? r[1] : null; o.soc_cheap_end_predbat = r && r[3] !== '' ? r[3] : null; });
   H.setupDone = !!(prop_('SOLIS_KEY_ID') && prop_('SOLIS_KEY_SECRET') && prop_('SOLIS_INVERTER_SN'));
   H.predbatEnabled = ghConfigured_();
