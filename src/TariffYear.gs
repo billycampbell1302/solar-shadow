@@ -176,7 +176,7 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
     O = O.map(function (o) { return { e: o.e, y: run(r.slotI, r.standingP, o.e, c.idx) }; }).sort(function (a, b) { return a.y.netP - b.y.netP; });
     var b = O[0]; r.yr = slim(b.y, c.idx ? run(r.slotI, r.standingP, b.e).netP : b.y.netP, b.e);
     r.yr.opts = O.filter(function (o) { return o.e; }).map(function (o) { return { name: o.e.name, sid: o.e.sid, exP: isAgile(o.e) ? null : o.e.avgP, netP: Math.round(o.y.netP), bP: o.y.bP === null ? null : Math.round(o.y.bP), nP: Math.round(o.y.nP) }; });
-    r.yr.win0 = tyWindow_(r.slotI);
+    r.yr.win0 = tyWindow_(r.slotI); r.yr.idx = c.idx;   // each month's unit price against today's, for a deal that isn't fixed
     if (fixGo && c.ag) r.yr.agP = r.yr.opts.filter(function (o) { return o.name === c.ag.name; })[0].netP;   // like for like with Dad's deal: only the import price differs
   });
   var ag = exps.filter(isAgile)[0] || { sid: 'octopus', name: 'Agile Outgoing', code: '' }, ci = index({ known: PROJ_CUR_KNOWN_, variable: true, term: 0, kind: '' }), c = run(curI, curStand, ag, ci), Y = slim(c, run(curI, curStand, ag).netP, ag);

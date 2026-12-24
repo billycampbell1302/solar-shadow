@@ -79,5 +79,5 @@ UNIT
   if systemctl is-active --quiet "$unit"; then say "$repo: connected and running"; else say "$repo: connected, but the job service didn't start"; fi
 }
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
-setup_one RUNNER_CODE solar-model
+setup_one RUNNER_CODE Solar-Model
 exit 0
