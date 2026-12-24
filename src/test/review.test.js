@@ -226,7 +226,12 @@ no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
   const D30 = (s, p, f, n) => Array.from({ length: n }, (_, i) => ({ date: 'd' + i, solis: s, helm: s - 25, plain: p, perfect: f }));
   const sh = x => JSON.stringify(x); assert.strictEqual(sh(w.tyShare_(D30(150, 200, 100, 25))), sh({ s: 0.5, h: 0.75, days: 25 }), 'half of what perfect selling would have made'); assert.strictEqual(w.tyShare_(D30(210, 200, 100, 25)).s, 0, 'worse than never selling counts as none'); assert.strictEqual(w.tyShare_(D30(150, 200, 100, 12)).s, null, 'too few days to say');
   assert.strictEqual(w.tyShare_(D30(150, 200, 100, 21), { d1: 1, d2: 1 }).days, 19, 'days Axle ran the battery are left out');
-  assert.strictEqual(sh(w.tyMix_({ a: 10, m: [0, 4] }, { a: 20, m: [10, 8] }, 0.25)), sh({ a: 12.5, m: [2.5, 5] })); assert.strictEqual(sh(w.tyMix_({ a: 1 }, null, 1)), sh({ a: 1 }));
+
+  { // Helm's share is by month: a summer month's figure is used for summer only
+    const mm = (m, c) => ({ m, days: 30, su: m >= 3 && m <= 8, impP: c, expP: 0, impKwh: 10, expKwh: 0, soldKwh: 0, x: F(0) }), R = (a, b) => ({ standP: 5, carP: 7, days: 60, m: [a, b], q: [mm(0, a), mm(6, b)], impP: a + b, expP: 0, impKwh: 20, expKwh: 0, soldKwh: 0, sum: F(0), win: F(0), netP: a + b + 12 });
+    const W = Array(12).fill(0); W[0] = 0.5; W[6] = 1; const o = w.tyMonths_(R(100, 200), R(60, 100), W); assert.deepStrictEqual([o.impP, o.netP, o.m[0], o.m[1]], [180, 192, 80, 100]); assert.strictEqual(w.tyMonths_(R(1, 2), null, W).netP, 15, 'a deal that never pays for battery power is untouched');
+    const HY = { at: [{ nightP: 8, share: Array(12).fill(0.8) }, { nightP: 12, share: Array(12).fill(0.4) }] }; assert.strictEqual([5, 8, 10, 12, 20].map(x => w.tyHelmShare_(HY, x)[3]).join(), '0.8,0.8,0.6,0.4,0.4', 'a dearer night leaves fewer sales worth making'); assert.strictEqual(w.tyHelmShare_(null, 9), null);
+    const same = w.tyMonths_(R(100, 200), R(60, 100), Array(12).fill(0)); assert.strictEqual(same.netP, 312); }
   assert.strictEqual(sh(w.tyWindow_(F(9).map((v, i) => i >= 46 || i < 12 ? 6.66 : 36))), '[23,6]', 'a cheap window over midnight'); assert.strictEqual(w.tyWindow_(F(20)), null);
   // price changes: a new version of a deal is a price change; only the ones that matter are told
   assert.strictEqual(w.tyKey_('EDF Go Electric 18m v5'), w.tyKey_('EDF Go Electric 18m v6')); assert.notStrictEqual(w.tyKey_('EDF Go Electric 18m v5'), w.tyKey_('EDF Go Electric 12m v5'));

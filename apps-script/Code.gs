@@ -73,6 +73,11 @@ var CONFIG = {
   ],
   // when Ofgem has said it will publish the next caps, and when VAT comes back onto electricity (Ofgem's cap page, checked 24 Dec 2026)
   capAnnounce: [{ from: '2027-04-01', by: '2027-02-23' }, { from: '2027-07-01', by: '2027-05-26' }],
+  // How much of what perfect selling could add Helm would get on Agile, January first (24 Dec 2026, Billy: the winter days' 39% isn't right for the year). From
+  // Helm's own planner and commands run through 22 Dec 2025 - 21 Dec 2026: real Agile prices, this roof's solar from satellite records, knowing only what it could
+  // have known. At two night prices, as a cheaper refill makes more sales worth while. Already trimmed: 10% for real forecasts (26 real days: 82% against 91%),
+  // 15% for what real life takes (HelmReal), and set against a month's average day as TariffYear.gs plays it. Doc: claude/helm-year.md
+  helmYear: { made: '2026-12-24', at: [{ nightP: 8.2, share: [0.9, 0.77, 0.73, 0.65, 0.68, 0.66, 0.61, 0.57, 0.66, 0.69, 0.77, 0.5] }, { nightP: 11.7, share: [0.83, 0.28, 0.57, 0.48, 0.45, 0.49, 0.4, 0.53, 0.69, 0.75, 0.69, 0.77] }] },
   vatBackFrom: '2027-07-01',
 
   // The scoring engine (Score.gs, Shadow.gs). READ-ONLY: it only measures and replays, it never sends anything.
@@ -545,14 +550,17 @@ function planRobust(slots, soc0, over) {
   return out;
 }
 
-/** Pure: the same rule as the replay's, for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, or by day when a later export price pays for it; otherwise it is self-use. */
+/** Pure: for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, by day when a later export price pays for it, or while spare solar is worth more sold than stored; otherwise it is self-use. */
 function helmHoldRule_(rows, p) {
   var minImp = rows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9), after = [], best = 0;
   for (var i = rows.length - 1; i >= 0; i--) { after[i] = best; if (Number(rows[i].exp) > best) best = Number(rows[i].exp); }
   rows.forEach(function (r, i) {
     if (r.a !== 'HOLD') return;
     var cheap = r.imp <= minImp * 1.02 && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
-    if (!(cheap || day)) r.a = 'SELF_USE';
+    // 24 Dec 2026, from a year of real days: solar well above the house, going out now because the plan fills the battery from later, cheaper solar. A hold slot
+    // (almost no battery current) lets it out; plain self-use would fill the battery with it first. 1 kW to spare, so a passing cloud doesn't buy at the day rate.
+    var solarOut = (Number(r.g) || 0) < -0.5 && (Number(r.pv) || 0) - (Number(r.load) || 0) >= 1;
+    if (!(cheap || day || solarOut)) r.a = 'SELF_USE';
   });
   return rows;
 }
@@ -639,6 +647,8 @@ function replayMPC(actual, soc0, over, forecastAt) {
       b = first.b; kind = lab === 'EXPORT' ? 'discharge' : 'charge'; // the only things we really set on the inverter: a charge window and an export window
     } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (f.imp <= cheapImp_(horizon) * 1.02 || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
       b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house, on the cheap rate (same price as the battery, without the losses and wear) or, from 11 Dec 2026, by day when a later export price pays for it (replay of 1-10 Dec: never dearer, 14p and 21p cheaper on 3 and 4 Dec)
+    } else if (lab === 'HOLD' && !(over && over.noHold) && first.g < -0.5 && f.pv - f.load >= 1) {
+      b = 0; kind = 'charge';   // 24 Dec 2026: spare solar worth more sold now than stored (helmHoldRule_ sets the same hold slot)
     } else {
       // Everything else is the inverter's own self-use: cover real load, absorb real surplus.
       b = selfUse();
@@ -3967,7 +3977,7 @@ function actionRemove(key, id) {
  * for their term. nowP: today's prices all year. Every deal gets the same treatment, the one Dad is on too, so the difference is the deal.
  * How well the battery is run matters as much as the deal, and so does the Agile year (24 Dec 2026 audit). So each deal is played up to four ways: selling battery
  * power at the best times and never selling it, at the last year's Agile prices and the year before's. The figure shown is last year's prices with the battery sold as
- * well as it has really been sold (tyShareNow_, from the finished days); the range is the best and worst of the four. Export deals from other suppliers pay for solar only (the Smart Export Guarantee), so battery power bought from the grid is never sold on them.
+ * well as it has really been sold (tyShareNow_, from the finished days), or as Helm would sell it month by month (CONFIG.helmYear); the range is the best and worst of the four. Export deals from other suppliers pay for solar only (the Smart Export Guarantee), so battery power bought from the grid is never sold on them.
  * Deals whose import price moves every half hour or day (Agile, trackers) have no year figure: two weeks of prices can't show their year.
  */
 var TY_STEP = 0.5;   // battery steps, kWh
@@ -4014,11 +4024,11 @@ function tyCheap_(I) { var a = I.slice().sort(function (x, y) { return x - y; })
 
 /** Pure: one import deal with one export deal over 12 months. months: [{ym, days, pv, load}] (kWh a day), shape: 48 shares of a day's house use; I: 48 prices, stand p/day; X: a function of the month (0-11) giving 48 prices. */
 function tyPair_(months, shape, lat, B, carKwh, I0, stand, X, idx, rough) {   // rough: normal days only; idx: 12 factors on the unit prices, or nothing for today's
-  var t = { impP: 0, expP: 0, impKwh: 0, expKwh: 0, soldKwh: 0, standP: 0, carP: 0, days: 0, m: [], sum: tyFlat_(0), win: tyFlat_(0) }, nd = [0, 0];
+  var t = { impP: 0, expP: 0, impKwh: 0, expKwh: 0, soldKwh: 0, standP: 0, carP: 0, days: 0, m: [], q: [], sum: tyFlat_(0), win: tyFlat_(0) }, nd = [0, 0];
   months.slice(0, 12).forEach(function (mm, q0) {
     var f0 = idx ? idx[q0] : 1, I = I0.map(function (v) { return v * f0; }), cheap = tyCheap_(I), m = Number(mm.ym.slice(5, 7)) - 1, E = X(m), load = shape.map(function (v) { return v * mm.load / 0.5; });
-    var su = m >= 3 && m <= 8, was = t.impP - t.expP; nd[su ? 0 : 1] += mm.days; t.days += mm.days;
-    (rough ? [{ k: 1, w: 1 }] : PROJ_WEATHER).forEach(function (w) { var d = tyDay_({ load: load, pv: battery2SolarLocal_(mm.pv * w.k, m, lat) }, I, E, B), q = w.w * mm.days; ['impP', 'expP', 'impKwh', 'expKwh', 'soldKwh'].forEach(function (f) { t[f] += d[f] * q; }); d.x48.forEach(function (v, i) { t[su ? 'sum' : 'win'][i] += v * q; }); });
+    var su = m >= 3 && m <= 8, was = t.impP - t.expP, mq = { m: m, days: mm.days, su: su, impP: 0, expP: 0, impKwh: 0, expKwh: 0, soldKwh: 0, x: tyFlat_(0) }; nd[su ? 0 : 1] += mm.days; t.q.push(mq); t.days += mm.days;
+    (rough ? [{ k: 1, w: 1 }] : PROJ_WEATHER).forEach(function (w) { var d = tyDay_({ load: load, pv: battery2SolarLocal_(mm.pv * w.k, m, lat) }, I, E, B), q = w.w * mm.days; ['impP', 'expP', 'impKwh', 'expKwh', 'soldKwh'].forEach(function (f) { t[f] += d[f] * q; mq[f] += d[f] * q; }); d.x48.forEach(function (v, i) { t[su ? 'sum' : 'win'][i] += v * q; mq.x[i] += v * q; }); });
     t.standP += stand * mm.days; t.carP += carKwh * cheap * mm.days; t.m.push(t.impP - t.expP - was + (stand + carKwh * cheap) * mm.days);
   });
   t.sum = t.sum.map(function (v) { return v / (nd[0] || 1); }); t.win = t.win.map(function (v) { return v / (nd[1] || 1); });
@@ -4076,10 +4086,24 @@ function tyShareNow_() {
   L.sort(function (a, b) { return a.date < b.date ? -1 : 1; }); o.last = L.slice(-30); return o;   // the sheet isn't kept in date order
 }
 
-/** Pure: a blend of two results of tyPair_ (numbers and lists of numbers), w of b. */
-function tyMix_(a, b, w) {
-  if (!b || !w) return a; if (w === 1) return b; var o = {};
-  Object.keys(a).forEach(function (k) { o[k] = Array.isArray(a[k]) ? a[k].map(function (v, i) { return v + (b[k][i] - v) * w; }) : a[k] + (b[k] - a[k]) * w; }); return o;
+/** Pure: Helm's 12 monthly shares at a night price, between the two it was run at (CONFIG.helmYear). Null when there are none. */
+function tyHelmShare_(H, nightP) {
+  if (!H || !H.at || H.at.length < 2) return null; var a = H.at[0], b = H.at[1], w = Math.max(0, Math.min(1, (nightP - a.nightP) / (b.nightP - a.nightP)));
+  return a.share.map(function (v, i) { return Math.round((v + (b.share[i] - v) * w) * 1000) / 1000; });
+}
+/**
+ * Pure: two results of tyPair_ mixed month by month (24 Dec 2026, Billy: "we are going to have a lot more solar in summer, so 39% is inaccurate for the year").
+ * n: the battery never sold, b: sold at the best times; W: 12 weights of b, January first. A weight can pass 1: on real days the best prices beat a month's average day.
+ */
+function tyMonths_(n, b, W) {
+  if (!b) return n; var o = { standP: n.standP, carP: n.carP, days: n.days, m: [], q: [], impP: 0, expP: 0, impKwh: 0, expKwh: 0, soldKwh: 0, sum: tyFlat_(0), win: tyFlat_(0) }, nd = [0, 0], F = ['impP', 'expP', 'impKwh', 'expKwh', 'soldKwh'];
+  n.q.forEach(function (a, i) {
+    var c = b.q[i], w = W[a.m], z = { m: a.m, days: a.days, su: a.su, x: a.x.map(function (v, k) { return Math.max(0, v + (c.x[k] - v) * w); }) }; nd[a.su ? 0 : 1] += a.days;
+    F.forEach(function (f) { z[f] = a[f] + (c[f] - a[f]) * w; o[f] += z[f]; }); z.x.forEach(function (v, k) { o[a.su ? 'sum' : 'win'][k] += v; });
+    o.q.push(z); o.m.push(n.m[i] + (b.m[i] - n.m[i]) * w);
+  });
+  ['sum', 'win'].forEach(function (k, j) { o[k] = o[k].map(function (v) { return v / (nd[j] || 1); }); });
+  o.netP = o.impP + o.standP + o.carP - o.expP; return o;
 }
 
 /** Adds yr to every import row worth a full look, and returns the current deal's own year. All pence and kWh over 12 months:
@@ -4091,7 +4115,9 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
   var model = projModel_(projDaily_(now), now), P = plannerParams_(plannerOverrides_()), lat = CONFIG.lat || 51.80, car = projCarKwhPerDay_(now), H = tyShape_(), AG = agileMonths_(0), AG1 = agileMonths_(1); if (AG1.some(function (x) { return !x; })) AG1 = null;
   if (AG.some(function (x) { return !x; })) return { error: 'Agile\'s monthly prices are still being collected' };
   var SH = { s: null, h: null, days: 0 }; try { SH = tyShareNow_(); } catch (eS) { /* the middle is used */ }
-  var share = SH.s === null ? 0.5 : SH.s, hShare = SH.h === null || SH.h === undefined ? 0.5 : SH.h;
+  // Solis AI: what it has really done, the only figure there is (winter days so far). Helm: its own planner run through a year of real days (CONFIG.helmYear), month by month.
+  var share = SH.s === null ? 0.5 : SH.s, HY = CONFIG.helmYear || null, SW = [], seenH = SH.h === null || SH.h === undefined ? 0.5 : SH.h; for (var iw = 0; iw < 12; iw++) SW.push(share);
+  var helmBy = function (nightP) { return tyHelmShare_(HY, nightP) || SW.map(function () { return seenH; }); };
   var B = { cap: P.capKwh - P.reserveKwh, kw: Math.min(P.maxChargeKw, P.maxDischargeKw), ac: 8, exKw: CONFIG.planner.exportLimitKw || 6, ec: P.etaCharge, ed: P.etaDischarge, wear: P.wearPencePerKwh || 3 };
   var flat = function (e) { return !e.slotP || Math.max.apply(null, e.slotP) - Math.min.apply(null, e.slotP) < 0.1; }, full = function (a) { return a && a.length === 48 && a.every(function (v) { return typeof v === 'number' && isFinite(v); }); };
   var isAgile = function (e) { return e && e.sid === 'octopus' && /agile outgoing/i.test(e.name); }, flatDay = function (v) { return tyFlat_(v || 0); };
@@ -4107,8 +4133,8 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
     if (!memo[k]) {
       if (new Date().getTime() - t0 > 150e3) throw new Error('ran out of time');   // Google stops a job at 6 minutes
       var W = ways(e), R = {}; Object.keys(W).forEach(function (w) { if (rough && /1/.test(w)) return; R[w] = tyPair_(model.months, H.s, lat, Object.assign({}, B, { solarOnly: W[w][1], step: rough ? 1.5 : 0 }), car, I, 0, W[w][0], idx, rough); });
-      var N = Object.keys(R).map(function (w) { return R[w].netP; }), g = tyMix_(R.n, R.b, share);
-      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP, hp: tyMix_(R.n, R.b, hShare) });   // hp: the same, as Helm would have sold it
+      var N = Object.keys(R).map(function (w) { return R[w].netP; }), g = tyMonths_(R.n, R.b, SW);
+      memo[k] = Object.assign({}, g, { loP: Math.min.apply(null, N), hiP: Math.max.apply(null, N), bP: R.b ? R.b.netP : null, nP: R.n.netP, hp: tyMonths_(R.n, R.b, helmBy(Math.min.apply(null, I) * (idx ? idx.reduce(function (a, v) { return a + v; }, 0) / 12 : 1))) });   // hp: the same, as Helm would have sold it
     }
     var m = memo[k], s = st * 365, mon = function (a) { return a.map(function (v, i) { return v + st * model.months[i].days * 365 / m.days; }); }; return Object.assign({}, m, { hp: Object.assign({}, m.hp, { standP: s, netP: m.hp.netP + s, m: mon(m.hp.m), loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s }), standP: s, netP: m.netP + s, loP: m.loP + s, hiP: m.hiP + s, bP: m.bP === null ? null : m.bP + s, nP: m.nP + s, m: mon(m.m) });
   };
@@ -4141,7 +4167,7 @@ function tariffYearApply_(now, out, exps, curI, curStand) {
   // Agile's own prices by half hour, the average summer and winter day, to set beside when Dad exports
   var agAvg = function (ms) { var o = tyFlat_(0); ms.forEach(function (m) { AG[m].forEach(function (v, i) { o[i] += v / ms.length; }); }); return R1(o); }, ax = null; try { var A = axleView_(); if (A && A.past.length) ax = { earnedP: A.earnedP, kwh: A.kwh, events: A.past.length, since: A.past[0].start }; } catch (eA) { ax = null; }
   var use = 0, pv = 0, dy = 0; model.months.slice(0, 12).forEach(function (m) { use += m.load * m.days; pv += m.pv * m.days; dy += m.days; });
-  return Object.assign(Y, { idx: ci, ownSteps: !!(PROJ_CUR_KNOWN_ && PROJ_CUR_KNOWN_.length), years: AG1 ? 2 : 1, axle: !!prop_('AXLE_TOKEN'), axleSoFar: ax, cap: tyNextCap_(CONFIG.priceCap, CONFIG.capAnnounce, localDate_(now)), capAfter: (CONFIG.capAnnounce || []).filter(function (a) { return a.from > localDate_(now); })[0] || null, vatFrom: CONFIG.vatBackFrom || null, share: SH.s, helmShare: SH.h, shareDays: SH.days, chk: chk, agSum: agAvg([3, 4, 5, 6, 7, 8]), agWin: agAvg([9, 10, 11, 0, 1, 2]), yms: model.months.slice(0, 12).map(function (m) { return m.ym; }),
+  return Object.assign(Y, { idx: ci, ownSteps: !!(PROJ_CUR_KNOWN_ && PROJ_CUR_KNOWN_.length), years: AG1 ? 2 : 1, axle: !!prop_('AXLE_TOKEN'), axleSoFar: ax, cap: tyNextCap_(CONFIG.priceCap, CONFIG.capAnnounce, localDate_(now)), capAfter: (CONFIG.capAnnounce || []).filter(function (a) { return a.from > localDate_(now); })[0] || null, vatFrom: CONFIG.vatBackFrom || null, share: SH.s, helmShare: c.bP === null || c.nP - c.bP < 100 ? SH.h : Math.round((c.nP - c.hp.netP) / (c.nP - c.bP) * 100) / 100, helmBy: HY ? helmBy(Math.min.apply(null, curI) * (ci ? ci.reduce(function (a, v) { return a + v; }, 0) / 12 : 1)) : null, helmSeen: SH.h, shareDays: SH.days, chk: chk, agSum: agAvg([3, 4, 5, 6, 7, 8]), agWin: agAvg([9, 10, 11, 0, 1, 2]), yms: model.months.slice(0, 12).map(function (m) { return m.ym; }),
     useKwh: Math.round(use), pvKwh: Math.round(pv), carKwh: car, shapeDays: H.days, solarDays: model.daysObserved, win0: tyWindow_(curI), night: Math.min.apply(null, curI), day: Math.max.apply(null, curI), standP1: curStand, screened: C.length, secs: Math.round((new Date().getTime() - t0) / 1000) });
 }
 
@@ -4197,7 +4223,7 @@ function tariffNews_(now, res, exps, curI) {
   PropertiesService.getScriptProperties().setProperty('TARIFF_BRIEF', JSON.stringify({ at: now, best: b ? b.name : '', sup: b ? b.supplier || '' : '', save: Math.round(T.save), cap: Y.cap || null }));
   if (m) notify_(m.title, m.body, 'tariff');
 }
-if (typeof module !== 'undefined') module.exports = { tyDay_: tyDay_, tyCheap_: tyCheap_, tyGoes_: tyGoes_, tyShare_: tyShare_, tyMix_: tyMix_, tyWindow_: tyWindow_, tyKey_: tyKey_, tyChanges_: tyChanges_, tyNews_: tyNews_, tyNextCap_: tyNextCap_ };
+if (typeof module !== 'undefined') module.exports = { tyDay_: tyDay_, tyCheap_: tyCheap_, tyGoes_: tyGoes_, tyShare_: tyShare_, tyMonths_: tyMonths_, tyHelmShare_: tyHelmShare_, tyWindow_: tyWindow_, tyKey_: tyKey_, tyChanges_: tyChanges_, tyNews_: tyNews_, tyNextCap_: tyNextCap_ };
 
 
 // ======== Bright.gs ========
@@ -4526,9 +4552,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '595';
-var BUILD_ID = 'fafa7b2c92';
-var BUILD_TIME = '2026-12-24 12:30 UTC';
+var BUILD_NO = '599';
+var BUILD_ID = '3de277acd9';
+var BUILD_TIME = '2026-12-24 14:42 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -5973,8 +5999,7 @@ function helmCommands_(rows, capKwh, L) {
  *     charge, hold, charge.
  *  2. A small charge window outside the cheap rate (under 0.5 kW) is left to self-use: that is solar the battery takes anyway.
  *  3. Two windows of the same kind with one half hour between them become one (one command instead of three).
- *  4. A trickle sale (a sell window under 2 kW, mostly the battery running the house with a little to spare) becomes self-use, and the same
- *     energy is sold in the best-priced half hours of that stretch at a set power. Fewer commands, a better price, and the house is never cut short:
+ *  4. A sale is made in the best-priced half hours of its stretch at a set power, and the rest of the stretch becomes self-use. Fewer commands, a better price, and the house is never cut short:
  *     inside a sell window the battery gives only the set power, so a kettle or oven would be bought at the day rate.
  * rows: the plan [{t, a, b, g, load, pv, imp, exp, soc}]; L: {exportMaxKw}. Windows keep {kind, from, to, kw, amps, socToPct}.
  */
@@ -6013,17 +6038,23 @@ function helmSmooth_(wins, rows, L, capKwh) {
   }
   // 2. small charge windows outside the cheap rate
   res = res.filter(function (w) { return !(w.kind === 'charge' && w.kw < 0.5 && !allCheap(w)); });
-  // 4. trickle sales -> the same energy sold in the best-priced half hours of that stretch
+  // 4. every sale -> the battery's share of it sold in the best-priced half hours of that stretch, at the most the export limit leaves beside the solar
+  // (24 Dec 2026, from a year of real days: a window holds one power, and it was given the most the plan wanted anywhere in it. On summer evenings that sold
+  // hard at 15p as well as at 23p. It used to be done for sales under 2 kW only.)
   var exMax = Math.max(0.5, L.exportMaxKw || 6), out4 = [];
   res.forEach(function (w) {
-    if (w.kind !== 'export' || w.kw >= 2) { out4.push(w); return; }
+    if (w.kind !== 'export') { out4.push(w); return; }
     var sl = []; for (var t = w.from; t < w.to; t += H) if (at[t]) sl.push(at[t]);
-    var X = sl.reduce(function (a, r) { return a + Math.max(0, -(r.g || 0)) * 0.5; }, 0);
+    var house = function (r) { return Math.max(0, (r.load || 0) - (r.pv || 0)); }, room = function (r) { return Math.max(0, exMax - Math.max(0, (r.pv || 0) - (r.load || 0))); };
+    var X = sl.reduce(function (a, r) { return a + Math.max(0, Math.min(-(r.g || 0), -(r.b || 0))) * 0.5; }, 0), best = null;
     if (!sl.length || X < 0.3) return;   // almost nothing sold: self-use does the same
-    var n = Math.max(1, Math.min(sl.length, Math.ceil(X / (exMax * 0.5) - 1e-9))), best = 0, bestP = -1e9, k;
-    for (k = 0; k + n <= sl.length; k++) { var pr = 0; for (var q = k; q < k + n; q++) pr += sl[q].exp; if (pr > bestP + 1e-9) { bestP = pr; best = k; } }
-    var hk = 0; for (k = best; k < best + n; k++) hk += Math.max(0, (sl[k].load || 0) - (sl[k].pv || 0));
-    out4.push(mk('export', sl[best].t, sl[best].t + n * H, Math.min(exMax + hk / n, X / (n * 0.5) + hk / n), w.socToPct));
+    for (var k = 0; k < sl.length; k++) {
+      var left = X, got = 0, q = k, kw = 0;
+      for (; q < sl.length && left > 1e-6; q++) { var e = Math.min(left, room(sl[q]) * 0.5); left -= e; got += e * sl[q].exp; kw += e / 0.5 + house(sl[q]); }
+      if (left > 0.05 * X && best) break;   // not enough of the stretch left to sell it all
+      if (!best || got > best.got + 1e-9) best = { from: k, n: Math.max(1, q - k), got: got, kw: kw };
+    }
+    out4.push(mk('export', sl[best.from].t, sl[best.from].t + best.n * H, Math.min(w.kw >= 2 ? Math.max(w.kw, exMax) : 99, best.kw / best.n), w.socToPct));
   });
   res = out4;
   // 3. bridge one half hour between windows of the same kind

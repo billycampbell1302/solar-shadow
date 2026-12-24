@@ -308,8 +308,7 @@ function helmCommands_(rows, capKwh, L) {
  *     charge, hold, charge.
  *  2. A small charge window outside the cheap rate (under 0.5 kW) is left to self-use: that is solar the battery takes anyway.
  *  3. Two windows of the same kind with one half hour between them become one (one command instead of three).
- *  4. A trickle sale (a sell window under 2 kW, mostly the battery running the house with a little to spare) becomes self-use, and the same
- *     energy is sold in the best-priced half hours of that stretch at a set power. Fewer commands, a better price, and the house is never cut short:
+ *  4. A sale is made in the best-priced half hours of its stretch at a set power, and the rest of the stretch becomes self-use. Fewer commands, a better price, and the house is never cut short:
  *     inside a sell window the battery gives only the set power, so a kettle or oven would be bought at the day rate.
  * rows: the plan [{t, a, b, g, load, pv, imp, exp, soc}]; L: {exportMaxKw}. Windows keep {kind, from, to, kw, amps, socToPct}.
  */
@@ -348,17 +347,23 @@ function helmSmooth_(wins, rows, L, capKwh) {
   }
   // 2. small charge windows outside the cheap rate
   res = res.filter(function (w) { return !(w.kind === 'charge' && w.kw < 0.5 && !allCheap(w)); });
-  // 4. trickle sales -> the same energy sold in the best-priced half hours of that stretch
+  // 4. every sale -> the battery's share of it sold in the best-priced half hours of that stretch, at the most the export limit leaves beside the solar
+  // (24 Dec 2026, from a year of real days: a window holds one power, and it was given the most the plan wanted anywhere in it. On summer evenings that sold
+  // hard at 15p as well as at 23p. It used to be done for sales under 2 kW only.)
   var exMax = Math.max(0.5, L.exportMaxKw || 6), out4 = [];
   res.forEach(function (w) {
-    if (w.kind !== 'export' || w.kw >= 2) { out4.push(w); return; }
+    if (w.kind !== 'export') { out4.push(w); return; }
     var sl = []; for (var t = w.from; t < w.to; t += H) if (at[t]) sl.push(at[t]);
-    var X = sl.reduce(function (a, r) { return a + Math.max(0, -(r.g || 0)) * 0.5; }, 0);
+    var house = function (r) { return Math.max(0, (r.load || 0) - (r.pv || 0)); }, room = function (r) { return Math.max(0, exMax - Math.max(0, (r.pv || 0) - (r.load || 0))); };
+    var X = sl.reduce(function (a, r) { return a + Math.max(0, Math.min(-(r.g || 0), -(r.b || 0))) * 0.5; }, 0), best = null;
     if (!sl.length || X < 0.3) return;   // almost nothing sold: self-use does the same
-    var n = Math.max(1, Math.min(sl.length, Math.ceil(X / (exMax * 0.5) - 1e-9))), best = 0, bestP = -1e9, k;
-    for (k = 0; k + n <= sl.length; k++) { var pr = 0; for (var q = k; q < k + n; q++) pr += sl[q].exp; if (pr > bestP + 1e-9) { bestP = pr; best = k; } }
-    var hk = 0; for (k = best; k < best + n; k++) hk += Math.max(0, (sl[k].load || 0) - (sl[k].pv || 0));
-    out4.push(mk('export', sl[best].t, sl[best].t + n * H, Math.min(exMax + hk / n, X / (n * 0.5) + hk / n), w.socToPct));
+    for (var k = 0; k < sl.length; k++) {
+      var left = X, got = 0, q = k, kw = 0;
+      for (; q < sl.length && left > 1e-6; q++) { var e = Math.min(left, room(sl[q]) * 0.5); left -= e; got += e * sl[q].exp; kw += e / 0.5 + house(sl[q]); }
+      if (left > 0.05 * X && best) break;   // not enough of the stretch left to sell it all
+      if (!best || got > best.got + 1e-9) best = { from: k, n: Math.max(1, q - k), got: got, kw: kw };
+    }
+    out4.push(mk('export', sl[best.from].t, sl[best.from].t + best.n * H, Math.min(w.kw >= 2 ? Math.max(w.kw, exMax) : 99, best.kw / best.n), w.socToPct));
   });
   res = out4;
   // 3. bridge one half hour between windows of the same kind
