@@ -173,6 +173,12 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   A.deepStrictEqual(keys({ early: true, lostP: 20, top: 92 }), ['early']); A.deepStrictEqual(keys({ baseW: 900 }), ['base']); A.deepStrictEqual(keys({ useKwh: 32 }), ['use']); A.deepStrictEqual(keys({ gapMin: 45 }), ['gap']); A.deepStrictEqual(keys({}, [{ date: '2026-12-25', kwh: 0.3 }, { date: '2026-12-02', kwh: 0.3 }]), ['zappi']);
   const gap = D(28, {}); gap[25].meterGap = -5; A.deepStrictEqual(Array.from(c.dataOdd_(gap, [])).map(x => x.key), ['meter']);
 }
+{ // 24 Dec 2026: what Helm would have done, as the Helm page lists it (App.html)
+  const app = read('App.html'), k = app.indexOf('  function helmRuns('), e = app.indexOf('\n  }\n', k) + 5, w = { num: v => typeof v === 'number' && isFinite(v) }; vm.createContext(w); vm.runInContext(app.slice(k, e), w);
+  const P = { startMs: 0, oursActions: ['GRID_CHARGE', 'GRID_CHARGE', 'EXPORT', 'GRID_CHARGE', 'GRID_CHARGE', 'EXPORT', 'SELF_USE'], paths: { ours: [12, 40, 100, 82, 83, 90, 80, 78] }, cheap: [1, 1, 0, 0, 0, 0, 0],
+    pvKw: [0, 0, 0, 1.4, 0, 0, 0], loadKw: [1, 1, 1, 0.6, 1, 1, 1], carKw: [7, 7, 3.8, 0, 0, 0, 0] };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.helmRuns(P))).map(r => r.a + ' ' + r.pctFrom + '>' + r.pctTo), ['GRID_CHARGE 12>100', 'CAR 100>82', 'GRID_CHARGE 83>90', 'EXPORT 90>80'], 'solar by day is not a grid charge; a sale while the car charges is the car');
+}
 { // 24 Dec 2026: months, payback, faults, this morning's forecast (Extras.gs) and how long the battery lasts (App.html)
   const vmx = require('vm'), fx = require('fs'), Px = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN };
   vmx.createContext(c); vmx.runInContext(fx.readFileSync(Px.join(__dirname, '..', 'Extras.gs'), 'utf8'), c);

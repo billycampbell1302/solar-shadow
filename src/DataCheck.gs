@@ -108,7 +108,7 @@ function dataView_(nowMs) {
 
 /** The daily job: new days, and on Sunday one email if anything looks odd. */
 function dataDaily_(nowMs) {
-  var r = dataFill_(nowMs, 6), p = PropertiesService.getScriptProperties(), today = localDate_(nowMs);
+  var r = dataFill_(nowMs, onServer_() ? 35 : 6), p = PropertiesService.getScriptProperties(), today = localDate_(nowMs);
   if (Utilities.formatDate(new Date(nowMs), CONFIG.tz, 'u') === '7' && p.getProperty('DATACHECK_SENT') !== today) {
     var D = dataDays_(nowMs), odd = dataOdd_(D.days, D.zappi); p.setProperty('DATACHECK_SENT', today);
     if (odd.length) alert_('Weekly check: ' + odd.length + ' thing' + (odd.length === 1 ? '' : 's') + ' to look at', odd.map(function (x) { return x.head + '. ' + x.text; }).join('\n\n'));

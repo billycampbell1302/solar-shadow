@@ -110,6 +110,7 @@
   details.more .body { padding: 0 0 14px; font-size: 14px; color: var(--ink2); }
   details.more .body b { color: var(--ink); font-weight: 600; }
   .rows > details.more:first-child { border-top: 0; }
+  details.more.panel > .body > .panel { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
 
   /* controls */
   .seg { display: inline-flex; background: var(--sunk); border-radius: 12px; padding: 3px; gap: 2px; }
@@ -1274,12 +1275,16 @@
   function status(state, t, d) { var s = state === 'ok' ? 'ok' : state === 'crit' ? 'crit' : state === 'warn' ? 'warn' : state === 'na' ? 'na' : 'wait'; return el('div', { class: 'status' }, el('span', { class: 'ic ' + s, 'aria-hidden': 'true' }, s === 'ok' ? '✓' : s === 'crit' ? '×' : s === 'warn' ? '!' : s === 'na' ? 'i' : '…'), el('div', null, el('div', { class: 't' }, t), d ? el('div', { class: 'd' }, d) : null)); }
 
   // ------------------------------------------------------------ HELM (its own tab, 13 Dec 2026)
-  var ACT = { GRID_CHARGE: 'Charge from the grid', EXPORT: 'Sell to the grid', HOLD: 'Hold the battery' };
-  /** Runs of Helm's decisions through a day (charge, sell, hold), from its replay labels; holds only where they keep real charge back. */
+  var ACT = { GRID_CHARGE: 'Charge from the grid', EXPORT: 'Sell to the grid', CAR: 'Battery to the car', HOLD: 'Hold the battery' };
+  /** Runs of Helm's decisions through a day (charge, sell, hold), from its replay labels; holds only where they keep real charge back. By day, a small charge
+   *  while there is spare solar is just the solar filling the battery, so it isn't listed; power sold while the car charges goes into the car (24 Dec 2026). */
   function helmRuns(P) {
     var lab = P.oursActions || [], pct = (P.paths && P.paths.ours) || [], out = [], cur = null;
     for (var i = 0; i <= lab.length; i++) {
-      var a = lab[i], keep = a === 'GRID_CHARGE' || a === 'EXPORT' || (a === 'HOLD' && num(pct[i]) && pct[i] > 20 && !(P.cheap && P.cheap[i]));
+      var a = lab[i], spare = P.pvKw && P.loadKw && num(P.pvKw[i]) && num(P.loadKw[i]) ? P.pvKw[i] - P.loadKw[i] : 0;
+      if (a === 'GRID_CHARGE' && !(P.cheap && P.cheap[i]) && spare > 0.1) a = 'SELF_USE';
+      if (a === 'EXPORT' && P.carKw && P.carKw[i] > 1) a = 'CAR';
+      var keep = a === 'GRID_CHARGE' || a === 'EXPORT' || a === 'CAR' || (a === 'HOLD' && num(pct[i]) && pct[i] > 20 && !(P.cheap && P.cheap[i]));
       if (cur && (!keep || a !== cur.a)) { cur.to = P.startMs + i * 1800e3; cur.pctTo = pct[i]; out.push(cur); cur = null; }
       if (keep && !cur) cur = { a: a, from: P.startMs + i * 1800e3, pctFrom: pct[i] };
     }
