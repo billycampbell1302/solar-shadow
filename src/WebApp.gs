@@ -216,6 +216,7 @@ function dashboardBuild_() {
   } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   try { out.axle = axleView_(); } catch (eax) { out.axle = { err: String(eax.message).slice(0, 80) }; }
+  try { out.pvTomorrowConf = confTomorrow_(now); } catch (epc) { out.pvTomorrowConf = null; }
   try { out.pvTomorrowKwh = pvTomorrow_(now); } catch (ept) { out.pvTomorrowKwh = null; }   // 24 Dec 2026: Extras.gs
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;

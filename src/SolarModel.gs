@@ -215,6 +215,7 @@ function pvRangesMerge_(store, ranges, todayStr) {
 /** Each plan run: keep the engine's latest ranges (one cached read of the feed). */
 function pvRangesUpdate_(nowMs) {
   var f = null; try { f = smFeed_(); } catch (e) { f = null; } if (!f || !f.ranges) return;
+  try { confUpdate_(f, nowMs); } catch (ecf) { /* optional: Confidence.gs */ }
   var P = PropertiesService.getScriptProperties(), m = pvRangesMerge_(parseJson_(P.getProperty('PV_RANGES'), {}), f.ranges, localDate_(nowMs));
   if (m) { P.setProperty('PV_RANGES', JSON.stringify(m)); PV_RANGES_MEM_ = m; }
 }

@@ -171,6 +171,20 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   A.strictEqual(q.carKw[0], 0); near(q.carKw[1], 6.42); near(q.carKw[10], 7.52); A.strictEqual(q.carKw[11], 0); near(q.carKw.reduce((a, b) => a + b, 0), kw.reduce((a, b) => a + b, 0)); A.strictEqual(q.totals.carKwh, 35.5); A.strictEqual(kw[0], 3.21, 'the saved picture is untouched'); A.deepStrictEqual(Array.from(c.dayCarTidy_(q).carKw), Array.from(q.carKw), 'twice changes nothing');
   A.deepStrictEqual(Array.from(c.carHalves_(5, 0, 0)), [2.5, 2.5], 'one hour alone: no way to tell'); const f = c.carHalves_(7.2, 0, 7.1); near(f[0], 3.3); near(f[1], 3.9);
 }
+{ // 25 Dec 2026: how sure the solar forecast is (Confidence.gs)
+  const vm6 = require('vm'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN }; vm6.createContext(c); vm6.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'Confidence.gs'), 'utf8'), c);
+  const J = x => JSON.parse(JSON.stringify(x)), hi = { g: 'high', clo: 0.7, chi: 1.4, n: 11 }, lo = { g: 'low', clo: 0.55, chi: 1.8 };
+  const feed = { ranges: { '2026-12-25': { lo: 0.4, hi: 1.8, conf: lo }, '2026-12-26': { lo: 0.4, hi: 1.8, conf: hi }, '2026-12-29': { lo: 0.4, hi: 1.8 } }, confidence: { past: { '2026-12-23': lo, '2026-12-24': hi, '2026-12-25': hi } } };
+  const s1 = c.confMerge_({ '2026-12-24': { g: 'low', clo: 0.5, chi: 2 } }, feed, '2026-12-25');
+  A.deepStrictEqual(J(s1), { '2026-12-23': { g: 'low', clo: 0.55, chi: 1.8, past: 1 }, '2026-12-24': { g: 'low', clo: 0.5, chi: 2 }, '2026-12-26': { g: 'high', clo: 0.7, chi: 1.4 } }, 'today has begun; what was saved at the time stands');
+  A.strictEqual(c.confMerge_(s1, feed, '2026-12-25'), null); A.strictEqual(c.confMerge_(s1, { ranges: { '2026-12-26': { conf: { g: 'low', clo: 1.2, chi: 1.4 } } } }, '2026-12-25'), null, 'a nonsense range is ignored'); A.strictEqual(c.confMerge_({}, null, '2026-12-25'), null);
+  A.strictEqual(c.confNext_(['2026-12-23', '2026-12-24', '2026-12-25'], s1, {}, '2026-12-25'), '2026-12-24'); A.strictEqual(c.confNext_(['2026-12-23', '2026-12-24'], s1, { '2026-12-24': 0, '2026-12-23': null }, '2026-12-25'), null);
+  const T = (n, f) => { const o = {}; for (let i = 0; i < n; i++) o['2027-04-' + ('0' + (i + 1)).slice(-2)] = f(i); return o; };
+  A.strictEqual(c.confGate_(T(30, () => 0), false).use, false, 'no difference: stays as it is'); A.strictEqual(c.confGate_(T(20, i => 3 + i % 2), false).use, false, 'too few days');
+  A.strictEqual(c.confGate_(T(30, i => 3 + i % 2), false).use, true); A.strictEqual(c.confGate_(T(30, i => i === 3 ? 40 : -0.5), false).use, false, 'one lucky day is not enough');
+  A.strictEqual(c.confGate_(T(30, i => i % 2 ? 3 : -2.9), true).use, true); A.strictEqual(c.confGate_(T(30, () => -1), true).use, false, 'goes back when it stops saving'); A.strictEqual(c.confGate_({}, true).use, false);
+  A.deepStrictEqual(J(c.confRanges_(c.confCounted_({ a: hi, b: null }))), { a: { lo: 0.7, hi: 1.4 } });
+}
 { // 24 Dec 2026: the data checks (DataCheck.gs)
   const vm3 = require('vm'), f3 = require('fs'), P = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, Date, isFinite, isNaN, Utilities: { formatDate: (d, z, f) => { const o = Object.assign({ timeZone: z }, f === 'H' ? { hour: 'numeric', hourCycle: 'h23' } : {}); if (f === 'H') return new Intl.DateTimeFormat('en-GB', o).format(d); const g = k => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: z }, k)).format(d); return g({ weekday: 'short' }) + ' ' + g({ day: 'numeric' }) + ' ' + g({ month: 'short' }); } } };
   vm3.createContext(c); vm3.runInContext(f3.readFileSync(P.join(__dirname, '..', 'DataCheck.gs'), 'utf8'), c);

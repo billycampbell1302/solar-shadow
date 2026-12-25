@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'ce15da663b', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = 'dc4ba336ce', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -613,8 +613,24 @@
       : 'Could be close: it may run out before the cheap rate at ' + hhmm(B.cheapAt));
     var b = (S.appl && S.appl.dish && S.appl.dish.best) || (S.appl && S.appl.washer && S.appl.washer.best);
     if (b) add('Dishwasher or washing machine', cheapNow(D) ? 'Now is a good time' : 'Best started ' + whenAt(b.startMs) + (b.why === 'solar' ? ', on spare solar' : b.why === 'night' ? ', at the cheap rate' : ''));
-    if (num(D.pvTomorrowKwh)) add('Tomorrow\'s solar', 'About ' + fmt(D.pvTomorrowKwh, 1) + ' kWh predicted');
+    if (num(D.pvTomorrowKwh)) add('Tomorrow\'s solar', 'About ' + fmt(D.pvTomorrowKwh, 1) + ' kWh predicted' + (D.pvTomorrowConf && D.pvTomorrowConf.proved ? ', ' + CONF_WORD[D.pvTomorrowConf.g] : ''));
     if (n) host.appendChild(el('div', { class: 'panel', style: 'margin-top:12px;padding-top:4px;padding-bottom:4px' }, rows));
+  }
+  var CONF_WORD = { high: 'fairly sure', fair: 'moderately sure', low: 'not very sure' };
+  /** How sure the solar forecast is, its record, and Helm's trial of planning on it (Confidence.gs). */
+  function confSection(C) {
+    var s = el('section', { class: 'sect' }, el('h2', null, 'How sure is the solar forecast?')), p = el('div', { class: 'panel' }), t = C.tomorrow, R = C.record || {}, T = C.trial || {}; s.appendChild(p);
+    if (t && num(C.kwh)) {
+      p.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, 'Tomorrow: ' + CONF_WORD[t.g]));
+      p.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, 'About ' + fmt(C.kwh, 1) + ' kWh, likely between ' + fmt(C.kwh * t.clo, 1) + ' and ' + fmt(C.kwh * t.chi, 1) + '. ' + (t.g === 'high' ? 'The weather forecasts agree.' : t.g === 'low' ? 'The weather forecasts disagree.' : 'The weather forecasts partly agree.')));
+    }
+    var rows = el('div', { class: 'rows', style: 'margin-top:8px' }); p.appendChild(rows);
+    [['high', 'Fairly sure'], ['fair', 'Moderately sure'], ['low', 'Not very sure']].forEach(function (x) { var r = R[x[0]]; if (r && r.n) rows.appendChild(row(x[1], num(r.typ) ? 'Usually ' + fmt(r.typ * 100) + '% out' : null, r.close + ' of ' + r.n, ' days close')); });
+    p.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Close means within 25% of the forecast. Learned again every night from the last ' + C.days + ' days' + (C.proved ? '.' : ', and not proven yet.')));
+    p.appendChild(el('div', { style: 'font-weight:700;margin:12px 0 4px' }, T.use ? 'Helm is using this' : 'Helm isn\'t using this yet'));
+    p.appendChild(el('div', { class: 'small' }, (T.n ? 'Replaying ' + T.n + ' real day' + (T.n === 1 ? '' : 's') + ' both ways, planning on it would have ' + (Math.abs(T.sumP) < 1 ? 'made no difference. ' : (T.sumP > 0 ? 'saved ' : 'cost ') + gbp(Math.abs(T.sumP), true) + (T.sumP > 0 ? '' : ' more') + ' in all. ') : 'The first replays run today. ')
+      + (T.mode === 'off' || T.mode === 'on' ? 'It\'s set by hand in Settings.' : T.use ? 'Helm stops if it no longer saves money.' : 'Helm starts by itself once it has clearly saved money over at least ' + T.need + ' days.')));
+    return s;
   }
   function dayAround(body, P) {
     var T = P.totals || {}, hk = plugDayKwh(P, /heater/i), dk = plugDayKwh(P, /dish/i), g = el('div', { class: 'dev' });
@@ -1824,6 +1840,7 @@
       if (K.odd.length) { kp.appendChild(el('div', { style: 'font-weight:700;margin:12px 0 4px' }, 'Odd this week')); K.odd.forEach(function (x) { kp.appendChild(status('warn', x.head, x.text)); }); }
       body.appendChild(ks);
     }
+    if (isToday && M && M.conf) body.appendChild(confSection(M.conf));   // 25 Dec 2026
     if (isToday && M && M.evening) {
       var E = M.evening, es = el('section', { class: 'sect' }, el('h2', null, 'Selling check before the cheap rate')), ep = el('div', { class: 'panel' }); es.appendChild(ep);
       var hm2 = function (m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }, k1 = function (v) { return fmt(v, 1) + ' kWh'; };

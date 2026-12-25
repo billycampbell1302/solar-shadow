@@ -190,10 +190,10 @@ function plannerOverrides_() {
   } catch (egl) { /* the measured values stand */ }
   o.robust = {};   // two-stage planning: overnight charge sized across cautious, expected and optimistic solar
   // the engine's likely range for each day, as it stood before that day began (live plan and replays read the same store: no hindsight)
-  // Off by default: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
-  // day, likely because each case's follow-on plan knows its solar exactly and so needs the extra caution. The ranges are still kept every run, so
-  // real days can be replayed both ways before PV_RANGE_CASES = on is tried.
-  try { var rg = prop_('PV_RANGE_CASES', 'off') === 'on' ? pvRangesMap_() : null; if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; } } catch (erg) { /* the fixed cases stand */ }
+  // 25 Dec 2026: auto (the default) plans on each day's own confidence range once its daily trial has saved money, and stops if it no longer does (Confidence.gs).
+  // on = the engine's plain range every day: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
+  // day, likely because each case's follow-on plan knows its solar exactly and so needs the extra caution.
+  try { var rm = String(prop_('PV_RANGE_CASES', 'auto')), rg = rm === 'on' ? pvRangesMap_() : rm === 'off' ? null : confRangesLive_(); if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; } } catch (erg) { /* the fixed cases stand */ }
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
     // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay
@@ -3251,7 +3251,7 @@ function scoreTodayBody_() {
     try { helmRealFill_(now.getTime(), 2); } catch (ehr) { log_('WARN', 'Helm\'s real cost: ' + String(ehr.message).slice(0, 120)); }   // 21 Dec 2026: finished days re-run on what really happened
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_()) confTrialOne_(now.getTime()); if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -4810,9 +4810,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '618';
-var BUILD_ID = 'b67b78bdf4';
-var BUILD_TIME = '2026-12-25 12:58 UTC';
+var BUILD_NO = '619';
+var BUILD_ID = '06004c40c2';
+var BUILD_TIME = '2026-12-25 18:55 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6164,6 +6164,7 @@ function getHelm(key) {
     wearSaveP: hrm[r.date] && hrm[r.date].method === 'min' && hrm[r.date].wear !== null ? Math.round(-hrm[r.date].wear * wpk * 10) / 10 : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
   return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
+    conf: (function () { try { return confView_(now); } catch (e) { return null; } })(),   // 25 Dec 2026: Confidence.gs
     checks: (function () { try { return dataView_(now); } catch (e) { return null; } })(),   // 24 Dec 2026: DataCheck.gs
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };
 }
@@ -7217,6 +7218,7 @@ function pvRangesMerge_(store, ranges, todayStr) {
 /** Each plan run: keep the engine's latest ranges (one cached read of the feed). */
 function pvRangesUpdate_(nowMs) {
   var f = null; try { f = smFeed_(); } catch (e) { f = null; } if (!f || !f.ranges) return;
+  try { confUpdate_(f, nowMs); } catch (ecf) { /* optional: Confidence.gs */ }
   var P = PropertiesService.getScriptProperties(), m = pvRangesMerge_(parseJson_(P.getProperty('PV_RANGES'), {}), f.ranges, localDate_(nowMs));
   if (m) { P.setProperty('PV_RANGES', JSON.stringify(m)); PV_RANGES_MEM_ = m; }
 }
@@ -7257,6 +7259,110 @@ function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
     }
   });
   return n ? out : null;
+}
+
+
+// ======== Confidence.gs ========
+/*
+ * How sure each day's solar forecast is, and whether Helm should plan on it (25 Dec 2026, Billy).
+ *
+ * The solar engine grades each coming day by how far the weather models disagree, and refits that every night (Solar-Model solarmodel/confidence.py).
+ * Here:
+ *  - confStore_ keeps each day's grade and range as they stood before the day began (SOLAR_CONF, 60 days);
+ *  - confTrialOne_ replays one finished day twice, with Helm's fixed solar cases and with that day's own range, and keeps the difference in money
+ *    (CONF_TRIAL, 90 days);
+ *  - confGate_ turns planning on the range on by itself once it has saved money by more than chance, and off again if it stops doing so.
+ * Setting PV_RANGE_CASES: auto (default, the gate decides), on, off. Helm is a dry run, so none of this touches the battery.
+ */
+var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3 };
+
+/** Pure: add the feed's grades to the store. Coming days (after today) are updated until they begin; past days only ever come from the engine's own
+ *  no-hindsight record (feed.confidence.past) and never replace what was saved at the time. Returns the new store, or null if nothing changed. */
+function confMerge_(store, feed, todayStr) {
+  var out = {}, ch = false, ok = function (c) { return c && isFinite(c.clo) && isFinite(c.chi) && c.clo > 0 && c.clo <= 1 && c.chi >= 1 && c.chi <= 4; };
+  Object.keys(store || {}).forEach(function (k) { out[k] = store[k]; });
+  var R = (feed && feed.ranges) || {}, past = (feed && feed.confidence && feed.confidence.past) || {};
+  Object.keys(R).forEach(function (k) { var c = R[k] && R[k].conf; if (k <= todayStr || !ok(c)) return; var o = out[k]; if (!o || o.g !== c.g || o.clo !== c.clo || o.chi !== c.chi) { out[k] = { g: c.g, clo: Number(c.clo), chi: Number(c.chi) }; ch = true; } });
+  Object.keys(past).forEach(function (k) { if (k < todayStr && !out[k] && ok(past[k])) { out[k] = { g: past[k].g, clo: Number(past[k].clo), chi: Number(past[k].chi), past: 1 }; ch = true; } });
+  var ks = Object.keys(out).sort(); if (ks.length > 60) { ks.slice(0, ks.length - 60).forEach(function (k) { delete out[k]; }); ch = true; }
+  return ch ? out : null;
+}
+
+/** Each plan run, with the ranges (pvRangesUpdate_). */
+function confUpdate_(feed, nowMs) {
+  var P = PropertiesService.getScriptProperties(), m = confMerge_(parseJson_(P.getProperty('SOLAR_CONF'), {}), feed, localDate_(nowMs));
+  if (m) { P.setProperty('SOLAR_CONF', JSON.stringify(m)); CONF_MEM_ = undefined; }
+}
+
+/** Pure: the ranges Helm's cautious planner takes, by date. */
+function confRanges_(store) { var o = {}; Object.keys(store || {}).forEach(function (k) { o[k] = { lo: store[k].clo, hi: store[k].chi }; }); return o; }
+
+/**
+ * Pure: should Helm plan on each day's confidence? trial: { date: pence saved (+) or lost (-) against the fixed cases }; was: whether it is on now.
+ * On after at least 21 days, 20p saved in all, and an average saving clear of chance (t of 1.3, about 1 in 10). Once on, it stays until the last 60 days
+ * no longer show a saving.
+ */
+function confGate_(trial, was) {
+  var ks = Object.keys(trial || {}).sort().slice(-CONF_GATE.days), v = ks.map(function (k) { return Number(trial[k]) || 0; }), n = v.length, sum = v.reduce(function (t, x) { return t + x; }, 0), m = n ? sum / n : 0;
+  var sd = n > 1 ? Math.sqrt(v.reduce(function (t, x) { return t + (x - m) * (x - m); }, 0) / (n - 1)) : 0, t = sd > 0 ? m / (sd / Math.sqrt(n)) : 0;
+  return { n: n, sumP: Math.round(sum * 10) / 10, better: v.filter(function (x) { return x >= 1; }).length, worse: v.filter(function (x) { return x <= -1; }).length, t: Math.round(t * 100) / 100,
+    use: was ? sum > 0 : n >= CONF_GATE.minDays && sum >= CONF_GATE.minSaveP && t >= CONF_GATE.t };
+}
+
+/** The ranges for plannerOverrides_, or null to keep the fixed cases. Read once per run. */
+var CONF_MEM_ = undefined;
+function confRangesLive_() {
+  if (CONF_MEM_ !== undefined) return CONF_MEM_;
+  var P = PropertiesService.getScriptProperties(), g = parseJson_(P.getProperty('CONF_GATE'), null);
+  CONF_MEM_ = g && g.use ? confRanges_(parseJson_(P.getProperty('SOLAR_CONF'), {})) : null; return CONF_MEM_;
+}
+
+/** Pure: the newest finished, scored day with a range and no trial yet, or null. */
+function confNext_(okDays, store, trial, todayStr) {
+  var c = (okDays || []).filter(function (d) { return d < todayStr && store[d] && trial[d] === undefined; }).sort(); return c.length ? c[c.length - 1] : null;
+}
+
+/** Replays one finished day both ways on that day's own battery (scoreMachine_), as its score is worked out: money, wear, and what is left at midnight. */
+function confTrialDay_(d, store) {
+  var start = dayStartMs_(d), inp = dayInputs_(start, nextDayStartMs_(start)), slots = inp.act.slots;
+  if (!slots.length || inp.act.coverage < 0.8 || inp.act.socPct[0] === null) return null;
+  var base = Object.assign({}, plannerOverrides_(), { robust: {} }), p = plannerParams_(base), fc = makeForecastAt_(inp.snaps, slots, inp.ctx), cash = 0;
+  slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
+  var sb = p.standbyKw || 0, sim = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots, soc0 = battKwhAtPct_(p, inp.act.socPct[0]);
+  var phys = scoreMachine_(slots, sim, inp.act.socPct, soc0, base, cash).phys, R = confRanges_(store);
+  var cost = function (robust) { var o = Object.assign({ windows: INVERTER_WINDOWS }, base, phys, { robust: robust }), r = replayMPC(sim, soc0, o, fc.at); return r.costP - endValueP(r.socEnd, base); };
+  return Math.round((cost({}) - cost({ ranges: R, dateOf: localDate_ })) * 10) / 10;
+}
+
+/** One day's trial, from the server's spare half hours. Returns the date done, or false. */
+function confTrialOne_(nowMs) {
+  try {
+    var P = PropertiesService.getScriptProperties(), store = parseJson_(P.getProperty('SOLAR_CONF'), {}), trial = parseJson_(P.getProperty('CONF_TRIAL'), {}), today = localDate_(nowMs);
+    var ok = lastRows_('Daily', 2, 0).filter(function (r) { return r[1] === 'ok'; }).map(function (r) { return r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10); });
+    var d = confNext_(ok, store, trial, today); if (!d) return false;
+    var v = null; try { v = confTrialDay_(d, store); } catch (e1) { log_('WARN', 'Confidence trial ' + d + ': ' + String(e1.message).slice(0, 100)); }
+    trial[d] = v; var ks = Object.keys(trial).sort(); while (ks.length > 90) delete trial[ks.shift()];   // null: that day can't be replayed, and isn't tried again
+    P.setProperty('CONF_TRIAL', JSON.stringify(trial));
+    var was = parseJson_(P.getProperty('CONF_GATE'), {}) || {}, g = confGate_(confCounted_(trial), !!was.use);
+    g.since = g.use === !!was.use ? was.since || null : today; P.setProperty('CONF_GATE', JSON.stringify(g)); CONF_MEM_ = undefined;
+    if (g.use !== !!was.use) log_('INFO', g.use ? 'Helm now plans on how sure each day\'s solar forecast is: it saved ' + g.sumP + 'p over ' + g.n + ' days.' : 'Helm went back to its fixed solar cases: planning on the forecast\'s confidence no longer saves money.');
+    return d;
+  } catch (e) { log_('WARN', 'Confidence trial: ' + String(e.message).slice(0, 120)); return false; }
+}
+/** Pure: the trial without days that couldn't be replayed. */
+function confCounted_(trial) { var o = {}; Object.keys(trial || {}).forEach(function (k) { if (trial[k] !== null) o[k] = trial[k]; }); return o; }
+
+/** Tomorrow's grade with its record, from the engine's feed: { date, g, n, close, typ, proved } or null. */
+function confTomorrow_(nowMs) {
+  var f = smFeed_(), d = localDate_(nextDayStartMs_(dayStartMs_(localDate_(nowMs))) + 12 * 3600e3), c = f && f.ranges && f.ranges[d] && f.ranges[d].conf;
+  return c ? { date: d, g: c.g, n: c.n, close: c.close, typ: c.typ, proved: !!c.proved, clo: c.clo, chi: c.chi } : null;
+}
+
+/** For Helm's page. */
+function confView_(nowMs) {
+  var t = confTomorrow_(nowMs), f = smFeed_(), C = f && f.confidence; if (!C) return null;
+  var P = PropertiesService.getScriptProperties(), g = confGate_(confCounted_(parseJson_(P.getProperty('CONF_TRIAL'), {})), !!(parseJson_(P.getProperty('CONF_GATE'), {}) || {}).use), mode = String(prop_('PV_RANGE_CASES', 'auto'));
+  return { tomorrow: t, kwh: t ? pvTomorrow_(nowMs) : null, days: C.days, record: C.record, proved: !!C.proved, trial: { n: g.n, sumP: g.sumP, better: g.better, worse: g.worse, use: mode === 'on' || (mode !== 'off' && g.use), need: CONF_GATE.minDays, mode: mode } };
 }
 
 
@@ -9727,7 +9833,7 @@ function stateShareBuild_(now) {
     o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), hedge: learnedHedge_(),
       roofs: rc ? { east: roof(rc.east), west: roof(rc.west) } : null, blend: (function () { try { var b = blendState_(); return { w: b.w, calOm: b.calOm, calSc: b.calSc, omRatio: b.omRatio }; } catch (eb) { return null; } })(),
       meter: (function () { try { return meterScale_(); } catch (em) { return null; } })(), shEst: parseJson_(LP.getProperty('SH_EST_SCALE'), null),
-      battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null), pvRanges: parseJson_(LP.getProperty('PV_RANGES'), null), shProf: parseJson_(LP.getProperty('SH_PROF'), null) };
+      battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null), pvRanges: parseJson_(LP.getProperty('PV_RANGES'), null), solarConf: parseJson_(LP.getProperty('SOLAR_CONF'), null), confTrial: parseJson_(LP.getProperty('CONF_TRIAL'), null), confGate: parseJson_(LP.getProperty('CONF_GATE'), null), shProf: parseJson_(LP.getProperty('SH_PROF'), null) };
   } catch (e7) { o.Learned = null; }
   try { o.ForecastToday = forecastTodayShare_(now.getTime()); } catch (e5) { o.ForecastToday = null; }
   try { var PS = PropertiesService.getScriptProperties(); o.Status = { tapo: parseJson_(PS.getProperty('TAPO_CAPTURE_LAST'), null), tapoCheckAt: Number(PS.getProperty('TAPO_CHECK_AT') || 0), tapoLastMade: Number(PS.getProperty('TAPO_LAST_MADE') || 0), heaterRange: parseJson_(PS.getProperty('SH_HEATER_RANGE'), null), heaterModes: parseJson_(PS.getProperty('SH_HEATER_MODES'), null), heaterSpec: parseJson_(PS.getProperty('SH_HEATER_SPEC'), null), heaterSeen: parseJson_(PS.getProperty('SH_SEEN'), null), heaterShadow: parseJson_(PS.getProperty('SH_SHADOW'), null), heaterMode: parseJson_(PS.getProperty('SH_MODE_SEEN'), null), heaterModeWrite: PS.getProperty('SH_MODE_WRITE') || null, heaterSwitch: parseJson_(PS.getProperty('SH_SWITCH'), null), tickProfile: parseJson_(PS.getProperty('TICK_PROFILE'), null), shCtrl: parseJson_(PS.getProperty('SH_CTRL'), null) }; } catch (e4) { o.Status = null; }
@@ -14096,6 +14202,7 @@ function dashboardBuild_() {
   } catch (ez) { out.carToday = null; }
   try { out.expNowP = round_(scoreCtx_().expAt(slotStart_(new Date(now)), now), 1); } catch (eex) { out.expNowP = null; }   // what a kWh sold would earn this half hour
   try { out.axle = axleView_(); } catch (eax) { out.axle = { err: String(eax.message).slice(0, 80) }; }
+  try { out.pvTomorrowConf = confTomorrow_(now); } catch (epc) { out.pvTomorrowConf = null; }
   try { out.pvTomorrowKwh = pvTomorrow_(now); } catch (ept) { out.pvTomorrowKwh = null; }   // 24 Dec 2026: Extras.gs
   out.tariff = currentTariff_().name;
   out.capKwh = plannerOverrides_().capKwh;
@@ -14316,7 +14423,7 @@ var SETTINGS = [
   { name: 'DIGEST_EMAIL', label: 'Daily forecast email to', group: 'Solar forecast engine (separate app, optional)', pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', help: 'Where the morning forecast email goes. Empty = the alert email, or this Google account.' },
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old by day, 6 hours overnight).' },
   { name: 'HELM_LOW_POWER', label: 'Helm charges overnight only as fast as it needs to', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'on (default): one gentle charge across the cheap night, full 30 minutes before it ends, leaving the main fuse clear for the cars. off: full power, then sit full.' },
-  { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'off (default): the overnight charge is sized across fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: across the engine\'s own likely range for the day. Off scored slightly better in a test year; turn on only to trial it.' },
+  { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(auto|on|off)$', help: 'auto (default): Helm tests planning on how sure each day\'s solar forecast is, and uses it only while it saves money. off: always the fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: always the engine\'s plain range.' },
   { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The inverter\'s own import limit the installer set (60 A): the house plus battery charging, not counting the car charger. Empty = no limit.' },
   { name: 'SUPPLY_FUSE_A', label: 'Main fuse (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The house\'s main fuse (80 A at Dad\'s). Everything together, the car included, stays under it.' },
