@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '6b786bd821', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '6217909a67', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -562,7 +562,7 @@
     var day = S.day || {}, T = day.totals || {}, LV = day.live || {};
     var f = clear($('todayFigs'));
     f.appendChild(fig('Solar made', 'var(--sun)', fmt(num(T.pvKwh) ? T.pvKwh : L.pvTodayKwh, 1), 'kWh', pvExpect(day)));
-    f.appendChild(fig('House used', 'var(--house)', fmt(num(T.loadKwh) ? T.loadKwh : L.loadTodayKwh, 1), 'kWh', null));
+    f.appendChild(fig('House used', 'var(--house)', fmt(num(T.loadKwh) ? T.loadKwh : L.loadTodayKwh, 1), 'kWh', loadExpect(day)));
     var costSoFar = num(LV.totalP) ? LV.totalP : null;   // totalP is already after export (it was taken off twice until 13 Dec 2026)
     f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : 'Bought from the grid plus the standing charge'));
     f.appendChild(fig('Battery', 'var(--batt)', num(soc) ? fmt(soc) : '–', '%', num(T.socStartPct) ? 'Started the day at ' + fmt(T.socStartPct) + '%' : null));
@@ -583,8 +583,12 @@
   }
   // The small line under "Solar made": what Helm predicted, by now and for the day.
   function pvExpect(P) {
-    var F = pvLine(P); if (!F || !F.helm) return null;
-    var all = 0, by = 0, now = Date.now(); F.all.forEach(function (v, i) { var t = P.startMs + i * 1800e3; all += (v || 0) / 2; by += (v || 0) / 2 * Math.max(0, Math.min(1, (now - t) / 1800e3)); });
+    var F = pvLine(P); return F && F.helm ? expectText(P, F.all) : null;
+  }
+  // The same under "House used": Helm's prediction from before the day began.
+  function loadExpect(P) { return P && P.loadMorn && P.loadMorn.kw ? expectText(P, P.loadMorn.kw) : null; }
+  function expectText(P, kws) {
+    var all = 0, by = 0, now = Date.now(); kws.forEach(function (v, i) { var t = P.startMs + i * 1800e3; all += (v || 0) / 2; by += (v || 0) / 2 * Math.max(0, Math.min(1, (now - t) / 1800e3)); });
     return by < all - 0.05 ? 'Helm predicted ' + fmt(by, 1) + ' by now, ' + fmt(all, 1) + ' for the day' : 'Helm predicted ' + fmt(all, 1);
   }
   // Will the battery last until the cheap rate? From its level now, through Helm's forecast of house use and solar. Pure.
@@ -1050,7 +1054,7 @@
     // figures
     var figs = el('div', { class: 'figs' });
     figs.appendChild(fig('Solar made', 'var(--sun)', fmt(T.pvKwh, 1), 'kWh', pvExpect(P)));
-    figs.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', null));
+    figs.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', loadExpect(P)));
     var B = dayBought(P, P.fullDay ? logRows().filter(function (r) { return r.date === P.date; })[0] : null);
     figs.appendChild(fig('Bought', 'var(--grid)', fmt(B.kwh, 1), 'kWh', [num(B.cheapKwh) ? fmt(B.cheapKwh, 1) + ' kWh of it at the cheap rate' : '', B.carKwh > 0.1 ? (B.carIn ? 'including ' : 'plus ') + fmt(B.carKwh, 1) + ' kWh for the car' : ''].filter(Boolean).join(', ') || null));
     figs.appendChild(fig('Sold', 'var(--exp)', fmt(B.soldKwh, 1), 'kWh', num(B.soldP) && B.soldP > 0.5 ? 'Earned ' + gbp(B.soldP, true) : null));
@@ -1066,6 +1070,13 @@
     lineChart(p1.lastChild, { labels: labels, series: s1, h: 190, yMin: 0, yFmt: function (v) { return fmt(v, v % 1 ? 1 : 0); }, ticks: [0, 12, 24, 36, 47], band: pad48(P.cheap).map(Boolean), label: 'Solar made and house use, kW' });
     p1.appendChild(legend([{ name: 'Solar made', color: css('--sun') }, { name: 'House used', color: css('--house') }].concat(eng || P.pvFcKw ? [{ name: F && F.helm ? 'Helm predicted' : 'Forecast', color: css('--sun'), dash: true }] : []).concat([{ name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 25%, transparent)', box: true }])));
     if (F) p1.appendChild(el('div', { class: 'small muted', style: 'margin-top:6px' }, (F.helm ? 'Helm predicted ' : 'Forecast ') + fmt(kwhOf(F.all), 1) + ' kWh for the day' + (P.pvMorn ? ', fixed before the sun was up' : '') + ': east side ' + fmt(kwhOf(F.e), 1) + ', west side ' + fmt(kwhOf(F.w), 1) + '.'));
+    if (P.loadMorn && P.loadMorn.kw) {   // 25 Dec 2026: the same for the house
+      var LM = pad48(P.loadMorn.kw), hc = css('--house'), kwF = function (v) { return fmt(v, 2) + ' kW'; };
+      var p2 = el('div', { class: 'panel', style: 'margin-top:10px' }, el('div', { class: 't', style: 'font-weight:700;margin-bottom:6px' }, 'House use against the forecast'), el('div', { class: 'chart' })); body.appendChild(p2);
+      lineChart(p2.lastChild, { labels: labels, series: [{ name: 'House used', values: pad48(P.loadKw), color: hc, area: true, fmt: kwF }, { name: 'Helm predicted', values: LM, color: hc, dash: '4 3', width: 1.8, fmt: kwF }], h: 190, yMin: 0, yFmt: function (v) { return fmt(v, v % 1 ? 1 : 0); }, ticks: [0, 12, 24, 36, 47], band: pad48(P.cheap).map(Boolean), label: 'House use and what Helm predicted, kW' });
+      p2.appendChild(legend([{ name: 'House used', color: hc }, { name: 'Helm predicted', color: hc, dash: true }, { name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 25%, transparent)', box: true }]));
+      p2.appendChild(el('div', { class: 'small muted', style: 'margin-top:6px' }, 'Helm predicted ' + fmt(kwhOf(LM), 1) + ' kWh for the day, fixed before it began. The summerhouse heater is counted, the car isn\'t.'));
+    }
     if (P.date) body.appendChild(fold('Minute by minute', function (b) { minuteCard(b, P.date, false); }));
     dayAround(body, P);
   }

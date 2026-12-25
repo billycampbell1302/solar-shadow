@@ -171,6 +171,12 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   A.strictEqual(q.carKw[0], 0); near(q.carKw[1], 6.42); near(q.carKw[10], 7.52); A.strictEqual(q.carKw[11], 0); near(q.carKw.reduce((a, b) => a + b, 0), kw.reduce((a, b) => a + b, 0)); A.strictEqual(q.totals.carKwh, 35.5); A.strictEqual(kw[0], 3.21, 'the saved picture is untouched'); A.deepStrictEqual(Array.from(c.dayCarTidy_(q).carKw), Array.from(q.carKw), 'twice changes nothing');
   A.deepStrictEqual(Array.from(c.carHalves_(5, 0, 0)), [2.5, 2.5], 'one hour alone: no way to tell'); const f = c.carHalves_(7.2, 0, 7.1); near(f[0], 3.3); near(f[1], 3.9);
 }
+{ // 25 Dec 2026: Helm's house-use prediction is the last one made before the day began
+  const vm7 = require('vm'), A = require('assert'), src = require('fs').readFileSync(require('path').join(__dirname, '..', 'Extras.gs'), 'utf8'), c = { Math, Number, isFinite, Object, JSON, String }; vm7.createContext(c); vm7.runInContext(src, c);
+  const T = Date.UTC(2026, 11, 25), H = 3600e3, sn = (h, v) => ({ t: T + h * H, made: T + h * H + 60e3, load: Array.from({ length: 96 }, (_, i) => v + i / 1000) }), day = [sn(-9, 9), sn(-1, 1), sn(-0.5, 2), sn(0, 3), sn(5, 4)];
+  const m = c.loadMorningFrom_(day, T, 48); A.strictEqual(m.kw.length, 48); A.strictEqual(m.kw[0], 2.001, 'from 23:30, starting at midnight'); A.strictEqual(m.kw[47], 2.048); A.strictEqual(m.at, T - 0.5 * H + 60e3);
+  A.strictEqual(c.loadMorningFrom_([day[0], day[3], day[4]], T, 48).kw[0], 3, 'none in the 6 hours before: the first one after'); A.strictEqual(c.loadMorningFrom_([day[0], day[4]], T, 48), null, 'only a mid-morning one: no fair prediction'); A.strictEqual(c.loadMorningFrom_([], T, 48), null);
+}
 { // 25 Dec 2026: how sure the solar forecast is (Confidence.gs)
   const vm6 = require('vm'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN }; vm6.createContext(c); vm6.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'Confidence.gs'), 'utf8'), c);
   const J = x => JSON.parse(JSON.stringify(x)), hi = { g: 'high', clo: 0.7, chi: 1.4, n: 11 }, lo = { g: 'low', clo: 0.55, chi: 1.8 };

@@ -108,6 +108,29 @@ function pvMorningLine_(e) {
   var f = function (a) { var o = []; for (var i = 0; i < 48; i++) o.push(Math.round((Number((a || [])[i]) || 0) * 1000) / 1000); return o; };
   return { east: f(e.east), west: f(e.west) };
 }
+/**
+ * Helm's house-use prediction for a day, fixed before the day began (25 Dec 2026, Billy): the last forecast saved before midnight, or if there was none in
+ * the 6 hours before, the first one saved after it. Pure. snaps: [{ t: first half hour, made, load: [kW] }]; returns { kw: [n], at } or null.
+ * It is the forecast the planner used, heater plan included and the car left out, so it compares with "House used".
+ */
+function loadMorningFrom_(snaps, startMs, n) {
+  var best = null, i, s;
+  for (i = 0; i < (snaps || []).length; i++) { s = snaps[i]; if (s.made < startMs && s.made >= startMs - 6 * 3600e3 && (!best || s.made > best.made)) best = s; }
+  if (!best) for (i = 0; i < (snaps || []).length; i++) { s = snaps[i]; if (s.made >= startMs && s.made < startMs + 2 * 3600e3 && (!best || s.made < best.made)) best = s; }
+  if (!best || !best.load) return null;
+  var kw = [], miss = 0; for (i = 0; i < n; i++) { var v = best.load[Math.round((startMs - best.t) / 1800e3) + i], ok = v !== null && v !== undefined && isFinite(v); if (!ok) miss++; kw.push(ok ? Math.round(Number(v) * 1000) / 1000 : null); }
+  return miss <= 4 ? { kw: kw, at: best.made } : null;
+}
+/** The same for a day by its date: kept in the LoadMorning tab, so a past day goes on showing the prediction it showed on the day. */
+function loadMorningFor_(ds, nowMs) {
+  var hit = null; lastRows_('LoadMorning', 3, 0).forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10); if (d === ds) hit = r; });
+  if (hit) { var j = parseJson_(hit[2], null); return j ? { kw: j, at: msOf_(hit[1]) } : null; }
+  var st = dayStartMs_(ds); if (st > nowMs || nowMs - st > (CONFIG.shadow.keepForecastDays + 1) * 86400e3) return null;
+  var m = loadMorningFrom_(snapshotObjs_(st - 7 * 3600e3).filter(function (s) { return s.made < st + 2 * 3600e3; }), st, Math.round((nextDayStartMs_(st) - st) / 1800e3));
+  if (m && (m.at < st || nowMs > st + 2 * 3600e3)) { var sh = sheet_('LoadMorning'); if (sh.getLastRow() < 1) sh.appendRow(['date', 'made', 'kw']); sh.appendRow(["'" + ds, new Date(m.at), JSON.stringify(m.kw)]); }
+  return m;
+}
+
 /** The kept prediction for a day, today or past: { east, west, at } or null. */
 function pvMorningFor_(ds, nowMs) {
   if (ds === localDate_(nowMs)) { var c = pvMorningKeep_(nowMs); return c && c.date === ds ? { east: c.east, west: c.west, at: c.at } : null; }

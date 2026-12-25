@@ -4118,6 +4118,29 @@ function pvMorningLine_(e) {
   var f = function (a) { var o = []; for (var i = 0; i < 48; i++) o.push(Math.round((Number((a || [])[i]) || 0) * 1000) / 1000); return o; };
   return { east: f(e.east), west: f(e.west) };
 }
+/**
+ * Helm's house-use prediction for a day, fixed before the day began (25 Dec 2026, Billy): the last forecast saved before midnight, or if there was none in
+ * the 6 hours before, the first one saved after it. Pure. snaps: [{ t: first half hour, made, load: [kW] }]; returns { kw: [n], at } or null.
+ * It is the forecast the planner used, heater plan included and the car left out, so it compares with "House used".
+ */
+function loadMorningFrom_(snaps, startMs, n) {
+  var best = null, i, s;
+  for (i = 0; i < (snaps || []).length; i++) { s = snaps[i]; if (s.made < startMs && s.made >= startMs - 6 * 3600e3 && (!best || s.made > best.made)) best = s; }
+  if (!best) for (i = 0; i < (snaps || []).length; i++) { s = snaps[i]; if (s.made >= startMs && s.made < startMs + 2 * 3600e3 && (!best || s.made < best.made)) best = s; }
+  if (!best || !best.load) return null;
+  var kw = [], miss = 0; for (i = 0; i < n; i++) { var v = best.load[Math.round((startMs - best.t) / 1800e3) + i], ok = v !== null && v !== undefined && isFinite(v); if (!ok) miss++; kw.push(ok ? Math.round(Number(v) * 1000) / 1000 : null); }
+  return miss <= 4 ? { kw: kw, at: best.made } : null;
+}
+/** The same for a day by its date: kept in the LoadMorning tab, so a past day goes on showing the prediction it showed on the day. */
+function loadMorningFor_(ds, nowMs) {
+  var hit = null; lastRows_('LoadMorning', 3, 0).forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10); if (d === ds) hit = r; });
+  if (hit) { var j = parseJson_(hit[2], null); return j ? { kw: j, at: msOf_(hit[1]) } : null; }
+  var st = dayStartMs_(ds); if (st > nowMs || nowMs - st > (CONFIG.shadow.keepForecastDays + 1) * 86400e3) return null;
+  var m = loadMorningFrom_(snapshotObjs_(st - 7 * 3600e3).filter(function (s) { return s.made < st + 2 * 3600e3; }), st, Math.round((nextDayStartMs_(st) - st) / 1800e3));
+  if (m && (m.at < st || nowMs > st + 2 * 3600e3)) { var sh = sheet_('LoadMorning'); if (sh.getLastRow() < 1) sh.appendRow(['date', 'made', 'kw']); sh.appendRow(["'" + ds, new Date(m.at), JSON.stringify(m.kw)]); }
+  return m;
+}
+
 /** The kept prediction for a day, today or past: { east, west, at } or null. */
 function pvMorningFor_(ds, nowMs) {
   if (ds === localDate_(nowMs)) { var c = pvMorningKeep_(nowMs); return c && c.date === ds ? { east: c.east, west: c.west, at: c.at } : null; }
@@ -4827,9 +4850,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '621';
-var BUILD_ID = '82be9dfe03';
-var BUILD_TIME = '2026-12-25 20:19 UTC';
+var BUILD_NO = '622';
+var BUILD_ID = '4b45e4fd53';
+var BUILD_TIME = '2026-12-25 21:37 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7588,9 +7611,11 @@ function dayWithPlugs_(p) {
   var ax = []; try { if (p && p.startMs) ax = axleBetween_(p.startMs, p.startMs + 25 * 3600e3); } catch (ea) { ax = []; }   // Axle events, for the shaded band
   // the Solar-Model engine's east and west roof forecasts, the Overview's solar forecast lines (11 Dec 2026, Billy: in place of the app's old forecast)
   var eng = null; try { if (p && p.startMs) { var e0 = smEngineDay_(p.startMs); if (e0 && ((e0.east || []).some(function (v) { return v !== null && v !== undefined; }))) eng = { east: e0.east, west: e0.west, src: e0.src || null }; } } catch (ee) { eng = null; }
-  var mo = null; try { if (p && p.date) mo = pvMorningFor_(p.date, new Date().getTime()); } catch (em) { mo = null; }   // the solar prediction made before that day's sun was up (Extras.gs)
-  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph, axle: ax, eng: eng, pvMorn: mo }); } } catch (e) { /* plugs are optional */ }
-  return p && p.date ? Object.assign({}, p, { axle: ax, eng: eng, pvMorn: mo }) : p;
+  var mo = null; try { if (p && p.date) mo = pvMorningFor_(p.date, new Date().getTime()); } catch (em) { mo = null; }
+  var lm = null; try { if (p && p.date) lm = loadMorningFor_(p.date, new Date().getTime()); } catch (el) { lm = null; }   // and the house use predicted before the day began
+  // mo: the solar prediction made before that day's sun was up (Extras.gs)
+  try { if (p && p.date) { var ph = plugHoursRange_(p.date, p.date)[p.date] || null; if (ph) return Object.assign({}, p, { plugs: ph, axle: ax, eng: eng, pvMorn: mo, loadMorn: lm }); } } catch (e) { /* plugs are optional */ }
+  return p && p.date ? Object.assign({}, p, { axle: ax, eng: eng, pvMorn: mo, loadMorn: lm }) : p;
 }
 
 /** Owner only: throw away the saved picture of one day and rebuild it from the readings we hold now. Reads our own sheets only. */
