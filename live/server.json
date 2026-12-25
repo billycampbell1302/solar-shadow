@@ -1,53 +1,53 @@
 {
- "at": "2026-12-25T22:08:23.558Z",
+ "at": "2026-12-25T22:23:23.897Z",
  "mode": "live",
- "build": "618eba3 ",
+ "build": "48cad8d ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 30,
+ "uptimeMin": 45,
  "load": [
-  0.18,
-  0.15,
+  0.14,
+  0.14,
   0.16
  ],
- "memFreeMb": 10936,
+ "memFreeMb": 10932,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 37,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-25T22:08:46.467Z",
-   "last": "2026-12-25T22:03:46.467Z",
-   "ms": 18,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-25T22:09:26.784Z",
-   "last": "2026-12-25T21:59:26.784Z",
-   "ms": 2956,
+   "next": "2026-12-25T22:23:55.984Z",
+   "last": "2026-12-25T22:18:55.984Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-25T22:12:26.939Z",
-   "last": "2026-12-25T22:07:26.939Z",
-   "ms": 1388,
+   "next": "2026-12-25T22:27:36.897Z",
+   "last": "2026-12-25T22:22:36.897Z",
+   "ms": 1958,
    "err": null
   },
   {
-   "fn": "scoreToday",
-   "next": "2026-12-25T22:12:59.250Z",
-   "last": "2026-12-25T21:42:59.250Z",
-   "ms": 1225,
+   "fn": "tick",
+   "next": "2026-12-25T22:29:31.011Z",
+   "last": "2026-12-25T22:19:31.011Z",
+   "ms": 10353,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-25T22:20:41.853Z",
-   "last": "2026-12-25T22:05:41.853Z",
-   "ms": 10,
+   "next": "2026-12-25T22:35:46.604Z",
+   "last": "2026-12-25T22:20:46.604Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-25T22:43:00.275Z",
+   "last": "2026-12-25T22:13:00.275Z",
+   "ms": 16494,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10282,
+   "n": 10269,
    "bad": 0,
-   "avgMs": 34,
+   "avgMs": 33,
    "maxMs": 14971
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 347,
+   "n": 335,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 39
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1247,
+   "avgMs": 1256,
    "maxMs": 25232
   },
   {
@@ -144,7 +144,7 @@
    "fn": "notifyTick",
    "n": 284,
    "bad": 0,
-   "avgMs": 32,
+   "avgMs": 27,
    "maxMs": 823
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14704,
+   "avgMs": 14865,
    "maxMs": 62118
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 5505,
+   "avgMs": 5520,
    "maxMs": 51683
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-25T21:59:26.791Z",
-  25,
+  "2026-12-25T22:19:31.017Z",
+  23,
   0,
   0,
-  0.671,
-  0.066,
-  -0.69,
+  0.847,
+  0.078,
+  -0.844,
   4.4,
   18.2,
   0.7,
-  17.6,
+  17.9,
   14.1,
-  11.8
+  12.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-25T21:59:26.791Z",
-  "soc": 25
+  "time": "2026-12-25T22:19:31.017Z",
+  "soc": 23
  },
  "appLog": [
-  [
-   "2026-12-25T00:20:20.298Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-24 half"
-  ],
   [
    "2026-12-25T02:43:33.585Z",
    "WARN",
@@ -374,6 +369,11 @@
    "2026-12-25T19:09:52.123Z",
    "INFO",
    "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
+  ],
+  [
+   "2026-12-25T22:19:38.965Z",
+   "INFO",
+   "Smart-meter history saved for the house-use engine: 2977 half hours (2026)."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
