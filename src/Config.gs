@@ -192,7 +192,7 @@ function plannerOverrides_() {
   // 25 Dec 2026: auto (the default) plans on each day's own confidence range once its daily trial has saved money, and stops if it no longer does (Confidence.gs).
   // on = the engine's plain range every day: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
   // day, likely because each case's follow-on plan knows its solar exactly and so needs the extra caution.
-  try { var rm = String(prop_('PV_RANGE_CASES', 'auto')), rg = rm === 'on' ? pvRangesMap_() : rm === 'off' ? null : confRangesLive_(); if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; } } catch (erg) { /* the fixed cases stand */ }
+  try { var rm = String(prop_('PV_RANGE_CASES', 'auto')), rg = rm === 'on' ? pvRangesMap_() : rm === 'off' ? null : confRangesLive_(); if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; if (rm !== 'on') o.robust.lean = CONF_LEAN; } } catch (erg) { /* the fixed cases stand */ }
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
     // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay

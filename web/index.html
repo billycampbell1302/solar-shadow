@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'dc4ba336ce', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '6b786bd821', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -627,9 +627,9 @@
     var rows = el('div', { class: 'rows', style: 'margin-top:8px' }); p.appendChild(rows);
     [['high', 'Fairly sure'], ['fair', 'Moderately sure'], ['low', 'Not very sure']].forEach(function (x) { var r = R[x[0]]; if (r && r.n) rows.appendChild(row(x[1], num(r.typ) ? 'Usually ' + fmt(r.typ * 100) + '% out' : null, r.close + ' of ' + r.n, ' days close')); });
     p.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Close means within 25% of the forecast. Learned again every night from the last ' + C.days + ' days' + (C.proved ? '.' : ', and not proven yet.')));
-    p.appendChild(el('div', { style: 'font-weight:700;margin:12px 0 4px' }, T.use ? 'Helm is using this' : 'Helm isn\'t using this yet'));
-    p.appendChild(el('div', { class: 'small' }, (T.n ? 'Replaying ' + T.n + ' real day' + (T.n === 1 ? '' : 's') + ' both ways, planning on it would have ' + (Math.abs(T.sumP) < 1 ? 'made no difference. ' : (T.sumP > 0 ? 'saved ' : 'cost ') + gbp(Math.abs(T.sumP), true) + (T.sumP > 0 ? '' : ' more') + ' in all. ') : 'The first replays run today. ')
-      + (T.mode === 'off' || T.mode === 'on' ? 'It\'s set by hand in Settings.' : T.use ? 'Helm stops if it no longer saves money.' : 'Helm starts by itself once it has clearly saved money over at least ' + T.need + ' days.')));
+    p.appendChild(el('div', { style: 'font-weight:700;margin:12px 0 4px' }, T.use ? 'Helm is weighting its plan by this' : 'Helm isn\'t weighting its plan by this yet'));
+    p.appendChild(el('div', { class: 'small' }, (T.n ? 'Replaying ' + T.n + ' real day' + (T.n === 1 ? '' : 's') + ' both ways, counting on less sun when the forecast is unsure would have ' + (Math.abs(T.sumP) < 1 ? 'made no difference. ' : (T.sumP > 0 ? 'saved ' : 'cost ') + gbp(Math.abs(T.sumP), true) + (T.sumP > 0 ? '' : ' more') + ' in all. ') : 'The first replays run today. ')
+      + (T.mode === 'off' || T.mode === 'on' ? 'It\'s set by hand in Settings.' : T.use ? 'Helm stops if the last 30 days no longer show a saving.' : 'Helm starts by itself once it has clearly saved money over at least ' + T.need + ' days.')));
     return s;
   }
   function dayAround(body, P) {

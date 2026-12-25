@@ -180,6 +180,11 @@ rows.forEach(r => {
 {
   const dateOf = ms => new Date(ms).toISOString().slice(0, 10);
   assert.strictEqual(P.robustRangeScen_({}, 0), null, 'no ranges: fixed cases');
+  { // 25 Dec 2026: the plan counts on less sun the less sure the day is
+    const S0 = Date.UTC(2026, 11, 26), d2 = ms => new Date(ms).toISOString().slice(0, 10), sl = [0, 1, 2].map(k => ({ t: S0 + k * 86400e3 + 12 * 3600e3, pv: 2, load: 1, imp: 30, exp: 10 })), R = { '2026-12-26': { lo: 0.9, hi: 1.1 }, '2026-12-27': { lo: 0.5, hi: 2 } };
+    const L = P.robustLean_(sl, { ranges: R, dateOf: d2, lean: 0.6 }); assert.ok(L[0].pv > 1.88 && L[0].pv < 2 && L[1].pv < 1.5 && L[1].pv > 1.4 && L[2].pv === 2, 'sure day nearly whole, unsure day less, no range untouched'); assert.strictEqual(sl[1].pv, 2);
+    assert.strictEqual(P.robustLean_(sl, { ranges: R, dateOf: d2 }), sl, 'no strength: untouched'); assert.strictEqual(P.robustLean_(sl, {}), sl); assert.strictEqual(P.robustLean_(sl, null), sl);
+  }
   const D = Date.UTC(2026, 5, 10), cfg = { ranges: { '2026-06-10': { lo: 0.5, hi: 1.6 } }, dateOf };
   const sc = P.robustRangeScen_(cfg, D + 8 * 3600e3);
   assert.deepStrictEqual(sc.map(x => x.m), [0.5, 1, 1.6], 'p10, p50, p90');

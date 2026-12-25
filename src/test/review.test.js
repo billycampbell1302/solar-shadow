@@ -182,6 +182,7 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   const T = (n, f) => { const o = {}; for (let i = 0; i < n; i++) o['2027-04-' + ('0' + (i + 1)).slice(-2)] = f(i); return o; };
   A.strictEqual(c.confGate_(T(30, () => 0), false).use, false, 'no difference: stays as it is'); A.strictEqual(c.confGate_(T(20, i => 3 + i % 2), false).use, false, 'too few days');
   A.strictEqual(c.confGate_(T(30, i => 3 + i % 2), false).use, true); A.strictEqual(c.confGate_(T(30, i => i === 3 ? 40 : -0.5), false).use, false, 'one lucky day is not enough');
+  A.strictEqual(c.confGate_(Object.assign(T(30, () => 5), { '2027-05-01': 0 }, (() => { const o = {}; for (let i = 1; i <= 30; i++) o['2027-06-' + ('0' + i).slice(-2)] = -1; return o; })()), true).use, false, 'summer: the last 30 days cost money, whatever spring saved');
   A.strictEqual(c.confGate_(T(30, i => i % 2 ? 3 : -2.9), true).use, true); A.strictEqual(c.confGate_(T(30, () => -1), true).use, false, 'goes back when it stops saving'); A.strictEqual(c.confGate_({}, true).use, false);
   A.deepStrictEqual(J(c.confRanges_(c.confCounted_({ a: hi, b: null }))), { a: { lo: 0.7, hi: 1.4 } });
 }

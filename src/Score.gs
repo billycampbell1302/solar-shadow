@@ -311,8 +311,9 @@ function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
   var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
   var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, etaCal && typeof etaCal === 'object' ? etaCal : { physEta: etaCal });
   var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
-  return { solarKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
-    bothKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows) };
+  var sunOver = oursOver.robust && oursOver.robust.lean ? Object.assign({}, oursOver, { robust: Object.assign({}, oursOver.robust, { lean: 0 }) }) : oursOver;   // the real sun is certain: nothing to be careful about
+  return { solarKnown: cashModel(replayMPC(simSlots, soc0, sunOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
+    bothKnown: cashModel(replayMPC(simSlots, soc0, sunOver, swap(true, true)).rows) };
 }
 
 /**

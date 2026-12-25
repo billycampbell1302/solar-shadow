@@ -245,6 +245,22 @@ function robustRangeScen_(cfg, tMs) {
 }
 
 /**
+ * Pure: the solar the plan itself counts on, weighted by how sure that day's forecast is (25 Dec 2026, Billy). On a sure day it takes nearly the whole
+ * forecast; on an unsure one it counts on less, because sun that doesn't come is bought at the day rate, while extra sun is only stored or sold.
+ * weight = e^(-lean x spread), where the spread is read from the day's own 8-in-10 range ({lo, hi} in cfg.ranges). Days with no range are left alone.
+ */
+function robustLean_(slots, cfg) {
+  if (!cfg || !(cfg.lean > 0) || !cfg.ranges || typeof cfg.dateOf !== 'function') return slots;
+  var w = {}, any = false;
+  var out = slots.map(function (x) {
+    if (!(x.pv > 0)) return x;
+    var d = cfg.dateOf(x.t); if (w[d] === undefined) { var r = cfg.ranges[d]; w[d] = r && r.lo > 0 && r.lo <= 1 && r.hi >= 1 && r.hi <= 4 ? Math.exp(-cfg.lean * Math.log(r.hi / r.lo) / 2.5632) : 1; }
+    if (w[d] === 1) return x; any = true; return Object.assign({}, x, { pv: x.pv * w[d] });
+  });
+  return any ? out : slots;
+}
+
+/**
  * Two-stage plan. Stage 1: pick how full the battery should be when the cheap
  * window ends. Stage 2: play out the following hours under several solar
  * outcomes (cautious, expected, optimistic). The target with the lowest
@@ -259,7 +275,7 @@ function planRobust(slots, soc0, over) {
   var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
   var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
   var idx = cheapWindowEnd_(slots);
-  if (idx <= 0 || idx >= slots.length) return planReserve_(slots, soc0, over);
+  if (idx <= 0 || idx >= slots.length) return planReserve_(robustLean_(slots, cfg), soc0, over);
   if (targets.indexOf(anchorFrac) < 0) targets.push(anchorFrac);
   var best = null, bestCost = 1e18, anchorKwh = null, anchorCost = null, t, s, k;
   for (t = 0; t < targets.length; t++) {
@@ -276,11 +292,11 @@ function planRobust(slots, soc0, over) {
     if (targets[t] === anchorFrac) { anchorKwh = kwh; anchorCost = exp; }
     if (exp < bestCost) { bestCost = exp; best = kwh; }
   }
-  if (best === null) return planReserve_(slots, soc0, over);
+  if (best === null) return planReserve_(robustLean_(slots, cfg), soc0, over);
   // Switch away from today's behaviour only when the forecasts promise a clear gain.
   var chosen = best, reason = 'planner';
   if (anchorKwh !== null && bestCost > anchorCost - margin) { chosen = anchorKwh; reason = 'anchor'; }
-  var out = planReserve_(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
+  var out = planReserve_(robustLean_(slots, cfg), soc0, over, { idx: idx, kwh: chosen, exact: true });
   out.targetKwh = chosen; out.windowEndIdx = idx; out.reason = reason;
   out.gainP = anchorCost === null ? null : anchorCost - bestCost;
   return out;
@@ -475,7 +491,7 @@ function endValueP(socKwh, over) {
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
     applySlot: applySlot, planReserve_: planReserve_, battKwhAtPct_: battKwhAtPct_, battPctAtKwh_: battPctAtKwh_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
-    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
+    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_, robustLean_: robustLean_ };
 }
 
 /**

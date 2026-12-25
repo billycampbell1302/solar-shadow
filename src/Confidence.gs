@@ -4,12 +4,15 @@
  * The solar engine grades each coming day by how far the weather models disagree, and refits that every night (Solar-Model solarmodel/confidence.py).
  * Here:
  *  - confStore_ keeps each day's grade and range as they stood before the day began (SOLAR_CONF, 60 days);
- *  - confTrialOne_ replays one finished day twice, with Helm's fixed solar cases and with that day's own range, and keeps the difference in money
- *    (CONF_TRIAL, 90 days);
- *  - confGate_ turns planning on the range on by itself once it has saved money by more than chance, and off again if it stops doing so.
+ *  - Helm's plan can be weighted by it: the overnight charge is sized across that day's own range (robustRangeScen_), and the plan counts on less of the
+ *    forecast sun the less sure the day is (robustLean_, strength CONF_LEAN);
+ *  - confTrialOne_ replays one finished day twice, as Helm was and weighted, and keeps the difference in money (CONF_TRIAL, 90 days);
+ *  - confGate_ turns the weighting on by itself once it has saved money by more than chance, and off again when the last 30 days no longer show a saving.
+ * Strength 0.6 (25 Dec 2026): 29 real days, 25 Nov to 24 Dec, saved 49p (1.7p a day, t 2.5). The same caution every day did as well (51p), so the gain so
+ * far is the caution. Over a made-up year it is worth nothing overall: it helps January to April and costs June to August. Hence the gate.
  * Setting PV_RANGE_CASES: auto (default, the gate decides), on, off. Helm is a dry run, so none of this touches the battery.
  */
-var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3 };
+var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3, keepDays: 30 }, CONF_LEAN = 0.6;
 
 /** Pure: add the feed's grades to the store. Coming days (after today) are updated until they begin; past days only ever come from the engine's own
  *  no-hindsight record (feed.confidence.past) and never replace what was saved at the time. Returns the new store, or null if nothing changed. */
@@ -34,14 +37,14 @@ function confRanges_(store) { var o = {}; Object.keys(store || {}).forEach(funct
 
 /**
  * Pure: should Helm plan on each day's confidence? trial: { date: pence saved (+) or lost (-) against the fixed cases }; was: whether it is on now.
- * On after at least 21 days, 20p saved in all, and an average saving clear of chance (t of 1.3, about 1 in 10). Once on, it stays until the last 60 days
- * no longer show a saving.
+ * On after at least 21 days, 20p saved in all, and an average saving clear of chance (t of 1.3, about 1 in 10). Once on, it stays until the last 30 days
+ * no longer show a saving, so it goes off within weeks when the season changes.
  */
 function confGate_(trial, was) {
-  var ks = Object.keys(trial || {}).sort().slice(-CONF_GATE.days), v = ks.map(function (k) { return Number(trial[k]) || 0; }), n = v.length, sum = v.reduce(function (t, x) { return t + x; }, 0), m = n ? sum / n : 0;
+  var ks = Object.keys(trial || {}).sort().slice(-CONF_GATE.days), v = ks.map(function (k) { return Number(trial[k]) || 0; }), late = v.slice(-CONF_GATE.keepDays).reduce(function (t, x) { return t + x; }, 0), n = v.length, sum = v.reduce(function (t, x) { return t + x; }, 0), m = n ? sum / n : 0;
   var sd = n > 1 ? Math.sqrt(v.reduce(function (t, x) { return t + (x - m) * (x - m); }, 0) / (n - 1)) : 0, t = sd > 0 ? m / (sd / Math.sqrt(n)) : 0;
   return { n: n, sumP: Math.round(sum * 10) / 10, better: v.filter(function (x) { return x >= 1; }).length, worse: v.filter(function (x) { return x <= -1; }).length, t: Math.round(t * 100) / 100,
-    use: was ? sum > 0 : n >= CONF_GATE.minDays && sum >= CONF_GATE.minSaveP && t >= CONF_GATE.t };
+    use: was ? late > 0 : late > 0 && n >= CONF_GATE.minDays && sum >= CONF_GATE.minSaveP && t >= CONF_GATE.t };
 }
 
 /** The ranges for plannerOverrides_, or null to keep the fixed cases. Read once per run. */
@@ -66,7 +69,7 @@ function confTrialDay_(d, store) {
   var sb = p.standbyKw || 0, sim = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots, soc0 = battKwhAtPct_(p, inp.act.socPct[0]);
   var phys = scoreMachine_(slots, sim, inp.act.socPct, soc0, base, cash).phys, R = confRanges_(store);
   var cost = function (robust) { var o = Object.assign({ windows: INVERTER_WINDOWS }, base, phys, { robust: robust }), r = replayMPC(sim, soc0, o, fc.at); return r.costP - endValueP(r.socEnd, base); };
-  return Math.round((cost({}) - cost({ ranges: R, dateOf: localDate_ })) * 10) / 10;
+  return Math.round((cost({}) - cost({ ranges: R, dateOf: localDate_, lean: CONF_LEAN })) * 10) / 10;
 }
 
 /** One day's trial, from the server's spare half hours. Returns the date done, or false. */

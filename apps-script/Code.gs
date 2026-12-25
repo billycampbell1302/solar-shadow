@@ -193,7 +193,7 @@ function plannerOverrides_() {
   // 25 Dec 2026: auto (the default) plans on each day's own confidence range once its daily trial has saved money, and stops if it no longer does (Confidence.gs).
   // on = the engine's plain range every day: in a 28-day year sample the fixed cases (40-125%, leaning cautious) beat the engine's range weighted 0.3/0.4/0.3 by about 9p a
   // day, likely because each case's follow-on plan knows its solar exactly and so needs the extra caution.
-  try { var rm = String(prop_('PV_RANGE_CASES', 'auto')), rg = rm === 'on' ? pvRangesMap_() : rm === 'off' ? null : confRangesLive_(); if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; } } catch (erg) { /* the fixed cases stand */ }
+  try { var rm = String(prop_('PV_RANGE_CASES', 'auto')), rg = rm === 'on' ? pvRangesMap_() : rm === 'off' ? null : confRangesLive_(); if (rg) { o.robust.ranges = rg; o.robust.dateOf = localDate_; if (rm !== 'on') o.robust.lean = CONF_LEAN; } } catch (erg) { /* the fixed cases stand */ }
   // the inverter's own battery current limits (Solis AI changes them; read at every reading) cap the planner's charge and discharge power
   try {
     // 11 Dec 2026: Solis AI turns these down and up all day (0 to 157 A, 1-10 Dec), and whatever it had set when a day was scored capped Helm's replay
@@ -673,6 +673,22 @@ function robustRangeScen_(cfg, tMs) {
 }
 
 /**
+ * Pure: the solar the plan itself counts on, weighted by how sure that day's forecast is (25 Dec 2026, Billy). On a sure day it takes nearly the whole
+ * forecast; on an unsure one it counts on less, because sun that doesn't come is bought at the day rate, while extra sun is only stored or sold.
+ * weight = e^(-lean x spread), where the spread is read from the day's own 8-in-10 range ({lo, hi} in cfg.ranges). Days with no range are left alone.
+ */
+function robustLean_(slots, cfg) {
+  if (!cfg || !(cfg.lean > 0) || !cfg.ranges || typeof cfg.dateOf !== 'function') return slots;
+  var w = {}, any = false;
+  var out = slots.map(function (x) {
+    if (!(x.pv > 0)) return x;
+    var d = cfg.dateOf(x.t); if (w[d] === undefined) { var r = cfg.ranges[d]; w[d] = r && r.lo > 0 && r.lo <= 1 && r.hi >= 1 && r.hi <= 4 ? Math.exp(-cfg.lean * Math.log(r.hi / r.lo) / 2.5632) : 1; }
+    if (w[d] === 1) return x; any = true; return Object.assign({}, x, { pv: x.pv * w[d] });
+  });
+  return any ? out : slots;
+}
+
+/**
  * Two-stage plan. Stage 1: pick how full the battery should be when the cheap
  * window ends. Stage 2: play out the following hours under several solar
  * outcomes (cautious, expected, optimistic). The target with the lowest
@@ -687,7 +703,7 @@ function planRobust(slots, soc0, over) {
   var anchorFrac = cfg.anchorFrac === undefined ? 1.0 : cfg.anchorFrac;     // today's behaviour: fill to 100%
   var margin = cfg.marginP === undefined ? 0 : cfg.marginP;                // pence it must beat the fill-to-100% plan by (0 scored best in the real-day backtest)
   var idx = cheapWindowEnd_(slots);
-  if (idx <= 0 || idx >= slots.length) return planReserve_(slots, soc0, over);
+  if (idx <= 0 || idx >= slots.length) return planReserve_(robustLean_(slots, cfg), soc0, over);
   if (targets.indexOf(anchorFrac) < 0) targets.push(anchorFrac);
   var best = null, bestCost = 1e18, anchorKwh = null, anchorCost = null, t, s, k;
   for (t = 0; t < targets.length; t++) {
@@ -704,11 +720,11 @@ function planRobust(slots, soc0, over) {
     if (targets[t] === anchorFrac) { anchorKwh = kwh; anchorCost = exp; }
     if (exp < bestCost) { bestCost = exp; best = kwh; }
   }
-  if (best === null) return planReserve_(slots, soc0, over);
+  if (best === null) return planReserve_(robustLean_(slots, cfg), soc0, over);
   // Switch away from today's behaviour only when the forecasts promise a clear gain.
   var chosen = best, reason = 'planner';
   if (anchorKwh !== null && bestCost > anchorCost - margin) { chosen = anchorKwh; reason = 'anchor'; }
-  var out = planReserve_(slots, soc0, over, { idx: idx, kwh: chosen, exact: true });
+  var out = planReserve_(robustLean_(slots, cfg), soc0, over, { idx: idx, kwh: chosen, exact: true });
   out.targetKwh = chosen; out.windowEndIdx = idx; out.reason = reason;
   out.gainP = anchorCost === null ? null : anchorCost - bestCost;
   return out;
@@ -903,7 +919,7 @@ function endValueP(socKwh, over) {
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
     applySlot: applySlot, planReserve_: planReserve_, battKwhAtPct_: battKwhAtPct_, battPctAtKwh_: battPctAtKwh_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
-    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_ };
+    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_, robustLean_: robustLean_ };
 }
 
 /**
@@ -1256,8 +1272,9 @@ function scoreGaps_(simSlots, soc0, over, etaCal, forecastAt, p) {
   var swap = function (pvOk, ldOk) { return function (k) { return forecastAt(k).map(function (h, i) { var a = simSlots[k + i]; return a ? Object.assign({}, h, { pv: pvOk ? a.pv : h.pv, load: ldOk ? a.load : h.load }) : h; }); }; };
   var oursOver = Object.assign({ windows: INVERTER_WINDOWS }, over || {}, etaCal && typeof etaCal === 'object' ? etaCal : { physEta: etaCal });
   var cashModel = function (rows) { var t = 0; rows.forEach(function (r, i) { t += slotCostP_(simSlots[i], r.g, p); }); return t; };
-  return { solarKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
-    bothKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(true, true)).rows) };
+  var sunOver = oursOver.robust && oursOver.robust.lean ? Object.assign({}, oursOver, { robust: Object.assign({}, oursOver.robust, { lean: 0 }) }) : oursOver;   // the real sun is certain: nothing to be careful about
+  return { solarKnown: cashModel(replayMPC(simSlots, soc0, sunOver, swap(true, false)).rows), useKnown: cashModel(replayMPC(simSlots, soc0, oursOver, swap(false, true)).rows),
+    bothKnown: cashModel(replayMPC(simSlots, soc0, sunOver, swap(true, true)).rows) };
 }
 
 /**
@@ -4810,9 +4827,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '619';
-var BUILD_ID = '06004c40c2';
-var BUILD_TIME = '2026-12-25 18:55 UTC';
+var BUILD_NO = '621';
+var BUILD_ID = '82be9dfe03';
+var BUILD_TIME = '2026-12-25 20:19 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7269,12 +7286,15 @@ function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
  * The solar engine grades each coming day by how far the weather models disagree, and refits that every night (Solar-Model solarmodel/confidence.py).
  * Here:
  *  - confStore_ keeps each day's grade and range as they stood before the day began (SOLAR_CONF, 60 days);
- *  - confTrialOne_ replays one finished day twice, with Helm's fixed solar cases and with that day's own range, and keeps the difference in money
- *    (CONF_TRIAL, 90 days);
- *  - confGate_ turns planning on the range on by itself once it has saved money by more than chance, and off again if it stops doing so.
+ *  - Helm's plan can be weighted by it: the overnight charge is sized across that day's own range (robustRangeScen_), and the plan counts on less of the
+ *    forecast sun the less sure the day is (robustLean_, strength CONF_LEAN);
+ *  - confTrialOne_ replays one finished day twice, as Helm was and weighted, and keeps the difference in money (CONF_TRIAL, 90 days);
+ *  - confGate_ turns the weighting on by itself once it has saved money by more than chance, and off again when the last 30 days no longer show a saving.
+ * Strength 0.6 (25 Dec 2026): 29 real days, 25 Nov to 24 Dec, saved 49p (1.7p a day, t 2.5). The same caution every day did as well (51p), so the gain so
+ * far is the caution. Over a made-up year it is worth nothing overall: it helps January to April and costs June to August. Hence the gate.
  * Setting PV_RANGE_CASES: auto (default, the gate decides), on, off. Helm is a dry run, so none of this touches the battery.
  */
-var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3 };
+var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3, keepDays: 30 }, CONF_LEAN = 0.6;
 
 /** Pure: add the feed's grades to the store. Coming days (after today) are updated until they begin; past days only ever come from the engine's own
  *  no-hindsight record (feed.confidence.past) and never replace what was saved at the time. Returns the new store, or null if nothing changed. */
@@ -7299,14 +7319,14 @@ function confRanges_(store) { var o = {}; Object.keys(store || {}).forEach(funct
 
 /**
  * Pure: should Helm plan on each day's confidence? trial: { date: pence saved (+) or lost (-) against the fixed cases }; was: whether it is on now.
- * On after at least 21 days, 20p saved in all, and an average saving clear of chance (t of 1.3, about 1 in 10). Once on, it stays until the last 60 days
- * no longer show a saving.
+ * On after at least 21 days, 20p saved in all, and an average saving clear of chance (t of 1.3, about 1 in 10). Once on, it stays until the last 30 days
+ * no longer show a saving, so it goes off within weeks when the season changes.
  */
 function confGate_(trial, was) {
-  var ks = Object.keys(trial || {}).sort().slice(-CONF_GATE.days), v = ks.map(function (k) { return Number(trial[k]) || 0; }), n = v.length, sum = v.reduce(function (t, x) { return t + x; }, 0), m = n ? sum / n : 0;
+  var ks = Object.keys(trial || {}).sort().slice(-CONF_GATE.days), v = ks.map(function (k) { return Number(trial[k]) || 0; }), late = v.slice(-CONF_GATE.keepDays).reduce(function (t, x) { return t + x; }, 0), n = v.length, sum = v.reduce(function (t, x) { return t + x; }, 0), m = n ? sum / n : 0;
   var sd = n > 1 ? Math.sqrt(v.reduce(function (t, x) { return t + (x - m) * (x - m); }, 0) / (n - 1)) : 0, t = sd > 0 ? m / (sd / Math.sqrt(n)) : 0;
   return { n: n, sumP: Math.round(sum * 10) / 10, better: v.filter(function (x) { return x >= 1; }).length, worse: v.filter(function (x) { return x <= -1; }).length, t: Math.round(t * 100) / 100,
-    use: was ? sum > 0 : n >= CONF_GATE.minDays && sum >= CONF_GATE.minSaveP && t >= CONF_GATE.t };
+    use: was ? late > 0 : late > 0 && n >= CONF_GATE.minDays && sum >= CONF_GATE.minSaveP && t >= CONF_GATE.t };
 }
 
 /** The ranges for plannerOverrides_, or null to keep the fixed cases. Read once per run. */
@@ -7331,7 +7351,7 @@ function confTrialDay_(d, store) {
   var sb = p.standbyKw || 0, sim = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots, soc0 = battKwhAtPct_(p, inp.act.socPct[0]);
   var phys = scoreMachine_(slots, sim, inp.act.socPct, soc0, base, cash).phys, R = confRanges_(store);
   var cost = function (robust) { var o = Object.assign({ windows: INVERTER_WINDOWS }, base, phys, { robust: robust }), r = replayMPC(sim, soc0, o, fc.at); return r.costP - endValueP(r.socEnd, base); };
-  return Math.round((cost({}) - cost({ ranges: R, dateOf: localDate_ })) * 10) / 10;
+  return Math.round((cost({}) - cost({ ranges: R, dateOf: localDate_, lean: CONF_LEAN })) * 10) / 10;
 }
 
 /** One day's trial, from the server's spare half hours. Returns the date done, or false. */
