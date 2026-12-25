@@ -2367,9 +2367,11 @@ function loadModel_() {
     allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;
   });
   var plannedAt = heaterOut ? heaterPlanFn_(now) : null;
+  // LOAD_SOURCE = auto (25 Dec 2026, Billy: it has to learn by itself): Helm's own method, until another one wins the engine's nightly contest (Solar-Model
+  // run_house.py: the last 28 days, clear of chance), then the winner, for as long as it goes on winning.
   // LOAD_SOURCE = engine: the house-use engine's forecast replaces the learned base below (Helm's heating plan is still added). Only while
   // the app runs the heater (the engine's forecast leaves the heater out); any half hour the engine does not cover keeps Helm's own method.
-  var eng = null; try { if (heaterOut && String(prop_('LOAD_SOURCE', 'helm')).toLowerCase() === 'engine') eng = smHouseFeed_(); } catch (ee) { eng = null; }
+  var eng = null; try { var lsrc = String(prop_('LOAD_SOURCE', 'auto')).toLowerCase(); if (heaterOut && lsrc !== 'helm') { eng = smHouseFeed_(); if (lsrc === 'auto' && eng && (!eng.method || eng.method === 'helm')) eng = null; } } catch (ee) { eng = null; }
   var eveBias = 1; try { var lb = parseJson_(PropertiesService.getScriptProperties().getProperty('LOAD_BIAS'), null); if (lb && lb.r > 0) eveBias = lb.r; } catch (elb) { eveBias = 1; }
   return function (d) {
     if (eng) { var ev = smHouseAt_(eng, d.getTime(), now, 36 * 3600e3); if (ev !== null) return ev + plannedAt(d.getTime()); }
@@ -3734,7 +3736,18 @@ function reconcile() {
  */
 var OCT_HEAD = ['date', 'import_kwh', 'cheap_kwh', 'halfhours', 'loaded'];
 
+/**
+ * Meter readings for a stretch of any length: { t, kwh } in time order, each half hour once. 25 Dec 2026: asked for in pieces of 40 days, so each answer
+ * is one page (2,000 rows). Octopus's second page doesn't follow on from the first: some half hours came twice and as many were missing (649 of 2,977 in the
+ * meter history of 11 Dec). No bill was affected: those are loaded a few days at a time.
+ */
+var OCT_PIECE = 40 * 86400e3;
 function octopusRange_(fromMs, toMs, pt) {
+  var seen = {}, out = [];
+  for (var a = fromMs, k = 0; a < toMs && k < 60; a += OCT_PIECE, k++) octopusPiece_(a, Math.min(toMs, a + OCT_PIECE), pt).forEach(function (r) { if (!seen[r.t]) { seen[r.t] = 1; out.push(r); } });
+  return out.sort(function (x, y) { return x.t - y.t; });
+}
+function octopusPiece_(fromMs, toMs, pt) {
   var key = prop_('OCTOPUS_API_KEY'), mpan = pt ? pt.mpan : prop_('OCTOPUS_MPAN'), sn = pt ? pt.sn : prop_('OCTOPUS_METER_SERIAL');
   var url = 'https://api.oegb-kraken.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=2000&order_by=period' +
     '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString(), out = [], pages = 0;
@@ -4850,9 +4863,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '622';
-var BUILD_ID = '4b45e4fd53';
-var BUILD_TIME = '2026-12-25 21:37 UTC';
+var BUILD_NO = '623';
+var BUILD_ID = '8fc3125c83';
+var BUILD_TIME = '2026-12-25 22:03 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6129,6 +6142,8 @@ function getHelm(key) {
   var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
   try { var lbv = parseJson_(props.getProperty('LOAD_BIAS'), null); if (lbv) cal.push({ state: lbv.days >= 2 ? 'ok' : 'wait', head: 'Evening house-use correction', text: 'x' + lbv.r + (lbv.days ? ' (last ' + lbv.days + ' evenings: ' + lbv.actual + ' kWh used, ' + lbv.forecast + ' kWh forecast)' : '') + '. Updated each morning, damped so it settles.' }); } catch (elbv) { /* optional */ }
   cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
+  try { var hf = smHouseFeed_(), HM = { helm: 'Helm\'s own', boost: 'machine learning', nearest: 'the most similar past days', mixed: 'an average of three methods', recent7: 'the last 7 days', recent14: 'the last 14 days', median14: 'the middle of the last 14 days', daytype: 'weekdays and weekends apart', helm_season: 'Helm\'s own with last year\'s season' }, hs = String(prop_('LOAD_SOURCE', 'auto')).toLowerCase();
+    if (hf && hf.method) cal.push({ state: 'ok', head: 'House-use method: ' + (hs === 'helm' ? HM.helm : HM[hf.method] || hf.method), text: 'Eight other methods, machine learning included, are tested against Helm\'s own every night on the last 28 days. ' + (hf.method === 'helm' ? 'None has clearly beaten it yet.' : 'This one is winning.') + (hs === 'auto' ? ' Helm switches to a winner by itself.' : '') }); } catch (ehm) { /* optional */ }
   try {
     var gs0 = sheet_('HelmGaps'), gl = gs0.getLastRow(), grows = [];
     if (gl > 1) gs0.getRange(2, 1, gl - 1, HELMGAP_HEAD.length).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10); if (ds >= localDate_(now - 45 * 86400e3)) grows.push({ date: ds, helm: Number(r[1]), solarKnown: Number(r[2]), useKnown: Number(r[3]), bothKnown: Number(r[4]), perfect: Number(r[5]) }); });
@@ -7089,6 +7104,7 @@ var SM_METER_END = '2026-10-29T00:00:00Z';
 function smMeterHistoryIfDue_(nowMs) {
   if (!ghConfigured_() || !prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) return;
   var props = PropertiesService.getScriptProperties(), st = parseJson_(props.getProperty('SM_METER_HIST'), {});
+  if (st.v !== 2) st = { v: 2 };   // 25 Dec 2026: fetched again, the first copy had half hours missing (octopusRange_)
   if (st.done || (st.tried && nowMs - st.tried < 6 * 3600e3)) return;
   st.tried = nowMs; props.setProperty('SM_METER_HIST', JSON.stringify(st));
   var end = Date.parse(SM_METER_END), rows = [], chunk = 240 * 86400e3;
@@ -14469,7 +14485,7 @@ var SETTINGS = [
   { name: 'PV_SOURCE', label: 'Solar forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(blend|ours|engine|BLEND|OURS|ENGINE)$', help: 'blend (default): our forecast, Solcast and the other weather models mixed by how well each has done lately. ours: our own forecast only. engine: the separate Solar-Model engine (needs its token below; falls back to blend if its forecast is missing or over 3 hours old by day, 6 hours overnight).' },
   { name: 'HELM_LOW_POWER', label: 'Helm charges overnight only as fast as it needs to', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off)$', help: 'on (default): one gentle charge across the cheap night, full 30 minutes before it ends, leaving the main fuse clear for the cars. off: full power, then sit full.' },
   { name: 'PV_RANGE_CASES', label: 'Cautious planning uses the engine\'s range', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(auto|on|off)$', help: 'auto (default): Helm tests planning on how sure each day\'s solar forecast is, and uses it only while it saves money. off: always the fixed solar cases (40%, 70%, 100%, 125% of the forecast). on: always the engine\'s plain range.' },
-  { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(helm|engine|HELM|ENGINE)$', help: 'helm (default): the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
+  { name: 'LOAD_SOURCE', label: 'House-use forecast the plan uses', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(auto|helm|engine|AUTO|HELM|ENGINE)$', help: 'auto (default): whichever method is winning the engine\'s nightly contest. helm: always the app\'s own learned house use. engine: the Solar-Model house-use engine (needs its token; only while the app runs the summerhouse heater; falls back to helm if the engine\'s forecast is missing or over 36 hours old).' },
   { name: 'GRID_IMPORT_A', label: 'Grid import limit (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The inverter\'s own import limit the installer set (60 A): the house plus battery charging, not counting the car charger. Empty = no limit.' },
   { name: 'SUPPLY_FUSE_A', label: 'Main fuse (A)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{2,3}$', help: 'The house\'s main fuse (80 A at Dad\'s). Everything together, the car included, stays under it.' },
   { name: 'BATTERY_CAL', label: 'Battery calibrated from its gauge', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): Helm\'s battery charges, drains and stops where the real one did over the last three weeks (learned from the battery gauge on each scored day). off: the measured 92.4% each way and an 11% floor.' },

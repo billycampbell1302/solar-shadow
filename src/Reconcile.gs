@@ -48,7 +48,18 @@ function reconcile() {
  */
 var OCT_HEAD = ['date', 'import_kwh', 'cheap_kwh', 'halfhours', 'loaded'];
 
+/**
+ * Meter readings for a stretch of any length: { t, kwh } in time order, each half hour once. 25 Dec 2026: asked for in pieces of 40 days, so each answer
+ * is one page (2,000 rows). Octopus's second page doesn't follow on from the first: some half hours came twice and as many were missing (649 of 2,977 in the
+ * meter history of 11 Dec). No bill was affected: those are loaded a few days at a time.
+ */
+var OCT_PIECE = 40 * 86400e3;
 function octopusRange_(fromMs, toMs, pt) {
+  var seen = {}, out = [];
+  for (var a = fromMs, k = 0; a < toMs && k < 60; a += OCT_PIECE, k++) octopusPiece_(a, Math.min(toMs, a + OCT_PIECE), pt).forEach(function (r) { if (!seen[r.t]) { seen[r.t] = 1; out.push(r); } });
+  return out.sort(function (x, y) { return x.t - y.t; });
+}
+function octopusPiece_(fromMs, toMs, pt) {
   var key = prop_('OCTOPUS_API_KEY'), mpan = pt ? pt.mpan : prop_('OCTOPUS_MPAN'), sn = pt ? pt.sn : prop_('OCTOPUS_METER_SERIAL');
   var url = 'https://api.oegb-kraken.energy/v1/electricity-meter-points/' + mpan + '/meters/' + sn + '/consumption/?page_size=2000&order_by=period' +
     '&period_from=' + new Date(fromMs).toISOString() + '&period_to=' + new Date(toMs).toISOString(), out = [], pages = 0;

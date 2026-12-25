@@ -46,6 +46,7 @@ var SM_METER_END = '2026-10-29T00:00:00Z';
 function smMeterHistoryIfDue_(nowMs) {
   if (!ghConfigured_() || !prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) return;
   var props = PropertiesService.getScriptProperties(), st = parseJson_(props.getProperty('SM_METER_HIST'), {});
+  if (st.v !== 2) st = { v: 2 };   // 25 Dec 2026: fetched again, the first copy had half hours missing (octopusRange_)
   if (st.done || (st.tried && nowMs - st.tried < 6 * 3600e3)) return;
   st.tried = nowMs; props.setProperty('SM_METER_HIST', JSON.stringify(st));
   var end = Date.parse(SM_METER_END), rows = [], chunk = 240 * 86400e3;

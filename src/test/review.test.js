@@ -177,6 +177,12 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   const m = c.loadMorningFrom_(day, T, 48); A.strictEqual(m.kw.length, 48); A.strictEqual(m.kw[0], 2.001, 'from 23:30, starting at midnight'); A.strictEqual(m.kw[47], 2.048); A.strictEqual(m.at, T - 0.5 * H + 60e3);
   A.strictEqual(c.loadMorningFrom_([day[0], day[3], day[4]], T, 48).kw[0], 3, 'none in the 6 hours before: the first one after'); A.strictEqual(c.loadMorningFrom_([day[0], day[4]], T, 48), null, 'only a mid-morning one: no fair prediction'); A.strictEqual(c.loadMorningFrom_([], T, 48), null);
 }
+{ // 25 Dec 2026: Octopus readings over a long stretch: one page at a time, every half hour once (its second page doesn't follow on from the first)
+  const vm8 = require('vm'), A = require('assert'), src = require('fs').readFileSync(require('path').join(__dirname, '..', 'Reconcile.gs'), 'utf8'), T0 = Date.UTC(2026, 7, 28), H = 1800e3, asked = [];
+  const c = { Math, Date, JSON, Object, Number, String, prop_: () => 'x', Utilities: { base64Encode: x => x }, UrlFetchApp: { fetch: u => { const q = k => Date.parse(new URL(u).searchParams.get(k)), a = q('period_from'), b = q('period_to'), r = []; for (let t = a; t < b; t += H) r.push({ interval_start: new Date(t).toISOString(), consumption: (t - T0) / H }); asked.push(r.length); A(r.length <= 2000, 'fits one page'); r.push(r[0]); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ results: r, next: null }) }; } } };
+  vm8.createContext(c); vm8.runInContext(src, c); const r = c.octopusRange_(T0, T0 + 100 * 86400e3);
+  A.strictEqual(r.length, 4800); A.strictEqual(asked.length, 3); A(r.every((x, i) => x.t === T0 + i * H && x.kwh === i)); A.strictEqual(c.octopusRange_(T0, T0 + 86400e3).length, 48); A.strictEqual(c.octopusRange_(T0, T0).length, 0);
+}
 { // 25 Dec 2026: how sure the solar forecast is (Confidence.gs)
   const vm6 = require('vm'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN }; vm6.createContext(c); vm6.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'Confidence.gs'), 'utf8'), c);
   const J = x => JSON.parse(JSON.stringify(x)), hi = { g: 'high', clo: 0.7, chi: 1.4, n: 11 }, lo = { g: 'low', clo: 0.55, chi: 1.8 };
