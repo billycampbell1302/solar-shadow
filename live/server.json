@@ -1,53 +1,53 @@
 {
- "at": "2026-12-25T12:58:53.595Z",
+ "at": "2026-12-25T13:13:55.240Z",
  "mode": "live",
- "build": "30fca76 ",
+ "build": "cf7f7fc ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 361,
+ "uptimeMin": 376,
  "load": [
-  0.23,
-  0.13,
-  0.1
+  0.06,
+  0.17,
+  0.15
  ],
- "memFreeMb": 10874,
+ "memFreeMb": 10872,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 36,
  "triggers": [
   {
-   "fn": "helmReplan",
-   "next": "2026-12-25T13:01:16.251Z",
-   "last": "2026-12-25T12:56:16.251Z",
-   "ms": 1404,
-   "err": null
-  },
-  {
    "fn": "notifyTick",
-   "next": "2026-12-25T13:03:53.575Z",
-   "last": "2026-12-25T12:58:53.575Z",
-   "ms": 19,
+   "next": "2026-12-25T13:14:00.383Z",
+   "last": "2026-12-25T13:09:00.383Z",
+   "ms": 20,
    "err": null
   },
   {
-   "fn": "battery2Tick",
-   "next": "2026-12-25T13:04:10.878Z",
-   "last": "2026-12-25T12:49:10.878Z",
-   "ms": 11,
+   "fn": "helmReplan",
+   "next": "2026-12-25T13:16:25.734Z",
+   "last": "2026-12-25T13:11:25.734Z",
+   "ms": 1663,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-25T13:07:02.013Z",
-   "last": "2026-12-25T12:57:02.013Z",
-   "ms": 6230,
+   "next": "2026-12-25T13:17:05.104Z",
+   "last": "2026-12-25T13:07:05.104Z",
+   "ms": 45015,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-25T13:19:11.787Z",
+   "last": "2026-12-25T13:04:11.787Z",
+   "ms": 10,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2026-12-25T13:11:59.211Z",
-   "last": "2026-12-25T12:41:59.211Z",
-   "ms": 1307,
+   "next": "2026-12-25T13:42:03.667Z",
+   "last": "2026-12-25T13:12:03.667Z",
+   "ms": 1306,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10526,
+   "n": 10528,
    "bad": 0,
    "avgMs": 36,
    "maxMs": 14971
@@ -136,13 +136,13 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1170,
+   "avgMs": 1176,
    "maxMs": 3088
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 285,
+   "n": 284,
    "bad": 0,
    "avgMs": 37,
    "maxMs": 833
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14148,
+   "avgMs": 14411,
    "maxMs": 62118
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 5572,
+   "avgMs": 5393,
    "maxMs": 51683
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-25T12:57:02.019Z",
+  "2026-12-25T13:07:05.366Z",
   84,
-  0.884,
-  0.883,
-  0.75,
-  -0.052,
+  0.838,
+  0.838,
+  0.8,
   0,
-  3.2,
+  0,
+  3.4,
   17.6,
   0.1,
-  8.3,
+  8.4,
   14.1,
   2.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-25T12:57:02.019Z",
+  "time": "2026-12-25T13:07:05.366Z",
   "soc": 84
  },
  "appLog": [
-  [
-   "2026-12-24T13:18:26.798Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-24T15:19:09.972Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-24T15:19:10.443Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-25T12:16:58.130Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-25T13:07:27.427Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-25T13:07:27.883Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
