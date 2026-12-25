@@ -1,67 +1,67 @@
 {
- "at": "2026-12-25T22:38:27.416Z",
+ "at": "2026-12-25T22:53:32.012Z",
  "mode": "live",
- "build": "24a05b0 ",
+ "build": "4232147 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 60,
+ "uptimeMin": 75,
  "load": [
-  0.05,
-  0.12,
-  0.15
+  0.09,
+  0.13,
+  0.1
  ],
  "memFreeMb": 10874,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 37,
  "triggers": [
   {
-   "fn": "notifyTick",
-   "next": "2026-12-25T22:39:05.259Z",
-   "last": "2026-12-25T22:34:05.259Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-25T22:39:33.496Z",
-   "last": "2026-12-25T22:29:33.496Z",
-   "ms": 26228,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-25T22:42:45.837Z",
-   "last": "2026-12-25T22:37:45.837Z",
-   "ms": 1377,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-25T22:43:00.275Z",
-   "last": "2026-12-25T22:13:00.275Z",
-   "ms": 16494,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-25T22:44:31.586Z",
-   "last": "2026-12-25T21:44:31.586Z",
-   "ms": 986,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-25T22:50:50.531Z",
-   "last": "2026-12-25T22:35:50.531Z",
-   "ms": 13,
-   "err": null
-  },
-  {
    "fn": "tariffPeriodic",
    "next": "2026-12-25T22:54:13.263Z",
    "last": "2026-12-25T21:54:13.263Z",
    "ms": 376,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-25T22:54:14.807Z",
+   "last": "2026-12-25T22:49:14.807Z",
+   "ms": 15,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-25T22:57:55.322Z",
+   "last": "2026-12-25T22:52:55.322Z",
+   "ms": 1655,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-25T22:59:39.844Z",
+   "last": "2026-12-25T22:49:39.844Z",
+   "ms": 24959,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-25T23:05:55.027Z",
+   "last": "2026-12-25T22:50:55.027Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-25T23:13:00.638Z",
+   "last": "2026-12-25T22:43:00.638Z",
+   "ms": 1270,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-25T23:44:32.507Z",
+   "last": "2026-12-25T22:44:32.507Z",
+   "ms": 569,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10274,
+   "n": 10301,
    "bad": 0,
    "avgMs": 34,
    "maxMs": 14971
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 359,
+   "n": 382,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 39
@@ -136,13 +136,13 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1254,
+   "avgMs": 1255,
    "maxMs": 25232
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 284,
+   "n": 285,
    "bad": 0,
    "avgMs": 27,
    "maxMs": 823
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14860,
+   "avgMs": 14894,
    "maxMs": 62118
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 5520,
+   "avgMs": 5533,
    "maxMs": 51683
   },
   {
@@ -176,15 +176,15 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 9958,
+   "avgMs": 9956,
    "maxMs": 76560
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 24,
+   "n": 23,
    "bad": 0,
-   "avgMs": 862,
+   "avgMs": 869,
    "maxMs": 1742
   },
   {
@@ -198,9 +198,9 @@
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 14,
+   "n": 13,
    "bad": 0,
-   "avgMs": 68364,
+   "avgMs": 68343,
    "maxMs": 70906
   },
   {
@@ -231,22 +231,22 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-25T22:34:41.631Z",
+  "2026-12-25T22:51:27.953Z",
   21,
   0,
   0,
-  0.86,
-  0.088,
-  -0.827,
+  0.989,
+  0.066,
+  -0.98,
   4.4,
-  18.2,
+  18.3,
   0.7,
-  18.1,
+  18.3,
   14.1,
-  12.3
+  12.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-25T22:34:41.631Z",
+  "time": "2026-12-25T22:51:27.953Z",
   "soc": 21
  },
  "appLog": [
