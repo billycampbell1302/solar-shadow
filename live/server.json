@@ -1,60 +1,53 @@
 {
- "at": "2026-12-25T00:06:51.792Z",
+ "at": "2026-12-25T00:21:55.000Z",
  "mode": "live",
- "build": "3e3e875 ",
+ "build": "fa43a5e ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 692,
+ "uptimeMin": 707,
  "load": [
-  0.07,
-  0.24,
-  0.21
+  0.12,
+  0.13,
+  0.14
  ],
- "memFreeMb": 10815,
+ "memFreeMb": 10753,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 34,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-25T00:22:39.916Z",
+   "last": "2026-12-25T00:12:39.916Z",
+   "ms": 9145,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-25T00:08:30.764Z",
-   "last": "2026-12-25T00:03:30.764Z",
-   "ms": 4,
+   "next": "2026-12-25T00:23:36.285Z",
+   "last": "2026-12-25T00:18:36.285Z",
+   "ms": 1152,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-25T00:10:11.015Z",
-   "last": "2026-12-25T00:05:11.015Z",
-   "ms": 19,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-25T00:10:42.617Z",
-   "last": "2026-12-24T23:40:42.617Z",
-   "ms": 672,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-25T00:12:37.678Z",
-   "last": "2026-12-25T00:02:37.678Z",
-   "ms": 53086,
+   "next": "2026-12-25T00:25:20.462Z",
+   "last": "2026-12-25T00:20:20.462Z",
+   "ms": 17,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-25T00:16:20.315Z",
-   "last": "2026-12-25T00:01:20.315Z",
-   "ms": 77362,
+   "next": "2026-12-25T00:31:26.026Z",
+   "last": "2026-12-25T00:16:26.026Z",
+   "ms": 8,
    "err": null
   },
   {
-   "fn": "closeDay",
-   "next": "2026-12-25T00:20:00.000Z",
-   "last": "2026-12-24T00:20:04.817Z",
-   "ms": 19012,
+   "fn": "scoreToday",
+   "next": "2026-12-25T00:40:44.750Z",
+   "last": "2026-12-25T00:10:44.750Z",
+   "ms": 10,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "closeDay",
+   "next": "2026-12-26T00:20:00.000Z",
+   "last": "2026-12-25T00:20:02.648Z",
+   "ms": 17813,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2026-12-27T03:00:00.000Z",
    "last": null,
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11564,
+   "n": 11456,
    "bad": 0,
    "avgMs": 51,
    "maxMs": 53430
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 809,
+   "n": 783,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 78
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1209,
+   "avgMs": 1202,
    "maxMs": 3088
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 13786,
+   "avgMs": 13796,
    "maxMs": 56211
   },
   {
@@ -160,15 +160,15 @@
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 2795,
+   "avgMs": 2783,
    "maxMs": 79360
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 4556,
+   "avgMs": 4461,
    "maxMs": 16542
   },
   {
@@ -216,8 +216,8 @@
    "fn": "closeDay",
    "n": 1,
    "bad": 0,
-   "avgMs": 19012,
-   "maxMs": 19012
+   "avgMs": 17813,
+   "maxMs": 17813
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-25T00:02:37.988Z",
+  "2026-12-25T00:12:40.182Z",
   12,
   0,
   0,
-  0.566,
-  0.662,
+  0.939,
+  1.022,
   0,
   0,
-  0.1,
+  0.2,
   0,
-  0,
+  0.2,
   0,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-25T00:02:37.988Z",
+  "time": "2026-12-25T00:12:40.182Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-24T06:40:07.755Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-24T06:40:27.662Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-24T20:20:34.470Z",
    "INFO",
    "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (21 s)"
+  ],
+  [
+   "2026-12-25T00:20:20.298Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-24 half"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
