@@ -1,60 +1,25 @@
 {
- "at": "2026-12-25T02:37:21.353Z",
+ "at": "2026-12-25T02:52:22.498Z",
  "mode": "live",
- "build": "95bc79f ",
+ "build": "51d9e17 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 842,
+ "uptimeMin": 857,
  "load": [
-  0.4,
-  0.78,
-  0.52
+  0.08,
+  0.11,
+  0.23
  ],
- "memFreeMb": 10783,
+ "memFreeMb": 10811,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 35,
  "triggers": [
   {
-   "fn": "helmReplan",
-   "next": "2026-12-25T02:40:34.526Z",
-   "last": "2026-12-25T02:35:34.526Z",
-   "ms": 1499,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-25T02:40:55.119Z",
-   "last": "2026-12-25T02:10:55.119Z",
-   "ms": 2469,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-25T02:41:26.067Z",
-   "last": "2026-12-25T02:36:26.067Z",
-   "ms": 16,
-   "err": null
-  },
-  {
    "fn": "tick",
-   "next": "2026-12-25T02:43:14.814Z",
-   "last": "2026-12-25T02:33:14.814Z",
-   "ms": 9227,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-25T02:43:29.368Z",
-   "last": "2026-12-25T01:43:29.368Z",
-   "ms": 23219,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-25T02:47:15.322Z",
-   "last": "2026-12-25T02:32:15.322Z",
-   "ms": 10,
+   "next": "2026-12-25T02:53:15.294Z",
+   "last": "2026-12-25T02:43:15.294Z",
+   "ms": 7542,
    "err": null
   },
   {
@@ -62,6 +27,41 @@
    "next": "2026-12-25T02:53:23.169Z",
    "last": "2026-12-25T01:53:23.169Z",
    "ms": 296,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-25T02:55:40.731Z",
+   "last": "2026-12-25T02:50:40.731Z",
+   "ms": 1492,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-25T02:56:32.242Z",
+   "last": "2026-12-25T02:51:32.242Z",
+   "ms": 18,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-25T03:02:20.025Z",
+   "last": "2026-12-25T02:47:20.025Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-25T03:10:58.302Z",
+   "last": "2026-12-25T02:40:58.302Z",
+   "ms": 1070,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-25T03:43:33.043Z",
+   "last": "2026-12-25T02:43:33.043Z",
+   "ms": 543,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11149,
+   "n": 11006,
    "bad": 0,
    "avgMs": 51,
    "maxMs": 53430
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 659,
+   "n": 609,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 78
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14121,
+   "avgMs": 14085,
    "maxMs": 56211
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 4565,
+   "avgMs": 4493,
    "maxMs": 16542
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 3725,
+   "avgMs": 3748,
    "maxMs": 29520
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-25T02:33:14.821Z",
-  71,
+  "2026-12-25T02:43:15.543Z",
+  76,
   0,
   0,
-  0.305,
-  5.134,
-  4.608,
+  0.406,
+  5.236,
+  4.613,
   0,
-  11.1,
+  11.9,
   0,
   1.4,
-  9.1,
+  9.9,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-25T02:33:14.821Z",
-  "soc": 71
+  "time": "2026-12-25T02:43:15.543Z",
+  "soc": 76
  },
  "appLog": [
-  [
-   "2026-12-24T06:40:27.662Z",
-   "INFO",
-   "Daily job done in 22s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, rates 0s, blend 0s, arc"
-  ],
   [
    "2026-12-24T07:06:43.784Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-25T00:20:20.298Z",
    "INFO",
    "Helm's real cost worked out: 2026-12-24 half"
+  ],
+  [
+   "2026-12-25T02:43:33.585Z",
+   "WARN",
+   "Bright: Bright HTTP 500 for /resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings: {\"status\":\"error\",\"error\":\"An error has occurred\"}"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
