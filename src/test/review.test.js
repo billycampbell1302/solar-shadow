@@ -156,12 +156,23 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
 }
 { // Energy and Money give one figure for the car
   const vm4 = require('vm'), c = { Date, Math, String, Number, Object, Array, JSON }; vm4.createContext(c); vm4.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'Zappi.gs'), 'utf8'), c); const A = require('assert');
+  { const sc = require('fs').readFileSync(require('path').join(__dirname, '..', 'Score.gs'), 'utf8'); vm4.runInContext(sc, c); }
   const kw = Array(48).fill(0); for (let i = 1; i < 11; i++) kw[i] = 7.1; kw[22] = 0.28; kw[23] = 0.28; const p = { carKw: kw, totals: { carKwh: 35.78, carFromBatteryKwh: 0, meterImportKwh: 62.4, importKwh: 26.7 } }, q = c.dayCarTidy_(p);
   A.strictEqual(q.totals.carKwh, 35.5); A.strictEqual(q.totals.meterImportKwh, 62.12); A.strictEqual(q.carKw[22], 0); A.strictEqual(q.carKw[5], 7.1); A.strictEqual(p.carKw[22], 0.28, 'the saved picture is untouched');
   const t = c.dayCarTidy_({ carKw: [0, 0.4, 0.4, null], totals: { carKwh: 0.4, meterImportKwh: 5, importKwh: 4.6 } }); A.strictEqual(t.totals.carKwh, undefined); A.strictEqual(t.totals.meterImportKwh, undefined); const none = { carKw: [0, 0], totals: {} }; A.strictEqual(c.dayCarTidy_(none), none);
 }
+{ // 25 Dec 2026: a charge from 00:30 to 05:30 shows as that, not from midnight to 6am
+  const vm5 = require('vm'), c = { Date, Math, String, Number, Object, Array, JSON }, A = require('assert'), rd = f => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8'); vm5.createContext(c); vm5.runInContext(rd('Zappi.gs'), c); vm5.runInContext(rd('Score.gs'), c);
+  const near = (a, b) => A(Math.abs(a - b) < 0.011, a + ' ' + b), H = 3600e3, T = Date.UTC(2026, 11, 22), hrs = [3.211, 7.033, 7.03, 7.201, 7.26, 3.761], at = ms => hrs[(ms - T) / H] || 0;
+  const s = Array.from({ length: 14 }, (_, k) => ({ t: T + k * H / 2, exportKwh: k === 0 ? 0.5 : k < 11 ? 0.2 : 0.1, load: 0.4 })); const moved = c.carOutsideCt_(s, at);
+  A.strictEqual(s[0].car, 0); near(s[1].car, 6.422); near(s[2].car, 7.033); near(s[10].car, 7.522); near(s[11].car, 0); near(s.reduce((t, x) => t + (x.car || 0) / 2, 0), 35.496);
+  A.strictEqual(s[0].exportKwh, 0.5, 'sold before the car started: a real sale'); near(s[1].exportKwh, 0); near(s[11].exportKwh, 0.1); near(moved, 2);
+  const kw = Array(48).fill(0); hrs.forEach((z, j) => { kw[2 * j] = kw[2 * j + 1] = Math.round(z * 100) / 100; }); const p = { carKw: kw, totals: { carKwh: 35.5 } }, q = c.dayCarTidy_(p);
+  A.strictEqual(q.carKw[0], 0); near(q.carKw[1], 6.42); near(q.carKw[10], 7.52); A.strictEqual(q.carKw[11], 0); near(q.carKw.reduce((a, b) => a + b, 0), kw.reduce((a, b) => a + b, 0)); A.strictEqual(q.totals.carKwh, 35.5); A.strictEqual(kw[0], 3.21, 'the saved picture is untouched'); A.deepStrictEqual(Array.from(c.dayCarTidy_(q).carKw), Array.from(q.carKw), 'twice changes nothing');
+  A.deepStrictEqual(Array.from(c.carHalves_(5, 0, 0)), [2.5, 2.5], 'one hour alone: no way to tell'); const f = c.carHalves_(7.2, 0, 7.1); near(f[0], 3.3); near(f[1], 3.9);
+}
 { // 24 Dec 2026: the data checks (DataCheck.gs)
-  const vm3 = require('vm'), f3 = require('fs'), P = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN };
+  const vm3 = require('vm'), f3 = require('fs'), P = require('path'), A = require('assert'), c = { Math, String, Number, Object, JSON, Date, isFinite, isNaN, Utilities: { formatDate: (d, z, f) => { const o = Object.assign({ timeZone: z }, f === 'H' ? { hour: 'numeric', hourCycle: 'h23' } : {}); if (f === 'H') return new Intl.DateTimeFormat('en-GB', o).format(d); const g = k => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: z }, k)).format(d); return g({ weekday: 'short' }) + ' ' + g({ day: 'numeric' }) + ' ' + g({ month: 'short' }); } } };
   vm3.createContext(c); vm3.runInContext(f3.readFileSync(P.join(__dirname, '..', 'DataCheck.gs'), 'utf8'), c);
   const T = { day: 34.71, night: 9.4, nightFrom: 0.5, nightTo: 5.5 }, hm = m => ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2) + ':00';
   const day = (top, stopMin, floor) => { const r = []; for (let m = 0; m < 1440; m += 5) { const ch = m >= 30 && m < stopMin, late = m >= 1260; r.push({ timeStr: '2026-12-10 ' + hm(m), batteryCapacitySoc: m < 30 ? 12 : ch ? Math.min(top, 12 + (m - 30) / (stopMin - 30) * (top - 12)) : m < 330 ? top : floor && late ? 12 : 50, batteryPower: ch ? 4600 : m < 330 ? 0 : -500, familyLoadPower: 500, pSum: floor && late ? -500 : 0 }); } return r; };
@@ -171,6 +182,7 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   const D = (n, o) => Array.from({ length: n }, (_, k) => ({ date: '2026-12-' + ('0' + (k + 1)).slice(-2), s: Object.assign({ early: false, lostP: 0, top: 100, baseW: 500, useKwh: 22, gapMin: 5 }, k >= n - 7 ? o : {}), meterGap: -1 }));
   A.deepStrictEqual(Array.from(c.dataOdd_(D(28, {}), [])), [], 'a quiet week says nothing'); const keys = (o, z) => Array.from(c.dataOdd_(D(28, o), z || [])).map(x => x.key).filter((k, i, a) => a.indexOf(k) === i);
   A.deepStrictEqual(keys({ early: true, lostP: 20, top: 92 }), ['early']); A.deepStrictEqual(keys({ baseW: 900 }), ['base']); A.deepStrictEqual(keys({ useKwh: 32 }), ['use']); A.deepStrictEqual(keys({ gapMin: 45 }), ['gap']); A.deepStrictEqual(keys({}, [{ date: '2026-12-25', kwh: 0.3 }, { date: '2026-12-02', kwh: 0.3 }]), ['zappi']);
+  A.strictEqual(c.dataOdd_(D(28, {}), [{ date: '2026-12-24', hr: 14, kwh: 0.522 }, { date: '2026-12-25', hr: 0, kwh: 0.25 }])[0].text.split('. ')[0], 'Thu 24 Dec 2pm (0.5 kWh), Fri 25 Dec 12am (0.3 kWh)'); A.strictEqual(c.zapWhen_({ date: '2026-07-01', hr: 23 }), 'Thu 2 Jul 12am', 'UK summer time');
   const gap = D(28, {}); gap[25].meterGap = -5; A.deepStrictEqual(Array.from(c.dataOdd_(gap, [])).map(x => x.key), ['meter']);
 }
 { // 24 Dec 2026: what Helm would have done, as the Helm page lists it (App.html)

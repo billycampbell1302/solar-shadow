@@ -1019,6 +1019,20 @@ function socAt_(rows, ms) {
   return Number(last.soc);
 }
 
+/** The most the charger gives in half an hour, kWh (7.4 kW at a high mains voltage; the most seen is 3.81). */
+var CAR_HALF_MAX = 3.9;
+/**
+ * Pure: how one hour of the car's charging splits between its two half hours. myenergi gives whole hours only, and charging starts at 00:30 and stops at 05:30,
+ * so the hour a charge starts in goes to its second half first and the hour it ends in to its first half. z, prev, next: kWh in this hour and the ones beside it.
+ * Any other hour is split evenly.
+ */
+function carHalves_(z, prev, next) {
+  var on = 0.6, p = prev >= on, n = next >= on, big = Math.min(z, CAR_HALF_MAX);
+  if (z >= on && n && !p) return [z - big, big];
+  if (z >= on && p && !n) return [big, z - big];
+  return [z / 2, z / 2];
+}
+
 /**
  * The zappi is wired outside the inverter's grid sensor, so whatever the house sends towards the car is logged by the inverter as export, though the car
  * takes it before the meter and Octopus never sees it. carAt(hourStartMs) gives the kWh the car drew in that hour (myenergi). In each hour, up to that much of
@@ -1031,8 +1045,13 @@ function carOutsideCt_(slots, carAt) {
   slots.forEach(function (s, i) { var h = Math.floor(s.t / 3600e3) * 3600e3; if (!groups[h]) { groups[h] = []; order.push(h); } groups[h].push(i); });
   order.forEach(function (h) {
     var z = Number(carAt(h)) || 0; if (z <= 0) return;
-    groups[h].forEach(function (i) { slots[i].car = z / groups[h].length / 0.5; });   // the car's charging in kW, for the planner and the runs it is compared with
+    var hv = groups[h].length === 2 ? carHalves_(z, Number(carAt(h - 3600e3)) || 0, Number(carAt(h + 3600e3)) || 0) : null, edge = hv && hv[0] !== hv[1];
+    groups[h].forEach(function (i, j) { slots[i].car = (hv ? hv[j] : z / groups[h].length) / 0.5; });   // the car's charging in kW, for the planner and the runs it is compared with
     var idx = groups[h], ex = 0; idx.forEach(function (i) { ex += Math.max(0, slots[i].exportKwh || 0); }); if (ex <= 1e-9) return;
+    if (edge) {   // the hour a charge starts or ends in: only what was sent out while the car was charging can have gone into it
+      idx.forEach(function (i, j) { var s = slots[i], part = Math.min(Math.max(0, s.exportKwh || 0), hv[j]); s.exportKwh = (s.exportKwh || 0) - part; s.toCarKwh = part; moved += part; });
+      return;
+    }
     var f = Math.min(ex, z);
     idx.forEach(function (i) { var s = slots[i], part = f * Math.max(0, s.exportKwh || 0) / ex; s.exportKwh -= part; s.toCarKwh = part; });
     moved += f;
@@ -3889,7 +3908,7 @@ function dataDay_(recs, T, kwhPerPct) {
 
 /**
  * Pure: anything odd in the last 7 finished days. days: [{date, s (dataDay_), meterGap (Octopus's meter less the inverter and the car, kWh, or null)}] oldest first;
- * zappi: [{date, kwh}] charges left out as too small to be a car. Returns [{key, head, text}]. Compared with the 3 weeks before, so the seasons don't count.
+ * zappi: [{date, hr (UTC), kwh}] charges left out as too small to be a car. Returns [{key, head, text}]. Compared with the 3 weeks before, so the seasons don't count.
  */
 function dataOdd_(days, zappi) {
   var out = [], wk = days.slice(-7), pre = days.slice(-28, -7), r1 = function (v) { return Math.round(v * 10) / 10; };
@@ -3898,7 +3917,7 @@ function dataOdd_(days, zappi) {
   var from = wk[0].date, z = (zappi || []).filter(function (x) { return x.date >= from; });
   var early = wk.filter(function (d) { return d.s.early; }), lost = early.reduce(function (t, d) { return t + d.s.lostP; }, 0);
   if (early.length >= 3) out.push({ key: 'early', head: 'Solis AI stopped charging early on ' + early.length + ' of the last ' + wk.length + ' nights', text: 'It stopped at ' + Math.min.apply(null, early.map(function (d) { return d.s.top; })) + ' to ' + Math.max.apply(null, early.map(function (d) { return d.s.top; })) + '% with cheap rate left.' + (lost >= 1 ? ' The house then bought about ' + Math.round(lost) + 'p more than it needed to.' : ' It made no difference to the cost this time.') });
-  if (z.length) out.push({ key: 'zappi', head: 'The car charger logged ' + z.length + ' tiny amount' + (z.length === 1 ? '' : 's'), text: 'Together ' + r1(z.reduce(function (t, x) { return t + x.kwh; }, 0)) + ' kWh, too small to be a car, so nobody is billed for it.' });
+  if (z.length) out.push({ key: 'zappi', head: 'The car charger logged ' + z.length + ' tiny amount' + (z.length === 1 ? '' : 's'), text: z.slice(-6).map(function (x) { return zapWhen_(x) + ' (' + x.kwh.toFixed(1) + ' kWh)'; }).join(', ') + '. Too small to be a car, so it looks like the charger miscounting. Nobody is billed for it. The myenergi app can show more.' });
   if (pre.length >= 14) {
     var b0 = med(pre.map(function (d) { return d.s.baseW; })), b1 = med(wk.map(function (d) { return d.s.baseW; }));
     if (b0 !== null && b1 !== null && b1 - b0 >= 200 && b1 >= b0 * 1.35) out.push({ key: 'base', head: 'Something may have been left on', text: 'The least the house uses in the day has gone from about ' + Math.round(b0 / 10) * 10 + ' W to ' + Math.round(b1 / 10) * 10 + ' W.' });
@@ -3909,6 +3928,12 @@ function dataOdd_(days, zappi) {
   }
   wk.forEach(function (d) { if (d.s.gapMin >= 30) out.push({ key: 'gap', head: 'Readings missing on ' + d.date.slice(8) + '/' + d.date.slice(5, 7), text: 'For ' + d.s.gapMin + ' minutes.' }); });
   return out;
+}
+
+/** 'Thu 24 Dec 2pm', UK time. */
+function zapWhen_(x) {
+  var p = x.date.split('-').map(Number), t = Date.UTC(p[0], p[1] - 1, p[2], x.hr || 0), h = Number(Utilities.formatDate(new Date(t), 'Europe/London', 'H'));
+  return Utilities.formatDate(new Date(t), 'Europe/London', 'EEE d MMM') + ' ' + (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
 }
 
 function dataMap_() {
@@ -3936,7 +3961,7 @@ function dataDays_(nowMs) {
   try { lastRows_('OctopusDays', 2, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = Number(r[1]); }); } catch (e) { /* no meter days */ }
   try {
     var all = zappiRowsAll_(), real = zappiRealRows_(all), keep = {}; real.forEach(function (r) { keep[r.date + '|' + r.hr] = 1; });
-    all.forEach(function (r) { var k = r.boostKwh + r.divertKwh; car[r.date] = (car[r.date] || 0) + r.boostKwh; if (k > 0 && !keep[r.date + '|' + r.hr]) z.push({ date: r.date, kwh: k }); });
+    all.forEach(function (r) { var k = r.boostKwh + r.divertKwh; car[r.date] = (car[r.date] || 0) + r.boostKwh; if (k > 0 && !keep[r.date + '|' + r.hr]) z.push({ date: r.date, hr: r.hr, kwh: k }); });
   } catch (e2) { /* no charger */ }
   try { lastRows_('Reconcile', 3, 0).forEach(function (r) { var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); if (Number(r[2]) > 0) imp[d] = Number(r[2]); }); } catch (e3) { /* optional */ }
   var days = Object.keys(map).filter(function (d) { return d >= from && !map[d].none; }).sort().map(function (d) {
@@ -4785,9 +4810,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '617';
-var BUILD_ID = '6ab2e780e8';
-var BUILD_TIME = '2026-12-25 01:19 UTC';
+var BUILD_NO = '618';
+var BUILD_ID = 'b67b78bdf4';
+var BUILD_TIME = '2026-12-25 12:58 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -10627,6 +10652,7 @@ function zappiRealRows_(rows) {
  * Runs of charging (gaps under 2 hours) under ZAPPI_MIN_KWH in all are taken out. Returns the picture itself when nothing changes.
  */
 function dayCarTidy_(p) {
+  p = dayCarEdges_(p);
   var c = p && p.carKw; if (!c || !c.length) return p;
   var runs = [], out = c.slice(), cut = 0;
   c.forEach(function (v, i) { v = Number(v) || 0; if (v <= 0) return; var s = runs[runs.length - 1]; if (s && i - s.end <= 4) { s.end = i; s.k += v / 2; s.i.push(i); } else runs.push({ end: i, k: v / 2, i: [i] }); });
@@ -10638,6 +10664,18 @@ function dayCarTidy_(p) {
     else { T.carKwh = now; if (T.meterImportKwh !== undefined && T.meterImportKwh !== null) T.meterImportKwh = Math.round((T.meterImportKwh - cut) * 100) / 100; }
   }
   return Object.assign({}, p, { carKw: out, totals: T });
+}
+
+/** Pure: pictures saved before 25 Dec 2026 split every charging hour evenly, so a 00:30 start looked like midnight. Puts the first and last hour right (carHalves_, Score.gs). */
+function dayCarEdges_(p) {
+  var c = p && p.carKw; if (!c || c.length !== 48) return p;   // the two days a year the clocks change are left as saved
+  var hr = function (j) { return j < 0 || j > 23 ? 0 : ((Number(c[2 * j]) || 0) + (Number(c[2 * j + 1]) || 0)) / 2; }, out = c.slice(), any = false;
+  for (var j = 0; j < 24; j++) {
+    var a = c[2 * j], b = c[2 * j + 1]; if (typeof a !== 'number' || typeof b !== 'number' || a !== b || !(a > 0)) continue;
+    var h = carHalves_(hr(j), hr(j - 1), hr(j + 1)); if (h[0] === h[1]) continue;
+    out[2 * j] = Math.round(h[0] * 200) / 100; out[2 * j + 1] = Math.round(h[1] * 200) / 100; any = true;
+  }
+  return any ? Object.assign({}, p, { carKw: out }) : p;
 }
 
 /** The zappi hours that went into Billy's car (Billy pays Dad for these). All of them until Dad's car is on. */

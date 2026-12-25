@@ -164,6 +164,7 @@ function zappiRealRows_(rows) {
  * Runs of charging (gaps under 2 hours) under ZAPPI_MIN_KWH in all are taken out. Returns the picture itself when nothing changes.
  */
 function dayCarTidy_(p) {
+  p = dayCarEdges_(p);
   var c = p && p.carKw; if (!c || !c.length) return p;
   var runs = [], out = c.slice(), cut = 0;
   c.forEach(function (v, i) { v = Number(v) || 0; if (v <= 0) return; var s = runs[runs.length - 1]; if (s && i - s.end <= 4) { s.end = i; s.k += v / 2; s.i.push(i); } else runs.push({ end: i, k: v / 2, i: [i] }); });
@@ -175,6 +176,18 @@ function dayCarTidy_(p) {
     else { T.carKwh = now; if (T.meterImportKwh !== undefined && T.meterImportKwh !== null) T.meterImportKwh = Math.round((T.meterImportKwh - cut) * 100) / 100; }
   }
   return Object.assign({}, p, { carKw: out, totals: T });
+}
+
+/** Pure: pictures saved before 25 Dec 2026 split every charging hour evenly, so a 00:30 start looked like midnight. Puts the first and last hour right (carHalves_, Score.gs). */
+function dayCarEdges_(p) {
+  var c = p && p.carKw; if (!c || c.length !== 48) return p;   // the two days a year the clocks change are left as saved
+  var hr = function (j) { return j < 0 || j > 23 ? 0 : ((Number(c[2 * j]) || 0) + (Number(c[2 * j + 1]) || 0)) / 2; }, out = c.slice(), any = false;
+  for (var j = 0; j < 24; j++) {
+    var a = c[2 * j], b = c[2 * j + 1]; if (typeof a !== 'number' || typeof b !== 'number' || a !== b || !(a > 0)) continue;
+    var h = carHalves_(hr(j), hr(j - 1), hr(j + 1)); if (h[0] === h[1]) continue;
+    out[2 * j] = Math.round(h[0] * 200) / 100; out[2 * j + 1] = Math.round(h[1] * 200) / 100; any = true;
+  }
+  return any ? Object.assign({}, p, { carKw: out }) : p;
 }
 
 /** The zappi hours that went into Billy's car (Billy pays Dad for these). All of them until Dad's car is on. */

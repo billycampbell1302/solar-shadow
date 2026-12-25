@@ -74,6 +74,20 @@ function socAt_(rows, ms) {
   return Number(last.soc);
 }
 
+/** The most the charger gives in half an hour, kWh (7.4 kW at a high mains voltage; the most seen is 3.81). */
+var CAR_HALF_MAX = 3.9;
+/**
+ * Pure: how one hour of the car's charging splits between its two half hours. myenergi gives whole hours only, and charging starts at 00:30 and stops at 05:30,
+ * so the hour a charge starts in goes to its second half first and the hour it ends in to its first half. z, prev, next: kWh in this hour and the ones beside it.
+ * Any other hour is split evenly.
+ */
+function carHalves_(z, prev, next) {
+  var on = 0.6, p = prev >= on, n = next >= on, big = Math.min(z, CAR_HALF_MAX);
+  if (z >= on && n && !p) return [z - big, big];
+  if (z >= on && p && !n) return [big, z - big];
+  return [z / 2, z / 2];
+}
+
 /**
  * The zappi is wired outside the inverter's grid sensor, so whatever the house sends towards the car is logged by the inverter as export, though the car
  * takes it before the meter and Octopus never sees it. carAt(hourStartMs) gives the kWh the car drew in that hour (myenergi). In each hour, up to that much of
@@ -86,8 +100,13 @@ function carOutsideCt_(slots, carAt) {
   slots.forEach(function (s, i) { var h = Math.floor(s.t / 3600e3) * 3600e3; if (!groups[h]) { groups[h] = []; order.push(h); } groups[h].push(i); });
   order.forEach(function (h) {
     var z = Number(carAt(h)) || 0; if (z <= 0) return;
-    groups[h].forEach(function (i) { slots[i].car = z / groups[h].length / 0.5; });   // the car's charging in kW, for the planner and the runs it is compared with
+    var hv = groups[h].length === 2 ? carHalves_(z, Number(carAt(h - 3600e3)) || 0, Number(carAt(h + 3600e3)) || 0) : null, edge = hv && hv[0] !== hv[1];
+    groups[h].forEach(function (i, j) { slots[i].car = (hv ? hv[j] : z / groups[h].length) / 0.5; });   // the car's charging in kW, for the planner and the runs it is compared with
     var idx = groups[h], ex = 0; idx.forEach(function (i) { ex += Math.max(0, slots[i].exportKwh || 0); }); if (ex <= 1e-9) return;
+    if (edge) {   // the hour a charge starts or ends in: only what was sent out while the car was charging can have gone into it
+      idx.forEach(function (i, j) { var s = slots[i], part = Math.min(Math.max(0, s.exportKwh || 0), hv[j]); s.exportKwh = (s.exportKwh || 0) - part; s.toCarKwh = part; moved += part; });
+      return;
+    }
     var f = Math.min(ex, z);
     idx.forEach(function (i) { var s = slots[i], part = f * Math.max(0, s.exportKwh || 0) / ex; s.exportKwh -= part; s.toCarKwh = part; });
     moved += f;
