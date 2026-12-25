@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '2ce5679ce7', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = 'ce15da663b', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1281,7 +1281,7 @@
     var n = (b.ex || {}).name || '', p = num((b.ex || {}).exP) ? fmt(b.ex.exP, b.ex.exP % 1 ? 1 : 0) + 'p' : '';
     var alt = (b.t.yr.opts || []).filter(function (o) { return o.name !== n && Math.abs(o.netP - b.netP) < 3000 && !/e\.?on/i.test(o.name); })[0];
     var sure = (b.t.yr.opts || []).filter(function (o) { return !o.ad; }).sort(function (x, y) { return x.netP - y.netP; })[0]; if (sure && b.save - (sure.netP - b.netP) < 0) sure = null;
-    return /edf export 12m/i.test(n) ? 'It needs a ' + p + ' export deal to go with it: EDF\'s own, for people already with EDF' + (alt ? ', or ' + exShort(alt.name) + '\'s, open to anyone' : '') + '. Get ' + (alt ? 'one of them' : 'EDF') + ' to confirm it takes Dad\'s battery and his smart meter before switching.' : /fuse/i.test(n) ? 'It counts on Fuse buying his export at ' + p + ', battery power from the grid included. Fuse hasn\'t confirmed that, and said Dad\'s smart meter isn\'t compatible. Get a yes to both in writing before switching.' + (sure ? ' If Fuse says no, ' + exShort(sure.name) + ' would leave it ' + yearPounds(b.save - (sure.netP - b.netP)) + ' better off.' : '') : 'It means leaving Octopus, so Agile export would end.';
+    return /edf export 12m/i.test(n) ? 'It needs a ' + p + ' export deal to go with it: EDF\'s own, for people already with EDF' + (alt ? ', or ' + exShort(alt.name) + '\'s, open to anyone' : '') + '. Get ' + (alt ? 'one of them' : 'EDF') + ' to confirm it pays for all his solar with a battery that also charges from the grid before switching.' : /fuse/i.test(n) ? 'It counts on Fuse buying his export at ' + p + ', battery power from the grid included. Fuse hasn\'t confirmed that yet, and has to check his meter\'s record before it can take him. Get a yes to both in writing before switching.' + (sure ? ' If Fuse says no, ' + exShort(sure.name) + ' would leave it ' + yearPounds(b.save - (sure.netP - b.netP)) + ' better off.' : '') : 'It means leaving Octopus, so Agile export would end.';
   }
   /** Pure: what is likely to move soon, soonest first: [{t, d, hot (within 30 days)}]. */
   function tfWarnings(sc, nowMs) {
@@ -1293,7 +1293,7 @@
       if (C.set) out.push({ hot: hot, t: 'The price cap ' + (C.pct >= 0 ? 'goes up ' : 'comes down ') + fmt(Math.abs(C.pct)) + '% for electricity on ' + on(C.from) + ', ' + wait(n), d: name + ' isn\'t fixed, so it is likely to move with it. ' + (Y.ownSteps ? 'Octopus has published the new price and it is counted.' : 'The new price isn\'t out yet, so the full ' + fmt(Math.abs(C.pct)) + '% is counted here.' + (b && num(Y.nowP) && Y.nowP - b.t.yr.nowP > 0 ? ' If it didn\'t move at all, ' + dealName(b.t) + ' would still leave Dad about ' + yearPounds(Y.nowP - b.t.yr.nowP) + ' a year better off.' : '')) });
       else out.push({ hot: hot, t: 'The price cap changes on ' + on(C.from) + ', ' + wait(n), d: 'Ofgem says how much by ' + on(C.by) + '. A forecast is counted here until then.' });
       if (hot) out.push({ hot: true, t: 'Deals on offer can change any day', d: 'Suppliers often reprice or withdraw them around a cap change. Once Dad has signed a fixed deal, its price per unit stays put until it ends.' });
-      if (hot && fuse) out.push({ hot: true, t: 'Fuse\'s export price can change too', d: 'Fuse looks at it every quarter and can move it up or down. EDF\'s export deal is fixed for a year once signed.' });
+      if (hot && fuse) out.push({ hot: true, t: 'Fuse\'s export price can change too', d: 'Fuse looks at it on 1 January, April, July and October, and can move it up or down without a set notice period. EDF\'s export deal is fixed for a year once signed.' });
     }
     if (C && C.set && Y.capAfter && left(Y.capAfter.by) > 0) out.push({ hot: left(Y.capAfter.by) <= 14, t: 'The ' + new Date(Y.capAfter.from + 'T12:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) + ' price cap is announced by ' + on(Y.capAfter.by), d: 'A forecast is counted here until then.' });
     if (Y.vatFrom && left(Y.vatFrom) > 0) out.push({ hot: left(Y.vatFrom) <= 30, t: 'VAT comes back onto electricity on ' + on(Y.vatFrom), d: 'That adds 5% to every deal, fixed ones too. It\'s counted here from then on.' });
@@ -1344,7 +1344,7 @@
   /** Pure: a deal's year set beside Dad's now, biggest reason first: [{k, now, it, save (pence a year), why}]. */
   function dealWhy(Y, y, t) {
     var av = function (p, k) { return k > 0 ? p / k : null; }, R = [
-      { k: 'House and battery', now: Y.impP, it: y.impP, save: Y.impP - y.impP, why: 'power for the house and battery averages ' + p1(av(y.impP, y.impKwh)) + ' a kWh, not ' + p1(av(Y.impP, Y.impKwh)) },
+      { k: 'House and battery', now: Y.impP, it: y.impP, save: Y.impP - y.impP, why: y.impP > Y.impP && av(y.impP, y.impKwh) < av(Y.impP, Y.impKwh) ? 'the battery buys more power to sell, ' + fmt(y.impKwh) + ' kWh, not ' + fmt(Y.impKwh) + ', though each kWh is cheaper' : 'power for the house and battery averages ' + p1(av(y.impP, y.impKwh)) + ' a kWh, not ' + p1(av(Y.impP, Y.impKwh)) },
       { k: 'Car charging', now: Y.carP, it: y.carP, save: Y.carP - y.carP, why: (Y.cars && Y.cars.d > 0 ? 'the cars charge at ' : 'the car charges at ') + p1(av(y.carP, Y.carKwh * 365)) + ', not ' + p1(av(Y.carP, Y.carKwh * 365)) },
       { k: 'Standing charge', now: Y.standP, it: y.standP, save: Y.standP - y.standP, why: 'the standing charge is ' + (y.standP < Y.standP ? 'lower' : 'higher') },
       { k: 'Sold', now: -Y.expP, it: -y.expP, save: y.expP - Y.expP, why: 'export pays ' + p1(av(y.expP, y.expKwh)) + ' on average, not ' + p1(av(Y.expP, Y.expKwh)) }];
@@ -1383,7 +1383,7 @@
     var R = sellRule(sc, exName); if (!R) return;
     b.appendChild(el('div', { style: 'margin:12px 0 2px;font-weight:700;color:var(--ink)' }, 'Buying cheap to sell'));
     b.appendChild(el('div', null, el('b', { style: 'color:' + (R.check ? 'var(--warn)' : R.k === 'yes' ? 'var(--good)' : R.k === 'no' ? 'var(--bad)' : 'var(--warn)') }, R.check ? 'Counted as a yes, to confirm. ' : R.k === 'yes' ? 'Yes, for now. ' : R.k === 'no' ? 'Don\'t count on it. ' : 'Not stated. '), R.why + ' ', R.url ? extLink(R.url, 'Their rules') : null));
-    arb = arb && arb[exName]; if (R.check) b.appendChild(el('div', { style: 'margin-top:6px' }, 'Fuse also said Dad\'s smart meter isn\'t compatible. Get a yes to both in writing before switching.'));
+    arb = arb && arb[exName]; if (R.check) b.appendChild(el('div', { style: 'margin-top:6px' }, 'Fuse also has to check his meter\'s record first: its site shows "Unsupported meter", though it\'s a second generation (SMETS2) meter and his export is already live with Octopus. Get a yes to both in writing before switching. Fuse says he can pick the start date and there\'s no exit fee.'));
     if (R.k !== 'yes' && arb && arb.p > 500) b.appendChild(el('div', { style: 'margin-top:6px' }, 'If they agreed, Helm could make about ' + yearPounds(arb.p) + ' a year more from it, less about ' + yearPounds(arb.wearP) + ' of battery wear. That isn\'t in the figures.'));
     else if (R.k === 'yes') b.appendChild(el('div', { style: 'margin-top:6px' }, arb && arb.p > 500 ? 'With Helm it adds about ' + yearPounds(arb.p) + ' a year, for about ' + yearPounds(arb.wearP) + ' more battery wear. The money is counted under "If Helm ran it"; the wear isn\'t taken off.' : 'It\'s counted in the figures.'));
   }
@@ -1426,7 +1426,7 @@
     if ((y.opts || []).length > 1) { sub('Who to sell to'); kvs(b, y.opts.map(function (o) { return [extLink(dealUrl(o.sid, o.name), exShort(o.name) + (num(o.exP) ? ', ' + p1(o.exP) : '')), el('span', null, yearV(o.netP), num(o.bP) && o.nP - o.bP > 2000 ? ', or ' + yearGbp(o.bP) + ' at best' : '')]; })); }
     var notes = [];
     if (t.sid !== 'octopus') notes.push('Dad would leave Octopus. The app reads his meter through Octopus, so it would need Bright connected.');
-    if (/go ?electric/i.test(t.name)) { if (/18m/i.test(t.name)) notes.push('EDF\'s page only shows the 12-month version. This 18-month one is in EDF\'s price list, so ask for it by name.'); if (Y.axle) notes.push('EDF\'s rules say it must be the only firm running flexibility services for the home. Axle says it works with this deal. Ask EDF before switching, or Dad could lose Axle.'); }
+    if (/go ?electric/i.test(t.name)) { if (/18m/i.test(t.name)) notes.push('EDF\'s page only shows the 12-month version. This 18-month one is in EDF\'s price list, so ask for it by name.'); if (Y.axle) notes.push('EDF\'s rules say it must be the only firm running flexibility services for the home. Axle says it works with this deal. Axle\'s standard events should be fine; its short notice events may not be. Ask EDF first: if another firm is registered, it moves him to its dearer Standard Variable tariff.'); notes.push('A new customer starts on EDF\'s Standard Variable tariff, one price all day, until EDF connects to the smart meter. That\'s usually days. It isn\'t in the figures.'); if (/edf/i.test(y.exName || '')) notes.push('EDF\'s 13p export only starts once he\'s a customer, so there can be a few weeks on a low export rate. That isn\'t in the figures either.'); }
     if (x.only) notes.push('Octopus doesn\'t allow Axle on this deal, so take off whatever Axle pays him.'); if (/drive smart/i.test(t.name) && !/non connected/i.test(t.name)) notes.push('The charger or a car has to be linked to E.ON, and only one can be. A second car charges on a timer inside the cheap hours.');
     if (/intelligent octopus go/i.test(t.name)) notes.push('Cheap car charging stops after 6 hours a day for the whole house, not 6 for each car.');
     notes.forEach(function (n) { b.appendChild(el('div', { style: 'margin-top:8px' }, n)); });
