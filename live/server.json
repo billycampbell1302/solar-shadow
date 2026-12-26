@@ -1,32 +1,25 @@
 {
- "at": "2026-12-26T18:28:17.712Z",
+ "at": "2026-12-26T18:31:01.411Z",
  "mode": "live",
- "build": "eecbbbb ",
+ "build": "4a12cc3 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1250,
+ "uptimeMin": 0,
  "load": [
-  0.23,
-  0.13,
-  0.11
+  0.11,
+  0.11,
+  0.1
  ],
- "memFreeMb": 10758,
+ "memFreeMb": 11016,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 38,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-26T18:29:15.673Z",
-   "last": "2026-12-26T18:24:15.673Z",
-   "ms": 1450,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-26T18:30:39.632Z",
-   "last": "2026-12-26T18:25:39.632Z",
-   "ms": 16,
+   "next": "2026-12-26T18:34:18.966Z",
+   "last": "2026-12-26T18:29:18.966Z",
+   "ms": 1138,
    "err": null
   },
   {
@@ -34,6 +27,13 @@
    "next": "2026-12-26T18:35:32.401Z",
    "last": "2026-12-26T18:25:32.401Z",
    "ms": 7231,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-26T18:35:40.347Z",
+   "last": "2026-12-26T18:30:40.347Z",
+   "ms": 20,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10336,
+   "n": 10335,
    "bad": 0,
    "avgMs": 37,
    "maxMs": 42334
@@ -133,26 +133,26 @@
   },
   {
    "kind": "trigger",
-   "fn": "helmReplan",
-   "n": 285,
-   "bad": 0,
-   "avgMs": 1224,
-   "maxMs": 6608
-  },
-  {
-   "kind": "trigger",
    "fn": "notifyTick",
-   "n": 285,
+   "n": 286,
    "bad": 0,
    "avgMs": 26,
    "maxMs": 822
   },
   {
    "kind": "trigger",
-   "fn": "tick",
-   "n": 144,
+   "fn": "helmReplan",
+   "n": 285,
    "bad": 0,
-   "avgMs": 18061,
+   "avgMs": 1223,
+   "maxMs": 6608
+  },
+  {
+   "kind": "trigger",
+   "fn": "tick",
+   "n": 143,
+   "bad": 0,
+   "avgMs": 18124,
    "maxMs": 84842
   },
   {
