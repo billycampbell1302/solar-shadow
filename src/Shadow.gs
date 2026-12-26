@@ -160,7 +160,7 @@ function scoreTodayBody_() {
     try { helmRealFill_(now.getTime(), 2); } catch (ehr) { log_('WARN', 'Helm\'s real cost: ' + String(ehr.message).slice(0, 120)); }   // 21 Dec 2026: finished days re-run on what really happened
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_()) confTrialOne_(now.getTime()); if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_() && dayRedoOne_(now.getTime())) return; if (onServer_()) confTrialOne_(now.getTime()); if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -220,6 +220,36 @@ function scoreDay_(dateStr) {
     sh.getRange(at, 1, 1, row.length).setValues([row]);
   } else sh.appendRow(row);
   return res;
+}
+
+/**
+ * Work a finished day out again from its readings, everything that was saved from them included (26 Dec 2026: 25 Dec had 4 kWh of solar that wasn't there,
+ * see counterDip_). Days wait in DAY_REDO, one a run, from the spare half hours. This is for days whose READINGS were wrong, so Helm's own result is
+ * redone too; it still uses only the forecasts saved at the time. Returns the date done, or null.
+ */
+function dayRedoOne_(nowMs) {
+  var p = PropertiesService.getScriptProperties(), left = parseJson_(p.getProperty('DAY_REDO'), []); if (!left.length) return null;
+  var d = left.shift(), today = localDate_(nowMs), was = UNLOCK_OURS_, res = null; p.setProperty('DAY_REDO', JSON.stringify(left));   // off the list first: a day that fails isn't tried for ever
+  if (!(d < today)) return null;
+  try {
+    UNLOCK_OURS_ = true; try { res = scoreDay_(d); } finally { UNLOCK_OURS_ = was; }
+    if (!res) { log_('WARN', d + ' could not be worked out again'); return null; }
+    ['HelmReal', 'HelmGaps', 'Battery2'].forEach(function (n) { dayRowsDrop_(n, d); });   // each is filled again by its own job
+    HELMREAL_MEMO_ = null; dayCacheDrop_(d);
+    var tr = parseJson_(p.getProperty('CONF_TRIAL'), {}); if (tr[d] !== undefined) { delete tr[d]; p.setProperty('CONF_TRIAL', JSON.stringify(tr)); }
+    var ps = parseJson_(p.getProperty('PRED_ETA_SENT'), {}); if (ps[d] !== undefined) { delete ps[d]; p.setProperty('PRED_ETA_SENT', JSON.stringify(ps)); }
+    try { compareDay_(d); } catch (e1) { /* the forecast comparison is optional */ }
+    try { helmRealFill_(nowMs, 1); } catch (e2) { /* its own job tries again */ }
+    try { if (ghConfigured_()) ghWriteJson_('archive/' + d + '.json', archiveDayBuild_(d), 'Archive ' + d + ' (worked out again)', true); } catch (e3) { log_('WARN', 'Archive ' + d + ': ' + String(e3.message).slice(0, 100)); }
+    log_('INFO', d + ' worked out again: solar ' + round_(res.pvKwh, 1) + ' kWh, house ' + round_(res.loadKwh, 1) + ' kWh.'); return d;
+  } catch (e) { log_('WARN', d + ' not worked out again: ' + String(e.message).slice(0, 120)); return null; }
+}
+/** Take one day's rows out of a sheet whose first column is the date. */
+function dayRowsDrop_(name, ds) {
+  var sh = sheet_(name), last = sh.getLastRow(); if (last < 2) return 0;
+  var v = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
+  for (var i = v.length - 1; i >= 0; i--) if ((v[i][0] instanceof Date ? localDate_(v[i][0].getTime()) : String(v[i][0]).replace(/^'/, '').slice(0, 10)) === ds) { sh.deleteRow(i + 2); n++; }
+  return n;
 }
 
 function closeDay() { return jobRun_('closeDay', closeDayBody_); }

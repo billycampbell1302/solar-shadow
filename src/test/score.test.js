@@ -33,6 +33,15 @@ const expAt = () => 8;
   console.log('ok  counters become half-hour energy; resets, stale values and gaps handled');
 }
 
+{ // 25 Dec 2026: at 23:59:50 the inverter gave its counters rounded down (4.4 became 4), and 4 kWh of solar was counted again at 23:30
+  const T = D0, m = 60e3, H = 3600e3, sum = r => r.kwh.reduce((a, b) => a + b, 0), at = (h, mi, v) => ({ t: T + h * H + mi * m, v });
+  const day = [at(0, 5, 0), at(12, 0, 2), at(12, 10, 2.2), at(16, 0, 4.4), at(23, 40, 4.4), at(23, 50, 4.4), at(23, 59, 4)];
+  const r = S.spreadCounter_(day, T, T + 24 * H, 48, 25 * m, true); assert.ok(Math.abs(sum(r) - 4.4) < 1e-9, 'day total'); assert.strictEqual(r.kwh[47], 0);
+  const mid = S.spreadCounter_([at(8, 0, 3.8), at(8, 10, 3.3), at(8, 20, 3.9)], T, T + 24 * H, 48, 25 * m, false); assert.ok(Math.abs(sum(mid) - 0.1) < 1e-9, 'a dip in the day is left out too');
+  const mn = S.spreadCounter_([{ t: T - 5 * m, v: 18.3 }, at(0, 5, 0.1), at(0, 15, 0.4)], T, T + 24 * H, 48, 25 * m, true); assert.ok(sum(mn) > 0.3 && sum(mn) <= 0.4, 'midnight still restarts');
+  assert.ok(S.counterDip_(28.3, 28) && !S.counterDip_(28.3, 0) && !S.counterDip_(0.7, 0) && !S.counterDip_(null, 4) && !S.counterDip_(4, 4.1));
+}
+
 // ---- a full synthetic day: "Solis AI" = plain fill, reproduced from counters ----
 function makeDay(opts) {
   opts = opts || {};

@@ -8,8 +8,8 @@
  *    forecast sun the less sure the day is (robustLean_, strength CONF_LEAN);
  *  - confTrialOne_ replays one finished day twice, as Helm was and weighted, and keeps the difference in money (CONF_TRIAL, 90 days);
  *  - confGate_ turns the weighting on by itself once it has saved money by more than chance, and off again when the last 30 days no longer show a saving.
- * Strength 0.6 (25 Dec 2026): 29 real days, 25 Nov to 24 Dec, saved 49p (1.7p a day, t 2.5). The same caution every day did as well (51p), so the gain so
- * far is the caution. Over a made-up year it is worth nothing overall: it helps January to April and costs June to August. Hence the gate.
+ * Strength 0.6 (26 Dec 2026): 30 real days, 25 Nov to 25 Dec, saved 16p (0.5p a day, t 1.6), and the same caution every day did as well, so it isn't proven.
+ * Over a made-up year it is worth nothing overall: it leans towards helping January to April and costing June to August. Hence the gate.
  * Setting PV_RANGE_CASES: auto (default, the gate decides), on, off. Helm is a dry run, so none of this touches the battery.
  */
 var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3, keepDays: 30 }, CONF_LEAN = 0.6;

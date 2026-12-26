@@ -984,6 +984,8 @@ var SCORE_SLOT_MS = 30 * 60 * 1000;
  * Spread a cumulative "today" counter over half-hour slots.
  * rows: [{ t: ms, v: number|null }] sorted by time. The counters restart at local midnight, so the
  * window start is treated as a known zero. A drop in the value is a reset: the new value is energy since it.
+ * A small drop is not a reset: in the last seconds of a day the inverter can give its counters rounded down to whole numbers (25 Dec 2026, 23:59:50: solar
+ * 4.4 became 4.0, and 4 kWh was counted again at 11:30pm). Such a reading is left out (counterDip_).
  * Energy between two readings is shared across the slots in between, in proportion to time.
  * Returns { kwh: [n], covered: [n] } where covered is milliseconds of each slot that lie between two
  * readings no further apart than maxGapMs.
@@ -994,7 +996,8 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
   for (i = 0; i < nSlots; i++) { kwh.push(0); covered.push(0); }
   rows.forEach(function (r) {
     if (r.v === null || r.v === undefined || r.v === '' || isNaN(Number(r.v))) return;
-    pts.push({ t: r.t, v: Number(r.v), synthetic: false });
+    var v = Number(r.v); if (pts.length && r.t > startMs && counterDip_(pts[pts.length - 1].v, v)) return;
+    pts.push({ t: r.t, v: v, synthetic: false });
   });
   if (zeroAtStart && (!pts.length || pts[0].t > startMs)) pts.unshift({ t: startMs, v: 0, synthetic: true });
   for (i = 1; i < pts.length; i++) {
@@ -1018,6 +1021,9 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
   }
   return { kwh: kwh, covered: covered };
 }
+
+/** Pure: a counter that went down a little is a rounded reading, not a restart (after midnight it starts from 0). */
+function counterDip_(before, now) { return before !== null && now < before - 0.05 && now > 0.3 && now >= before / 2; }
 
 /** Battery % at a moment, by straight-line interpolation between readings. Null when there are none. */
 function socAt_(rows, ms) {
@@ -1401,7 +1407,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
     gaugeFit_: gaugeFit_, gaugeLearned_: gaugeLearned_, solisFlowRun_: solisFlowRun_, scoreMachine_: scoreMachine_,
-    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, counterDip_: counterDip_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }
@@ -2866,6 +2872,7 @@ function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
   if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
+  if (p.getProperty('ONCE_REDO_1225') !== '1') { p.setProperty('ONCE_REDO_1225', '1'); p.setProperty('DAY_REDO', '["2026-12-25"]'); }   // 26 Dec 2026: its solar counted 4 kWh twice (counterDip_, Score.gs)
   if (p.getProperty('ONCE_PREDBAT_RESET') !== '1') {   // 3 Dec 2026: the Predbat replay was reworked (battery selling, car pricing): forget the old results so the days are replayed
     p.setProperty('ONCE_PREDBAT_RESET', '1'); p.deleteProperty('PRED_ETA_SENT');
     try { var shp = sheet_('Predbat'); if (shp.getLastRow() > 1) shp.getRange(2, 1, shp.getLastRow() - 1, shp.getLastColumn()).clearContent(); } catch (epr) { /* optional */ }
@@ -3270,7 +3277,7 @@ function scoreTodayBody_() {
     try { helmRealFill_(now.getTime(), 2); } catch (ehr) { log_('WARN', 'Helm\'s real cost: ' + String(ehr.message).slice(0, 120)); }   // 21 Dec 2026: finished days re-run on what really happened
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_()) confTrialOne_(now.getTime()); if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_() && dayRedoOne_(now.getTime())) return; if (onServer_()) confTrialOne_(now.getTime()); if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -3330,6 +3337,36 @@ function scoreDay_(dateStr) {
     sh.getRange(at, 1, 1, row.length).setValues([row]);
   } else sh.appendRow(row);
   return res;
+}
+
+/**
+ * Work a finished day out again from its readings, everything that was saved from them included (26 Dec 2026: 25 Dec had 4 kWh of solar that wasn't there,
+ * see counterDip_). Days wait in DAY_REDO, one a run, from the spare half hours. This is for days whose READINGS were wrong, so Helm's own result is
+ * redone too; it still uses only the forecasts saved at the time. Returns the date done, or null.
+ */
+function dayRedoOne_(nowMs) {
+  var p = PropertiesService.getScriptProperties(), left = parseJson_(p.getProperty('DAY_REDO'), []); if (!left.length) return null;
+  var d = left.shift(), today = localDate_(nowMs), was = UNLOCK_OURS_, res = null; p.setProperty('DAY_REDO', JSON.stringify(left));   // off the list first: a day that fails isn't tried for ever
+  if (!(d < today)) return null;
+  try {
+    UNLOCK_OURS_ = true; try { res = scoreDay_(d); } finally { UNLOCK_OURS_ = was; }
+    if (!res) { log_('WARN', d + ' could not be worked out again'); return null; }
+    ['HelmReal', 'HelmGaps', 'Battery2'].forEach(function (n) { dayRowsDrop_(n, d); });   // each is filled again by its own job
+    HELMREAL_MEMO_ = null; dayCacheDrop_(d);
+    var tr = parseJson_(p.getProperty('CONF_TRIAL'), {}); if (tr[d] !== undefined) { delete tr[d]; p.setProperty('CONF_TRIAL', JSON.stringify(tr)); }
+    var ps = parseJson_(p.getProperty('PRED_ETA_SENT'), {}); if (ps[d] !== undefined) { delete ps[d]; p.setProperty('PRED_ETA_SENT', JSON.stringify(ps)); }
+    try { compareDay_(d); } catch (e1) { /* the forecast comparison is optional */ }
+    try { helmRealFill_(nowMs, 1); } catch (e2) { /* its own job tries again */ }
+    try { if (ghConfigured_()) ghWriteJson_('archive/' + d + '.json', archiveDayBuild_(d), 'Archive ' + d + ' (worked out again)', true); } catch (e3) { log_('WARN', 'Archive ' + d + ': ' + String(e3.message).slice(0, 100)); }
+    log_('INFO', d + ' worked out again: solar ' + round_(res.pvKwh, 1) + ' kWh, house ' + round_(res.loadKwh, 1) + ' kWh.'); return d;
+  } catch (e) { log_('WARN', d + ' not worked out again: ' + String(e.message).slice(0, 120)); return null; }
+}
+/** Take one day's rows out of a sheet whose first column is the date. */
+function dayRowsDrop_(name, ds) {
+  var sh = sheet_(name), last = sh.getLastRow(); if (last < 2) return 0;
+  var v = sh.getRange(2, 1, last - 1, 1).getValues(), n = 0;
+  for (var i = v.length - 1; i >= 0; i--) if ((v[i][0] instanceof Date ? localDate_(v[i][0].getTime()) : String(v[i][0]).replace(/^'/, '').slice(0, 10)) === ds) { sh.deleteRow(i + 2); n++; }
+  return n;
 }
 
 function closeDay() { return jobRun_('closeDay', closeDayBody_); }
@@ -4863,9 +4900,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '623';
-var BUILD_ID = '8fc3125c83';
-var BUILD_TIME = '2026-12-25 22:03 UTC';
+var BUILD_NO = '624';
+var BUILD_ID = '26c8ff8a16';
+var BUILD_TIME = '2026-12-26 11:56 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7329,8 +7366,8 @@ function smEnginePlanPv_(feed, fromMs, nSlots, maxAgeMs, nowMs) {
  *    forecast sun the less sure the day is (robustLean_, strength CONF_LEAN);
  *  - confTrialOne_ replays one finished day twice, as Helm was and weighted, and keeps the difference in money (CONF_TRIAL, 90 days);
  *  - confGate_ turns the weighting on by itself once it has saved money by more than chance, and off again when the last 30 days no longer show a saving.
- * Strength 0.6 (25 Dec 2026): 29 real days, 25 Nov to 24 Dec, saved 49p (1.7p a day, t 2.5). The same caution every day did as well (51p), so the gain so
- * far is the caution. Over a made-up year it is worth nothing overall: it helps January to April and costs June to August. Hence the gate.
+ * Strength 0.6 (26 Dec 2026): 30 real days, 25 Nov to 25 Dec, saved 16p (0.5p a day, t 1.6), and the same caution every day did as well, so it isn't proven.
+ * Over a made-up year it is worth nothing overall: it leans towards helping January to April and costing June to August. Hence the gate.
  * Setting PV_RANGE_CASES: auto (default, the gate decides), on, off. Helm is a dry run, so none of this touches the battery.
  */
 var CONF_GATE = { days: 60, minDays: 21, minSaveP: 20, t: 1.3, keepDays: 30 }, CONF_LEAN = 0.6;

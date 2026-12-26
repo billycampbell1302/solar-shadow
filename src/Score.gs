@@ -23,6 +23,8 @@ var SCORE_SLOT_MS = 30 * 60 * 1000;
  * Spread a cumulative "today" counter over half-hour slots.
  * rows: [{ t: ms, v: number|null }] sorted by time. The counters restart at local midnight, so the
  * window start is treated as a known zero. A drop in the value is a reset: the new value is energy since it.
+ * A small drop is not a reset: in the last seconds of a day the inverter can give its counters rounded down to whole numbers (25 Dec 2026, 23:59:50: solar
+ * 4.4 became 4.0, and 4 kWh was counted again at 11:30pm). Such a reading is left out (counterDip_).
  * Energy between two readings is shared across the slots in between, in proportion to time.
  * Returns { kwh: [n], covered: [n] } where covered is milliseconds of each slot that lie between two
  * readings no further apart than maxGapMs.
@@ -33,7 +35,8 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
   for (i = 0; i < nSlots; i++) { kwh.push(0); covered.push(0); }
   rows.forEach(function (r) {
     if (r.v === null || r.v === undefined || r.v === '' || isNaN(Number(r.v))) return;
-    pts.push({ t: r.t, v: Number(r.v), synthetic: false });
+    var v = Number(r.v); if (pts.length && r.t > startMs && counterDip_(pts[pts.length - 1].v, v)) return;
+    pts.push({ t: r.t, v: v, synthetic: false });
   });
   if (zeroAtStart && (!pts.length || pts[0].t > startMs)) pts.unshift({ t: startMs, v: 0, synthetic: true });
   for (i = 1; i < pts.length; i++) {
@@ -57,6 +60,9 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
   }
   return { kwh: kwh, covered: covered };
 }
+
+/** Pure: a counter that went down a little is a rounded reading, not a restart (after midnight it starts from 0). */
+function counterDip_(before, now) { return before !== null && now < before - 0.05 && now > 0.3 && now >= before / 2; }
 
 /** Battery % at a moment, by straight-line interpolation between readings. Null when there are none. */
 function socAt_(rows, ms) {
@@ -440,7 +446,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
     gaugeFit_: gaugeFit_, gaugeLearned_: gaugeLearned_, solisFlowRun_: solisFlowRun_, scoreMachine_: scoreMachine_,
-    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, counterDip_: counterDip_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }
