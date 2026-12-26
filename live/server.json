@@ -1,46 +1,32 @@
 {
- "at": "2026-12-26T11:57:07.811Z",
+ "at": "2026-12-26T12:12:08.542Z",
  "mode": "live",
- "build": "1cb79b6 ",
+ "build": "8eddbf9 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 859,
+ "uptimeMin": 874,
  "load": [
-  0.46,
-  0.32,
-  0.21
+  0.1,
+  0.19,
+  0.19
  ],
- "memFreeMb": 10818,
+ "memFreeMb": 10821,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 38,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-26T11:57:09.010Z",
-   "last": "2026-12-26T11:52:09.010Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-26T12:01:11.149Z",
-   "last": "2026-12-26T11:56:11.149Z",
-   "ms": 1394,
+   "next": "2026-12-26T12:12:16.696Z",
+   "last": "2026-12-26T12:07:16.696Z",
+   "ms": 18,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-26T12:03:09.131Z",
-   "last": "2026-12-26T11:53:09.131Z",
-   "ms": 9395,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-26T12:09:13.578Z",
-   "last": "2026-12-26T11:54:13.578Z",
-   "ms": 10,
+   "next": "2026-12-26T12:13:09.858Z",
+   "last": "2026-12-26T12:03:09.858Z",
+   "ms": 84842,
    "err": null
   },
   {
@@ -48,6 +34,20 @@
    "next": "2026-12-26T12:14:07.865Z",
    "last": "2026-12-26T11:44:07.865Z",
    "ms": 32000,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-26T12:16:17.341Z",
+   "last": "2026-12-26T12:11:17.341Z",
+   "ms": 1150,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-26T12:24:17.648Z",
+   "last": "2026-12-26T12:09:17.648Z",
+   "ms": 29394,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10316,
+   "n": 10327,
    "bad": 0,
    "avgMs": 36,
    "maxMs": 42334
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 392,
+   "n": 398,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 39
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1304,
+   "avgMs": 1303,
    "maxMs": 25232
   },
   {
@@ -152,23 +152,23 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 16624,
-   "maxMs": 72583
+   "avgMs": 17166,
+   "maxMs": 84842
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 1117,
+   "avgMs": 1424,
    "maxMs": 77384
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 48,
+   "n": 47,
    "bad": 0,
-   "avgMs": 11462,
+   "avgMs": 11521,
    "maxMs": 81111
   },
   {
@@ -186,14 +186,6 @@
    "bad": 0,
    "avgMs": 940,
    "maxMs": 2004
-  },
-  {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 17,
-   "bad": 0,
-   "avgMs": 5,
-   "maxMs": 7
   },
   {
    "kind": "trigger",
@@ -231,35 +223,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-26T11:54:36.202Z",
-  60,
-  0.85,
-  0.85,
-  3.1,
+  "2026-12-26T12:03:10.211Z",
+  55,
+  0.57,
+  0.57,
+  3.89,
   0,
-  -2.459,
-  2.5,
+  -3.526,
+  2.6,
   23.4,
   0.1,
-  17.1,
+  18,
   12.9,
-  5.3
+  6.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T11:54:36.202Z",
-  "soc": 60
+  "time": "2026-12-26T12:03:10.211Z",
+  "soc": 55
  },
  "appLog": [
-  [
-   "2026-12-25T16:08:00.945Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
-  [
-   "2026-12-25T16:08:21.949Z",
-   "INFO",
-   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (15 s)"
-  ],
   [
    "2026-12-25T17:08:19.549Z",
    "INFO",
@@ -374,6 +356,16 @@
    "2026-12-26T11:03:36.385Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-26T12:04:21.495Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-25 min"
+  ],
+  [
+   "2026-12-26T12:04:23.750Z",
+   "INFO",
+   "2026-12-25 worked out again: solar 4.4 kWh, house 19 kWh."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
