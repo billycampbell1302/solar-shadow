@@ -1,46 +1,32 @@
 {
- "at": "2026-12-26T08:56:20.127Z",
+ "at": "2026-12-26T09:11:23.501Z",
  "mode": "live",
- "build": "69e615d ",
+ "build": "a7757cf ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 678,
+ "uptimeMin": 693,
  "load": [
-  0.14,
-  0.13,
-  0.11
+  0.26,
+  0.17,
+  0.13
  ],
- "memFreeMb": 10809,
+ "memFreeMb": 10808,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
- "dbMb": 37,
+ "dbMb": 38,
  "triggers": [
   {
-   "fn": "helmReplan",
-   "next": "2026-12-26T08:58:42.240Z",
-   "last": "2026-12-26T08:53:42.240Z",
-   "ms": 1137,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-26T09:00:24.855Z",
-   "last": "2026-12-26T08:55:24.855Z",
-   "ms": 16,
-   "err": null
-  },
-  {
    "fn": "tick",
-   "next": "2026-12-26T09:02:10.601Z",
-   "last": "2026-12-26T08:52:10.601Z",
-   "ms": 21411,
+   "next": "2026-12-26T09:12:15.135Z",
+   "last": "2026-12-26T09:02:15.135Z",
+   "ms": 66926,
    "err": null
   },
   {
-   "fn": "battery2Tick",
-   "next": "2026-12-26T09:07:37.017Z",
-   "last": "2026-12-26T08:52:37.017Z",
-   "ms": 9,
+   "fn": "helmReplan",
+   "next": "2026-12-26T09:13:52.216Z",
+   "last": "2026-12-26T09:08:52.216Z",
+   "ms": 1176,
    "err": null
   },
   {
@@ -48,6 +34,20 @@
    "next": "2026-12-26T09:13:57.094Z",
    "last": "2026-12-26T08:43:57.094Z",
    "ms": 31645,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-26T09:15:33.443Z",
+   "last": "2026-12-26T09:10:33.443Z",
+   "ms": 16,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-26T09:22:42.157Z",
+   "last": "2026-12-26T09:07:42.157Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -118,9 +118,9 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10304,
+   "n": 10299,
    "bad": 0,
-   "avgMs": 35,
+   "avgMs": 36,
    "maxMs": 42334
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1304,
+   "avgMs": 1305,
    "maxMs": 25232
   },
   {
@@ -152,8 +152,8 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15742,
-   "maxMs": 62118
+   "avgMs": 16144,
+   "maxMs": 66926
   },
   {
    "kind": "trigger",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-26T08:52:10.900Z",
-  76,
-  0.212,
-  0.212,
-  0.39,
+  "2026-12-26T09:02:15.418Z",
+  74,
+  0.312,
+  0.311,
+  2.75,
   0,
-  -0.249,
-  0,
+  -2.562,
+  0.1,
   23.3,
   0,
-  12.2,
   12.6,
-  2.4
+  12.6,
+  2.7
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T08:52:10.900Z",
-  "soc": 76
+  "time": "2026-12-26T09:02:15.418Z",
+  "soc": 74
  },
  "appLog": [
-  [
-   "2026-12-25T09:44:26.359Z",
-   "WARN",
-   "Bright: Address unavailable: https://api.glowmarkt.com/api/v0-1/resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings"
-  ],
-  [
-   "2026-12-25T10:42:38.003Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-24."
-  ],
   [
    "2026-12-25T11:06:43.630Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-26T08:02:11.267Z",
    "WARN",
    "Gateway didn't switch Dad Summerhouse Plugs on (192.168.68.66: check handshake2 400): using Alexa instead"
+  ],
+  [
+   "2026-12-26T09:03:08.494Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-26T09:03:08.947Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
