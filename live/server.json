@@ -1,67 +1,39 @@
 {
- "at": "2026-12-26T09:41:29.929Z",
+ "at": "2026-12-26T09:56:31.038Z",
  "mode": "live",
- "build": "b643573 ",
+ "build": "a7eddd8 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 723,
+ "uptimeMin": 738,
  "load": [
-  0.08,
-  0.14,
-  0.12
+  0.57,
+  0.29,
+  0.16
  ],
- "memFreeMb": 10805,
+ "memFreeMb": 10839,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 38,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-26T09:42:25.893Z",
-   "last": "2026-12-26T09:32:25.893Z",
-   "ms": 45992,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-26T09:43:58.492Z",
-   "last": "2026-12-26T09:13:58.492Z",
-   "ms": 6679,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-26T09:44:13.847Z",
-   "last": "2026-12-26T09:39:13.847Z",
-   "ms": 1148,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-26T09:45:03.766Z",
-   "last": "2026-12-26T08:45:03.766Z",
-   "ms": 3866,
+   "next": "2026-12-26T09:59:35.988Z",
+   "last": "2026-12-26T09:54:35.988Z",
+   "ms": 1137,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-26T09:45:49.894Z",
-   "last": "2026-12-26T09:40:49.894Z",
+   "next": "2026-12-26T10:01:11.299Z",
+   "last": "2026-12-26T09:56:11.299Z",
    "ms": 17,
    "err": null
   },
   {
-   "fn": "battery2Tick",
-   "next": "2026-12-26T09:52:53.572Z",
-   "last": "2026-12-26T09:37:53.572Z",
-   "ms": 9,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-26T09:54:53.441Z",
-   "last": "2026-12-26T08:54:53.441Z",
-   "ms": 2004,
+   "fn": "tick",
+   "next": "2026-12-26T10:02:31.378Z",
+   "last": "2026-12-26T09:52:31.378Z",
+   "ms": 9315,
    "err": null
   },
   {
@@ -69,6 +41,34 @@
    "next": "2026-12-26T10:05:00.000Z",
    "last": "2026-12-25T10:05:02.775Z",
    "ms": 2477,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-26T10:07:55.917Z",
+   "last": "2026-12-26T09:52:55.917Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-26T10:13:59.172Z",
+   "last": "2026-12-26T09:43:59.172Z",
+   "ms": 33330,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-26T10:45:04.261Z",
+   "last": "2026-12-26T09:45:04.261Z",
+   "ms": 613,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-26T10:54:57.581Z",
+   "last": "2026-12-26T09:54:57.581Z",
+   "ms": 312,
    "err": null
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 16177,
+   "avgMs": 15611,
    "maxMs": 66926
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 9582,
+   "avgMs": 10200,
    "maxMs": 51683
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 11560,
+   "avgMs": 10321,
    "maxMs": 76560
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 946,
+   "avgMs": 947,
    "maxMs": 2004
   },
   {
@@ -200,8 +200,8 @@
    "fn": "tariffScanBg_",
    "n": 11,
    "bad": 0,
-   "avgMs": 68208,
-   "maxMs": 70049
+   "avgMs": 68058,
+   "maxMs": 69393
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-26T09:39:15.774Z",
-  70,
-  0.457,
-  0.457,
-  0.31,
+  "2026-12-26T09:52:31.707Z",
+  69,
+  0.84,
+  0.84,
+  0.51,
   0,
-  0,
-  0.3,
+  0.287,
+  0.5,
   23.3,
   0.1,
-  13.5,
-  12.6,
-  3.4
+  13.7,
+  12.7,
+  3.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T09:39:15.774Z",
-  "soc": 70
+  "time": "2026-12-26T09:52:31.707Z",
+  "soc": 69
  },
  "appLog": [
-  [
-   "2026-12-25T11:06:44.111Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-25T12:16:58.130Z",
    "ERROR",
@@ -374,6 +369,11 @@
    "2026-12-26T09:33:12.040Z",
    "INFO",
    "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (11 s)"
+  ],
+  [
+   "2026-12-26T09:44:32.502Z",
+   "INFO",
+   "Predbat: sent 1"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
