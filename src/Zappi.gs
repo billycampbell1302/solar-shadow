@@ -404,8 +404,10 @@ function carCheapFn_() {
  */
 function carPlanFrom_(rows, status, nowMs, hourOf, need, cheap) {
   var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); };
-  var days = {}, from = nowMs - 14 * 86400e3;
+  var days = {}, from = nowMs - 14 * 86400e3, dNow = new Date(nowMs).toISOString().slice(0, 10), xm = typeof xmasDay_ === 'function' && !xmasDay_(dNow);
+  if (xm) for (var g = 1, k0 = 0; g <= 28 && k0 < 14; g++) { if (!xmasDay_(new Date(nowMs - g * 86400e3).toISOString().slice(0, 10))) k0++; from = nowMs - g * 86400e3; }   // 14 ordinary nights: Christmas is left out
   rows.forEach(function (r) {
+    if (xm && xmasDay_(r.date)) return;
     var p = r.date.split('-'), ms = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), r.hr); if (ms < from || ms >= nowMs) return;
     var h = carHourIx_(hr(ms)); if (h >= CAR_NIGHT_H) return;
     var key = Math.floor((ms - h * 3600e3) / 86400e3); days[key] = days[key] || { kwh: 0, byH: [0, 0, 0, 0, 0, 0, 0, 0, 0] };

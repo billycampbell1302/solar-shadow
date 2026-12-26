@@ -235,7 +235,7 @@ function dayRedoOne_(nowMs) {
     UNLOCK_OURS_ = true; try { res = scoreDay_(d); } finally { UNLOCK_OURS_ = was; }
     if (!res) { log_('WARN', d + ' could not be worked out again'); return null; }
     ['HelmReal', 'HelmGaps', 'Battery2'].forEach(function (n) { dayRowsDrop_(n, d); });   // each is filled again by its own job
-    HELMREAL_MEMO_ = null; dayCacheDrop_(d);
+    HELMREAL_MEMO_ = null; dayCacheDrop_(d); usageRowDrop_(d);
     var tr = parseJson_(p.getProperty('CONF_TRIAL'), {}); if (tr[d] !== undefined) { delete tr[d]; p.setProperty('CONF_TRIAL', JSON.stringify(tr)); }
     var ps = parseJson_(p.getProperty('PRED_ETA_SENT'), {}); if (ps[d] !== undefined) { delete ps[d]; p.setProperty('PRED_ETA_SENT', JSON.stringify(ps)); }
     try { compareDay_(d); } catch (e1) { /* the forecast comparison is optional */ }
@@ -243,6 +243,11 @@ function dayRedoOne_(nowMs) {
     try { if (ghConfigured_()) ghWriteJson_('archive/' + d + '.json', archiveDayBuild_(d), 'Archive ' + d + ' (worked out again)', true); } catch (e3) { log_('WARN', 'Archive ' + d + ': ' + String(e3.message).slice(0, 100)); }
     log_('INFO', d + ' worked out again: solar ' + round_(res.pvKwh, 1) + ' kWh, house ' + round_(res.loadKwh, 1) + ' kWh.'); return d;
   } catch (e) { log_('WARN', d + ' not worked out again: ' + String(e.message).slice(0, 120)); return null; }
+}
+/** The yearly estimate's own copy of a day (UsageDaily, kept by the day's start in ms): dropped, so it is added again from the readings. */
+function usageRowDrop_(ds) {
+  var sh = sheet_('UsageDaily'), last = sh.getLastRow(), st = dayStartMs_(ds), n = 0; if (last < 2) return 0;
+  var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (msOf_(v[i][0]) === st || Number(v[i][0]) === st) { sh.deleteRow(i + 2); n++; } return n;
 }
 /** Take one day's rows out of a sheet whose first column is the date. */
 function dayRowsDrop_(name, ds) {
@@ -299,6 +304,7 @@ function dailyChecksBody_() {
   step('gateway gaps', function () { var g = localGapsFill_(); try { var pr = localPrune_(new Date().getTime()); if (pr) g += '; cleared ' + pr + ' old gateway minutes'; } catch (ep) { /* tried again tomorrow */ } return g; });   // 17 Dec: the gateway's own minutes first, then SolisCloud for anything left
   step('solis gaps', function () { return solisGapsAuto_(); });   // first, so yesterday is scored on the full day
   step('score missing', function () { return 'scored ' + scoreMissingDays_(); });
+  step('christmas', function () { return xmasSave_(new Date().getTime()); });
   step('evening correction', function () { loadBiasUpdate_(); });
   step('reconcile', function () { reconcile(); });
   step('octopus days', function () { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); });

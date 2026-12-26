@@ -111,6 +111,11 @@ function settingsOnce_() {
   if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
   if (p.getProperty('ONCE_REDO_1225') !== '1') { p.setProperty('ONCE_REDO_1225', '1'); p.setProperty('DAY_REDO', '["2026-12-25"]'); }   // 26 Dec 2026: its solar counted 4 kWh twice (counterDip_, Score.gs)
+  if (p.getProperty('ONCE_XMAS26') !== '1') {   // 26 Dec 2026: Christmas kept apart from here on; ordinary evenings go back to the correction they had on 20 December
+    p.setProperty('ONCE_XMAS26', '1'); var lb26 = parseJson_(p.getProperty('LOAD_BIAS'), null); if (lb26 && !lb26.nr) { lb26.nr = 0.998; lb26.upto = '2026-12-20'; p.setProperty('LOAD_BIAS', JSON.stringify(lb26)); }
+    try { usageRowDrop_('2026-12-25'); } catch (eu) { /* the yearly estimate's copy of 25 December held the solar that was counted twice */ }
+    try { xmasSave_(new Date().getTime()); } catch (ex26) { /* the daily job keeps them */ }
+  }
   if (p.getProperty('ONCE_PREDBAT_RESET') !== '1') {   // 3 Dec 2026: the Predbat replay was reworked (battery selling, car pricing): forget the old results so the days are replayed
     p.setProperty('ONCE_PREDBAT_RESET', '1'); p.deleteProperty('PRED_ETA_SENT');
     try { var shp = sheet_('Predbat'); if (shp.getLastRow() > 1) shp.getRange(2, 1, shp.getLastRow() - 1, shp.getLastColumn()).clearContent(); } catch (epr) { /* optional */ }

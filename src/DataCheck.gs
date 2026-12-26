@@ -45,7 +45,7 @@ function dataDay_(recs, T, kwhPerPct) {
  * zappi: [{date, hr (UTC), kwh}] charges left out as too small to be a car. Returns [{key, head, text}]. Compared with the 3 weeks before, so the seasons don't count.
  */
 function dataOdd_(days, zappi) {
-  var out = [], wk = days.slice(-7), pre = days.slice(-28, -7), r1 = function (v) { return Math.round(v * 10) / 10; };
+  var out = [], wk = days.slice(-7), pre = days.slice(0, -7).filter(function (d) { return typeof xmasDay_ !== 'function' || !xmasDay_(d.date); }).slice(-21), r1 = function (v) { return Math.round(v * 10) / 10; };
   var med = function (a) { a = a.filter(function (v) { return v !== null && v !== undefined && isFinite(v); }).sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : null; };
   if (wk.length < 5) return out;
   var from = wk[0].date, z = (zappi || []).filter(function (x) { return x.date >= from; });
@@ -91,7 +91,7 @@ function dataFill_(nowMs, max) {
 
 /** The last 28 finished days with the meter gap, and the charger's tiny amounts. */
 function dataDays_(nowMs) {
-  var map = dataMap_(), from = localDate_(nowMs - 29 * 86400e3), oct = {}, car = {}, imp = {}, z = [];
+  var map = dataMap_(), from = localDate_(nowMs - 45 * 86400e3), oct = {}, car = {}, imp = {}, z = [];
   try { lastRows_('OctopusDays', 2, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = Number(r[1]); }); } catch (e) { /* no meter days */ }
   try {
     var all = zappiRowsAll_(), real = zappiRealRows_(all), keep = {}; real.forEach(function (r) { keep[r.date + '|' + r.hr] = 1; });

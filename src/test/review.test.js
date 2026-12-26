@@ -183,6 +183,30 @@ vm.runInContext("function localDate_(ms) { return Utilities.formatDate(new Date(
   vm8.createContext(c); vm8.runInContext(src, c); const r = c.octopusRange_(T0, T0 + 100 * 86400e3);
   A.strictEqual(r.length, 4800); A.strictEqual(asked.length, 3); A(r.every((x, i) => x.t === T0 + i * H && x.kwh === i)); A.strictEqual(c.octopusRange_(T0, T0 + 86400e3).length, 48); A.strictEqual(c.octopusRange_(T0, T0).length, 0);
 }
+{ // 26 Dec 2026: Christmas is its own period (Christmas.gs)
+  const vmx = require('vm'), A = require('assert'), rd = f => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8'), DAY = 864e5, iso = t => new Date(t).toISOString().slice(0, 10);
+  const make = (nowIso, xmasKw, rowsKept, bias) => {   // a house at 0.8 kW, xmasKw over Christmas; all times UTC (winter)
+    let NOW = Date.parse(nowIso); const props = { LOAD_BIAS: JSON.stringify(bias || { r: 1 }) }, kept = [];
+    class D extends Date { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } }
+    const c = { Date: D, Math, Number, String, Object, JSON, isFinite, isNaN, Array, console, CONFIG: { tz: 'x', houseKwhPerDay: 19 }, localDate_: t => iso(t), dayStartMs_: d => Date.parse(d + 'T00:00Z'), hourOf_: d => d.getUTCHours() + d.getUTCMinutes() / 60, dowOf_: d => d.getUTCDay(), msOf_: v => +new Date(v), round_: v => v,
+      parseJson_: (x, e) => { try { return x ? JSON.parse(x) : e; } catch (q) { return e; } }, prop_: (k, d) => d, log_: () => {}, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+      sheet_: n => ({ getLastRow: () => n === 'ChristmasDays' ? kept.length : 1, appendRow: r => kept.push(r) }) };
+    vmx.createContext(c); vmx.runInContext(rd('Christmas.gs') + '\n' + rd('Forecast.gs'), c); c.shControlOn_ = () => false; c.smHouseFeed_ = () => null; c.fallbackLoad_ = () => 0.8;
+    c.lastRows_ = (n, w, since) => { if (n === 'ChristmasDays') return rowsKept || kept.slice(1); const o = []; for (let t = Math.max(since, NOW - 60 * DAY); t < NOW; t += 1800e3) o.push([t, 0, 0, 0, c.xmasDay_(iso(t)) ? xmasKw : 0.8, 0]); return o; };
+    return { c, props, kept, at: d => c.loadModel_()(new Date(d)) };
+  };
+  const { c } = make('2026-12-26T12:00Z', 2); A.deepStrictEqual(['2026-12-20', '2026-12-21', '2027-01-03', '2027-01-04'].map(c.xmasDay_), [false, true, true, false]); A.strictEqual(c.xmasBetween_('2026-12-20', '2027-01-04'), 14); A.strictEqual(c.xmasBetween_('2026-12-20', '2026-12-21'), 0);
+  A.deepStrictEqual([['2026-12-24', '2026-12-28'], ['2026-12-24', '2027-01-08'], ['2026-12-19', '2026-12-28']].map(x => c.learnDay_(...x)), [true, false, true]);
+  // in it: the days so far count; for the first ordinary day after it they don't
+  const inn = make('2027-01-02T12:00Z', 2); A(inn.at('2027-01-02T18:00Z') > 1.3); A(Math.abs(inn.at('2027-01-04T18:00Z') - 0.8) < 1e-9, 'ordinary day seen from inside Christmas');
+  for (const d of ['2027-01-04', '2027-01-10', '2027-01-25', '2027-03-02']) A(Math.abs(make(d + 'T12:00Z', 2).at(d + 'T18:00Z') - 0.8) < 1e-9, d);
+  // the evening correction: ordinary evenings use their own
+  A(Math.abs(make('2026-12-30T12:00Z', 0.8, null, { r: 1.15, nr: 1 }).at('2027-01-01T18:00Z') - 0.92) < 1e-9); A(Math.abs(make('2027-01-05T12:00Z', 0.8, null, { r: 1.15, nr: 1 }).at('2027-01-05T18:00Z') - 0.8) < 1e-9);
+  // each day is kept once, with an ordinary day's level; next year it is blended in at half
+  const k = make('2026-12-26T12:00Z', 2); A.strictEqual(k.c.xmasSave_(Date.parse('2026-12-26T12:00Z')), 'kept 5'); A.strictEqual(k.kept[1][0], "'2026-12-21"); A.strictEqual(k.kept[5][3], 48); A.strictEqual(k.kept[5][2], 0.8); A.strictEqual(k.c.xmasSave_(Date.parse('2026-12-26T12:00Z')), 'nothing to keep');
+  const saved = k.kept.slice(1), ny = make('2027-12-21T00:30Z', 2, saved); A(Math.abs(ny.at('2027-12-22T18:00Z') - (0.8 + 2) / 2) < 0.05, 'the same date last year, half and half'); A(Math.abs(make('2026-12-26T12:00Z', 0.8, saved).at('2026-12-26T18:00Z') - 0.8) < 1e-9, 'this year\'s own days are not last year\'s');
+  A.strictEqual(c.xmasBlend_(1, {}, '2027-12-25', 10, 0.8), 1); const P2 = c.xmasPast_([{ date: '2026-12-25', kw: Array(48).fill(2), ref: 0.8 }, { date: '2027-12-25', kw: Array(48).fill(2), ref: 1.6 }], '2028-12-20'); A(Math.abs(c.xmasBlend_(1, P2, '2028-12-25', 10, 0.8) - (1 + ((2 + 1.2) / 2 - 1) * 2 / 3)) < 1e-9);
+}
 { // 25 Dec 2026: how sure the solar forecast is (Confidence.gs)
   const vm6 = require('vm'), A = require('assert'), c = { Math, String, Number, Object, JSON, isFinite, isNaN }; vm6.createContext(c); vm6.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'Confidence.gs'), 'utf8'), c);
   const J = x => JSON.parse(JSON.stringify(x)), hi = { g: 'high', clo: 0.7, chi: 1.4, n: 11 }, lo = { g: 'low', clo: 0.55, chi: 1.8 };

@@ -203,7 +203,7 @@ function getAppliances(key, days) {
 /** The summerhouse heater's measured power by 5-minute step (kW), for taking it out of the past house load. { ms: kW }. */
 function heaterPowerMap_(fromMs) {
   var out = {}, sh = sheet_('PlugPower'), last = sh.getLastRow(); if (last < 2) return out;
-  sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) {
+  sh.getRange(Math.max(2, last - 320), 1, Math.min(321, last - 1), 3).getValues().forEach(function (r) {
     if (!PLUG_HEATER.test(String(r[1]))) return; var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), st = dayStartMs_(d); if (st + 86400e3 < fromMs) return;
     (parseJson_(r[2], []) || []).forEach(function (w, i) { if (w !== null && w !== undefined) out[st + i * 300000] = Number(w) / 1000; });
   });

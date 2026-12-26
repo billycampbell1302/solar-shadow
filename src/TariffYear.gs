@@ -104,13 +104,13 @@ function tyCarsNow_(now, months) {
 /** Pure: each calendar month's half-hour shape, between a day with nothing heated and a winter day. */
 function tyShapes_(warm, cold, by) { return by.map(function (w) { return cold.map(function (v, i) { return v * w + warm[i] * (1 - w); }); }); }
 
-/** The house's half-hour shape from the last 14 finished day pictures (the car is not in it), or an even day. */
+/** The house's half-hour shape from the last 14 finished day pictures (the car is not in it, and Christmas is left out), or an even day. */
 function tyShape_() {
   var S = [], n = 0, i; for (i = 0; i < 48; i++) S[i] = 0;
   try {
-    var sh = sheet_('DayPacks'), last = sh.getLastRow(), from = Math.max(2, last - 24);
+    var sh = sheet_('DayPacks'), last = sh.getLastRow(), from = Math.max(2, last - 38);
     if (last >= 2) sh.getRange(from, 1, last - from + 1, 3).getValues().reverse().forEach(function (r) {
-      if (n >= 14) return; var p = parseJson_(r[2], null), L = p && p.fullDay && p.loadKw; if (!L || L.length !== 48) return;
+      if (n >= 14 || xmasDay_(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0])) return; var p = parseJson_(r[2], null), L = p && p.fullDay && p.loadKw; if (!L || L.length !== 48) return;
       var tot = 0, ok = true; L.forEach(function (v) { if (typeof v !== 'number') ok = false; else tot += v; }); if (!ok || tot < 4) return; n++; L.forEach(function (v, k) { S[k] += v / tot; });
     });
   } catch (e) { n = 0; }

@@ -328,7 +328,7 @@ function stateShareBuild_(now) {
   try {
     var LP = PropertiesService.getScriptProperties(), rc = null; try { rc = learnedRoofCal_(); } catch (erc) { rc = null; }
     var roof = function (r) { return r ? { cal: Math.round(r.cal * 1000) / 1000, days: r.days, method: r.method } : null; };
-    o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), hedge: learnedHedge_(),
+    o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), christmas: (function () { try { return xmasRows_().map(function (r) { return [r.date, r.kwh, r.ref]; }); } catch (e) { return null; } })(), hedge: learnedHedge_(),
       roofs: rc ? { east: roof(rc.east), west: roof(rc.west) } : null, blend: (function () { try { var b = blendState_(); return { w: b.w, calOm: b.calOm, calSc: b.calSc, omRatio: b.omRatio }; } catch (eb) { return null; } })(),
       meter: (function () { try { return meterScale_(); } catch (em) { return null; } })(), shEst: parseJson_(LP.getProperty('SH_EST_SCALE'), null),
       battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null), pvRanges: parseJson_(LP.getProperty('PV_RANGES'), null), solarConf: parseJson_(LP.getProperty('SOLAR_CONF'), null), confTrial: parseJson_(LP.getProperty('CONF_TRIAL'), null), confGate: parseJson_(LP.getProperty('CONF_GATE'), null), shProf: parseJson_(LP.getProperty('SH_PROF'), null) };

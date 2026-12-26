@@ -69,7 +69,8 @@ function projModel_(daily, now) {
   var totPv = 0, totLd = 0, facPv = 0, facLd = 0, obsImp = 0, modImp = 0;
   daily.forEach(function (r) {
     m = new Date(r.ms + 12 * 3600e3).getUTCMonth(); n[m]++; sPv[m] += r.pv; sLd[m] += r.load; sImp[m] += r.imp;
-    totPv += r.pv; totLd += r.load; facPv += PROJ_PV_FACTOR[m] * projKwp_(); facLd += LF[m]; obsImp += r.imp; modImp += Math.max(0, r.load - r.pv);
+    totPv += r.pv; facPv += PROJ_PV_FACTOR[m] * projKwp_(); if (typeof xmasDay_ !== 'function' || !xmasDay_(new Date(r.ms + 12 * 3600e3).toISOString().slice(0, 10))) { totLd += r.load; facLd += LF[m]; }   // Christmas counts in its own months, not in the level for the rest of the year
+    obsImp += r.imp; modImp += Math.max(0, r.load - r.pv);
   });
   // The roof model already matches these panels, so a dull month or two only moves the year a little: the days so far count by how much sun they hold,
   // against a quarter of a normal year (23 Dec 2026).

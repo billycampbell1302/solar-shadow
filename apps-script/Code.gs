@@ -1735,8 +1735,8 @@ function battery2TypicalDay_(day, over, cap, eta2, minImp) {
 /** The next 12 months, one battery against two, on typical days. yearsBack: 0 = each month's newest real export prices, 1 = the year before's. */
 function battery2Year_(nowMs, yearsBack) {
   var days = [];
-  for (var k = 1; k <= 14; k++) {
-    var d = localDate_(nowMs - k * 864e5), st = dayStartMs_(d);
+  for (var k = 1; k <= 28 && days.length < 14; k++) {
+    var d = localDate_(nowMs - k * 864e5), st = dayStartMs_(d); if (xmasDay_(d)) continue;   // ordinary days (Christmas.gs)
     try { var inp = dayInputs_(st, nextDayStartMs_(st)); if (inp.act.slots.length >= 46) days.push(inp.act.slots.slice(0, 48)); } catch (e) { /* skip that day */ }
   }
   var sh = battery2Shapes_(days); if (!sh) return null;
@@ -2349,14 +2349,20 @@ function solarForecast_() {
  * Recent days count more (half-life 14 days). Each weekday-and-half-hour average is pulled towards the
  * all-days average for that half hour, which is itself pulled towards the built-in profile, so a few days of
  * data gives a sensible answer and more data takes over smoothly.
+ * Christmas (Christmas.gs) is kept apart: ordinary days are learned from ordinary days (as if the days either side of Christmas met), a Christmas day from
+ * all recent days and the same date in earlier years.
  */
 function loadModel_() {
   var now = new Date().getTime(), HALF = 14 * 86400e3, K_ALL = 3, K_DOW = 6;
-  var dowSum = {}, dowW = {}, allSum = {}, allW = {};
+  var today = localDate_(now), X = { d: {}, dw: {}, a: {}, aw: {} }, N = { d: {}, dw: {}, a: {}, aw: {} }, near = false, gap = {}, back = 28;   // X: every recent day; N: ordinary days only
+  for (var q = -3; q <= 43 && !near; q++) near = xmasDay_(localDate_(now - q * 86400e3));
+  if (near) back = 43;
+  var gapOf = function (ds) { if (gap[ds] === undefined) gap[ds] = near ? xmasBetween_(ds, today) : 0; return gap[ds]; };
+  var put = function (S, key, slot, kw, w) { S.d[key] = (S.d[key] || 0) + kw * w; S.dw[key] = (S.dw[key] || 0) + w; S.a[slot] = (S.a[slot] || 0) + kw * w; S.aw[slot] = (S.aw[slot] || 0) + w; };
   // When the app runs the summerhouse heater, the heater is planned on its own: take its measured power out of the past house load here,
   // and add back what the heating plan expects for each half hour below.
-  var heaterOut = false, hAt = null; try { heaterOut = shControlOn_(); if (heaterOut) hAt = heaterKwAtFn_(now - 28 * 86400e3); } catch (eh) { heaterOut = false; }
-  lastRows_('Readings', 6, now - 28 * 86400e3).forEach(function (r) {
+  var heaterOut = false, hAt = null; try { heaterOut = shControlOn_(); if (heaterOut) hAt = heaterKwAtFn_(now - back * 86400e3); } catch (eh) { heaterOut = false; }
+  lastRows_('Readings', 6, now - back * 86400e3).forEach(function (r) {
     var kw = Number(r[4]);
     if (r[4] === '' || isNaN(kw)) return;
     if (heaterOut) {
@@ -2367,24 +2373,28 @@ function loadModel_() {
       if (hAt.known && !hAt.known(tt) && dw >= 1 && dw <= 5 && hh >= 0.5 && hh < 17) return;
       kw = Math.max(0, kw - hAt(tt));
     }
-    var t = new Date(r[0]), w = Math.pow(0.5, (now - t.getTime()) / HALF), slot = Math.floor(hourOf_(t) * 2) % 48;   // the half hour the reading is in (Math.round put :15-:29 and :45-:59 in the next one: audit 16 Dec 2026, +2.1% MAE)
-    var key = dowOf_(t) + ':' + slot;
-    dowSum[key] = (dowSum[key] || 0) + kw * w; dowW[key] = (dowW[key] || 0) + w;
-    allSum[slot] = (allSum[slot] || 0) + kw * w; allW[slot] = (allW[slot] || 0) + w;
+    var t = new Date(r[0]), age = now - t.getTime(), slot = Math.floor(hourOf_(t) * 2) % 48;   // the half hour the reading is in (Math.round put :15-:29 and :45-:59 in the next one: audit 16 Dec 2026, +2.1% MAE)
+    var key = dowOf_(t) + ':' + slot, ds = localDate_(t.getTime());
+    if (age <= 28 * 86400e3) put(X, key, slot, kw, Math.pow(0.5, age / HALF));
+    if (near && !xmasDay_(ds)) { var ageN = age - gapOf(ds) * 86400e3; if (ageN <= 28 * 86400e3) put(N, key, slot, kw, Math.pow(0.5, ageN / HALF)); }
   });
+  if (!near) N = X;
+  var past = null, refNow = 0; if (near) { try { past = xmasPast_(xmasRows_(), today); var rs = 0, rn = 0; for (var u = 0; u < 48; u++) if (N.aw[u] > 0) { rs += N.a[u] / N.aw[u]; rn++; } refNow = rn >= 44 ? rs / rn : 0; } catch (ex) { past = null; } }
   var plannedAt = heaterOut ? heaterPlanFn_(now) : null;
   // LOAD_SOURCE = auto (25 Dec 2026, Billy: it has to learn by itself): Helm's own method, until another one wins the engine's nightly contest (Solar-Model
   // run_house.py: the last 28 days, clear of chance), then the winner, for as long as it goes on winning.
   // LOAD_SOURCE = engine: the house-use engine's forecast replaces the learned base below (Helm's heating plan is still added). Only while
   // the app runs the heater (the engine's forecast leaves the heater out); any half hour the engine does not cover keeps Helm's own method.
   var eng = null; try { var lsrc = String(prop_('LOAD_SOURCE', 'auto')).toLowerCase(); if (heaterOut && lsrc !== 'helm') { eng = smHouseFeed_(); if (lsrc === 'auto' && eng && (!eng.method || eng.method === 'helm')) eng = null; } } catch (ee) { eng = null; }
-  var eveBias = 1; try { var lb = parseJson_(PropertiesService.getScriptProperties().getProperty('LOAD_BIAS'), null); if (lb && lb.r > 0) eveBias = lb.r; } catch (elb) { eveBias = 1; }
+  var eveBias = 1, eveN = 1; try { var lb = parseJson_(PropertiesService.getScriptProperties().getProperty('LOAD_BIAS'), null); if (lb && lb.r > 0) eveBias = eveN = lb.r; if (lb && lb.nr > 0) eveN = lb.nr; } catch (elb) { eveBias = eveN = 1; }
   return function (d) {
-    if (eng) { var ev = smHouseAt_(eng, d.getTime(), now, 36 * 3600e3); if (ev !== null) return ev + plannedAt(d.getTime()); }
-    var slot = Math.round(hourOf_(d) * 2) % 48, key = dowOf_(d) + ':' + slot, prior = fallbackLoad_(d) - (heaterOut ? heaterKw_(d) : 0);
-    var allMean = ((allSum[slot] || 0) + K_ALL * prior) / ((allW[slot] || 0) + K_ALL);
-    var base = ((dowSum[key] || 0) + K_DOW * allMean) / ((dowW[key] || 0) + K_DOW);
-    if (slot >= 32) base *= eveBias;   // 16:00-24:00: corrected by how the last few evenings really went (loadBiasUpdate_)
+    var dd = near ? localDate_(d.getTime()) : '', xm = near && xmasDay_(dd), S = xm ? X : N, slot = Math.round(hourOf_(d) * 2) % 48;
+    if (eng) { var ev = smHouseAt_(eng, d.getTime(), now, 36 * 3600e3); if (ev !== null) return (xm ? xmasBlend_(ev, past, dd, slot, refNow) : ev) + plannedAt(d.getTime()); }
+    var key = dowOf_(d) + ':' + slot, prior = fallbackLoad_(d) - (heaterOut ? heaterKw_(d) : 0);
+    var allMean = ((S.a[slot] || 0) + K_ALL * prior) / ((S.aw[slot] || 0) + K_ALL);
+    var base = ((S.d[key] || 0) + K_DOW * allMean) / ((S.dw[key] || 0) + K_DOW);
+    if (slot >= 32) base *= xm || !near ? eveBias : eveN;   // 16:00-24:00: corrected by how the last few evenings really went (loadBiasUpdate_)
+    if (xm) base = xmasBlend_(base, past, dd, slot, refNow);
     return heaterOut ? base + plannedAt(d.getTime()) : base;
   };
 }
@@ -2466,6 +2476,7 @@ function heaterKw_(d) {
  * nudged by how the last three finished evenings went against what was forecast for them (the heater is off then, so this is the house itself).
  * Multiplicative and damped, so it settles rather than swings: r = r * (actual / forecast)^0.5, kept between 0.85 and 1.15 (0.7 until 13 Dec 2026:
  * a correction is only for fine adjustment; anything bigger means the house model itself needs fixing).
+ * Ordinary days have their own (nr): it stands still over Christmas and is used again afterwards (Christmas.gs).
  */
 function loadBiasStep_(rPrev, actualKwh, forecastKwh) {
   if (!(forecastKwh > 1) || !(actualKwh >= 0)) return rPrev;
@@ -2474,14 +2485,17 @@ function loadBiasStep_(rPrev, actualKwh, forecastKwh) {
 function loadBiasUpdate_() {
   var p = PropertiesService.getScriptProperties(), prev = parseJson_(p.getProperty('LOAD_BIAS'), { r: 1 }), today = localDate_(new Date().getTime());
   if (prev.date === today) return prev;
-  var sh = sheet_('DayPacks'), last = sh.getLastRow(), A = 0, F = 0, n = 0, seen = {};
-  if (last >= 2) sh.getRange(Math.max(2, last - 12), 1, Math.min(13, last - 1), 3).getValues().reverse().forEach(function (r) {
-    var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10); if (n >= 3 || seen[ds] || ds >= today) return;
+  var sh = sheet_('DayPacks'), last = sh.getLastRow(), A = 0, F = 0, n = 0, seen = {}, xm = xmasDay_(today);
+  if (!xm && prev.nr > 0) prev.r = prev.nr;
+  if (last >= 2) sh.getRange(Math.max(2, last - (xm ? 12 : 26)), 1, Math.min(xm ? 13 : 27, last - 1), 3).getValues().reverse().forEach(function (r) {
+    var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10); if (n >= 3 || seen[ds] || ds >= today || !learnDay_(ds, today) || (!n && prev.upto && !xm && ds <= prev.upto)) return;
     var pk = parseJson_(r[2], null); if (!pk || !pk.fullDay || !pk.loadKw || !pk.loadFcKw) return; seen[ds] = 1;
     var a = 0, f = 0, k = 0; for (var i = 32; i < 48; i++) { if (pk.loadKw[i] !== null && pk.loadFcKw[i] !== null && pk.loadKw[i] !== undefined && pk.loadFcKw[i] !== undefined) { a += pk.loadKw[i] * 0.5; f += pk.loadFcKw[i] * 0.5; k++; } }
     if (k >= 12) { A += a; F += f; n++; }
   });
-  var out = { r: n >= 2 ? loadBiasStep_(prev.r || 1, A, F) : (prev.r || 1), date: today, days: n, actual: Math.round(A * 10) / 10, forecast: Math.round(F * 10) / 10 };
+  var newest = Object.keys(seen).sort().pop();
+  var out = { r: n >= 2 ? loadBiasStep_(prev.r || 1, A, F) : (prev.r || 1), date: today, upto: !xm && n >= 2 ? newest : prev.upto || '', days: n, actual: Math.round(A * 10) / 10, forecast: Math.round(F * 10) / 10 };
+  out.nr = xm ? prev.nr || prev.r || 1 : out.r;
   p.setProperty('LOAD_BIAS', JSON.stringify(out));
   if (n >= 2) log_('INFO', 'Evening house-use correction x' + out.r + ' (last ' + n + ' evenings: ' + out.actual + ' kWh used, ' + out.forecast + ' forecast).');
   return out;
@@ -2873,6 +2887,11 @@ function settingsOnce_() {
   if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
   if (p.getProperty('ONCE_REDO_1225') !== '1') { p.setProperty('ONCE_REDO_1225', '1'); p.setProperty('DAY_REDO', '["2026-12-25"]'); }   // 26 Dec 2026: its solar counted 4 kWh twice (counterDip_, Score.gs)
+  if (p.getProperty('ONCE_XMAS26') !== '1') {   // 26 Dec 2026: Christmas kept apart from here on; ordinary evenings go back to the correction they had on 20 December
+    p.setProperty('ONCE_XMAS26', '1'); var lb26 = parseJson_(p.getProperty('LOAD_BIAS'), null); if (lb26 && !lb26.nr) { lb26.nr = 0.998; lb26.upto = '2026-12-20'; p.setProperty('LOAD_BIAS', JSON.stringify(lb26)); }
+    try { usageRowDrop_('2026-12-25'); } catch (eu) { /* the yearly estimate's copy of 25 December held the solar that was counted twice */ }
+    try { xmasSave_(new Date().getTime()); } catch (ex26) { /* the daily job keeps them */ }
+  }
   if (p.getProperty('ONCE_PREDBAT_RESET') !== '1') {   // 3 Dec 2026: the Predbat replay was reworked (battery selling, car pricing): forget the old results so the days are replayed
     p.setProperty('ONCE_PREDBAT_RESET', '1'); p.deleteProperty('PRED_ETA_SENT');
     try { var shp = sheet_('Predbat'); if (shp.getLastRow() > 1) shp.getRange(2, 1, shp.getLastRow() - 1, shp.getLastColumn()).clearContent(); } catch (epr) { /* optional */ }
@@ -3352,7 +3371,7 @@ function dayRedoOne_(nowMs) {
     UNLOCK_OURS_ = true; try { res = scoreDay_(d); } finally { UNLOCK_OURS_ = was; }
     if (!res) { log_('WARN', d + ' could not be worked out again'); return null; }
     ['HelmReal', 'HelmGaps', 'Battery2'].forEach(function (n) { dayRowsDrop_(n, d); });   // each is filled again by its own job
-    HELMREAL_MEMO_ = null; dayCacheDrop_(d);
+    HELMREAL_MEMO_ = null; dayCacheDrop_(d); usageRowDrop_(d);
     var tr = parseJson_(p.getProperty('CONF_TRIAL'), {}); if (tr[d] !== undefined) { delete tr[d]; p.setProperty('CONF_TRIAL', JSON.stringify(tr)); }
     var ps = parseJson_(p.getProperty('PRED_ETA_SENT'), {}); if (ps[d] !== undefined) { delete ps[d]; p.setProperty('PRED_ETA_SENT', JSON.stringify(ps)); }
     try { compareDay_(d); } catch (e1) { /* the forecast comparison is optional */ }
@@ -3360,6 +3379,11 @@ function dayRedoOne_(nowMs) {
     try { if (ghConfigured_()) ghWriteJson_('archive/' + d + '.json', archiveDayBuild_(d), 'Archive ' + d + ' (worked out again)', true); } catch (e3) { log_('WARN', 'Archive ' + d + ': ' + String(e3.message).slice(0, 100)); }
     log_('INFO', d + ' worked out again: solar ' + round_(res.pvKwh, 1) + ' kWh, house ' + round_(res.loadKwh, 1) + ' kWh.'); return d;
   } catch (e) { log_('WARN', d + ' not worked out again: ' + String(e.message).slice(0, 120)); return null; }
+}
+/** The yearly estimate's own copy of a day (UsageDaily, kept by the day's start in ms): dropped, so it is added again from the readings. */
+function usageRowDrop_(ds) {
+  var sh = sheet_('UsageDaily'), last = sh.getLastRow(), st = dayStartMs_(ds), n = 0; if (last < 2) return 0;
+  var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (msOf_(v[i][0]) === st || Number(v[i][0]) === st) { sh.deleteRow(i + 2); n++; } return n;
 }
 /** Take one day's rows out of a sheet whose first column is the date. */
 function dayRowsDrop_(name, ds) {
@@ -3416,6 +3440,7 @@ function dailyChecksBody_() {
   step('gateway gaps', function () { var g = localGapsFill_(); try { var pr = localPrune_(new Date().getTime()); if (pr) g += '; cleared ' + pr + ' old gateway minutes'; } catch (ep) { /* tried again tomorrow */ } return g; });   // 17 Dec: the gateway's own minutes first, then SolisCloud for anything left
   step('solis gaps', function () { return solisGapsAuto_(); });   // first, so yesterday is scored on the full day
   step('score missing', function () { return 'scored ' + scoreMissingDays_(); });
+  step('christmas', function () { return xmasSave_(new Date().getTime()); });
   step('evening correction', function () { loadBiasUpdate_(); });
   step('reconcile', function () { reconcile(); });
   step('octopus days', function () { if (prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL')) octopusDaysLoad(); });
@@ -3978,7 +4003,7 @@ function dataDay_(recs, T, kwhPerPct) {
  * zappi: [{date, hr (UTC), kwh}] charges left out as too small to be a car. Returns [{key, head, text}]. Compared with the 3 weeks before, so the seasons don't count.
  */
 function dataOdd_(days, zappi) {
-  var out = [], wk = days.slice(-7), pre = days.slice(-28, -7), r1 = function (v) { return Math.round(v * 10) / 10; };
+  var out = [], wk = days.slice(-7), pre = days.slice(0, -7).filter(function (d) { return typeof xmasDay_ !== 'function' || !xmasDay_(d.date); }).slice(-21), r1 = function (v) { return Math.round(v * 10) / 10; };
   var med = function (a) { a = a.filter(function (v) { return v !== null && v !== undefined && isFinite(v); }).sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : null; };
   if (wk.length < 5) return out;
   var from = wk[0].date, z = (zappi || []).filter(function (x) { return x.date >= from; });
@@ -4024,7 +4049,7 @@ function dataFill_(nowMs, max) {
 
 /** The last 28 finished days with the meter gap, and the charger's tiny amounts. */
 function dataDays_(nowMs) {
-  var map = dataMap_(), from = localDate_(nowMs - 29 * 86400e3), oct = {}, car = {}, imp = {}, z = [];
+  var map = dataMap_(), from = localDate_(nowMs - 45 * 86400e3), oct = {}, car = {}, imp = {}, z = [];
   try { lastRows_('OctopusDays', 2, 0).forEach(function (r) { oct[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = Number(r[1]); }); } catch (e) { /* no meter days */ }
   try {
     var all = zappiRowsAll_(), real = zappiRealRows_(all), keep = {}; real.forEach(function (r) { keep[r.date + '|' + r.hr] = 1; });
@@ -4359,13 +4384,13 @@ function tyCarsNow_(now, months) {
 /** Pure: each calendar month's half-hour shape, between a day with nothing heated and a winter day. */
 function tyShapes_(warm, cold, by) { return by.map(function (w) { return cold.map(function (v, i) { return v * w + warm[i] * (1 - w); }); }); }
 
-/** The house's half-hour shape from the last 14 finished day pictures (the car is not in it), or an even day. */
+/** The house's half-hour shape from the last 14 finished day pictures (the car is not in it, and Christmas is left out), or an even day. */
 function tyShape_() {
   var S = [], n = 0, i; for (i = 0; i < 48; i++) S[i] = 0;
   try {
-    var sh = sheet_('DayPacks'), last = sh.getLastRow(), from = Math.max(2, last - 24);
+    var sh = sheet_('DayPacks'), last = sh.getLastRow(), from = Math.max(2, last - 38);
     if (last >= 2) sh.getRange(from, 1, last - from + 1, 3).getValues().reverse().forEach(function (r) {
-      if (n >= 14) return; var p = parseJson_(r[2], null), L = p && p.fullDay && p.loadKw; if (!L || L.length !== 48) return;
+      if (n >= 14 || xmasDay_(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0])) return; var p = parseJson_(r[2], null), L = p && p.fullDay && p.loadKw; if (!L || L.length !== 48) return;
       var tot = 0, ok = true; L.forEach(function (v) { if (typeof v !== 'number') ok = false; else tot += v; }); if (!ok || tot < 4) return; n++; L.forEach(function (v, k) { S[k] += v / tot; });
     });
   } catch (e) { n = 0; }
@@ -4900,9 +4925,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '624';
-var BUILD_ID = '26c8ff8a16';
-var BUILD_TIME = '2026-12-26 11:56 UTC';
+var BUILD_NO = '627';
+var BUILD_ID = '2ce2346e75';
+var BUILD_TIME = '2026-12-26 18:26 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6178,6 +6203,8 @@ function getHelm(key) {
   try { var es = shEstScale_(); cal.push({ state: es.n >= 2 ? 'ok' : 'wait', head: 'Summerhouse heater estimate', text: es.n ? 'Night x' + (Math.round(es.night * 100) / 100) + ', day x' + (Math.round(es.day * 100) / 100) + ' from ' + es.n + ' measured days.' : 'Learning from 1 December.' }); } catch (e5) { /* optional */ }
   var nd = {}; try { lastRows_('Readings', 2, now - 28 * 86400e3).forEach(function (r) { nd[localDate_(new Date(r[0]).getTime())] = 1; }); } catch (e6) { /* optional */ }
   try { var lbv = parseJson_(props.getProperty('LOAD_BIAS'), null); if (lbv) cal.push({ state: lbv.days >= 2 ? 'ok' : 'wait', head: 'Evening house-use correction', text: 'x' + lbv.r + (lbv.days ? ' (last ' + lbv.days + ' evenings: ' + lbv.actual + ' kWh used, ' + lbv.forecast + ' kWh forecast)' : '') + '. Updated each morning, damped so it settles.' }); } catch (elbv) { /* optional */ }
+  try { var xr = xmasRows_(), xy = {}; xr.forEach(function (r) { var y = Number(r.date.slice(0, 4)) - (r.date.slice(5, 7) === '01' ? 1 : 0); xy[y] = (xy[y] || 0) + 1; }); var xk = Object.keys(xy).sort();
+    if (xk.length) cal.push({ state: 'ok', head: 'Christmas', text: '21 December to 3 January is kept apart: ordinary days don\'t learn from it. Kept to predict the next one: ' + xk.map(function (y) { return xy[y] + ' of 14 days from ' + y; }).join(', ') + '.' }); } catch (exm) { /* optional */ }
   cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
   try { var hf = smHouseFeed_(), HM = { helm: 'Helm\'s own', boost: 'machine learning', nearest: 'the most similar past days', mixed: 'an average of three methods', recent7: 'the last 7 days', recent14: 'the last 14 days', median14: 'the middle of the last 14 days', daytype: 'weekdays and weekends apart', helm_season: 'Helm\'s own with last year\'s season' }, hs = String(prop_('LOAD_SOURCE', 'auto')).toLowerCase();
     if (hf && hf.method) cal.push({ state: 'ok', head: 'House-use method: ' + (hs === 'helm' ? HM.helm : HM[hf.method] || hf.method), text: 'Eight other methods, machine learning included, are tested against Helm\'s own every night on the last 28 days. ' + (hf.method === 'helm' ? 'None has clearly beaten it yet.' : 'This one is winning.') + (hs === 'auto' ? ' Helm switches to a winner by itself.' : '') }); } catch (ehm) { /* optional */ }
@@ -7459,6 +7486,69 @@ function confView_(nowMs) {
   var t = confTomorrow_(nowMs), f = smFeed_(), C = f && f.confidence; if (!C) return null;
   var P = PropertiesService.getScriptProperties(), g = confGate_(confCounted_(parseJson_(P.getProperty('CONF_TRIAL'), {})), !!(parseJson_(P.getProperty('CONF_GATE'), {}) || {}).use), mode = String(prop_('PV_RANGE_CASES', 'auto'));
   return { tomorrow: t, kwh: t ? pvTomorrow_(nowMs) : null, days: C.days, record: C.record, proved: !!C.proved, trial: { n: g.n, sumP: g.sumP, better: g.better, worse: g.worse, use: mode === 'on' || (mode !== 'off' && g.use), need: CONF_GATE.minDays, mode: mode } };
+}
+
+
+// ======== Christmas.gs ========
+/*
+ * Christmas is its own period (26 Dec 2026, Billy): 21 December to 3 January, every year.
+ *
+ *  - Ordinary days learn from ordinary days only: house use (Forecast.gs loadModel_), its evening correction, the car's usual nights (Zappi.gs), the
+ *    yearly house figures (TariffYear.gs, Projection.gs, Battery2.gs), "more than usual" (DataCheck.gs), and the engine's nightly contest (Solar-Model house.py).
+ *  - The house's use on each Christmas day is kept for good in the ChristmasDays tab, with what an ordinary day used just before.
+ *  - The next Christmas is predicted from the days just before it and those same dates in the years kept, half and half with one year, more with each year.
+ *  - Solar and battery learning is left alone: the sun and the battery don't know it's Christmas. Money and history keep every day.
+ */
+var XMAS = { from: '12-21', to: '01-03' };
+/** Pure: is this date (yyyy-MM-dd) in the Christmas period? */
+function xmasDay_(ds) { var m = String(ds).slice(5, 10); return m >= XMAS.from || m <= XMAS.to; }
+/** Pure: may day ds be learned from for a day like forDs? */
+function learnDay_(ds, forDs) { return !xmasDay_(ds) || xmasDay_(forDs); }
+/** Pure: whole Christmas days strictly between two dates (yyyy-MM-dd, a before b). */
+function xmasBetween_(a, b) {
+  var n = 0, t = Date.parse(a + 'T12:00Z') + 864e5, e = Date.parse(b + 'T12:00Z'); if (e - t > 400 * 864e5) t = e - 400 * 864e5;
+  for (; t < e; t += 864e5) if (xmasDay_(new Date(t).toISOString().slice(0, 10))) n++; return n;
+}
+
+/** Pure: past Christmases by month and day. rows: [{date, kw: [48], ref}] (ref: an ordinary day's average kW just before that Christmas). */
+function xmasPast_(rows, beforeDs) {
+  var out = {}; (rows || []).forEach(function (r) {
+    if (!r || !r.kw || r.kw.length !== 48 || !(r.ref > 0) || !xmasDay_(r.date) || Date.parse(beforeDs) - Date.parse(r.date) < 300 * 864e5) return;   // an earlier year's
+    var k = r.date.slice(5, 10); (out[k] = out[k] || []).push(r);
+  });
+  return out;
+}
+/** Pure: the prediction for one half hour of a Christmas day: base (from recent days, kW) blended with the same date in earlier years, at today's level (refNow). */
+function xmasBlend_(base, past, ds, slot, refNow) {
+  var L = past && past[String(ds).slice(5, 10)]; if (!L || !L.length || !(refNow > 0)) return base;
+  var t = 0; L.forEach(function (r) {
+    var a = 0, n = 0; for (var j = slot - 1; j <= slot + 1; j++) { var v = r.kw[j]; if (v !== null && v !== undefined && isFinite(v)) { a += Number(v); n++; } }   // one day's half hours are jumpy: averaged with their neighbours
+    t += (n ? a / n : r.ref) * Math.max(0.6, Math.min(1.6, refNow / r.ref));
+  });
+  return base + (t / L.length - base) * L.length / (L.length + 1);
+}
+
+function xmasRows_() {
+  return lastRows_('ChristmasDays', 4, 0).map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10), kw: parseJson_(r[1], null), ref: Number(r[2]), kwh: Number(r[3]) }; }).filter(function (r) { return /^\d{4}-/.test(r.date) && r.kw; });
+}
+/** The daily job: keep each finished Christmas day (house use less the summerhouse heater, by half hour), while its readings are held. */
+function xmasSave_(nowMs) {
+  var today = localDate_(nowMs), have = {}, need = [], k; xmasRows_().forEach(function (r) { have[r.date] = 1; });
+  for (k = 1; k <= 20; k++) { var d = localDate_(dayStartMs_(today) - k * 864e5 + 12 * 3600e3); if (xmasDay_(d) && !have[d]) need.push(d); }
+  if (!need.length) return 'nothing to keep';
+  need.sort(); var y = Number(need[0].slice(0, 4)) - (need[0].slice(5, 7) === '01' ? 1 : 0), first = dayStartMs_(y + '-' + XMAS.from), from = first - 28 * 864e5;
+  var on = false; try { on = shControlOn_(); } catch (e) { on = false; } var hAt = on ? heaterKwAtFn_(from) : null, by = {};
+  lastRows_('Readings', 6, from).forEach(function (r) {
+    if (r[4] === '' || isNaN(Number(r[4]))) return; var t = msOf_(r[0]), ds = localDate_(t), s = Math.floor(hourOf_(new Date(t)) * 2) % 48, o = by[ds] = by[ds] || { a: [], n: [] };
+    if (hAt && hAt.known && !hAt.known(t) && !xmasDay_(ds)) return;
+    o.a[s] = (o.a[s] || 0) + Math.max(0, Number(r[4]) - (hAt ? hAt(t) : 0)); o.n[s] = (o.n[s] || 0) + 1;
+  });
+  var day = function (ds) { var o = by[ds]; if (!o) return null; var kw = [], n = 0, sum = 0; for (var i = 0; i < 48; i++) { var v = o.n[i] ? o.a[i] / o.n[i] : null; kw.push(v === null ? null : Math.round(v * 1000) / 1000); if (v !== null) { n++; sum += v; } } return n >= 44 ? { kw: kw, mean: sum / n } : null; };
+  var ref = 0, rn = 0; Object.keys(by).forEach(function (ds) { if (xmasDay_(ds)) return; var o = day(ds); if (o) { ref += o.mean; rn++; } }); if (rn < 7) return 'too few ordinary days before it';
+  var sh = sheet_('ChristmasDays'), kept = 0; if (sh.getLastRow() < 1) sh.appendRow(['date', 'house_kw_by_half_hour', 'ordinary_day_kw', 'kwh']);
+  need.forEach(function (ds) { var o = day(ds); if (!o) return; sh.appendRow(["'" + ds, JSON.stringify(o.kw), Math.round(ref / rn * 1000) / 1000, Math.round(o.mean * 240) / 10]); kept++; });
+  if (kept) log_('INFO', 'Christmas: ' + kept + ' day' + (kept === 1 ? '' : 's') + ' kept for next year.');
+  return 'kept ' + kept;
 }
 
 
@@ -8999,7 +9089,8 @@ function projModel_(daily, now) {
   var totPv = 0, totLd = 0, facPv = 0, facLd = 0, obsImp = 0, modImp = 0;
   daily.forEach(function (r) {
     m = new Date(r.ms + 12 * 3600e3).getUTCMonth(); n[m]++; sPv[m] += r.pv; sLd[m] += r.load; sImp[m] += r.imp;
-    totPv += r.pv; totLd += r.load; facPv += PROJ_PV_FACTOR[m] * projKwp_(); facLd += LF[m]; obsImp += r.imp; modImp += Math.max(0, r.load - r.pv);
+    totPv += r.pv; facPv += PROJ_PV_FACTOR[m] * projKwp_(); if (typeof xmasDay_ !== 'function' || !xmasDay_(new Date(r.ms + 12 * 3600e3).toISOString().slice(0, 10))) { totLd += r.load; facLd += LF[m]; }   // Christmas counts in its own months, not in the level for the rest of the year
+    obsImp += r.imp; modImp += Math.max(0, r.load - r.pv);
   });
   // The roof model already matches these panels, so a dull month or two only moves the year a little: the days so far count by how much sun they hold,
   // against a quarter of a normal year (23 Dec 2026).
@@ -9928,7 +10019,7 @@ function stateShareBuild_(now) {
   try {
     var LP = PropertiesService.getScriptProperties(), rc = null; try { rc = learnedRoofCal_(); } catch (erc) { rc = null; }
     var roof = function (r) { return r ? { cal: Math.round(r.cal * 1000) / 1000, days: r.days, method: r.method } : null; };
-    o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), hedge: learnedHedge_(),
+    o.Learned = { lossFit: parseJson_(LP.getProperty('LOSS_FIT'), null), loadBias: parseJson_(LP.getProperty('LOAD_BIAS'), null), christmas: (function () { try { return xmasRows_().map(function (r) { return [r.date, r.kwh, r.ref]; }); } catch (e) { return null; } })(), hedge: learnedHedge_(),
       roofs: rc ? { east: roof(rc.east), west: roof(rc.west) } : null, blend: (function () { try { var b = blendState_(); return { w: b.w, calOm: b.calOm, calSc: b.calSc, omRatio: b.omRatio }; } catch (eb) { return null; } })(),
       meter: (function () { try { return meterScale_(); } catch (em) { return null; } })(), shEst: parseJson_(LP.getProperty('SH_EST_SCALE'), null),
       battMaxA: parseJson_(LP.getProperty('BATT_MAX_A'), null), pvCalibration: LP.getProperty('PV_CALIBRATION') || '1', planAdapt: parseJson_(LP.getProperty('PLAN_ADAPT'), null), pvRanges: parseJson_(LP.getProperty('PV_RANGES'), null), solarConf: parseJson_(LP.getProperty('SOLAR_CONF'), null), confTrial: parseJson_(LP.getProperty('CONF_TRIAL'), null), confGate: parseJson_(LP.getProperty('CONF_GATE'), null), shProf: parseJson_(LP.getProperty('SH_PROF'), null) };
@@ -11096,8 +11187,10 @@ function carCheapFn_() {
  */
 function carPlanFrom_(rows, status, nowMs, hourOf, need, cheap) {
   var hr = hourOf || function (ms) { return new Date(ms).getUTCHours(); };
-  var days = {}, from = nowMs - 14 * 86400e3;
+  var days = {}, from = nowMs - 14 * 86400e3, dNow = new Date(nowMs).toISOString().slice(0, 10), xm = typeof xmasDay_ === 'function' && !xmasDay_(dNow);
+  if (xm) for (var g = 1, k0 = 0; g <= 28 && k0 < 14; g++) { if (!xmasDay_(new Date(nowMs - g * 86400e3).toISOString().slice(0, 10))) k0++; from = nowMs - g * 86400e3; }   // 14 ordinary nights: Christmas is left out
   rows.forEach(function (r) {
+    if (xm && xmasDay_(r.date)) return;
     var p = r.date.split('-'), ms = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), r.hr); if (ms < from || ms >= nowMs) return;
     var h = carHourIx_(hr(ms)); if (h >= CAR_NIGHT_H) return;
     var key = Math.floor((ms - h * 3600e3) / 86400e3); days[key] = days[key] || { kwh: 0, byH: [0, 0, 0, 0, 0, 0, 0, 0, 0] };
@@ -11830,7 +11923,7 @@ function getAppliances(key, days) {
 /** The summerhouse heater's measured power by 5-minute step (kW), for taking it out of the past house load. { ms: kW }. */
 function heaterPowerMap_(fromMs) {
   var out = {}, sh = sheet_('PlugPower'), last = sh.getLastRow(); if (last < 2) return out;
-  sh.getRange(Math.max(2, last - 200), 1, Math.min(201, last - 1), 3).getValues().forEach(function (r) {
+  sh.getRange(Math.max(2, last - 320), 1, Math.min(321, last - 1), 3).getValues().forEach(function (r) {
     if (!PLUG_HEATER.test(String(r[1]))) return; var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]), st = dayStartMs_(d); if (st + 86400e3 < fromMs) return;
     (parseJson_(r[2], []) || []).forEach(function (w, i) { if (w !== null && w !== undefined) out[st + i * 300000] = Number(w) / 1000; });
   });

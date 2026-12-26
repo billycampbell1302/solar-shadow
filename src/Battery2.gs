@@ -138,8 +138,8 @@ function battery2TypicalDay_(day, over, cap, eta2, minImp) {
 /** The next 12 months, one battery against two, on typical days. yearsBack: 0 = each month's newest real export prices, 1 = the year before's. */
 function battery2Year_(nowMs, yearsBack) {
   var days = [];
-  for (var k = 1; k <= 14; k++) {
-    var d = localDate_(nowMs - k * 864e5), st = dayStartMs_(d);
+  for (var k = 1; k <= 28 && days.length < 14; k++) {
+    var d = localDate_(nowMs - k * 864e5), st = dayStartMs_(d); if (xmasDay_(d)) continue;   // ordinary days (Christmas.gs)
     try { var inp = dayInputs_(st, nextDayStartMs_(st)); if (inp.act.slots.length >= 46) days.push(inp.act.slots.slice(0, 48)); } catch (e) { /* skip that day */ }
   }
   var sh = battery2Shapes_(days); if (!sh) return null;
