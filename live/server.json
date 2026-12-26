@@ -1,67 +1,67 @@
 {
- "at": "2026-12-26T01:39:04.952Z",
+ "at": "2026-12-26T01:54:07.107Z",
  "mode": "live",
- "build": "4b32353 ",
+ "build": "13cba0e ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 241,
+ "uptimeMin": 256,
  "load": [
-  0.16,
-  0.11,
+  0.13,
+  0.09,
   0.09
  ],
- "memFreeMb": 10819,
+ "memFreeMb": 10822,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 37,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-26T01:39:17.831Z",
-   "last": "2026-12-26T01:34:17.831Z",
-   "ms": 1165,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-26T01:40:17.815Z",
-   "last": "2026-12-26T01:30:17.815Z",
-   "ms": 9577,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-26T01:41:09.441Z",
-   "last": "2026-12-26T01:36:09.441Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-26T01:43:08.376Z",
-   "last": "2026-12-26T01:13:08.376Z",
-   "ms": 935,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-26T01:44:40.637Z",
-   "last": "2026-12-26T00:44:40.637Z",
-   "ms": 11082,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-26T01:51:19.463Z",
-   "last": "2026-12-26T01:36:19.463Z",
-   "ms": 11,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-26T01:54:23.820Z",
    "last": "2026-12-26T00:54:23.820Z",
    "ms": 268,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-26T01:54:27.169Z",
+   "last": "2026-12-26T01:49:27.169Z",
+   "ms": 1143,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-26T01:56:21.723Z",
+   "last": "2026-12-26T01:51:21.723Z",
+   "ms": 17,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-26T02:00:23.344Z",
+   "last": "2026-12-26T01:50:23.344Z",
+   "ms": 7663,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-26T02:06:21.741Z",
+   "last": "2026-12-26T01:51:21.741Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-26T02:13:12.449Z",
+   "last": "2026-12-26T01:43:12.449Z",
+   "ms": 2144,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-26T02:44:40.819Z",
+   "last": "2026-12-26T01:44:40.819Z",
+   "ms": 724,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1268,
+   "avgMs": 1261,
    "maxMs": 25232
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14737,
+   "avgMs": 14782,
    "maxMs": 62118
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 5594,
+   "avgMs": 5623,
    "maxMs": 51683
   },
   {
@@ -176,15 +176,15 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 9902,
+   "avgMs": 8965,
    "maxMs": 76560
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 24,
+   "n": 23,
    "bad": 0,
-   "avgMs": 887,
+   "avgMs": 913,
    "maxMs": 1742
   },
   {
@@ -198,9 +198,9 @@
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 11,
    "bad": 0,
-   "avgMs": 67889,
+   "avgMs": 67958,
    "maxMs": 70049
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-26T01:30:18.148Z",
-  43,
+  "2026-12-26T01:50:23.607Z",
+  53,
   0,
   0,
-  2.175,
-  6.632,
-  4.249,
+  2.042,
+  6.555,
+  4.295,
   0,
-  6.2,
+  8.4,
   0,
-  2.4,
-  3.9,
+  3.1,
+  5.3,
   0.4
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T01:30:18.148Z",
-  "soc": 43
+  "time": "2026-12-26T01:50:23.607Z",
+  "soc": 53
  },
  "appLog": [
-  [
-   "2026-12-25T06:40:06.513Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-25T06:40:06.957Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-26T00:20:20.778Z",
    "INFO",
    "Helm's real cost worked out: 2026-12-25 half"
+  ],
+  [
+   "2026-12-26T01:43:14.592Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-25 min"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
