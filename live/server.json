@@ -1,53 +1,39 @@
 {
- "at": "2026-12-26T14:57:41.569Z",
+ "at": "2026-12-26T15:12:41.366Z",
  "mode": "live",
- "build": "42bd848 ",
+ "build": "306f74b ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1039,
+ "uptimeMin": 1054,
  "load": [
-  0.04,
-  0.09,
+  0.13,
+  0.14,
   0.13
  ],
- "memFreeMb": 10810,
+ "memFreeMb": 10798,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 38,
  "triggers": [
   {
-   "fn": "notifyTick",
-   "next": "2026-12-26T14:58:39.326Z",
-   "last": "2026-12-26T14:53:39.326Z",
-   "ms": 15,
+   "fn": "helmReplan",
+   "next": "2026-12-26T15:12:43.602Z",
+   "last": "2026-12-26T15:07:43.602Z",
+   "ms": 1715,
    "err": null
   },
   {
-   "fn": "helmReplan",
-   "next": "2026-12-26T15:02:40.382Z",
-   "last": "2026-12-26T14:57:40.382Z",
-   "ms": 1186,
+   "fn": "notifyTick",
+   "next": "2026-12-26T15:13:45.379Z",
+   "last": "2026-12-26T15:08:45.379Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-26T15:03:55.337Z",
-   "last": "2026-12-26T14:53:55.337Z",
-   "ms": 7691,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-26T15:05:00.000Z",
-   "last": "2026-12-25T15:05:02.589Z",
-   "ms": 1941,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-26T15:09:48.237Z",
-   "last": "2026-12-26T14:54:48.237Z",
-   "ms": 11,
+   "next": "2026-12-26T15:14:00.578Z",
+   "last": "2026-12-26T15:04:00.578Z",
+   "ms": 40304,
    "err": null
   },
   {
@@ -55,6 +41,13 @@
    "next": "2026-12-26T15:14:21.649Z",
    "last": "2026-12-26T14:44:21.649Z",
    "ms": 32784,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-26T15:24:51.033Z",
+   "last": "2026-12-26T15:09:51.033Z",
+   "ms": 11,
    "err": null
   },
   {
@@ -112,13 +105,20 @@
    "last": "2026-12-26T10:05:04.573Z",
    "ms": 2193,
    "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2026-12-27T15:05:00.000Z",
+   "last": "2026-12-26T15:05:01.114Z",
+   "ms": 2124,
+   "err": null
   }
  ],
  "runsLastDay": [
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10321,
+   "n": 10322,
    "bad": 0,
    "avgMs": 37,
    "maxMs": 42334
@@ -133,14 +133,6 @@
   },
   {
    "kind": "trigger",
-   "fn": "helmReplan",
-   "n": 285,
-   "bad": 0,
-   "avgMs": 1231,
-   "maxMs": 6608
-  },
-  {
-   "kind": "trigger",
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
@@ -149,10 +141,18 @@
   },
   {
    "kind": "trigger",
+   "fn": "helmReplan",
+   "n": 284,
+   "bad": 0,
+   "avgMs": 1231,
+   "maxMs": 6608
+  },
+  {
+   "kind": "trigger",
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 17480,
+   "avgMs": 17685,
    "maxMs": 84842
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 48,
+   "n": 47,
    "bad": 0,
-   "avgMs": 14713,
+   "avgMs": 14783,
    "maxMs": 83376
   },
   {
@@ -200,7 +200,7 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2092,
+   "avgMs": 2138,
    "maxMs": 2202
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-26T14:53:55.656Z",
+  "2026-12-26T15:04:00.848Z",
   12,
-  0.136,
-  0.135,
-  3.362,
-  3.352,
+  0.023,
+  0.022,
+  1.579,
+  1.643,
   0,
-  3.6,
-  23.8,
+  3.7,
+  24.2,
   0.2,
-  25.4,
+  25.8,
   12.9,
   12.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T14:53:55.656Z",
+  "time": "2026-12-26T15:04:00.848Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-26T01:43:14.592Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-25 min"
-  ],
-  [
-   "2026-12-26T06:40:03.210Z",
-   "INFO",
-   "Evening house-use correction x1.144 (last 3 evenings: 27.9 kWh used, 23.4 forecast)."
-  ],
   [
    "2026-12-26T06:40:04.670Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-26T14:14:04.598Z",
    "WARN",
    "Gateway didn't switch Dad Summerhouse Plugs off (192.168.68.66: request 403): using Alexa instead"
+  ],
+  [
+   "2026-12-26T15:04:22.715Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-26T15:04:23.222Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
