@@ -1,53 +1,53 @@
 {
- "at": "2026-12-26T18:13:14.573Z",
+ "at": "2026-12-26T18:28:17.712Z",
  "mode": "live",
- "build": "efb2f4e ",
+ "build": "eecbbbb ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1235,
+ "uptimeMin": 1250,
  "load": [
-  0.11,
-  0.11,
-  0.13
+  0.23,
+  0.13,
+  0.11
  ],
- "memFreeMb": 10791,
+ "memFreeMb": 10758,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 38,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-26T18:14:06.981Z",
-   "last": "2026-12-26T18:09:06.981Z",
-   "ms": 1669,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-26T18:14:45.721Z",
-   "last": "2026-12-26T17:44:45.721Z",
-   "ms": 31501,
+   "next": "2026-12-26T18:29:15.673Z",
+   "last": "2026-12-26T18:24:15.673Z",
+   "ms": 1450,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-26T18:15:28.923Z",
-   "last": "2026-12-26T18:10:28.923Z",
-   "ms": 15,
+   "next": "2026-12-26T18:30:39.632Z",
+   "last": "2026-12-26T18:25:39.632Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-26T18:15:30.755Z",
-   "last": "2026-12-26T18:05:30.755Z",
-   "ms": 10677,
+   "next": "2026-12-26T18:35:32.401Z",
+   "last": "2026-12-26T18:25:32.401Z",
+   "ms": 7231,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-26T18:25:23.906Z",
-   "last": "2026-12-26T18:10:23.906Z",
-   "ms": 12,
+   "next": "2026-12-26T18:40:27.167Z",
+   "last": "2026-12-26T18:25:27.167Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-26T18:44:47.353Z",
+   "last": "2026-12-26T18:14:47.353Z",
+   "ms": 13705,
    "err": null
   },
   {
@@ -120,7 +120,7 @@
    "fn": "doPost",
    "n": 10336,
    "bad": 0,
-   "avgMs": 38,
+   "avgMs": 37,
    "maxMs": 42334
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1231,
+   "avgMs": 1224,
    "maxMs": 6608
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 18093,
+   "avgMs": 18061,
    "maxMs": 84842
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 16735,
+   "avgMs": 16672,
    "maxMs": 83376
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-26T18:08:34.672Z",
+  "2026-12-26T18:25:32.695Z",
   12,
   0,
   0,
-  0.85,
-  0.928,
+  0.608,
+  0.688,
   0,
   3.7,
-  31.9,
+  32.1,
   0.2,
-  33.3,
+  33.5,
   12.9,
   12.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T18:08:34.672Z",
+  "time": "2026-12-26T18:25:32.695Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-26T06:40:09.406Z",
-   "INFO",
-   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, rates 0s, blend 0s, arch"
-  ],
   [
    "2026-12-26T07:01:48.696Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-26T17:05:21.652Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-26T18:15:55.336Z",
+   "INFO",
+   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (17 s)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
