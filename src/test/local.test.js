@@ -102,6 +102,9 @@ res = ctx.gatewayPost_({ gw: 3, k: other, t: Math.floor(Date.now() / 1000), r: {
 let LR = JSON.parse(props.LOCAL_READING); assert(res.ok && LR.m.pvKw === 2 && LR.m.socPct === 51 && LR.m.importTodayKwh === 9.9 && LR.quick, 'quick read applied, totals kept');
 res = ctx.gatewayPost_({ gw: 3, k: other, t: Math.floor(Date.now() / 1000) - 60, r: { 33139: 10 } }); assert(res.old && JSON.parse(props.LOCAL_READING).m.socPct === 51, 'older quick read ignored');
 // the inverter's own settings (read only) and the minute network check
+// what it offers for control (read only)
+const ctl = ctx.localSettings_({ 34502: 43605, 34503: 2, 34504: 0, 43195: 65506, 43282: 5 }).ctl;
+assert.ok(ctl.dispatch === true && ctl.dispatchVer === 2 && ctl.meterAimW === -30 && ctl.timeoutMin === 5); assert.strictEqual(ctx.localSettings_({ 43110: 35 }).ctl, null); assert.strictEqual(ctx.localSettings_({ 34502: 0, 43195: 20 }).ctl.dispatch, false);
 const st = ctx.localSettings_({ 43010: 100, 43011: 11, 43012: 1500, 43110: 35, 43143: 0, 43144: 30, 43145: 5, 43146: 30, 43147: 0, 43148: 0, 43149: 0, 43150: 0 });
 assert(st.reserveSoc === 11 && st.maxChargeSoc === 100 && st.maxChargeA === 150, 'battery limits');
 assert(st.modeBits.selfUse && st.modeBits.timed && st.modeBits.gridCharge && !st.modeBits.offGrid, 'mode bits (35 = self-use, timed, grid charge)');

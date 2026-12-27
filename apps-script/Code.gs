@@ -1459,13 +1459,15 @@ function helmRealDay_(pack, recs) {
   var price = function (k, kwh) { return kwh > 0 ? kwh * imp[k] : kwh * (car[k] > 0.05 ? imp[k] : exp[k]); };   // sold while the car charges: it goes into the car
   var real = 0; M.forEach(function (m) { real += price(m.i, m.g * m.h); });
   var dis = 0;   // 21 Dec 2026: the battery kWh the last run gave out (for battery wear, from the same run as the money)
-  function run(lab, path) {
+  function run(lab, path, sellKw) {
     var soc = M[0].soc, c = 0, last = -1, l = null, step = 0; dis = 0;
     M.forEach(function (m) {
       if (m.i !== last) { last = m.i; l = lab[m.i] || 'SELF_USE'; var a = path[m.i], b1 = path[m.i + 1]; step = typeof a === 'number' && typeof b1 === 'number' ? b1 - a : 0; }
       var at = soc <= floor + 0.01, b;
       if (l === 'GRID_CHARGE' && step > 0 && soc < 99.9) b = step * kc / 0.5;
       else if (l === 'GRID_CHARGE' || l === 'HOLD') b = soc < 99.9 ? Math.max(0, -m.net) : 0;
+      else if (l === 'EXPORT' && sellKw && typeof sellKw[m.i] === 'number') { b = Math.max(-7.5, Math.min(7.5, -sellKw[m.i] - m.net)); if (b < 0 && at) b = Math.max(0, -m.net); if (soc >= 99.9 && b > 0) b = 0; }   // sold at a set power at the meter (Helm 2.0)
+      else if (l === 'COVER' && m.net <= 0) b = 0;   // the sun is sold, not stored
       else if (l === 'EXPORT' && step < 0 && !at) b = step * kd / 0.5;
       else if (at) b = Math.max(0, -m.net);
       else { b = (m.soc > 12.5 && imp[m.i] > night + 1 && m.g > -0.4 ? m.g : drip) - m.net; if (soc >= 99.9 && b > 0) b = 0; }
@@ -1479,7 +1481,7 @@ function helmRealDay_(pack, recs) {
   for (i = n; i >= 0; i--) half[i] = first[i] !== undefined ? first[i] : i === n ? end : half[i + 1];
   for (i = 0; i < n; i++) copy.push(imp[i] < night + 1 && (sumB[i] || 0) > 0.15 ? 'GRID_CHARGE' : (sumG[i] || 0) < -0.25 ? 'EXPORT' : imp[i] < night + 1 ? 'HOLD' : 'SELF_USE');
   var fillL = [], fillP = []; for (i = 0; i <= n; i++) { fillL.push(imp[i] < night + 1 ? 'GRID_CHARGE' : 'SELF_USE'); fillP.push(21.8 * i); }
-  var cC = run(copy, half), dC = dis, cH = run(pack.oursActions, pack.paths.ours), dHl = dis, cP = run(fillL, fillP), dP = dis;
+  var cC = run(copy, half), dC = dis, cH = run(pack.oursActions, pack.paths.ours, pack.oursSellKw), dHl = dis, cP = run(fillL, fillP), dP = dis;
   // 27 Dec 2026: hindsight's own battery path goes through the same run. It used to be priced from half hours only, which made it look about 23p a day better than
   // it could really have been, and Helm's gap to it three times too big (35p a day against 12p, 12-25 Dec).
   var cF = null, PF = pack.paths.perfect; if (PF && PF.length >= 46) cF = run(helmRealLabels_(PF, pack.loadKw, pack.pvKw, imp, night, kd), PF);
@@ -1622,24 +1624,31 @@ if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_
  *  2. For every half hour it averages each choice over five house uses and three sorts of sunny or dull day, with every later choice free to react.
  *     Helm plans on one house-use figure, and on several solar days only for the overnight fill.
  *  3. The house-use spread comes from Helm's own past misses at that time of day (h2Spread_).
+ * Second version (27 Dec 2026, after the research report). About 30 ideas tried minute by minute, tuned on one week a month, judged on two other weeks a month and on EDF's
+ * tariff: two went in, together about 3p a day better in 32 of 36 weeks, never worse on average.
+ *  4. Selling is set at the METER ("send out 4 kW"), not at the battery: the battery adds what the house takes, so a kettle no longer eats the sale or buys at the day rate.
+ *  5. A new choice, 'cover': the battery covers the house but the sun is sold, not stored, for when the export price now beats what the stored power would earn later.
+ * No better, so left out: deciding every 10 or 15 minutes, following the last few minutes' use, longer or shorter look-ahead, other end values, wear at 1.6p, slower
+ * charging (worse on a fixed export price), and fewer changes (costs money). Notes: claude/helm-2-worth-it.md; how it could control: claude/helm-control-design.md.
  * Tests: Solar-Model money_replay/helm2, doc claude/helm-2-worth-it.md.
  */
 var H2 = {
-  levels: 80, horizon: 72, chargeKw: [1.5, 3, 4.5, 6, 7.5], sellKw: [1.5, 3, 4.5, 6, 7.5],
+  levels: 80, horizon: 72, chargeKw: [1.5, 3, 4.5, 6, 7.5], sellKw: [1.2, 2.4, 3.6, 4.8, 6],       // charging: into the battery. Selling: out at the meter
   eps: [-0.95, -0.55, -0.25, 0.25, 1.75], epsW: [0.2, 0.2, 0.25, 0.2, 0.15],       // house use against forecast, in spreads: mostly a little under, now and then well over
   sun: [0.68, 0.98, 1.38], sunSeen: [0.88, 1, 1.14], sunW: [0.3, 0.4, 0.3],          // sorts of day, before and after the day's sun has shown itself
   sd: [0.52, 0.51, 0.37, 0.44, 0.39, 0.37, 0.43, 0.54, 0.45, 0.36, 0.35, 0.26]       // kW, by two-hour block, until 10 days of Helm's own misses are there
 };
 
-/** Pure: the modes the inverter can be in: 0 run the house, 1 hold, then charge and sell at each set power. */
+/** Pure: the modes the inverter can be in: 0 run the house, 1 hold, then charge (battery) and sell (meter) at each set power, and cover (run the house, sell the sun). */
 function h2Modes_(p) {
   var m = [{ kind: 'self', kw: 0 }, { kind: 'hold', kw: 0 }];
   H2.chargeKw.forEach(function (k) { if (k <= p.maxChargeKw + 1e-9 || k === H2.chargeKw[0]) m.push({ kind: 'charge', kw: Math.min(k, p.maxChargeKw) }); });
-  if (p.exportEnabled && p.brownExportOk) H2.sellKw.forEach(function (k) { if (k <= p.maxDischargeKw + 1e-9 || k === H2.sellKw[0]) m.push({ kind: 'sell', kw: Math.min(k, p.maxDischargeKw) }); });
+  if (p.exportEnabled && p.brownExportOk) H2.sellKw.forEach(function (k) { if (k <= Math.min(p.maxDischargeKw, p.exportLimitKw) + 1e-9 || k === H2.sellKw[0]) m.push({ kind: 'sell', kw: Math.min(k, p.maxDischargeKw, p.exportLimitKw) }); });
+  if (p.exportEnabled) m.push({ kind: 'cover', kw: 0 });
   return m;
 }
 /** Pure: the battery power (kW, + = charging) a mode asks for when the house's net use is net. */
-function h2Power_(mode, net) { return mode.kind === 'self' ? -net : mode.kind === 'hold' ? 0 : mode.kind === 'charge' ? mode.kw : -mode.kw; }
+function h2Power_(mode, net) { return mode.kind === 'self' ? -net : mode.kind === 'hold' ? 0 : mode.kind === 'charge' ? mode.kw : mode.kind === 'cover' ? (net > 0 ? -net : 0) : -mode.kw - net; }
 
 /**
  * Pure: the best mode for the first slot. slots as for plan(); soc0 in kWh; o: { sd: 12 spreads by two-hour block, hourOf(t), seen: today's sun has shown itself }.
@@ -1668,7 +1677,7 @@ function h2Decide_(slots, soc0, over, o) {
           var md = modes[a]; if (noSell && md.kind === 'sell') continue;
           var q = 0;
           for (e = 0; e < E; e++) {
-            var net = nets[e], b = a === 0 ? -net : a === 1 ? 0 : md.kind === 'charge' ? md.kw : -md.kw;
+            var net = nets[e], b = a === 0 ? -net : a === 1 ? 0 : md.kind === 'charge' ? md.kw : md.kind === 'cover' ? (net > 0 ? -net : 0) : -md.kw - net;
             if (b > inMax) b = inMax; if (b < -outMax) b = -outMax;
             if (b > 0 && p.importMaxKw) { var r = p.importMaxKw - net; if (b > r) b = r > 0 ? r : 0; }
             if (b > 0 && p.supplyMaxKw && car) { var r2 = p.supplyMaxKw - net - car; if (b > r2) b = r2 > 0 ? r2 : 0; }
@@ -1698,12 +1707,12 @@ function h2Replay_(actual, soc0, over, forecastAt, o) {
     var m = h2Decide_(forecastAt(k), soc, p, o).mode, a = actual[k], r = applySlot(soc, h2Power_(m, a.load - a.pv), a, pp), key = m.kind + m.kw;
     if (last !== null && key !== last) changes++; last = key;
     if (r.soc < soc) wear += soc - r.soc; soc = r.soc; cost += r.costP;
-    rows.push({ mode: m, label: m.kind === 'charge' ? 'GRID_CHARGE' : m.kind === 'sell' ? 'EXPORT' : m.kind === 'hold' ? 'HOLD' : 'SELF_USE', b: r.b, g: r.g, soc: soc });
+    rows.push({ mode: m, label: m.kind === 'charge' ? 'GRID_CHARGE' : m.kind === 'sell' ? 'EXPORT' : m.kind === 'hold' ? 'HOLD' : m.kind === 'cover' ? 'COVER' : 'SELF_USE', sellKw: m.kind === 'sell' ? m.kw : null, b: r.b, g: r.g, soc: soc });
   }
   return { costP: cost, rows: rows, socEnd: soc, outKwh: wear, changes: changes };
 }
 
-var H2_HEAD = ['date', 'helm_p', 'helm2_p', 'helm_out_kwh', 'helm2_out_kwh', 'changes', 'made'], H2_FROM = '2026-12-12', H2_NEED = { days: 30, p: 60, t: 2 };
+var H2_HEAD = ['date', 'helm_p', 'helm2_p', 'helm_out_kwh', 'helm2_out_kwh', 'changes', 'made'], H2_FROM = '2026-12-12', H2_VER = '2', H2_NEED = { days: 30, p: 60, t: 2 };
 
 /** Pure: how far Helm's half-hour house-use forecasts missed, by two-hour block: root mean square over the days given [{loadKw, loadFcKw}]. H2.sd until there are 10 days. */
 function h2Spread_(days) {
@@ -1724,7 +1733,7 @@ function h2RaceDay_(ds) {
   var phys = scoreMachine_(slots, sim, inp.act.socPct, soc0, over, cash).phys, o = Object.assign({ windows: INVERTER_WINDOWS }, over, phys), past = [];
   lastRows_('DayPacks', 3, 0).slice(-30).forEach(function (r) { var q = null; try { q = parseJson_(r[2], null); } catch (e) { q = null; } if (q && q.date < ds && q.fullDay && !xmasDay_(q.date)) past.push(q); });   // only days before this one: no hindsight
   var A = replayMPC(sim, soc0, o, fc.at), B = h2Replay_(sim, soc0, o, fc.at, { sd: h2Spread_(past), hourOf: function (t) { return hourOf_(new Date(t)); } });
-  var recs = ghReadJson_('archive/solis5/' + ds + '.json').records, go = function (rows) { return helmRealDay_(Object.assign({}, pack, { oursActions: rows.map(function (r) { return r.label; }), paths: Object.assign({}, pack.paths, { ours: socPathPct_(soc0, rows, over) }) }), recs); };
+  var recs = ghReadJson_('archive/solis5/' + ds + '.json').records, go = function (rows) { return helmRealDay_(Object.assign({}, pack, { oursActions: rows.map(function (r) { return r.label; }), oursSellKw: rows.map(function (r) { return r.sellKw === undefined ? null : r.sellKw; }), paths: Object.assign({}, pack.paths, { ours: socPathPct_(soc0, rows, over) }) }), recs); };
   var a = go(A.rows), b = go(B.rows); if (!a || !b || Math.abs(a.copy) > 15) return null;
   return [ds, a.helm, b.helm, a.outKwh, b.outKwh, B.changes];
 }
@@ -1733,7 +1742,8 @@ function h2RaceDay_(ds) {
 function h2RaceOne_(nowMs) {
   try {
     if (!ghConfigured_()) return false;
-    var sh = sheet_('Helm2Days'), have = {}, map = helmRealMap_(), today = localDate_(nowMs); if (sh.getLastRow() < 1) sh.appendRow(H2_HEAD);
+    var sh = sheet_('Helm2Days'), have = {}, map = helmRealMap_(), today = localDate_(nowMs), P0 = PropertiesService.getScriptProperties(); if (sh.getLastRow() < 1) sh.appendRow(H2_HEAD);
+    if (P0.getProperty('H2_VER') !== H2_VER) { while (sh.getLastRow() > 1) sh.deleteRow(sh.getLastRow()); P0.setProperty('H2_VER', H2_VER); }   // a new version plays every day again, so the table never mixes two
     h2Rows_(true).forEach(function (r) { have[r.date] = 1; });
     var d = Object.keys(map).filter(function (k) { return k >= H2_FROM && k < today && map[k].method === 'min' && !have[k]; }).sort().pop(); if (!d) return false;
     var v = null, P = PropertiesService.getScriptProperties(); try { v = h2RaceDay_(d); } catch (e1) {   // its records couldn't be read: tried 3 times before the day is left out
@@ -1763,7 +1773,7 @@ function h2View_() {
   var kw = Math.round(S.outKwh * 10) / 10, paid = pp(S.moneyP) === 'same' ? 'the same as Helm' : pp(S.moneyP) + ' than Helm';
   return { title: 'Helm 2.0 against Helm', intro: 'Helm 2.0 is a challenger that weighs each choice against many possible days. Both play every finished day from the same forecasts, and neither controls anything. Over ' + S.n + ' day' + (S.n === 1 ? '' : 's') + ', Helm 2.0 would have paid ' + paid + ', with ' + (Math.abs(kw) < 0.1 ? 'the same battery use' : Math.abs(kw) + ' kWh ' + (kw < 0 ? 'less' : 'more') + ' battery use') + '. Better on ' + S.won + ', worse on ' + S.lost + ', about the same on ' + (S.n - S.won - S.lost) + '. ' +
       (S.ready ? 'It is clearly ahead: time to decide whether it takes over.' : S.n < H2_NEED.days ? 'It is judged after ' + H2_NEED.days + ' days.' : 'Not clearly ahead, so Helm stays.'),
-    table: { cols: ['Day', 'Helm 2.0 paid', 'Battery'], rows: rows.slice(-14).reverse().map(function (r) { var w = Math.round((r.out2 - r.out) * 10) / 10; return [helmDay_(r.date), pp(r.helm - r.h2), (w > 0 ? '+' : '') + (w || 0) + ' kWh']; }) } };
+    table: { cols: ['Day', 'Helm 2.0 paid', 'Taken from battery'], rows: rows.slice(-14).reverse().map(function (r) { var w = Math.round((r.out2 - r.out) * 10) / 10; return [helmDay_(r.date), pp(r.helm - r.h2), (w > 0 ? '+' : '') + (w || 0) + ' kWh']; }) } };
 }
 
 if (typeof module !== 'undefined') module.exports = { H2: H2, h2Decide_: h2Decide_, h2Replay_: h2Replay_, h2Modes_: h2Modes_, h2Power_: h2Power_, h2Spread_: h2Spread_, h2Stand_: h2Stand_ };
@@ -3508,7 +3518,7 @@ function scoreTodayBody_() {
     try { helmRealFill_(now.getTime(), 2); } catch (ehr) { log_('WARN', 'Helm\'s real cost: ' + String(ehr.message).slice(0, 120)); }   // 21 Dec 2026: finished days re-run on what really happened
     if (end - start < 4 * SLOT_MS) return;     // too early in the day to say anything
     var prevT = parseJson_(PropertiesService.getScriptProperties().getProperty('TODAY_SCORE'), {}).time;
-    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_() && dayRedoOne_(now.getTime())) return; if (onServer_()) { confTrialOne_(now.getTime()); h2RaceOne_(now.getTime()); } if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
+    if (prevT && now.getTime() - new Date(prevT).getTime() < 55 * 60e3) { if (onServer_() && dayRedoOne_(now.getTime())) return; if (onServer_()) { confTrialOne_(now.getTime()); for (var hr = 0; hr < 3 && h2RaceOne_(now.getTime()); hr++); } if (!predbatSendOne_(now)) { var gr = ''; try { var lg = localGapsFill_(now.getTime()); if (/^Filled/.test(lg)) gr = 'Fetched 1'; } catch (elg) { log_('WARN', 'Gateway gaps: ' + String(elg.message).slice(0, 120)); } if (!gr) { try { gr = solisGapsAuto_(now.getTime()); } catch (eg) { gr = 'failed'; } } if (!/^Fetched [1-9]/.test(String(gr)) && !helmGapsFillOne_(now)) { var ar = null; try { ar = archiveRepairOne_(now.getTime()); } catch (ear) { log_('WARN', 'Archive repair: ' + String(ear.message).slice(0, 120)); } if (!ar && !battModel_()) { try { battDaily_(2); } catch (ebd) { log_('WARN', 'Battery model: ' + String(ebd.message).slice(0, 120)); } } } } return; }   // 3 Dec: hourly is enough (it took 20-170 s each time); the other half hour sends Predbat a day, fills Solis gaps, Helm's gap replays or (17 Dec) rebuilds one part-day archive
     var res = scoreRange_(start, end);
     if (res.error) { PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify({ error: res.error, time: now.toISOString() })); return; }
     var pack = {
@@ -5161,9 +5171,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '633';
-var BUILD_ID = '0e85a5bce7';
-var BUILD_TIME = '2026-12-27 11:53 UTC';
+var BUILD_NO = '634';
+var BUILD_ID = '49df78af33';
+var BUILD_TIME = '2026-12-27 14:44 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -13585,7 +13595,9 @@ function localSettings_(h) {
     maxChargeA: localTenth_(g(43012)), maxDischargeA: localTenth_(g(43013)), timeChargeA: localTenth_(g(43141)), timeDischargeA: localTenth_(g(43142)),
     exportLimitW: g(43074) === null ? null : g(43074) * 100, mode: mode,
     modeBits: mode === null ? null : { selfUse: !!(mode & 1), timed: !!(mode & 2), offGrid: !!(mode & 4), batteryWake: !!(mode & 8), reserve: !!(mode & 16), gridCharge: !!(mode & 32), feedInFirst: !!(mode & 64) },
-    slots: slots
+    slots: slots,
+    // 27 Dec 2026: what the inverter offers for control (read only, nothing is set): taking orders from a local box, how long an order lasts, and its aim at the meter in watts
+    ctl: g(34502) === null && g(43195) === null && g(43282) === null ? null : { dispatch: g(34502) === null ? null : g(34502) === 0xAA55, dispatchVer: g(34503), dispatchRun: g(34504), timeoutMin: g(43282), meterAimW: g(43195) === null ? null : g(43195) > 32767 ? g(43195) - 65536 : g(43195) }
   };
 }
 
@@ -13699,7 +13711,7 @@ function gatewayPost_(b) {
     // once Dad's server is in charge only it writes the copy (20 Dec 2026: both were writing it after the hand-over)
     if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_ && !(props.getProperty('HANDED_OVER') && !onServer_())) {
       props.setProperty('LOCAL_SHARED', String(now));
-      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
+      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length, ctl: ((parseJson_(props.getProperty('LOCAL_SETTINGS'), null) || {}).s || {}).ctl || null }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
       catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
     }
   }

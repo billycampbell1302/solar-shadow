@@ -11,6 +11,21 @@ assert.strictEqual(kind(day(17, (h, k) => ({ exp: k < 2 ? 55 : 7 })), 14), 'sell
 assert.strictEqual(kind(day(17, (h, k) => ({ exp: k < 2 ? 55 : 7 })), 14, { brownExportOk: false }), 'self', 'never sells battery power on a deal that does not pay for it');
 assert.notStrictEqual(kind(day(2, () => ({ exp: 9 })), 14), 'sell', 'no selling on the cheap rate for pennies');
 assert.ok(!c.h2Modes_(c.plannerParams_(Object.assign({}, over, { exportEnabled: false }))).some(m => m.kind === 'sell'), 'no export: no selling');
+{ // selling is set at the meter: the battery adds what the house takes, or takes less when the sun helps; cover never stores the sun
+  const P = (m, net) => c.h2Power_(m, net), near = (x, y) => assert.ok(Math.abs(x - y) < 1e-9, x + ' ' + y);
+  near(P({ kind: 'sell', kw: 3.6 }, 1), -4.6); near(P({ kind: 'sell', kw: 3.6 }, -2), -1.6); near(P({ kind: 'cover', kw: 0 }, 1.2), -1.2); near(P({ kind: 'cover', kw: 0 }, -3), 0); near(P({ kind: 'charge', kw: 3 }, 1), 3);
+  const p = c.plannerParams_(over), ms = c.h2Modes_(p); assert.ok(ms.filter(m => m.kind === 'sell').every(m => m.kw <= p.exportLimitKw), 'never asks for more than the export limit'); assert.ok(ms.some(m => m.kind === 'cover'));
+  assert.ok(!c.h2Modes_(c.plannerParams_(Object.assign({}, over, { exportEnabled: false }))).some(m => m.kind === 'cover'));
+  assert.ok(c.h2Modes_(c.plannerParams_(Object.assign({}, over, { exportLimitKw: 3.68 }))).filter(m => m.kind === 'sell').every(m => m.kw <= 3.68), 'a smaller export limit');
+  // sun now at a good export price, plenty of sun later at a poor one: sell now, store later
+  const s = day(10, (h, k) => ({ exp: k < 4 ? 20 : 4, pv: h >= 9 && h < 16 ? 4 : 0, load: 0.5 })); assert.ok(['cover', 'hold', 'sell'].includes(kind(s, 6)), 'sells the sun while it pays: ' + kind(s, 6));
+}
+{ // the race prices a sale at the meter: with house use jumping about, the grid flow stays at what was set, and cover sells the sun
+  const t0 = T0, mk = net => Array.from({ length: 1440 }, (_, i) => ({ dataTimestamp: t0 + i * 6e4, batteryCapacitySoc: 80 - i / 40, familyLoadPower: net(i), pac: 0, pSum: 0 }));
+  const pack = (acts, sell) => ({ startMs: t0, fullDay: true, n: 48, impP: Array.from({ length: 48 }, (_, i) => i >= 1 && i < 11 ? 10 : 30), expP: Array(48).fill(20), carKw: [], oursActions: acts, oursSellKw: sell, paths: { ours: Array.from({ length: 49 }, (_, i) => i < 36 ? 80 : 80 - (i - 35) * 2) } });
+  const A = Array(48).fill('SELF_USE'), B = A.slice(), S = Array(48).fill(null); B[36] = 'EXPORT'; S[36] = 3; const recs = mk(i => i % 10 < 5 ? 200 : 1800);
+  const a = c.helmRealDay_(pack(A, S), recs), b = c.helmRealDay_(pack(B, S), recs); assert.ok(b.outKwh > a.outKwh + 1.2 && b.outKwh < a.outKwh + 1.9, 'half an hour at 3 kW out: ' + (b.outKwh - a.outKwh));
+}
 { // on a dear evening it keeps more back when house use is less sure
   const s = day(16, (h, k) => ({ exp: k < 6 ? 30 : 7, load: 1 })), p = c.plannerParams_(over);
   const run = sd => { let soc = 9; for (let k = 0; k < 6; k++) { const m = c.h2Decide_(s.slice(k), soc, p, { sd: Array(12).fill(sd) }).mode, r = c.applySlot(soc, c.h2Power_(m, 1), s[k], p); soc = r.soc; } return soc; };
@@ -37,5 +52,8 @@ assert.ok(!c.h2Modes_(c.plannerParams_(Object.assign({}, over, { exportEnabled: 
   const imp = Array.from({ length: 48 }, (_, i) => i >= 1 && i < 11 ? 9.4 : 34.71), path = [20, 20, 40, 60, 80, 100, 100, 100, 100, 100, 100, 100]; while (path.length < 49) path.push(path.length === 35 ? path[34] - 20 : path[path.length - 1] - 1);
   const L = c.helmRealLabels_(path, Array(48).fill(0.4), Array(48).fill(0), imp, 9.4, 0.147);
   assert.strictEqual(L[1], 'GRID_CHARGE'); assert.strictEqual(L[7], 'HOLD'); assert.strictEqual(L[20], 'SELF_USE'); assert.strictEqual(L[34], 'EXPORT');
+}
+{ // a new version plays every day again: the table never mixes two
+  const f = fs.readFileSync(path.join(__dirname, '..', 'Helm2.gs'), 'utf8'); assert.ok(/getProperty\('H2_VER'\) !== H2_VER/.test(f) && /deleteRow/.test(f));
 }
 console.log('Helm 2.0 and the race ok');

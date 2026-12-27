@@ -42,13 +42,15 @@ function helmRealDay_(pack, recs) {
   var price = function (k, kwh) { return kwh > 0 ? kwh * imp[k] : kwh * (car[k] > 0.05 ? imp[k] : exp[k]); };   // sold while the car charges: it goes into the car
   var real = 0; M.forEach(function (m) { real += price(m.i, m.g * m.h); });
   var dis = 0;   // 21 Dec 2026: the battery kWh the last run gave out (for battery wear, from the same run as the money)
-  function run(lab, path) {
+  function run(lab, path, sellKw) {
     var soc = M[0].soc, c = 0, last = -1, l = null, step = 0; dis = 0;
     M.forEach(function (m) {
       if (m.i !== last) { last = m.i; l = lab[m.i] || 'SELF_USE'; var a = path[m.i], b1 = path[m.i + 1]; step = typeof a === 'number' && typeof b1 === 'number' ? b1 - a : 0; }
       var at = soc <= floor + 0.01, b;
       if (l === 'GRID_CHARGE' && step > 0 && soc < 99.9) b = step * kc / 0.5;
       else if (l === 'GRID_CHARGE' || l === 'HOLD') b = soc < 99.9 ? Math.max(0, -m.net) : 0;
+      else if (l === 'EXPORT' && sellKw && typeof sellKw[m.i] === 'number') { b = Math.max(-7.5, Math.min(7.5, -sellKw[m.i] - m.net)); if (b < 0 && at) b = Math.max(0, -m.net); if (soc >= 99.9 && b > 0) b = 0; }   // sold at a set power at the meter (Helm 2.0)
+      else if (l === 'COVER' && m.net <= 0) b = 0;   // the sun is sold, not stored
       else if (l === 'EXPORT' && step < 0 && !at) b = step * kd / 0.5;
       else if (at) b = Math.max(0, -m.net);
       else { b = (m.soc > 12.5 && imp[m.i] > night + 1 && m.g > -0.4 ? m.g : drip) - m.net; if (soc >= 99.9 && b > 0) b = 0; }
@@ -62,7 +64,7 @@ function helmRealDay_(pack, recs) {
   for (i = n; i >= 0; i--) half[i] = first[i] !== undefined ? first[i] : i === n ? end : half[i + 1];
   for (i = 0; i < n; i++) copy.push(imp[i] < night + 1 && (sumB[i] || 0) > 0.15 ? 'GRID_CHARGE' : (sumG[i] || 0) < -0.25 ? 'EXPORT' : imp[i] < night + 1 ? 'HOLD' : 'SELF_USE');
   var fillL = [], fillP = []; for (i = 0; i <= n; i++) { fillL.push(imp[i] < night + 1 ? 'GRID_CHARGE' : 'SELF_USE'); fillP.push(21.8 * i); }
-  var cC = run(copy, half), dC = dis, cH = run(pack.oursActions, pack.paths.ours), dHl = dis, cP = run(fillL, fillP), dP = dis;
+  var cC = run(copy, half), dC = dis, cH = run(pack.oursActions, pack.paths.ours, pack.oursSellKw), dHl = dis, cP = run(fillL, fillP), dP = dis;
   // 27 Dec 2026: hindsight's own battery path goes through the same run. It used to be priced from half hours only, which made it look about 23p a day better than
   // it could really have been, and Helm's gap to it three times too big (35p a day against 12p, 12-25 Dec).
   var cF = null, PF = pack.paths.perfect; if (PF && PF.length >= 46) cF = run(helmRealLabels_(PF, pack.loadKw, pack.pvKw, imp, night, kd), PF);

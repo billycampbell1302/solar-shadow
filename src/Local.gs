@@ -65,7 +65,9 @@ function localSettings_(h) {
     maxChargeA: localTenth_(g(43012)), maxDischargeA: localTenth_(g(43013)), timeChargeA: localTenth_(g(43141)), timeDischargeA: localTenth_(g(43142)),
     exportLimitW: g(43074) === null ? null : g(43074) * 100, mode: mode,
     modeBits: mode === null ? null : { selfUse: !!(mode & 1), timed: !!(mode & 2), offGrid: !!(mode & 4), batteryWake: !!(mode & 8), reserve: !!(mode & 16), gridCharge: !!(mode & 32), feedInFirst: !!(mode & 64) },
-    slots: slots
+    slots: slots,
+    // 27 Dec 2026: what the inverter offers for control (read only, nothing is set): taking orders from a local box, how long an order lasts, and its aim at the meter in watts
+    ctl: g(34502) === null && g(43195) === null && g(43282) === null ? null : { dispatch: g(34502) === null ? null : g(34502) === 0xAA55, dispatchVer: g(34503), dispatchRun: g(34504), timeoutMin: g(43282), meterAimW: g(43195) === null ? null : g(43195) > 32767 ? g(43195) - 65536 : g(43195) }
   };
 }
 
@@ -179,7 +181,7 @@ function gatewayPost_(b) {
     // once Dad's server is in charge only it writes the copy (20 Dec 2026: both were writing it after the hand-over)
     if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_ && !(props.getProperty('HANDED_OVER') && !onServer_())) {
       props.setProperty('LOCAL_SHARED', String(now));
-      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
+      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length, ctl: ((parseJson_(props.getProperty('LOCAL_SETTINGS'), null) || {}).s || {}).ctl || null }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
       catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
     }
   }
