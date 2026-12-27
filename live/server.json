@@ -1,60 +1,39 @@
 {
- "at": "2026-12-27T08:34:51.294Z",
+ "at": "2026-12-27T08:49:50.719Z",
  "mode": "live",
- "build": "bce2841 ",
+ "build": "35ddcf2 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 844,
+ "uptimeMin": 859,
  "load": [
-  0.12,
-  0.14,
-  0.1
+  0.2,
+  0.23,
+  0.15
  ],
- "memFreeMb": 10864,
+ "memFreeMb": 10868,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 40,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-27T08:50:05.491Z",
+   "last": "2026-12-27T08:40:05.491Z",
+   "ms": 20899,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-27T08:39:24.821Z",
-   "last": "2026-12-27T08:34:24.821Z",
-   "ms": 1592,
+   "next": "2026-12-27T08:54:33.975Z",
+   "last": "2026-12-27T08:49:33.975Z",
+   "ms": 1711,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-27T08:39:41.422Z",
-   "last": "2026-12-27T08:34:41.422Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-27T08:40:01.604Z",
-   "last": "2026-12-27T08:30:01.604Z",
-   "ms": 17687,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-27T08:44:30.523Z",
-   "last": "2026-12-27T08:29:30.523Z",
-   "ms": 10,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-27T08:46:05.413Z",
-   "last": "2026-12-27T08:16:05.413Z",
-   "ms": 5852,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-27T08:47:02.825Z",
-   "last": "2026-12-27T07:47:02.825Z",
-   "ms": 596,
+   "next": "2026-12-27T08:54:50.702Z",
+   "last": "2026-12-27T08:49:50.702Z",
+   "ms": 17,
    "err": null
   },
   {
@@ -62,6 +41,27 @@
    "next": "2026-12-27T08:56:21.335Z",
    "last": "2026-12-27T07:56:21.335Z",
    "ms": 1697,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-27T08:59:33.311Z",
+   "last": "2026-12-27T08:44:33.311Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-27T09:16:08.200Z",
+   "last": "2026-12-27T08:46:08.200Z",
+   "ms": 60343,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-27T09:47:08.543Z",
+   "last": "2026-12-27T08:47:08.543Z",
+   "ms": 30165,
    "err": null
   },
   {
@@ -118,10 +118,10 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10251,
+   "n": 10247,
    "bad": 0,
-   "avgMs": 37,
-   "maxMs": 42334
+   "avgMs": 32,
+   "maxMs": 15944
   },
   {
    "kind": "trigger",
@@ -136,13 +136,13 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1331,
+   "avgMs": 1334,
    "maxMs": 6751
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 179,
+   "n": 173,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 40
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 18233,
+   "avgMs": 18012,
    "maxMs": 84842
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 25281,
+   "avgMs": 25879,
    "maxMs": 83376
   },
   {
@@ -176,8 +176,8 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 2061,
-   "maxMs": 9428
+   "avgMs": 3157,
+   "maxMs": 30165
   },
   {
    "kind": "trigger",
@@ -239,30 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-27T08:30:01.912Z",
+  "2026-12-27T08:40:05.497Z",
   93,
-  0.178,
-  0.177,
-  0.29,
+  0.271,
+  0.271,
+  0.25,
   0,
-  -0.122,
+  0,
   0,
   16,
   0,
-  2.9,
+  3,
   13.4,
   1.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-27T08:30:01.912Z",
+  "time": "2026-12-27T08:40:05.497Z",
   "soc": 93
  },
  "appLog": [
-  [
-   "2026-12-26T15:04:22.715Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-26T15:04:23.222Z",
    "INFO",
@@ -382,6 +377,11 @@
    "2026-12-27T07:09:44.601Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-27T08:47:38.709Z",
+   "WARN",
+   "Bright: Address unavailable: https://api.glowmarkt.com/api/v0-1/resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
