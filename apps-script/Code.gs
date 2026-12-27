@@ -1004,7 +1004,7 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
     var a = pts[i - 1], b = pts[i], dt = b.t - a.t;
     if (dt <= 0) continue;
     var d = b.v - a.v;
-    if (d < -0.05) d = b.v;      // the counter restarted
+    if (d < -0.051) d = b.v;      // the counter restarted
     if (d < 0) d = 0;
     // A jump no house could make in that time is a stale value left over from the day before (the counter has not
     // reset yet): ignore it. The next reading then looks like a reset and is counted correctly.
@@ -1022,8 +1022,9 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
   return { kwh: kwh, covered: covered };
 }
 
-/** Pure: a counter that went down a little is a rounded reading, not a restart (after midnight it starts from 0). */
-function counterDip_(before, now) { return before !== null && now < before - 0.05 && now > 0.3 && now >= before / 2; }
+/** Pure: a counter that went down a little is a rounded reading, not a restart (after midnight it starts from 0). 27 Dec 2026: any drop counts, however small: 1.10 to 1.05
+ *  fell between this rule and the restart rule and was counted again (what was sold on 23 December, found by the separate checker). */
+function counterDip_(before, now) { return before !== null && now < before && now > 0.3 && now >= before / 2; }
 
 /** Battery % at a moment, by straight-line interpolation between readings. Null when there are none. */
 function socAt_(rows, ms) {
@@ -3096,7 +3097,7 @@ function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
   if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
-  if (p.getProperty('ONCE_REDO_1223') !== '1') { p.setProperty('ONCE_REDO_1223', '1'); var rd = parseJson_(p.getProperty('DAY_REDO'), []) || []; rd.push('2026-12-23'); p.setProperty('DAY_REDO', JSON.stringify(rd)); }   // 27 Dec 2026: what it sold was counted twice (2.15 kWh against the meter's 1.05), found by the separate checker
+  if (p.getProperty('ONCE_REDO_1223B') !== '1') { p.setProperty('ONCE_REDO_1223B', '1'); var rd = parseJson_(p.getProperty('DAY_REDO'), []) || []; rd.push('2026-12-23'); p.setProperty('DAY_REDO', JSON.stringify(rd)); }   // 27 Dec 2026: what it sold was counted twice (2.15 kWh against the meter's 1.05), found by the separate checker
   if (p.getProperty('ONCE_REDO_1225') !== '1') { p.setProperty('ONCE_REDO_1225', '1'); p.setProperty('DAY_REDO', '["2026-12-25"]'); }   // 26 Dec 2026: its solar counted 4 kWh twice (counterDip_, Score.gs)
   if (p.getProperty('ONCE_XMAS26') !== '1') {   // 26 Dec 2026: Christmas kept apart from here on; ordinary evenings go back to the correction they had on 20 December
     p.setProperty('ONCE_XMAS26', '1'); var lb26 = parseJson_(p.getProperty('LOAD_BIAS'), null); if (lb26 && !lb26.nr) { lb26.nr = 0.998; lb26.upto = '2026-12-20'; p.setProperty('LOAD_BIAS', JSON.stringify(lb26)); }
@@ -5160,9 +5161,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '632';
-var BUILD_ID = 'f0f87d170f';
-var BUILD_TIME = '2026-12-27 11:32 UTC';
+var BUILD_NO = '633';
+var BUILD_ID = '0e85a5bce7';
+var BUILD_TIME = '2026-12-27 11:53 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

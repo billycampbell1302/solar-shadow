@@ -43,7 +43,7 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
     var a = pts[i - 1], b = pts[i], dt = b.t - a.t;
     if (dt <= 0) continue;
     var d = b.v - a.v;
-    if (d < -0.05) d = b.v;      // the counter restarted
+    if (d < -0.051) d = b.v;      // the counter restarted
     if (d < 0) d = 0;
     // A jump no house could make in that time is a stale value left over from the day before (the counter has not
     // reset yet): ignore it. The next reading then looks like a reset and is counted correctly.
@@ -61,8 +61,9 @@ function spreadCounter_(rows, startMs, endMs, nSlots, maxGapMs, zeroAtStart, max
   return { kwh: kwh, covered: covered };
 }
 
-/** Pure: a counter that went down a little is a rounded reading, not a restart (after midnight it starts from 0). */
-function counterDip_(before, now) { return before !== null && now < before - 0.05 && now > 0.3 && now >= before / 2; }
+/** Pure: a counter that went down a little is a rounded reading, not a restart (after midnight it starts from 0). 27 Dec 2026: any drop counts, however small: 1.10 to 1.05
+ *  fell between this rule and the restart rule and was counted again (what was sold on 23 December, found by the separate checker). */
+function counterDip_(before, now) { return before !== null && now < before && now > 0.3 && now >= before / 2; }
 
 /** Battery % at a moment, by straight-line interpolation between readings. Null when there are none. */
 function socAt_(rows, ms) {

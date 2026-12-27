@@ -39,7 +39,12 @@ const expAt = () => 8;
   const r = S.spreadCounter_(day, T, T + 24 * H, 48, 25 * m, true); assert.ok(Math.abs(sum(r) - 4.4) < 1e-9, 'day total'); assert.strictEqual(r.kwh[47], 0);
   const mid = S.spreadCounter_([at(8, 0, 3.8), at(8, 10, 3.3), at(8, 20, 3.9)], T, T + 24 * H, 48, 25 * m, false); assert.ok(Math.abs(sum(mid) - 0.1) < 1e-9, 'a dip in the day is left out too');
   const mn = S.spreadCounter_([{ t: T - 5 * m, v: 18.3 }, at(0, 5, 0.1), at(0, 15, 0.4)], T, T + 24 * H, 48, 25 * m, true); assert.ok(sum(mn) > 0.3 && sum(mn) <= 0.4, 'midnight still restarts');
-  assert.ok(S.counterDip_(28.3, 28) && !S.counterDip_(28.3, 0) && !S.counterDip_(0.7, 0) && !S.counterDip_(null, 4) && !S.counterDip_(4, 4.1));
+  assert.ok(S.counterDip_(28.3, 28) && !S.counterDip_(28.3, 0) && !S.counterDip_(0.7, 0) && !S.counterDip_(null, 4) && !S.counterDip_(4, 4.1) && S.counterDip_(1.1, 1.05));
+  { // 23 Dec 2026: 1.1 sold, given as 1.05 in the last minute of the day. Every small drop there can be, at every size: the total never grows by it
+    const t0 = Date.UTC(2026, 11, 23), go = (top, last) => S.spreadCounter_([{ t: t0 + 18 * 3600e3, v: 0 }, { t: t0 + 19 * 3600e3, v: top }, { t: t0 + 23.9 * 3600e3, v: top }, { t: t0 + 86390e3, v: last }], t0, t0 + 86400e3, 48, 3600e3 * 6, true).kwh.reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(go(1.1, 1.05) - 1.1) < 1e-9, 'sold: ' + go(1.1, 1.05));
+    for (let a = 8; a <= 300; a++) for (const d of [0.01, 0.04, 0.05, 0.06, 0.1, 0.3, 0.9]) { const top = a / 10, last = Math.round((top - d) * 100) / 100; if (last >= top / 2 && last > 0.3) assert.ok(Math.abs(go(top, last) - top) < 1e-9, top + ' to ' + last + ' gave ' + go(top, last)); }
+  }
 }
 
 // ---- a full synthetic day: "Solis AI" = plain fill, reproduced from counters ----
