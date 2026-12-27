@@ -72,6 +72,8 @@ def main():
     car = {S + 17 * 3600000: 7.0}
     V = c.rework(R, D, car, price)
     assert V['to_car'] > 2 and abs(V['to_car'] + V['sold'] - W['sold']) < 0.01 and abs(V['carP'] - 7 * 34.71) < 0.1
+    dear = c.rework(R, D, car, lambda t: (price(t)[0], 50.0))   # selling pays more than buying costs: the car pays that for what the battery gave it
+    assert abs(dear['carP'] - V['carP'] - V['to_car'] * (50 - 34.71)) < 0.1, dear
     # the car starts at half past midnight, in an hour with two prices; a stray half kWh with no car there costs nobody anything
     assert abs(c.car_cost({S: 3.2, S + 3600000: 7.1}, price) - 10.3 * 9.4) < 0.01 and abs(c.car_cost({S: 5.9}, price) - (3.9 * 9.4 + 2 * 34.71)) < 0.01
     assert c.car_cost({S + 14 * 3600000: 0.5}, price) == 0 and abs(c.car_cost({S + 3600000: 7, S + 15 * 3600000: 0.6}, price) - 7 * 9.4) < 0.01 and c.car_cost({S: 3.0}, lambda t: None) is None

@@ -91,7 +91,7 @@ def rework(records, ds, car_hours, price):
     F = flows(records, start, end)
     if not F:
         return None
-    o = {'hours': sum(f[1] for f in F), 'bought': 0.0, 'cheap': 0.0, 'sold': 0.0, 'to_car': 0.0, 'solar_dc': 0.0, 'house': 0.0, 'gridP': 0.0, 'soldP': 0.0, 'priced': True}
+    o = {'hours': sum(f[1] for f in F), 'bought': 0.0, 'cheap': 0.0, 'sold': 0.0, 'to_car': 0.0, 'to_carP': 0.0, 'solar_dc': 0.0, 'house': 0.0, 'gridP': 0.0, 'soldP': 0.0, 'priced': True}
     gaps = [(b[0] - a[0]) / 60000 for a, b in zip(F, F[1:])]
     o['gap_min'] = max(gaps + [(F[0][0] - start) / 60000, (end - F[-1][0]) / 60000])
     prices = [price(start + k * 1800000) for k in range(int((end - start) / 1800000))]
@@ -119,6 +119,7 @@ def rework(records, ds, car_hours, price):
         else:
             c = share.get(t - t % 3600000, 0)
             o['to_car'] += -g * h * c
+            o['to_carP'] += -g * h * c * max(0.0, p[1] - p[0])   # agreed rule: what comes out of Dad's battery costs the car the selling price when that is higher, as Dad could have sold it
             o['sold'] += -g * h * (1 - c)
             o['soldP'] += -g * h * (1 - c) * p[1]
             o['gridP'] += g * h * ((1 - c) * p[1] + c * p[0])   # the car pays the buying price for what it takes
@@ -128,6 +129,8 @@ def rework(records, ds, car_hours, price):
     mine = {k: v for k, v in car_hours.items() if start <= k < end and v > 0}
     o['car'] = sum(mine.values())
     o['carP'] = car_cost(mine, price)
+    if o['carP']:
+        o['carP'] += o['to_carP']
     return o
 
 
