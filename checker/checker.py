@@ -125,9 +125,29 @@ def rework(records, ds, car_hours, price):
     o['solar_count'] = counter_top(records, 'eToday', start, end)
     o['bought_count'] = counter_top(records, 'gridPurchasedTodayEnergy', start, end)
     o['sold_count'] = counter_top(records, 'gridSellTodayEnergy', start, end)
-    o['car'] = sum(v for k, v in car_hours.items() if start <= k < end)
-    o['carP'] = sum(v * (price(k) or (0, 0))[0] for k, v in car_hours.items() if start <= k < end) if all(price(k) for k, v in car_hours.items() if start <= k < end and v > 0) else None
+    mine = {k: v for k, v in car_hours.items() if start <= k < end and v > 0}
+    o['car'] = sum(mine.values())
+    o['carP'] = car_cost(mine, price)
     return o
+
+
+def car_cost(hours, price):
+    """Pence for what the car took. The charger only reports whole hours, and the cheap rate starts at half past: in an hour with two prices the charge is taken to be
+    in the cheap half, as far as the charger could have given it (7.4 kW). A stretch of hours in a row with under 1 kWh in all is the charger miscounting with no car there."""
+    runs, last = [], None
+    for k in sorted(hours):
+        if last is None or k - last > 3600000:
+            runs.append([])
+        runs[-1].append(k)
+        last = k
+    t = 0.0
+    for k, v in [(k, hours[k]) for r in runs if sum(hours[q] for q in r) >= 1 for k in r]:
+        a, b = price(k), price(k + 1800000)
+        if a is None or b is None:
+            return None
+        lo, hi = min(a[0], b[0]), max(a[0], b[0])
+        t += v * lo if hi - lo < 0.01 else min(v, 3.9) * lo + max(0.0, v - 3.9) * hi
+    return t
 
 
 # ---------- Helm's score, replayed another way ----------

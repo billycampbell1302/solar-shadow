@@ -72,6 +72,9 @@ def main():
     car = {S + 17 * 3600000: 7.0}
     V = c.rework(R, D, car, price)
     assert V['to_car'] > 2 and abs(V['to_car'] + V['sold'] - W['sold']) < 0.01 and abs(V['carP'] - 7 * 34.71) < 0.1
+    # the car starts at half past midnight, in an hour with two prices; a stray half kWh with no car there costs nobody anything
+    assert abs(c.car_cost({S: 3.2, S + 3600000: 7.1}, price) - 10.3 * 9.4) < 0.01 and abs(c.car_cost({S: 5.9}, price) - (3.9 * 9.4 + 2 * 34.71)) < 0.01
+    assert c.car_cost({S + 14 * 3600000: 0.5}, price) == 0 and abs(c.car_cost({S + 3600000: 7, S + 15 * 3600000: 0.6}, price) - 7 * 9.4) < 0.01 and c.car_cost({S: 3.0}, lambda t: None) is None
     # the bill, by hand
     b = c.bill_of(V, {'bought': 20, 'cheap': 15, 'soldP': 10}, [price(S + k * 1800000) for k in range(48)], 50)
     assert abs(b['bill'] - (15 * 9.4 + 5 * 34.71 + 50)) < 0.06 and abs(b['dad'] - (b['bill'] - 10 - 7 * 34.71)) < 0.11
