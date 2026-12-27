@@ -1,53 +1,46 @@
 {
- "at": "2026-12-27T15:51:03.594Z",
+ "at": "2026-12-27T16:06:05.922Z",
  "mode": "live",
- "build": "1b71b6f ",
+ "build": "f58b72b ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1280,
+ "uptimeMin": 1295,
  "load": [
-  0.25,
-  0.28,
-  0.22
+  0.1,
+  0.22,
+  0.2
  ],
- "memFreeMb": 10843,
+ "memFreeMb": 10847,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 41,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-27T15:52:37.624Z",
-   "last": "2026-12-27T15:42:37.624Z",
-   "ms": 4798,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-27T15:54:45.072Z",
-   "last": "2026-12-27T15:49:45.072Z",
-   "ms": 2955,
+   "next": "2026-12-27T16:09:54.329Z",
+   "last": "2026-12-27T16:04:54.329Z",
+   "ms": 1322,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-27T15:54:58.034Z",
-   "last": "2026-12-27T15:49:58.034Z",
+   "next": "2026-12-27T16:10:05.661Z",
+   "last": "2026-12-27T16:05:05.661Z",
    "ms": 17,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-27T15:56:35.847Z",
-   "last": "2026-12-27T14:56:35.847Z",
-   "ms": 1704,
+   "fn": "tick",
+   "next": "2026-12-27T16:12:41.938Z",
+   "last": "2026-12-27T16:02:41.938Z",
+   "ms": 17073,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-27T16:00:35.678Z",
-   "last": "2026-12-27T15:45:35.678Z",
-   "ms": 12,
+   "next": "2026-12-27T16:15:36.636Z",
+   "last": "2026-12-27T16:00:36.636Z",
+   "ms": 11,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2026-12-27T16:48:18.057Z",
    "last": "2026-12-27T15:48:18.057Z",
    "ms": 11941,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-27T16:56:40.622Z",
+   "last": "2026-12-27T15:56:40.622Z",
+   "ms": 291,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10245,
+   "n": 10244,
    "bad": 0,
    "avgMs": 32,
    "maxMs": 15432
@@ -128,7 +128,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1395,
+   "avgMs": 1402,
    "maxMs": 6751
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 17450,
+   "avgMs": 17188,
    "maxMs": 105852
   },
   {
@@ -192,7 +192,7 @@
    "fn": "tariffScanBg_",
    "n": 12,
    "bad": 0,
-   "avgMs": 66884,
+   "avgMs": 66923,
    "maxMs": 67491
   },
   {
@@ -239,30 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-27T15:42:37.631Z",
-  91,
-  0.028,
-  0.027,
-  0.67,
+  "2026-12-27T16:02:41.945Z",
+  89,
   0,
-  -0.719,
+  "",
+  0.47,
+  0,
+  -0.529,
   5.5,
   16.1,
   0.1,
-  7.4,
+  7.6,
   14.9,
-  2
+  2.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-27T15:42:37.631Z",
-  "soc": 91
+  "time": "2026-12-27T15:52:40.579Z",
+  "soc": 90
  },
  "appLog": [
-  [
-   "2026-12-27T08:47:38.709Z",
-   "WARN",
-   "Bright: Address unavailable: https://api.glowmarkt.com/api/v0-1/resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings"
-  ],
   [
    "2026-12-27T09:10:41.854Z",
    "INFO",
@@ -382,6 +377,11 @@
    "2026-12-27T15:12:38.940Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-27T16:02:42.294Z",
+   "ERROR",
+   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
