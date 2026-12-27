@@ -1,46 +1,46 @@
 {
- "at": "2026-12-27T05:18:12.701Z",
+ "at": "2026-12-27T05:33:19.204Z",
  "mode": "live",
- "build": "06901d9 ",
+ "build": "7cfa307 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 647,
+ "uptimeMin": 662,
  "load": [
-  0.14,
-  0.12,
+  0.24,
+  0.18,
   0.12
  ],
- "memFreeMb": 10881,
+ "memFreeMb": 10893,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 40,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-27T05:19:04.271Z",
-   "last": "2026-12-27T05:09:04.271Z",
-   "ms": 12852,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-27T05:22:48.725Z",
-   "last": "2026-12-27T05:17:48.725Z",
-   "ms": 1347,
+   "next": "2026-12-27T05:37:58.898Z",
+   "last": "2026-12-27T05:32:58.898Z",
+   "ms": 6,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-27T05:22:55.078Z",
-   "last": "2026-12-27T05:17:55.078Z",
-   "ms": 17,
+   "next": "2026-12-27T05:38:03.910Z",
+   "last": "2026-12-27T05:33:03.910Z",
+   "ms": 21,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-27T05:39:11.933Z",
+   "last": "2026-12-27T05:29:11.933Z",
+   "ms": 11453,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-27T05:28:18.686Z",
-   "last": "2026-12-27T05:13:18.686Z",
-   "ms": 11,
+   "next": "2026-12-27T05:43:21.883Z",
+   "last": "2026-12-27T05:28:21.883Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -125,19 +125,19 @@
   },
   {
    "kind": "trigger",
-   "fn": "helmReplan",
-   "n": 285,
-   "bad": 0,
-   "avgMs": 1288,
-   "maxMs": 6608
-  },
-  {
-   "kind": "trigger",
    "fn": "notifyTick",
-   "n": 285,
+   "n": 286,
    "bad": 0,
    "avgMs": 26,
    "maxMs": 822
+  },
+  {
+   "kind": "trigger",
+   "fn": "helmReplan",
+   "n": 285,
+   "bad": 0,
+   "avgMs": 1307,
+   "maxMs": 6751
   },
   {
    "kind": "live",
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 18602,
+   "avgMs": 18558,
    "maxMs": 84842
   },
   {
@@ -239,23 +239,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-27T05:09:04.611Z",
-  98,
+  "2026-12-27T05:29:12.210Z",
+  100,
   0,
   0,
-  0.189,
-  4.288,
-  3.927,
+  0.205,
+  0.215,
   0,
-  15.6,
   0,
-  1.7,
-  13.3,
+  15.8,
+  0,
+  1.8,
+  13.4,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-27T05:09:04.611Z",
-  "soc": 98
+  "time": "2026-12-27T05:29:12.210Z",
+  "soc": 100
  },
  "appLog": [
   [
