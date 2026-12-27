@@ -1,60 +1,39 @@
 {
- "at": "2026-12-27T12:35:32.386Z",
+ "at": "2026-12-27T12:50:35.418Z",
  "mode": "live",
- "build": "42be5e7 ",
+ "build": "b34c6c1 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1085,
+ "uptimeMin": 1100,
  "load": [
-  0.13,
-  0.16,
-  0.17
+  0.18,
+  0.29,
+  0.22
  ],
- "memFreeMb": 10829,
+ "memFreeMb": 10869,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 40,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-27T12:51:42.809Z",
+   "last": "2026-12-27T12:41:42.809Z",
+   "ms": 13874,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-27T12:36:26.906Z",
-   "last": "2026-12-27T12:31:26.906Z",
-   "ms": 5,
+   "next": "2026-12-27T12:53:12.362Z",
+   "last": "2026-12-27T12:48:12.362Z",
+   "ms": 1276,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-27T12:38:34.421Z",
-   "last": "2026-12-27T12:33:34.421Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-27T12:41:41.927Z",
-   "last": "2026-12-27T12:31:41.927Z",
-   "ms": 7253,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-27T12:45:06.648Z",
-   "last": "2026-12-27T12:30:06.648Z",
-   "ms": 9,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-27T12:46:20.321Z",
-   "last": "2026-12-27T12:16:20.321Z",
-   "ms": 9163,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-27T12:48:07.313Z",
-   "last": "2026-12-27T11:48:07.313Z",
-   "ms": 944,
+   "next": "2026-12-27T12:53:39.217Z",
+   "last": "2026-12-27T12:48:39.217Z",
+   "ms": 21,
    "err": null
   },
   {
@@ -62,6 +41,27 @@
    "next": "2026-12-27T12:56:29.199Z",
    "last": "2026-12-27T11:56:29.199Z",
    "ms": 711,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-27T13:00:07.538Z",
+   "last": "2026-12-27T12:45:07.538Z",
+   "ms": 10,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-27T13:16:22.579Z",
+   "last": "2026-12-27T12:46:22.579Z",
+   "ms": 109782,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-27T13:48:13.638Z",
+   "last": "2026-12-27T12:48:13.638Z",
+   "ms": 5331,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 24,
+   "avgMs": 22,
    "maxMs": 812
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 16827,
+   "avgMs": 16876,
    "maxMs": 104257
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 28857,
+   "avgMs": 29407,
    "maxMs": 113296
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 3207,
+   "avgMs": 3229,
    "maxMs": 30165
   },
   {
@@ -196,20 +196,20 @@
    "maxMs": 67491
   },
   {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 5,
-   "bad": 0,
-   "avgMs": 5,
-   "maxMs": 6
-  },
-  {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
    "avgMs": 2059,
    "maxMs": 2133
+  },
+  {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 3,
+   "bad": 0,
+   "avgMs": 5,
+   "maxMs": 5
   },
   {
    "kind": "trigger",
@@ -239,30 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-27T12:31:42.215Z",
+  "2026-12-27T12:41:42.816Z",
   94,
-  1.285,
-  "",
-  0.75,
+  1.002,
+  0.999,
+  0.53,
   0,
-  0.494,
-  3.4,
+  0.397,
+  3.6,
   16,
   0,
-  5.3,
+  5.5,
   14.6,
   1.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-27T12:21:41.705Z",
+  "time": "2026-12-27T12:41:42.816Z",
   "soc": 94
  },
  "appLog": [
-  [
-   "2026-12-27T04:15:43.783Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-14 min, 2026-12-13 min"
-  ],
   [
    "2026-12-27T04:45:46.341Z",
    "INFO",
@@ -382,6 +377,11 @@
    "2026-12-27T12:31:42.593Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-27T12:48:12.361Z",
+   "INFO",
+   "Helm gap breakdown worked out for 2026-12-23."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
