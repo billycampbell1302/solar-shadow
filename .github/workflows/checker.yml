@@ -1,0 +1,44 @@
+name: Separate checker
+# Works each finished day out again from the raw records, with none of the app's code, and says where the app's figures don't match (27 Dec 2026, Billy).
+# Runs when a day's raw records are saved (about 01:30), and twice a day for the smart meter's figures, which arrive later.
+# Read only: it writes live/checker.json, which the app shows, and one GitHub issue while something doesn't match.
+on:
+  push:
+    branches: [main]
+    paths: ['archive/solis5/**', 'checker/**', '.github/workflows/checker.yml']
+  schedule:
+    - cron: '40 9,20 * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: checker
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            checker
+            archive
+            live
+      - name: Test the checker
+        run: python3 checker/checker.py --test
+      - name: Check the last 10 days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        # a change to the checker itself is tried quietly: only the daily runs raise an issue
+        run: python3 checker/checker.py ${{ github.event_name == 'schedule' && '--issue' || '' }}
+      - name: Save the report
+        run: |
+          git config user.name "Separate checker"
+          git config user.email "actions@users.noreply.github.com"
+          git add live/checker.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Separate checker's report"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break || sleep 5; done

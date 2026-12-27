@@ -57,7 +57,7 @@ function h2Decide_(slots, soc0, over, o) {
             var net = nets[e], b = a === 0 ? -net : a === 1 ? 0 : md.kind === 'charge' ? md.kw : -md.kw;
             if (b > inMax) b = inMax; if (b < -outMax) b = -outMax;
             if (b > 0 && p.importMaxKw) { var r = p.importMaxKw - net; if (b > r) b = r > 0 ? r : 0; }
-            if (b > 0 && p.supplyMaxKw && !p.carYields && car) { var r2 = p.supplyMaxKw - net - car; if (b > r2) b = r2 > 0 ? r2 : 0; }
+            if (b > 0 && p.supplyMaxKw && car) { var r2 = p.supplyMaxKw - net - car; if (b > r2) b = r2 > 0 ? r2 : 0; }
             var g = net + b; if (g < -eOut[e]) g = -eOut[e];
             var c = car ? ((g + car > 0 ? (g + car) * s.imp : (g + car) * s.exp) - car * s.imp) * dt : (g > 0 ? g * s.imp : g * s.exp) * dt, s2;
             if (b >= 0) s2 = soc + b * ec; else { var d = -b / ed; s2 = soc - d; c += d * p.wearPencePerKwh; }

@@ -166,7 +166,7 @@ function getHelm(key) {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
     helmHoldRule_(prows, plannerParams_(plannerOverrides_()));   // as in the replay: a hold on the cheap rate, or by day when a later export pays for it
-    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge, lowPower: helmLowPower_(), socNowKwh: prows.length ? prows[0].soc - prows[0].b * 0.5 : undefined, etaCharge: plannerParams_(po1).etaCharge }), wins = cmd1.send;
+    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, helmLimits_(po1, now, prows, prows.length ? prows[0].soc - prows[0].b * 0.5 : undefined)), wins = cmd1.send;
     var sentR = parseJson_(props.getProperty('HELM_SENT'), null), chR = parseJson_(props.getProperty('HELM_CHANGES'), {});
     if (sentR && sentR.windows) wins = sentR.windows.filter(function (w) { return w.to > now; });   // what would be on the inverter: only rewritten at the point of difference
     var dEnd = dayStartMs_(localDate_(now)) + 86400e3;
@@ -294,9 +294,8 @@ function helmCommands_(rows, capKwh, L) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
     // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
     // by the safety check, 31 times 4-9 Dec: one slot spanning car and no-car hours took the full rate from the plan's busiest half hour)
-    if (w.kind === 'charge' && L && (L.importMaxKw || L.supplyMaxKw)) {   // 20 Dec 2026: the inverter's limit counts the house only; the car counts only against the main fuse (and not at all with carYields)
-      var car = 0; if (L.carKwAt && !L.carYields) for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
-      var room = Math.min(L.importMaxKw ? L.importMaxKw - (L.houseKw || 0) : 1e9, L.supplyMaxKw ? L.supplyMaxKw - (L.houseKw || 0) - car : 1e9);
+    if (w.kind === 'charge' && L && (L.importMaxKw || L.supplyMaxKw)) {   // 20 Dec 2026: the inverter's limit counts the house only; the car counts against the main fuse. 27 Dec 2026: always, and with the most the house is likely to use (helmPeak_)
+      var rest = helmPeak_(w, L, 0), room = Math.min(L.importMaxKw ? L.importMaxKw - rest.inv : 1e9, L.supplyMaxKw ? L.supplyMaxKw - rest.tot : 1e9);
       if (w.kw > room + 0.05) { w.kw = Math.max(0.5, Math.floor(room * 10) / 10); w.amps = Math.round(w.kw * 1000 / V); w.capped = true; }
     }
   });

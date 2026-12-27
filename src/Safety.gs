@@ -41,8 +41,60 @@ function helmChangeWorthP_(sent, wins, rows, soc0, p) {
 }
 
 /**
+ * Pure (27 Dec 2026): the most the house is likely to use in each half hour of the day (kW), from its last days' half-hour averages [[48 x kW]]: the second
+ * highest seen in that half hour or the ones either side, so one freak evening doesn't count. Null under 7 days. The safety check used to take 0.4 kW all day,
+ * which is about the least the house ever uses: with the summerhouse heater on overnight it is 2 to 3 kW.
+ */
+function houseHigh_(days) {
+  var D = (days || []).filter(function (d) { return d && d.length === 48; }); if (D.length < 7) return null;
+  var out = [];
+  for (var k = 0; k < 48; k++) {
+    var top = D.map(function (d) { var m = 0; [k + 47, k, k + 1].forEach(function (i) { var v = Number(d[i % 48]); if (isFinite(v) && v > m) m = v; }); return m; }).sort(function (a, b) { return b - a; });
+    out.push(Math.round(Math.max(0.4, top[1]) * 100) / 100);
+  }
+  return out;
+}
+/** The same from the saved day pictures of the last 28 days, worked out once a day. */
+function helmHouseHigh_(nowMs) {
+  var P = PropertiesService.getScriptProperties(), ds = localDate_(nowMs), c = parseJson_(P.getProperty('HOUSE_HIGH'), null); if (c && c.date === ds) return c.v;
+  var days = []; lastRows_('DayPacks', 3, 0).slice(-35).forEach(function (r) { var q = parseJson_(r[2], null); if (q && q.fullDay && q.loadKw && q.date >= localDate_(nowMs - 29 * 86400e3)) days.push(q.loadKw); });
+  var v = houseHigh_(days); P.setProperty('HOUSE_HIGH', JSON.stringify({ date: ds, v: v })); return v;
+}
+
+/**
+ * Pure (27 Dec 2026): what the car charger may be drawing, for the main fuse. The whole 7.4 kW in every cheap half hour, whether or not a charge is expected, and
+ * for the next hour while it is charging now. The battery used to be allowed full power on trust that the zappi would turn itself down; its own grid limit has
+ * never been confirmed, so it isn't counted on. cheap(ms); charging: it is charging now. seen: the inverter's meter already sees the charger (then it is in the house's use).
+ */
+var CAR_FUSE_KW = 7.4;
+function carFuseFn_(cheap, charging, nowMs, seen) { return function (ms) { return seen ? 0 : (cheap && cheap(ms)) || (charging && ms < nowMs + 3600e3) ? CAR_FUSE_KW : 0; }; }
+
+/** Every limit Helm's commands are held to, in one place: the safety check and the Helm page both use it. rows: the plan [{t, load}]. */
+function helmLimits_(po, nowMs, rows, socNowKwh) {
+  var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0, supplyMaxKw: po.supplyMaxKw || 0,
+    socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, nowMs: nowMs, lowPower: helmLowPower_(), etaCharge: plannerParams_(po).etaCharge };
+  var high = null, at = {}; try { high = helmHouseHigh_(nowMs); } catch (eh) { high = null; }
+  (rows || []).forEach(function (r) { at[r.t] = Number(r.load) || 0; });
+  L.houseAt = function (ms) { var h = hourOf_(new Date(ms)); return Math.max(high ? high[Math.min(47, Math.floor(h * 2 + 1e-6))] : 3, at[ms] || 0); };   // 3 kW until there are 7 days to go on
+  try {
+    if (String(prop_('ZAPPI_KEY', '') || '').trim()) { var z = parseJson_(PropertiesService.getScriptProperties().getProperty('ZAPPI_STATUS'), null); L.carKwAt = carFuseFn_(carCheapFn_(), !!(z && nowMs - z.t < 40 * 60e3 && Number(z.chargeW) > 300), nowMs, String(prop_('ZAPPI_SEEN', '')) === 'true'); }
+  } catch (ec) { L.carKwAt = function () { return CAR_FUSE_KW; }; }   // not known: count it
+  if (socNowKwh !== undefined && socNowKwh !== null && isFinite(socNowKwh)) L.socNowKwh = socNowKwh;
+  return L;
+}
+/** Pure: the busiest moment of a charge window: { inv: battery + house, tot: with the car, house, car } in kW. battKw: the battery's power (0 gives the rest of the load). */
+function helmPeak_(w, L, battKw) {
+  var o = { inv: 0, tot: 0, house: 0, car: 0 };
+  for (var t = w.from; t < w.to; t += 1800e3) {
+    var h = L.houseAt ? L.houseAt(t) : L.houseKw || 0, c = L.carKwAt ? L.carKwAt(t) || 0 : 0;
+    o.inv = Math.max(o.inv, battKw + h); if (battKw + h + c > o.tot) { o.tot = battKw + h + c; o.house = h; o.car = c; }
+  }
+  return o;
+}
+
+/**
  * Pure: check the would-send windows [{kind: charge|hold|export, from, to, kw, amps, socToPct}] against the limits.
- * L: { chargeA, dischargeA, exportMaxKw, importMaxKw (the inverter: house + battery), supplyMaxKw (main fuse, car included), socMinPct, socMaxPct, maxWindowsEach, houseKw (typical), carKwAt(ms) }.
+ * L: { chargeA, dischargeA, exportMaxKw, importMaxKw (the inverter: house + battery), supplyMaxKw (main fuse, car included), socMinPct, socMaxPct, maxWindowsEach, houseKw (the least the house uses, for sales), houseAt(ms) (the most it is likely to use, for charging), carKwAt(ms) }.
  * Returns [{ level: 'refuse'|'warn', window (index or null), what }]. 'refuse' = this command would never be sent.
  */
 function helmCheckCommands_(wins, L) {
@@ -57,9 +109,8 @@ function helmCheckCommands_(wins, L) {
     if (w.kind === 'export' && L.dischargeA && w.amps > L.dischargeA + 0.5) out.push({ level: 'refuse', window: i, what: label + ': ' + w.amps + ' A is over the inverter\'s discharge limit of ' + Math.round(L.dischargeA) + ' A' });
     if (w.kind === 'export' && w.kw - (L.houseKw || 0) > L.exportMaxKw + 0.05) out.push({ level: 'warn', window: i, what: label + ': about ' + (Math.round((w.kw - (L.houseKw || 0)) * 10) / 10) + ' kW to the grid, over the ' + L.exportMaxKw + ' kW export limit (the inverter would cap it)' });
     if (w.kind === 'charge') {   // 20 Dec 2026 (Billy): the inverter's 60 A is the house + battery only; the car counts only against the 80 A main fuse
-      var inv = w.kw + (L.houseKw || 0);
+      var pk = helmPeak_(w, L, w.kw), inv = pk.inv, tot = pk.tot, car = pk.car;
       if (L.importMaxKw && inv > L.importMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house = ' + (Math.round(inv * 10) / 10) + ' kW, over the inverter\'s ' + Math.round(L.importMaxKw / 0.23) + ' A import limit' });
-      var car = L.carKwAt && !L.carYields ? Math.max(L.carKwAt(w.from), L.carKwAt(w.to - 1800e3)) : 0, tot = inv + car;
       if (L.supplyMaxKw && tot > L.supplyMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house + car ' + (Math.round(car * 10) / 10) + ' kW = ' + (Math.round(tot * 10) / 10) + ' kW, over the ' + Math.round(L.supplyMaxKw / 0.23) + ' A main fuse' });
     }
     if (w.socToPct !== null && w.socToPct !== undefined && (w.socToPct < L.socMinPct - 0.5 || w.socToPct > L.socMaxPct + 0.5)) out.push({ level: 'refuse', window: i, what: label + ': battery would end at ' + w.socToPct + '%, outside ' + L.socMinPct + '–' + L.socMaxPct + '%' });
@@ -186,10 +237,8 @@ function helmSafetyRun_(nowMs, m, plan) {
     var p = PropertiesService.getScriptProperties(), po = plannerOverrides_(), cap = po.capKwh || CONFIG.planner.capKwh;
     var rows = plan.map(function (r) { return { t: r.t, a: r.a, b: r.b, g: r.g, soc: r.soc, load: r.load, pv: r.pv, imp: r.imp, exp: r.exp }; });
     helmHoldRule_(rows, plannerParams_(po));
-    var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
-    var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0, supplyMaxKw: po.supplyMaxKw || 0,
-      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, carYields: !!po.carYields, nowMs: nowMs, lowPower: helmLowPower_(), etaCharge: plannerParams_(po).etaCharge };
-    try { L.socNowKwh = battKwhAtPct_(plannerParams_(po), m.socPct); } catch (esn) { /* no low-power sizing without the battery level */ }
+    var socK; try { socK = battKwhAtPct_(plannerParams_(po), m.socPct); } catch (esn) { /* no low-power sizing without the battery level */ }
+    var L = helmLimits_(po, nowMs, rows, socK);
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
     if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });

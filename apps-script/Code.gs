@@ -1670,7 +1670,7 @@ function h2Decide_(slots, soc0, over, o) {
             var net = nets[e], b = a === 0 ? -net : a === 1 ? 0 : md.kind === 'charge' ? md.kw : -md.kw;
             if (b > inMax) b = inMax; if (b < -outMax) b = -outMax;
             if (b > 0 && p.importMaxKw) { var r = p.importMaxKw - net; if (b > r) b = r > 0 ? r : 0; }
-            if (b > 0 && p.supplyMaxKw && !p.carYields && car) { var r2 = p.supplyMaxKw - net - car; if (b > r2) b = r2 > 0 ? r2 : 0; }
+            if (b > 0 && p.supplyMaxKw && car) { var r2 = p.supplyMaxKw - net - car; if (b > r2) b = r2 > 0 ? r2 : 0; }
             var g = net + b; if (g < -eOut[e]) g = -eOut[e];
             var c = car ? ((g + car > 0 ? (g + car) * s.imp : (g + car) * s.exp) - car * s.imp) * dt : (g > 0 ? g * s.imp : g * s.exp) * dt, s2;
             if (b >= 0) s2 = soc + b * ec; else { var d = -b / ed; s2 = soc - d; c += d * p.wearPencePerKwh; }
@@ -1766,6 +1766,42 @@ function h2View_() {
 }
 
 if (typeof module !== 'undefined') module.exports = { H2: H2, h2Decide_: h2Decide_, h2Replay_: h2Replay_, h2Modes_: h2Modes_, h2Power_: h2Power_, h2Spread_: h2Spread_, h2Stand_: h2Stand_ };
+
+
+// ======== Checker.gs ========
+/**
+ * Checker.gs - shows what the separate checker found (27 Dec 2026, Billy: the app "marks its own homework"). The checker itself is checker/checker.py: another
+ * program, run by GitHub, that works each finished day out again from the raw records without any of this code. This file only reads its report.
+ */
+var CHECKER_LATE_H = 50, CHECKER_BILL = { p: 12, share: 0.03 };
+
+/** Pure: the bills shown in the app against the ones the checker made. rows: the daily log; bills: { date: { bill, dad } } pence. Only days on the smart meter in both. */
+function checkerBills_(rows, bills) {
+  var out = [], gb = function (p) { return (p < 0 ? '-' : '') + '\u00a3' + (Math.abs(p) / 100).toFixed(2); }, n = 0;
+  (rows || []).forEach(function (r) {
+    var b = (bills || {})[r.date]; if (!b || r.src !== 'meter') return;
+    [['bill', r.actual_bill_p, 'The electricity bill'], ['dad', r.dad_p, 'Dad\'s cost']].forEach(function (x) {
+      var mine = b[x[0]], a = x[1]; if (typeof mine !== 'number' || typeof a !== 'number' || !isFinite(a)) return; n++;
+      if (Math.abs(a - mine) > Math.max(CHECKER_BILL.p, CHECKER_BILL.share * Math.abs(mine))) out.push({ date: r.date, k: x[0], say: x[2] + ': the app shows ' + gb(a) + ', worked out separately it is ' + gb(mine) });
+    });
+  });
+  return { n: n, bad: out };
+}
+/** Pure: one line for the System page (and Home when something doesn't match). J: live/checker.json. */
+function checkerItem_(J, rows, nowMs) {
+  if (!J || !J.made) return { ok: false, detail: 'No report from it yet' };
+  var h = Math.round((nowMs - J.made) / 3600e3); if (h > CHECKER_LATE_H) return { ok: false, detail: 'It last ran ' + Math.round(h / 24) + ' days ago, so nothing outside the app is checking its figures' };
+  var B = checkerBills_(rows, J.bills), bad = (J.bad || []).concat(B.bad).sort(function (a, b) { return a.date < b.date ? 1 : -1; }), n = (J.matched || 0) + B.n - B.bad.length;
+  if (!bad.length) return { ok: true, detail: n + ' figures from the last ' + J.days + ' days worked out again by another program: all match' + (J.ownPrices === false ? ' (Octopus\'s prices couldn\'t be fetched separately)' : '') };
+  return { ok: false, detail: bad.slice(0, 3).map(function (x) { return helmDay_(x.date) + ': ' + x.say; }).join('. ') + (bad.length > 3 ? '. And ' + (bad.length - 3) + ' more' : ''), bad: bad };
+}
+function checkerHealth_(nowMs) {
+  var J = null; try { J = ghReadJson_('live/checker.json'); } catch (e) { J = null; }
+  var rows = []; try { rows = dashHist_(nowMs).log; } catch (e2) { rows = []; }
+  return checkerItem_(J, rows, nowMs);
+}
+
+if (typeof module !== 'undefined') module.exports = { checkerBills_: checkerBills_, checkerItem_: checkerItem_ };
 
 
 // ======== Battery2.gs ========
@@ -3060,6 +3096,7 @@ function settingsOnce_() {
   var p = PropertiesService.getScriptProperties();
   if (p.getProperty('ONCE_PLUG_IPS') !== '1') { p.setProperty('ONCE_PLUG_IPS', '1'); if (!p.getProperty('PLUG_IPS')) p.setProperty('PLUG_IPS', 'Summerhouse Heater=192.168.68.57, Billy Summerhouse Plugs=192.168.68.65, Dad Summerhouse Plugs=192.168.68.66, Dish Washer=192.168.68.75'); }   // 18 Dec 2026: Billy reserved these in the Deco app
   if (p.getProperty('ONCE_PLUG_IDLE3') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=40'); p.setProperty('ONCE_PLUG_IDLE2', '1'); p.setProperty('ONCE_PLUG_IDLE3', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 40 W).'); }
+  if (p.getProperty('ONCE_REDO_1223') !== '1') { p.setProperty('ONCE_REDO_1223', '1'); var rd = parseJson_(p.getProperty('DAY_REDO'), []) || []; rd.push('2026-12-23'); p.setProperty('DAY_REDO', JSON.stringify(rd)); }   // 27 Dec 2026: what it sold was counted twice (2.15 kWh against the meter's 1.05), found by the separate checker
   if (p.getProperty('ONCE_REDO_1225') !== '1') { p.setProperty('ONCE_REDO_1225', '1'); p.setProperty('DAY_REDO', '["2026-12-25"]'); }   // 26 Dec 2026: its solar counted 4 kWh twice (counterDip_, Score.gs)
   if (p.getProperty('ONCE_XMAS26') !== '1') {   // 26 Dec 2026: Christmas kept apart from here on; ordinary evenings go back to the correction they had on 20 December
     p.setProperty('ONCE_XMAS26', '1'); var lb26 = parseJson_(p.getProperty('LOAD_BIAS'), null); if (lb26 && !lb26.nr) { lb26.nr = 0.998; lb26.upto = '2026-12-20'; p.setProperty('LOAD_BIAS', JSON.stringify(lb26)); }
@@ -4026,6 +4063,29 @@ function octopusDaysLoad() {
   return 'Added ' + added + ' day' + (added === 1 ? '' : 's') + ' of Octopus meter data' + (days.length ? ' (' + days[0] + ' to ' + days[days.length - 1] + ')' : '') + '. The newest day or two may not be available yet; they stay on Solis figures until Octopus delivers them.';
 }
 
+/** Pure: the days among rows [date, .., half hours] from `from` on that came with some half hours missing (48 a day; 46 or 50 when the clocks change). */
+function octopusShortDays_(rows, nIx, from) {
+  return rows.map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10), n: Number(r[nIx]) }; })
+    .filter(function (x) { return x.date >= from && x.n > 0 && x.n < Math.round((nextDayStartMs_(dayStartMs_(x.date)) - dayStartMs_(x.date)) / 1800e3); });
+}
+/** 27 Dec 2026: a day is taken once 46 half hours are in, so one that arrived a little short stayed short (21 Dec's export: 46 of 48). Once a day, any such day of the last 12 is asked for again and replaced if there is more. */
+function octopusShort_(nowMs) {
+  var P = PropertiesService.getScriptProperties(), ds = localDate_(nowMs); if (P.getProperty('OCT_SHORT_AT') === ds) return 0;
+  P.setProperty('OCT_SHORT_AT', ds); var from = localDate_(nowMs - 12 * 86400e3), done = 0, r2 = function (v, k) { return Math.round(v * k) / k; };
+  [['OctopusDays', OCT_HEAD.length, null], ['OctopusExport', OCTX_HEAD.length, 1]].forEach(function (S) {
+    var short = octopusShortDays_(lastRows_(S[0], S[1], 0), 3, from); if (!short.length) return;
+    var pt = null; if (S[2]) { pt = octopusExportPoint_(); if (!pt) return; }
+    var sh = sheet_(S[0]), pm = S[2] ? priceMap_() : null, liveMs = S[2] ? exportLiveMs_() : 0;
+    short.forEach(function (x) {
+      var a = dayStartMs_(x.date), got = octopusRange_(a, nextDayStartMs_(a), pt), o = (S[2] ? octopusExportSums_(got, function (ms) { return ms < liveMs ? 0 : pm[ms]; }) : octopusDaySums_(got))[x.date];
+      if (!o || !(o.n > x.n)) return;
+      dayRowsDrop_(S[0], x.date); sh.appendRow(S[2] ? [x.date, r2(o.kwh, 100), o.p === null ? '' : r2(o.p, 10), o.n, new Date()] : [x.date, r2(o.imp, 100), r2(o.cheap, 100), o.n, new Date()]); done++;
+      log_('INFO', S[0] + ' ' + x.date + ': ' + o.n + ' half hours now, ' + x.n + ' before');
+    });
+  });
+  return done;
+}
+
 /**
  * 21 Dec 2026 (Billy: yesterday's Octopus bill was still blank): Octopus publishes a day's meter readings some time the next day, often after the
  * 06:40 morning job. So from 07:00 to 22:00, while yesterday's import or export is missing, it is asked again every 2 hours. Never throws.
@@ -4038,6 +4098,7 @@ function octopusCatchUp_(nowMs) {
     var yest = localDate_(dayStartMs_(localDate_(nowMs)) - 12 * 3600e3), dOf = function (r) { return r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); };
     var haveImp = lastRows_('OctopusDays', OCT_HEAD.length, dayStartMs_(yest) - 3 * 86400e3).some(function (r) { return dOf(r) === yest; });
     var haveExp = true; try { haveExp = lastRows_('OctopusExport', OCTX_HEAD.length, dayStartMs_(yest) - 3 * 86400e3).some(function (r) { return dOf(r) === yest; }); } catch (ex) { haveExp = true; }
+    octopusShort_(nowMs);
     if (haveImp && haveExp) return;
     props.setProperty('OCT_CATCHUP_AT', String(nowMs));
     if (!haveImp) octopusDaysLoad();
@@ -5099,9 +5160,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '630';
-var BUILD_ID = '573953c523';
-var BUILD_TIME = '2026-12-27 01:59 UTC';
+var BUILD_NO = '632';
+var BUILD_ID = 'f0f87d170f';
+var BUILD_TIME = '2026-12-27 11:32 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6404,7 +6465,7 @@ function getHelm(key) {
     var pl = sheet_('PlanLatest'), pn = Math.min(Math.max(pl.getLastRow() - 1, 0), 48), prows = [];
     if (pn > 0) prows = pl.getRange(2, 1, pn, 9).getValues().map(function (r) { return { t: msOf_(r[0]), a: String(r[1]), b: Number(r[2]), g: Number(r[3]) || 0, soc: Number(r[4]), load: Number(r[5]), pv: Number(r[6]), imp: Number(r[7]), exp: Number(r[8]) }; }).filter(function (r) { return r.t + 1800e3 > now; });
     helmHoldRule_(prows, plannerParams_(plannerOverrides_()));   // as in the replay: a hold on the cheap rate, or by day when a later export pays for it
-    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, { exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po1.exportLimitKw || 6), houseKw: 0.4, maxWindowsEach: INVERTER_WINDOWS.charge, lowPower: helmLowPower_(), socNowKwh: prows.length ? prows[0].soc - prows[0].b * 0.5 : undefined, etaCharge: plannerParams_(po1).etaCharge }), wins = cmd1.send;
+    var po1 = plannerOverrides_(), capK = (po1.capKwh || CONFIG.planner.capKwh), cmd1 = helmCommands_(prows, capK, helmLimits_(po1, now, prows, prows.length ? prows[0].soc - prows[0].b * 0.5 : undefined)), wins = cmd1.send;
     var sentR = parseJson_(props.getProperty('HELM_SENT'), null), chR = parseJson_(props.getProperty('HELM_CHANGES'), {});
     if (sentR && sentR.windows) wins = sentR.windows.filter(function (w) { return w.to > now; });   // what would be on the inverter: only rewritten at the point of difference
     var dEnd = dayStartMs_(localDate_(now)) + 86400e3;
@@ -6532,9 +6593,8 @@ function helmCommands_(rows, capKwh, L) {
     if (w.kind === 'export' && L && L.exportMaxKw) { var lim = L.exportMaxKw + (L.houseKw || 0); if (w.kw > lim + 0.05) { w.kw = Math.round(lim * 10) / 10; w.amps = Math.round(w.kw * 1000 / V); w.capped = true; } }
     // 11 Dec 2026: a charge slot while the car charges asks only for what fits under the import limit with the house and the car (it used to be refused
     // by the safety check, 31 times 4-9 Dec: one slot spanning car and no-car hours took the full rate from the plan's busiest half hour)
-    if (w.kind === 'charge' && L && (L.importMaxKw || L.supplyMaxKw)) {   // 20 Dec 2026: the inverter's limit counts the house only; the car counts only against the main fuse (and not at all with carYields)
-      var car = 0; if (L.carKwAt && !L.carYields) for (var t = w.from; t < w.to; t += 1800e3) car = Math.max(car, L.carKwAt(t) || 0);
-      var room = Math.min(L.importMaxKw ? L.importMaxKw - (L.houseKw || 0) : 1e9, L.supplyMaxKw ? L.supplyMaxKw - (L.houseKw || 0) - car : 1e9);
+    if (w.kind === 'charge' && L && (L.importMaxKw || L.supplyMaxKw)) {   // 20 Dec 2026: the inverter's limit counts the house only; the car counts against the main fuse. 27 Dec 2026: always, and with the most the house is likely to use (helmPeak_)
+      var rest = helmPeak_(w, L, 0), room = Math.min(L.importMaxKw ? L.importMaxKw - rest.inv : 1e9, L.supplyMaxKw ? L.supplyMaxKw - rest.tot : 1e9);
       if (w.kw > room + 0.05) { w.kw = Math.max(0.5, Math.floor(room * 10) / 10); w.amps = Math.round(w.kw * 1000 / V); w.capped = true; }
     }
   });
@@ -6696,8 +6756,60 @@ function helmChangeWorthP_(sent, wins, rows, soc0, p) {
 }
 
 /**
+ * Pure (27 Dec 2026): the most the house is likely to use in each half hour of the day (kW), from its last days' half-hour averages [[48 x kW]]: the second
+ * highest seen in that half hour or the ones either side, so one freak evening doesn't count. Null under 7 days. The safety check used to take 0.4 kW all day,
+ * which is about the least the house ever uses: with the summerhouse heater on overnight it is 2 to 3 kW.
+ */
+function houseHigh_(days) {
+  var D = (days || []).filter(function (d) { return d && d.length === 48; }); if (D.length < 7) return null;
+  var out = [];
+  for (var k = 0; k < 48; k++) {
+    var top = D.map(function (d) { var m = 0; [k + 47, k, k + 1].forEach(function (i) { var v = Number(d[i % 48]); if (isFinite(v) && v > m) m = v; }); return m; }).sort(function (a, b) { return b - a; });
+    out.push(Math.round(Math.max(0.4, top[1]) * 100) / 100);
+  }
+  return out;
+}
+/** The same from the saved day pictures of the last 28 days, worked out once a day. */
+function helmHouseHigh_(nowMs) {
+  var P = PropertiesService.getScriptProperties(), ds = localDate_(nowMs), c = parseJson_(P.getProperty('HOUSE_HIGH'), null); if (c && c.date === ds) return c.v;
+  var days = []; lastRows_('DayPacks', 3, 0).slice(-35).forEach(function (r) { var q = parseJson_(r[2], null); if (q && q.fullDay && q.loadKw && q.date >= localDate_(nowMs - 29 * 86400e3)) days.push(q.loadKw); });
+  var v = houseHigh_(days); P.setProperty('HOUSE_HIGH', JSON.stringify({ date: ds, v: v })); return v;
+}
+
+/**
+ * Pure (27 Dec 2026): what the car charger may be drawing, for the main fuse. The whole 7.4 kW in every cheap half hour, whether or not a charge is expected, and
+ * for the next hour while it is charging now. The battery used to be allowed full power on trust that the zappi would turn itself down; its own grid limit has
+ * never been confirmed, so it isn't counted on. cheap(ms); charging: it is charging now. seen: the inverter's meter already sees the charger (then it is in the house's use).
+ */
+var CAR_FUSE_KW = 7.4;
+function carFuseFn_(cheap, charging, nowMs, seen) { return function (ms) { return seen ? 0 : (cheap && cheap(ms)) || (charging && ms < nowMs + 3600e3) ? CAR_FUSE_KW : 0; }; }
+
+/** Every limit Helm's commands are held to, in one place: the safety check and the Helm page both use it. rows: the plan [{t, load}]. */
+function helmLimits_(po, nowMs, rows, socNowKwh) {
+  var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0, supplyMaxKw: po.supplyMaxKw || 0,
+    socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, nowMs: nowMs, lowPower: helmLowPower_(), etaCharge: plannerParams_(po).etaCharge };
+  var high = null, at = {}; try { high = helmHouseHigh_(nowMs); } catch (eh) { high = null; }
+  (rows || []).forEach(function (r) { at[r.t] = Number(r.load) || 0; });
+  L.houseAt = function (ms) { var h = hourOf_(new Date(ms)); return Math.max(high ? high[Math.min(47, Math.floor(h * 2 + 1e-6))] : 3, at[ms] || 0); };   // 3 kW until there are 7 days to go on
+  try {
+    if (String(prop_('ZAPPI_KEY', '') || '').trim()) { var z = parseJson_(PropertiesService.getScriptProperties().getProperty('ZAPPI_STATUS'), null); L.carKwAt = carFuseFn_(carCheapFn_(), !!(z && nowMs - z.t < 40 * 60e3 && Number(z.chargeW) > 300), nowMs, String(prop_('ZAPPI_SEEN', '')) === 'true'); }
+  } catch (ec) { L.carKwAt = function () { return CAR_FUSE_KW; }; }   // not known: count it
+  if (socNowKwh !== undefined && socNowKwh !== null && isFinite(socNowKwh)) L.socNowKwh = socNowKwh;
+  return L;
+}
+/** Pure: the busiest moment of a charge window: { inv: battery + house, tot: with the car, house, car } in kW. battKw: the battery's power (0 gives the rest of the load). */
+function helmPeak_(w, L, battKw) {
+  var o = { inv: 0, tot: 0, house: 0, car: 0 };
+  for (var t = w.from; t < w.to; t += 1800e3) {
+    var h = L.houseAt ? L.houseAt(t) : L.houseKw || 0, c = L.carKwAt ? L.carKwAt(t) || 0 : 0;
+    o.inv = Math.max(o.inv, battKw + h); if (battKw + h + c > o.tot) { o.tot = battKw + h + c; o.house = h; o.car = c; }
+  }
+  return o;
+}
+
+/**
  * Pure: check the would-send windows [{kind: charge|hold|export, from, to, kw, amps, socToPct}] against the limits.
- * L: { chargeA, dischargeA, exportMaxKw, importMaxKw (the inverter: house + battery), supplyMaxKw (main fuse, car included), socMinPct, socMaxPct, maxWindowsEach, houseKw (typical), carKwAt(ms) }.
+ * L: { chargeA, dischargeA, exportMaxKw, importMaxKw (the inverter: house + battery), supplyMaxKw (main fuse, car included), socMinPct, socMaxPct, maxWindowsEach, houseKw (the least the house uses, for sales), houseAt(ms) (the most it is likely to use, for charging), carKwAt(ms) }.
  * Returns [{ level: 'refuse'|'warn', window (index or null), what }]. 'refuse' = this command would never be sent.
  */
 function helmCheckCommands_(wins, L) {
@@ -6712,9 +6824,8 @@ function helmCheckCommands_(wins, L) {
     if (w.kind === 'export' && L.dischargeA && w.amps > L.dischargeA + 0.5) out.push({ level: 'refuse', window: i, what: label + ': ' + w.amps + ' A is over the inverter\'s discharge limit of ' + Math.round(L.dischargeA) + ' A' });
     if (w.kind === 'export' && w.kw - (L.houseKw || 0) > L.exportMaxKw + 0.05) out.push({ level: 'warn', window: i, what: label + ': about ' + (Math.round((w.kw - (L.houseKw || 0)) * 10) / 10) + ' kW to the grid, over the ' + L.exportMaxKw + ' kW export limit (the inverter would cap it)' });
     if (w.kind === 'charge') {   // 20 Dec 2026 (Billy): the inverter's 60 A is the house + battery only; the car counts only against the 80 A main fuse
-      var inv = w.kw + (L.houseKw || 0);
+      var pk = helmPeak_(w, L, w.kw), inv = pk.inv, tot = pk.tot, car = pk.car;
       if (L.importMaxKw && inv > L.importMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house = ' + (Math.round(inv * 10) / 10) + ' kW, over the inverter\'s ' + Math.round(L.importMaxKw / 0.23) + ' A import limit' });
-      var car = L.carKwAt && !L.carYields ? Math.max(L.carKwAt(w.from), L.carKwAt(w.to - 1800e3)) : 0, tot = inv + car;
       if (L.supplyMaxKw && tot > L.supplyMaxKw + 0.05) out.push({ level: 'refuse', window: i, what: label + ': battery ' + w.kw + ' kW + house + car ' + (Math.round(car * 10) / 10) + ' kW = ' + (Math.round(tot * 10) / 10) + ' kW, over the ' + Math.round(L.supplyMaxKw / 0.23) + ' A main fuse' });
     }
     if (w.socToPct !== null && w.socToPct !== undefined && (w.socToPct < L.socMinPct - 0.5 || w.socToPct > L.socMaxPct + 0.5)) out.push({ level: 'refuse', window: i, what: label + ': battery would end at ' + w.socToPct + '%, outside ' + L.socMinPct + '–' + L.socMaxPct + '%' });
@@ -6841,10 +6952,8 @@ function helmSafetyRun_(nowMs, m, plan) {
     var p = PropertiesService.getScriptProperties(), po = plannerOverrides_(), cap = po.capKwh || CONFIG.planner.capKwh;
     var rows = plan.map(function (r) { return { t: r.t, a: r.a, b: r.b, g: r.g, soc: r.soc, load: r.load, pv: r.pv, imp: r.imp, exp: r.exp }; });
     helmHoldRule_(rows, plannerParams_(po));
-    var carP = null; try { carP = carPlan_(nowMs); } catch (ec) { carP = null; }
-    var L = { chargeA: po.batteryChargeA || null, dischargeA: po.batteryDischargeA || null, exportMaxKw: Math.min(HELM_SAFE.exportMaxKw, po.exportLimitKw || 6), importMaxKw: po.importMaxKw || 0, supplyMaxKw: po.supplyMaxKw || 0,
-      socMinPct: Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100), socMaxPct: HELM_SAFE.socMaxPct, maxWindowsEach: HELM_SAFE.maxWindowsEach, houseKw: 0.4, carKwAt: carP ? carP.at : null, carYields: !!po.carYields, nowMs: nowMs, lowPower: helmLowPower_(), etaCharge: plannerParams_(po).etaCharge };
-    try { L.socNowKwh = battKwhAtPct_(plannerParams_(po), m.socPct); } catch (esn) { /* no low-power sizing without the battery level */ }
+    var socK; try { socK = battKwhAtPct_(plannerParams_(po), m.socPct); } catch (esn) { /* no low-power sizing without the battery level */ }
+    var L = helmLimits_(po, nowMs, rows, socK);
     var cmds = helmCommands_(rows, cap, L), wins = cmds.send;   // what would really be sent: sell slots inside the export limit, at most 6 of each kind
     var issues = helmCheckCommands_(wins, L);
     if (cmds.dropped.length) issues.push({ level: 'info', window: null, what: cmds.dropped.length + ' small slot' + (cmds.dropped.length === 1 ? '' : 's') + ' left out to fit the inverter\'s 6 of each' });
@@ -8220,6 +8329,8 @@ function getHealth(key) {
   add('Tariff comparison', !!made && now - made < 4 * 3600e3 && !(ss && ss.state === 'error'), (made ? 'Result from ' + ago(made) : 'No result yet') + (ss && ss.state === 'running' ? ', a scan is running now' : ss && ss.state === 'error' ? '. Last scan failed: ' + String(ss.msg || '').slice(0, 100) : ''));
   // 24 Dec 2026: the same figure on every screen (figuresAgree_, worked out with the daily figures)
   try { var fg = dashHist_(now).figures; if (fg) add('Figures across screens', !fg.bad.length, fg.bad.length ? fg.bad.slice(0, 2).join('. ') + (fg.bad.length > 2 ? ' and ' + (fg.bad.length - 2) + ' more' : '') : 'The same on every screen, last ' + fg.n + ' days checked'); } catch (efg) { /* the rest still shows */ }
+  // 27 Dec 2026: another program works the finished days out again (checker/checker.py)
+  if (ghConfigured_()) try { var ck = checkerHealth_(now); add('Separate checker', ck.ok, ck.detail); } catch (eck) { /* the rest still shows */ }
   // schedule
   var names = {}; ScriptApp.getProjectTriggers().forEach(function (tr) { names[tr.getHandlerFunction()] = 1; });
   var need = ['tick', 'closeDay', 'tariffPeriodic'], miss = need.filter(function (n) { return !names[n]; });

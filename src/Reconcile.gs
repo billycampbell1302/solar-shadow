@@ -102,6 +102,29 @@ function octopusDaysLoad() {
   return 'Added ' + added + ' day' + (added === 1 ? '' : 's') + ' of Octopus meter data' + (days.length ? ' (' + days[0] + ' to ' + days[days.length - 1] + ')' : '') + '. The newest day or two may not be available yet; they stay on Solis figures until Octopus delivers them.';
 }
 
+/** Pure: the days among rows [date, .., half hours] from `from` on that came with some half hours missing (48 a day; 46 or 50 when the clocks change). */
+function octopusShortDays_(rows, nIx, from) {
+  return rows.map(function (r) { return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10), n: Number(r[nIx]) }; })
+    .filter(function (x) { return x.date >= from && x.n > 0 && x.n < Math.round((nextDayStartMs_(dayStartMs_(x.date)) - dayStartMs_(x.date)) / 1800e3); });
+}
+/** 27 Dec 2026: a day is taken once 46 half hours are in, so one that arrived a little short stayed short (21 Dec's export: 46 of 48). Once a day, any such day of the last 12 is asked for again and replaced if there is more. */
+function octopusShort_(nowMs) {
+  var P = PropertiesService.getScriptProperties(), ds = localDate_(nowMs); if (P.getProperty('OCT_SHORT_AT') === ds) return 0;
+  P.setProperty('OCT_SHORT_AT', ds); var from = localDate_(nowMs - 12 * 86400e3), done = 0, r2 = function (v, k) { return Math.round(v * k) / k; };
+  [['OctopusDays', OCT_HEAD.length, null], ['OctopusExport', OCTX_HEAD.length, 1]].forEach(function (S) {
+    var short = octopusShortDays_(lastRows_(S[0], S[1], 0), 3, from); if (!short.length) return;
+    var pt = null; if (S[2]) { pt = octopusExportPoint_(); if (!pt) return; }
+    var sh = sheet_(S[0]), pm = S[2] ? priceMap_() : null, liveMs = S[2] ? exportLiveMs_() : 0;
+    short.forEach(function (x) {
+      var a = dayStartMs_(x.date), got = octopusRange_(a, nextDayStartMs_(a), pt), o = (S[2] ? octopusExportSums_(got, function (ms) { return ms < liveMs ? 0 : pm[ms]; }) : octopusDaySums_(got))[x.date];
+      if (!o || !(o.n > x.n)) return;
+      dayRowsDrop_(S[0], x.date); sh.appendRow(S[2] ? [x.date, r2(o.kwh, 100), o.p === null ? '' : r2(o.p, 10), o.n, new Date()] : [x.date, r2(o.imp, 100), r2(o.cheap, 100), o.n, new Date()]); done++;
+      log_('INFO', S[0] + ' ' + x.date + ': ' + o.n + ' half hours now, ' + x.n + ' before');
+    });
+  });
+  return done;
+}
+
 /**
  * 21 Dec 2026 (Billy: yesterday's Octopus bill was still blank): Octopus publishes a day's meter readings some time the next day, often after the
  * 06:40 morning job. So from 07:00 to 22:00, while yesterday's import or export is missing, it is asked again every 2 hours. Never throws.
@@ -114,6 +137,7 @@ function octopusCatchUp_(nowMs) {
     var yest = localDate_(dayStartMs_(localDate_(nowMs)) - 12 * 3600e3), dOf = function (r) { return r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); };
     var haveImp = lastRows_('OctopusDays', OCT_HEAD.length, dayStartMs_(yest) - 3 * 86400e3).some(function (r) { return dOf(r) === yest; });
     var haveExp = true; try { haveExp = lastRows_('OctopusExport', OCTX_HEAD.length, dayStartMs_(yest) - 3 * 86400e3).some(function (r) { return dOf(r) === yest; }); } catch (ex) { haveExp = true; }
+    octopusShort_(nowMs);
     if (haveImp && haveExp) return;
     props.setProperty('OCT_CATCHUP_AT', String(nowMs));
     if (!haveImp) octopusDaysLoad();
