@@ -1,53 +1,46 @@
 {
- "at": "2026-12-27T00:17:12.336Z",
+ "at": "2026-12-27T00:32:12.411Z",
  "mode": "live",
- "build": "124fa2b ",
+ "build": "70f2a8d ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 346,
+ "uptimeMin": 361,
  "load": [
-  0.24,
-  0.3,
-  0.2
+  0.21,
+  0.22,
+  0.19
  ],
- "memFreeMb": 10885,
+ "memFreeMb": 10881,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 39,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-27T00:17:53.904Z",
-   "last": "2026-12-27T00:07:53.904Z",
-   "ms": 27198,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-27T00:19:39.697Z",
-   "last": "2026-12-27T00:14:39.697Z",
-   "ms": 2069,
+   "next": "2026-12-27T00:34:45.867Z",
+   "last": "2026-12-27T00:29:45.867Z",
+   "ms": 1519,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-27T00:19:41.766Z",
-   "last": "2026-12-27T00:14:41.766Z",
-   "ms": 19,
+   "next": "2026-12-27T00:34:52.391Z",
+   "last": "2026-12-27T00:29:52.391Z",
+   "ms": 15,
    "err": null
   },
   {
-   "fn": "closeDay",
-   "next": "2026-12-27T00:20:00.000Z",
-   "last": "2026-12-26T00:20:02.413Z",
-   "ms": 18518,
+   "fn": "tick",
+   "next": "2026-12-27T00:38:03.173Z",
+   "last": "2026-12-27T00:28:03.173Z",
+   "ms": 7461,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-27T00:27:24.753Z",
-   "last": "2026-12-27T00:12:24.753Z",
-   "ms": 79677,
+   "next": "2026-12-27T00:42:28.584Z",
+   "last": "2026-12-27T00:27:28.584Z",
+   "ms": 29583,
    "err": null
   },
   {
@@ -112,6 +105,13 @@
    "last": "2026-12-26T21:05:04.930Z",
    "ms": 2133,
    "err": null
+  },
+  {
+   "fn": "closeDay",
+   "next": "2026-12-28T00:20:00.000Z",
+   "last": "2026-12-27T00:20:01.838Z",
+   "ms": 18629,
+   "err": null
   }
  ],
  "runsLastDay": [
@@ -128,7 +128,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1281,
+   "avgMs": 1282,
    "maxMs": 6608
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 18667,
+   "avgMs": 18676,
    "maxMs": 84842
   },
   {
@@ -160,7 +160,7 @@
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 1447,
+   "avgMs": 1454,
    "maxMs": 79677
   },
   {
@@ -216,8 +216,8 @@
    "fn": "closeDay",
    "n": 1,
    "bad": 0,
-   "avgMs": 18518,
-   "maxMs": 18518
+   "avgMs": 18629,
+   "maxMs": 18629
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-27T00:07:54.224Z",
+  "2026-12-27T00:28:03.502Z",
   12,
   0,
-  "",
-  0.317,
+  0,
   0.397,
+  0.475,
   0,
   0,
+  0.2,
   0,
-  0,
-  0,
+  0.2,
   0,
   0
  ],
  "lastReadingProp": {
-  "time": "2026-12-26T23:57:50.708Z",
+  "time": "2026-12-27T00:28:03.502Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-26T09:33:12.040Z",
-   "INFO",
-   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (11 s)"
-  ],
   [
    "2026-12-26T09:44:32.502Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-27T00:07:54.485Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-27T00:20:20.314Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-26 half"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
