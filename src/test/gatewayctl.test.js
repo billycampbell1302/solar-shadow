@@ -12,7 +12,7 @@ const inverter = `const fs=require('fs'),D=process.argv[2],a=process.argv.slice(
 let r=0,c=1,ty=3,v=[],host=false;for(const x of a){if(/^-r/.test(x))r=+x.slice(2);else if(/^-c/.test(x))c=+x.slice(2);else if(/^-t/.test(x))ty=+x.slice(2);else if(x==='inv')host=true;else if(host)v.push(+x);}
 const f=S.f||{},H=S.H;S.n=(S.n||0)+1;if(f.dead&&t>=f.dead)process.exit(1);
 if(H[44100]&&!f.stuck&&t-S.last>=(H[44101]||5)*60){H[44100]=0;S.lapsed=t;}
-const p=()=>{let x=H[44106]*65536+H[44107];return (x>2147483647?x-4294967296:x)*10;},load=f.load&&t>=f.load[0]?f.load[1]:600;let on=H[44100]===1&&!f.ignore,m=H[44105],b=-load;
+const p=()=>{let x=H[44106]*65536+H[44107];return (x>2147483647?x-4294967296:x)*(f.watts?1:10);},load=f.load&&t>=f.load[0]?f.load[1]:600;let on=H[44100]===1&&!f.ignore,m=H[44105],b=-load;
 if(on){if(m===1)b=0;if(m===2)b=p();if(m===3)b=-p()-load;if(m===5)b=((H[44108]>>10)&3)===2?0:-load;if(m===6)b=-load;}if(f.wrong&&on&&m>1)b=-b;
 let soc=S.soc;const meter=-(load+b);
 if(v.length){S.w.push([t,r].concat(v));if(!f.deaf){v.forEach((x,i)=>H[r+i]=x);S.last=t;}fs.writeFileSync(D+'/inv.json',JSON.stringify(S));console.log('Written '+v.length+' references.');process.exit(0);}
@@ -41,6 +41,7 @@ ok('the supervised test, start to finish: hold, charge, lapse, sell, locked', ()
   assert.deepEqual(kinds(b), ['1:0', '2:50', '3:50']); letGo(b); b.inv().w.forEach(x => assert.equal(x[1], 44100));
 });
 ok('an inverter that does not let go by itself fails the test and is told to stop', () => { const b = box({ stuck: true }); b.sh(test + 'go 1000'); assert(/PROBLEM: the inverter did NOT let go/.test(b.log()), b.log()); letGo(b); });
+ok('an inverter that takes the power as watts, not tens of watts, fails the test', () => { const b = box({ watts: true }); b.sh(test + 'go 1000'); assert(/PROBLEM: asked to charge at 500 W, but the battery is at 50 W/.test(b.log()), b.log()); letGo(b); });
 ok('the test will not start on a nearly empty or full battery', () => { for (const s of [15, 98]) { const b = box({}, s); b.sh(test + 'go 60'); assert(/needs the battery between/.test(b.log())); assert.equal(b.inv().w.filter(x => x[2] === 1).length, 0); assert(b.locked()); } });
 ok('following the server: repeats once a minute, changes at once, stops when asked and when the server goes quiet', () => {
   const b = box(); b.sh(open + "ORD='charge 3000 12 100'; go 300; ORD='sell 2500 12 100'; go 60; ORD='save 0 12 100'; go 30; ORD='cover 0 12 100'; go 30; ORD='stop 0 12 100'; go 20");

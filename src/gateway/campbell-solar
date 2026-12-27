@@ -301,6 +301,8 @@ ctl_step() {
     case "$KIND" in hold) [ "$BW" -gt 300 ] || [ "$BW" -lt -300 ] && BAD="told to hold, but the battery is at $BW W" ;; save) [ "$BW" -lt -300 ] && BAD="told not to discharge, but the battery is at $BW W" ;;
       charge) [ "$BW" -lt -300 ] && BAD="told to charge, but the battery is at $BW W"; [ "$BW" -gt $((W + 1000)) ] && BAD="told to charge at $W W, but it is at $BW W" ;;
       sell) [ "$MW" -lt -500 ] && [ "$SOC" -gt $((LO + 2)) ] && BAD="told to sell, but buying $((0 - MW)) W" ;; esac
+    # the test also checks the size: Solis's two documents differ on whether power goes in 10 W steps or watts
+    [ -f "$CT.test" ] && case "$KIND" in charge) [ "$BW" -lt $((W / 2)) ] && BAD="asked to charge at $W W, but the battery is at $BW W" ;; sell) { [ "$MW" -lt $((W / 2)) ] || [ "$MW" -gt $((W + 1000)) ]; } && BAD="asked to sell $W W, but the meter shows $MW W" ;; esac
     [ "$MW" -gt 6600 ] && BAD="selling $MW W, over the export limit"; [ "$MW" -lt -13800 ] && BAD="buying $((0 - MW)) W, over the inverter's 60 A"
     if [ -n "$BAD" ]; then B3=$(($(ct_get bad || echo 0) + 1)); ct_set bad "$B3"; [ $B3 -ge 3 ] && { ctl_fault "$BAD"; return; }; else rm -f "$CT.bad"; fi
   fi
