@@ -1,131 +1,91 @@
 /**
- * Control.gs - Helm's control of the inverter, in REHEARSAL (3 Dec 2026). Nothing here writes to the inverter.
+ * Control.gs - Helm's orders to the inverter, SWITCHED OFF (27 Dec 2026, Billy: "Yes" to building the sender, kept off until a supervised test).
+ * It replaced the rehearsal of SolisCloud settings (3 Dec): Dad's inverter takes orders from a local box (Solis Remote Dispatch, read 27 Dec), which
+ * needs no permission from Solis, follows within seconds and lapses by itself. Design and sources: project doc claude/helm-control-design.md.
  *
- * What it does today:
- *   1. Turns the slots Helm would have on the inverter (HELM_SENT, see Safety.gs) into the exact SolisCloud settings it would write:
- *      the time-of-use "V2" registers that Predbat's Solis support uses (6 charge and 6 discharge slots: enable, time, battery %, current),
- *      in Predbat's order - switch off unused slots first so their old times cannot clash, then write the slots in use.
- *   2. Works out which of those differ from what would already be on the inverter, so only changed settings are written, and how many
- *      SolisCloud requests that would take (each setting is read, then written, then read back to confirm).
- *   3. Builds the hand-back: every Helm slot switched off, so the inverter is left on plain self-use until Solis AI is switched back on.
- *   4. Once a day, one read-only request (/v2/api/atRead) asks whether this account may use SolisCloud's control service yet. It is refused
- *      until Solis turns on API control for the account; when it answers, the app knows access has been granted and which slot system the
- *      inverter uses.
- *
- * Nothing in this file calls /v2/api/control. The Solis read-only lock (Solis.gs) still refuses it.
+ * What happens every 10 seconds, with each live reading from campbell-gateway:
+ *   1. ctlOrder_ turns Helm's slot for now into one order: stop (run the house), hold, save (run the house but don't discharge), charge, sell or cover.
+ *   2. When it changes it is written to the CtlOrders tab: practice, to be checked against what Helm meant.
+ *   3. It goes to the gateway ONLY if two locks are both open: HELM_CONTROL is 'on' here (no screen or button sets it), and the lock on the gateway
+ *      itself, which can only be opened on Dad's home network, for 24 hours at most, and which the gateway reports with its reading.
+ * The gateway then checks everything again with its own limits, reads the order back, watches that the battery does as asked, and lets go and locks
+ * itself on any problem (src/gateway/campbell-solar, "Orders to the inverter").
  */
-var SOLIS_CID = {
-  storageMode: 636, touV2: 6798, reserveSoc: 157,
-  chargeEnable: 5916, dischargeEnable: 5922, chargeSoc: 5928,                  // + slot - 1
-  chargeTime: [5946, 5949, 5952, 5955, 5958, 5961], chargeCurrent: [5948, 5951, 5954, 5957, 5960, 5963],
-  dischargeTime: [5964, 5968, 5972, 5976, 5980, 5987], dischargeSoc: [5965, 5969, 5973, 5977, 5981, 5984], dischargeCurrent: [5967, 5971, 5975, 5979, 5983, 5986]
-};
-var SOLIS_DAILY_REQUESTS = 200;   // SolisCloud's daily allowance for its OpenAPI, as Predbat records it (shared with the app's own reads)
-
-function ctlHm_(ms) { var d = new Date(ms); return typeof Utilities !== 'undefined' ? Utilities.formatDate(d, CONFIG.tz, 'HH:mm') : ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
+var CTL_HEAD = ['time', 'order', 'watts', 'floor_pct', 'ceiling_pct', 'why', 'sent'], CTL_PLAN_MS = 40 * 60e3, CTL_MAX_ROWS = 3000;
 
 /**
- * Pure: the settings for a set of Helm windows. wins = [{kind: charge|hold|export, from, to, amps, socToPct}], reservePct = the battery floor.
- * Returns { settings: [{cid, value, what}], unusedFirst: [cids], dropped: n }. Times are local HH:MM-HH:MM (the inverter repeats them daily),
- * so windows are taken in time order from now and at most 6 of each kind are used.
+ * Pure: one order for this moment. o: { win: Helm's slot for now or null, netKw: house use less solar expected now, pvKw, lo: battery floor %,
+ * axle: true near an Axle event, stale: why there is nothing to go on, or null }. Selling is given at the meter: what the battery was to give, less what
+ * the house is expected to take, so extra house use comes from the battery and is never bought at the day rate because of the sale.
  */
-function solisSettingsFor_(wins, reservePct, hmFn, onInv) {
-  var hm = hmFn || ctlHm_, ch = [], dc = [];
-  (wins || []).slice().sort(function (a, b) { return a.from - b.from; }).forEach(function (w) { (w.kind === 'export' ? dc : ch).push(w); });
-  var dropped = Math.max(0, ch.length - 6) + Math.max(0, dc.length - 6); ch = ch.slice(0, 6); dc = dc.slice(0, 6);
-  // 11 Dec 2026: a slot already on the inverter with the same times stays in its place. Before, slots were numbered from now, so when the first
-  // one ended every other slot moved up one and all of them were rewritten (about 348 requests a day against SolisCloud's 200).
-  var place = function (list, enCid, timeCids) {
-    var out = [null, null, null, null, null, null], rest = [];
-    list.forEach(function (w) {
-      var t = hm(w.from) + '-' + hm(w.to), at = -1;
-      if (onInv) for (var j = 0; j < 6; j++) if (out[j] === null && String(onInv[enCid + j]) === '1' && String(onInv[timeCids[j]]) === t) { at = j; break; }
-      if (at >= 0) out[at] = w; else rest.push(w);
-    });
-    rest.forEach(function (w) { for (var j = 0; j < 6; j++) if (out[j] === null) { out[j] = w; break; } });
-    return out;
-  };
-  ch = place(ch, SOLIS_CID.chargeEnable, SOLIS_CID.chargeTime); dc = place(dc, SOLIS_CID.dischargeEnable, SOLIS_CID.dischargeTime);
-  var S = [], first = [];
-  for (var i = 0; i < 6; i++) {
-    var c = ch[i], d = dc[i];
-    if (c) {
-      S.push({ cid: SOLIS_CID.chargeEnable + i, value: '1', what: 'charge slot ' + (i + 1) + ' on' });
-      S.push({ cid: SOLIS_CID.chargeTime[i], value: hm(c.from) + '-' + hm(c.to), what: 'charge slot ' + (i + 1) + ' time' });
-      S.push({ cid: SOLIS_CID.chargeSoc + i, value: String(Math.max(reservePct, Math.min(100, Math.round(c.socToPct === null || c.socToPct === undefined ? 100 : c.socToPct)))), what: 'charge slot ' + (i + 1) + ' battery %' });
-      S.push({ cid: SOLIS_CID.chargeCurrent[i], value: String(c.kind === 'hold' ? 1 : Math.max(1, Math.round(c.amps || 0))), what: 'charge slot ' + (i + 1) + ' current (A)' + (c.kind === 'hold' ? ', holding' : '') });
-    } else {
-      first.push(SOLIS_CID.chargeEnable + i, SOLIS_CID.chargeTime[i]);
-      S.push({ cid: SOLIS_CID.chargeEnable + i, value: '0', what: 'charge slot ' + (i + 1) + ' off', clear: true });
-      S.push({ cid: SOLIS_CID.chargeTime[i], value: '00:00-00:00', what: 'charge slot ' + (i + 1) + ' time cleared', clear: true });
-    }
-    if (d) {
-      S.push({ cid: SOLIS_CID.dischargeEnable + i, value: '1', what: 'discharge slot ' + (i + 1) + ' on' });
-      S.push({ cid: SOLIS_CID.dischargeTime[i], value: hm(d.from) + '-' + hm(d.to), what: 'discharge slot ' + (i + 1) + ' time' });
-      S.push({ cid: SOLIS_CID.dischargeSoc[i], value: String(Math.max(reservePct, Math.round(d.socToPct === null || d.socToPct === undefined ? reservePct : d.socToPct))), what: 'discharge slot ' + (i + 1) + ' stop at battery %' });
-      S.push({ cid: SOLIS_CID.dischargeCurrent[i], value: String(Math.max(1, Math.round(d.amps || 0))), what: 'discharge slot ' + (i + 1) + ' current (A)' });
-    } else {
-      first.push(SOLIS_CID.dischargeEnable + i, SOLIS_CID.dischargeTime[i]);
-      S.push({ cid: SOLIS_CID.dischargeEnable + i, value: '0', what: 'discharge slot ' + (i + 1) + ' off', clear: true });
-      S.push({ cid: SOLIS_CID.dischargeTime[i], value: '00:00-00:00', what: 'discharge slot ' + (i + 1) + ' time cleared', clear: true });
-    }
+function ctlOrder_(o) {
+  var lo = Math.max(11, Math.min(50, Math.round(o.lo || 12))), out = function (kind, w, why, l, h) { return { kind: kind, w: w, lo: l || lo, hi: h || 100, why: why }; }, r100 = function (kw) { return Math.max(0, Math.floor(kw * 10 + 1e-6) * 100); };
+  if (o.stale) return out('stop', 0, o.stale);
+  if (o.axle) return out('stop', 0, 'Axle runs the battery');
+  var w = o.win; if (!w) return out('stop', 0, 'run the house');
+  if (w.kind === 'hold') return (o.pvKw || 0) > 0.05 ? out('save', 0, 'keep the battery, store spare sun') : out('hold', 0, 'keep the battery');
+  if (w.kind === 'charge') {
+    var c = r100(Math.min(w.kw || 0, 7.5)); if (!c) return out('hold', 0, 'charge slot with no power');
+    return out('charge', c, 'charge slot', lo, Math.max(lo + 1, Math.min(100, Math.round(w.socToPct === null || w.socToPct === undefined ? 100 : w.socToPct))));
   }
-  // Predbat's order: switch off and clear the unused slots first, so an old time left on the inverter cannot clash with a new slot
-  S.sort(function (a, b) { return (b.clear ? 1 : 0) - (a.clear ? 1 : 0); });
-  return { settings: S, unusedFirst: first, dropped: dropped };
+  if (w.kind === 'export') {
+    var s = r100(Math.min((w.kw || 0) - (o.netKw || 0), HELM_SAFE.exportMaxKw)); if (!s) return out('stop', 0, 'the house takes it all');
+    return out('sell', s, 'sell slot', Math.max(lo, Math.min(99, Math.round(w.socToPct || lo))), 100);
+  }
+  return out('stop', 0, 'a slot of an unknown kind');
+}
+/** Pure: the order as the gateway takes it: "<time in ms> <kind> <watts> <floor> <ceiling>". */
+function ctlWire_(x, nowMs) { return [Math.round(nowMs), x.kind, x.w, x.lo, x.hi].join(' '); }
+/** Pure: the gateway's one-line report -> { state: open|locked, kind, w, note }. */
+function ctlReport_(cs) {
+  var s = String(cs || '').replace(/[^A-Za-z0-9 .,:%-]/g, '').slice(0, 140), m = /^(open|locked) ([a-z]+) (\d+) ?(.*)$/.exec(s);
+  return m ? { state: m[1], kind: m[2], w: Number(m[3]), note: m[4] } : null;
+}
+/** Pure: is an order really to be sent? Both locks open and the gateway's report fresh. */
+function ctlSends_(control, gw, nowMs) { return control === 'on' && !!gw && gw.state === 'open' && nowMs - gw.at < 60e3; }
+
+/** With every live reading (Local.gs): takes the gateway's report, works out the order for now, notes a change, and returns what to send (null = nothing). */
+function ctlTick_(props, nowMs, b) {
+  var gw = parseJson_(props.getProperty('CTL_GW'), null), rep = ctlReport_(b && b.cs);
+  if (rep) {
+    if (!gw || gw.note !== rep.note) ctlNote_(props, rep, nowMs);
+    gw = { at: nowMs, state: rep.state, kind: rep.kind, w: rep.w, note: rep.note }; props.setProperty('CTL_GW', JSON.stringify(gw));
+  } else if (gw && (gw.state !== 'locked' || gw.kind !== 'none')) { gw = { at: nowMs, state: 'locked', kind: 'none', w: 0, note: gw.note }; props.setProperty('CTL_GW', JSON.stringify(gw)); }
+  var st = parseJson_(props.getProperty('CTL_STATE'), null);
+  if (!st) { ['CTL_ACCESS', 'CTL_LAST', 'CTL_DAY', 'CTL_ON_INV'].forEach(function (k) { props.deleteProperty(k); }); st = {}; }   // the old rehearsal's notes
+  if (!(nowMs - (st.axAt || 0) < 60e3)) { st.ax = !!(axleActiveAt_(nowMs) || axleActiveAt_(nowMs + 180e3) || axleActiveAt_(nowMs - 120e3)); st.axAt = nowMs; }   // from 3 minutes before an event to 2 after it
+  var sent = parseJson_(props.getProperty('HELM_SENT'), null), net = parseJson_(props.getProperty('CTL_NET'), null), win = null;
+  ((sent && sent.windows) || []).forEach(function (w) { if (w.from <= nowMs && w.to > nowMs) win = w; });
+  var x = ctlOrder_({ win: win, netKw: net ? net.net : null, pvKw: net ? net.pv : null, lo: net ? net.lo : null, axle: st.ax, stale: !net || nowMs - net.at > CTL_PLAN_MS ? 'no plan in the last 40 minutes' : null });
+  var send = ctlSends_(String(prop_('HELM_CONTROL', 'off')), gw, nowMs), key = [x.kind, x.w, x.lo, x.hi, send ? 1 : 0].join(' ');
+  if (st.key !== key) {
+    var sh = sheet_('CtlOrders'); if (sh.getLastRow() < 1) sh.appendRow(CTL_HEAD); if (sh.getLastRow() > CTL_MAX_ROWS) sh.deleteRows(2, 500);
+    sh.appendRow([new Date(nowMs), x.kind, x.w, x.lo, x.hi, x.why, send ? 'sent' : 'practice']); st.key = key;
+  }
+  st.order = x; st.at = nowMs; props.setProperty('CTL_STATE', JSON.stringify(st));
+  return send ? ctlWire_(x, nowMs) : null;
+}
+/** Something new from the gateway: logged, a problem also alerts Billy, and a finished test is remembered. */
+function ctlNote_(props, rep, nowMs) {
+  if (!rep.note) return; var bad = /^PROBLEM|Could not confirm/.test(rep.note);
+  log_(bad ? 'WARN' : 'INFO', 'Inverter control: ' + rep.note);
+  if (/^TEST PASSED/.test(rep.note)) props.setProperty('CTL_TESTED', String(nowMs));
+  if (bad) { props.deleteProperty('CTL_TESTED'); try { alert_('Inverter control stopped itself', rep.note + '. The inverter runs the house as normal. Nothing more is sent until the lock is opened again at Dad\'s.'); } catch (e) { /* logged already */ } }
 }
 
-/** Pure: only the settings that differ from what is (or would be) on the inverter. onInv = { cid: value }. Each changed setting costs 2 requests
- *  when its old value is already known from the last write (write it - SolisCloud wants the old value with the new one - and read it back to
- *  confirm), 3 when it is not (read it first). */
-function solisChanges_(settings, onInv) {
-  var ch = settings.filter(function (s) { return !onInv || String(onInv[s.cid]) !== String(s.value); });
-  return { changes: ch, requests: ch.reduce(function (a, s) { return a + (onInv && onInv[s.cid] !== undefined ? 2 : 3); }, 0) };
+/** Pure: an order in plain words. */
+function ctlSay_(kind, w) {
+  var kw = (Math.round(w / 100) / 10) + ' kW';
+  return kind === 'charge' ? 'Charge at ' + kw : kind === 'sell' ? 'Send out ' + kw + ' at the meter' : kind === 'hold' ? 'Hold the battery' : kind === 'save' ? 'Don\'t discharge, store spare sun' : kind === 'cover' ? 'Run the house, sell the sun' : 'Run the house';
 }
-
-/** Pure: the hand-back. Every slot off and cleared, so the inverter runs plain self-use until Solis AI is switched back on in the Solis app. */
-function solisHandBack_() { return solisSettingsFor_([], 0).settings; }
-
-/** After each plan (from helmSafetyRun_): rehearse the write for what would be on the inverter now. Never throws, never writes. */
-function controlRehearse_(nowMs, sentWins, sentChanged) {
-  try {
-    var p = PropertiesService.getScriptProperties(), po = plannerOverrides_(), reserve = Math.round((po.reserveFrac || CONFIG.planner.reserveFrac) * 100);
-    var onInv = parseJson_(p.getProperty('CTL_ON_INV'), null), built = solisSettingsFor_(sentWins || [], reserve, null, onInv);
-    var diff = solisChanges_(built.settings, onInv), ds = localDate_(nowMs), day = parseJson_(p.getProperty('CTL_DAY'), { date: ds, writes: 0, requests: 0 });
-    if (day.date !== ds) day = { date: ds, writes: 0, requests: 0 };
-    if (sentChanged && diff.changes.length) {
-      day.writes++; day.requests += diff.requests;
-      var map = {}; built.settings.forEach(function (s) { map[s.cid] = s.value; }); p.setProperty('CTL_ON_INV', JSON.stringify(map));   // as if written and confirmed
-    }
-    p.setProperty('CTL_DAY', JSON.stringify(day));
-    p.setProperty('CTL_LAST', JSON.stringify({ at: nowMs, changes: diff.changes.slice(0, 40), requests: diff.requests, total: built.settings.length, dropped: built.dropped, written: !!(sentChanged && diff.changes.length) }));
-  } catch (e) { try { log_('WARN', 'Control rehearsal: ' + String(e.message).slice(0, 140)); } catch (e2) { /* nothing more */ } }
-}
-
-/** Once a day: one read-only request to see whether SolisCloud's control service answers for this inverter yet. Never throws. */
-function controlAccessProbe_(nowMs) {
-  var p = PropertiesService.getScriptProperties(), last = parseJson_(p.getProperty('CTL_ACCESS'), null);
-  if (last && nowMs - (last.at || 0) < 20 * 3600e3) return last;
-  var sn = prop_('SOLIS_INVERTER_SN'), out = { at: nowMs, ok: false, msg: '' };
-  if (!sn) { out.msg = 'no inverter serial saved'; p.setProperty('CTL_ACCESS', JSON.stringify(out)); return out; }
-  try {
-    var d = solisPost_('/v2/api/atRead', { inverterSn: sn, cid: SOLIS_CID.touV2 });
-    out.ok = true; out.touV2 = d && d.msg !== undefined ? String(d.msg) : null; out.msg = 'SolisCloud answered: control access is on for this account';
-    if (!(last && last.ok)) { log_('INFO', 'SolisCloud control access is now on for this account (time-of-use V2 setting reads ' + out.touV2 + ').'); try { alert_('Solis control access granted', 'SolisCloud now answers control requests for Dad\'s inverter, so Helm can be tested on it. Nothing has been changed on the inverter.'); } catch (ea) { /* optional */ } }
-  } catch (e) { out.msg = String(e.message).slice(0, 200); }
-  p.setProperty('CTL_ACCESS', JSON.stringify(out));
-  return out;
-}
-
-/** For the Helm page: the control rehearsal in plain words. */
+/** The Helm page's section. */
 function controlView_(nowMs) {
-  var p = PropertiesService.getScriptProperties(), last = parseJson_(p.getProperty('CTL_LAST'), null), day = parseJson_(p.getProperty('CTL_DAY'), null), acc = parseJson_(p.getProperty('CTL_ACCESS'), null);
-  var items = [];
-  items.push({ state: acc && acc.ok ? 'ok' : 'wait', head: 'SolisCloud control access: ' + (acc ? (acc.ok ? 'on' : 'not yet') : 'not checked yet'), text: acc ? (acc.ok ? 'The control service answers for Dad\'s inverter' + (acc.touV2 !== null && acc.touV2 !== undefined ? ' (time-of-use V2 setting: ' + acc.touV2 + ')' : '') + '. Checked ' + brainAgo_(acc.at, nowMs) + '.' : 'Checked once a day with one read-only request. It is refused until Solis turns on API control for the account (' + acc.msg + '). Checked ' + brainAgo_(acc.at, nowMs) + '.') : 'Checked once a day.' });
-  if (last) {
-    items.push({ state: 'na', head: 'Latest rewrite: ' + (last.written ? last.changes.length + ' setting' + (last.changes.length === 1 ? '' : 's') + ' would be written' : 'nothing to write'), text: (last.changes.length ? last.changes.slice(0, 12).map(function (c) { return c.what + ' = ' + c.value; }).join('; ') + (last.changes.length > 12 ? '; and ' + (last.changes.length - 12) + ' more' : '') + '. ' : '') + 'Each setting is read, written with its old value, then read back to confirm (' + last.requests + ' SolisCloud requests). Unused slots are switched off first so old times cannot clash.' });
-  }
-  if (day) items.push({ state: day.requests > SOLIS_DAILY_REQUESTS * 0.4 ? 'warn' : 'ok', head: 'Today: ' + day.writes + ' rewrite' + (day.writes === 1 ? '' : 's') + ', about ' + day.requests + ' control requests', text: 'SolisCloud allows about ' + SOLIS_DAILY_REQUESTS + ' requests a day on its open API (Predbat\'s figure), shared with the app\'s own readings. Only changed settings are written, and only at the point of difference.' });
-  items.push({ state: 'ok', head: 'Hand back to Solis AI', text: 'Ready: every Helm slot switched off and cleared (' + solisHandBack_().length + ' settings), leaving plain self-use, then an email to switch Solis AI back on in the Solis app (Solis AI is not reachable through the API). Triggered by any safety check that says "hand back".' });
-  return { title: 'Taking control (rehearsal)', intro: 'The exact SolisCloud settings Helm would write, built from the slots that would be on the inverter, using the same settings Predbat writes on Solis inverters. Nothing is sent. When Solis grants access, the first live step is a single harmless write (a setting rewritten to the value it already has, then read back).', items: items };
+  var p = PropertiesService.getScriptProperties(), gw = parseJson_(p.getProperty('CTL_GW'), null), st = parseJson_(p.getProperty('CTL_STATE'), null), on = String(prop_('HELM_CONTROL', 'off')) === 'on', tested = Number(p.getProperty('CTL_TESTED') || 0);
+  var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); }, open = !!gw && gw.state === 'open' && nowMs - gw.at < 180e3, items = [];
+  items.push({ state: open ? 'warn' : 'ok', head: open ? 'The gateway\'s lock is open' : 'Locked: nothing is sent', text: open ? (on ? 'Helm is steering the battery.' : 'The app is still switched off, so only the supervised test can run.') + (gw.kind !== 'none' ? ' On the inverter now: ' + ctlSay_(gw.kind, gw.w).toLowerCase() + '.' : '') : 'Two locks: one in the app and one on the gateway, which can only be opened at Dad\'s house and closes by itself.' });
+  items.push({ state: tested ? 'ok' : 'wait', head: tested ? 'Supervised test passed' : 'Supervised test: not done yet', text: (tested ? Utilities.formatDate(new Date(tested), CONFIG.tz, 'd MMM HH:mm') + '.' : 'Hold, small charge, let the order lapse, small sale. It proves the inverter follows orders and lets go by itself.') + (gw && gw.note ? ' Last message: ' + gw.note + '.' : '') });
+  if (st && st.order) items.push({ state: 'na', head: 'Order for now: ' + ctlSay_(st.order.kind, st.order.w).toLowerCase(), text: 'Why: ' + st.order.why + '.' });
+  var rows = lastRows_('CtlOrders', 7, dayStartMs_(localDate_(nowMs))).filter(function (r) { return r[0] && r[0] !== 'time'; });
+  if (rows.length) items.push({ state: rows.length > 40 ? 'warn' : 'ok', head: 'Today: ' + rows.length + ' order' + (rows.length === 1 ? '' : 's'), text: rows.slice(-8).map(function (r) { return hm(msOf_(r[0])) + ' ' + ctlSay_(String(r[1]), Number(r[2])).toLowerCase(); }).join('; ') + '.' });
+  return { title: 'Orders to the inverter (' + (on && open ? 'live' : 'practice') + ')', intro: 'What Helm would tell the inverter, worked out every 10 seconds from its slots.' + (on && open ? '' : ' Practice only: Solis AI is still running the battery.'), items: items };
 }

@@ -70,9 +70,9 @@ function helmGates_(sc, acc, eta, car, G) {
     text: eta ? 'Learned from ' + eta.days + ' finished days: ' + Math.round(eta.eta * 100) + '% each way, ' + (Math.round(eta.capKwh * 10) / 10) + ' kWh usable. Needs 7 days.' : 'Needs 5 clean finished days to learn the losses, then 7 to pass.' });
   g.push({ key: 'car', state: car.ok ? 'ok' : car.na ? 'warn' : 'wait', head: 'Knows about the car', text: car.text });
   if (car && car.safety) g.push(car.safety);
- var ctlAcc = null; try { ctlAcc = parseJson_(PropertiesService.getScriptProperties().getProperty('CTL_ACCESS'), null); } catch (eca) { ctlAcc = null; }
-  g.push({ key: 'control', state: ctlAcc && ctlAcc.ok ? 'warn' : 'crit', head: 'Can set the inverter', text: 'Rehearsed: the exact SolisCloud settings are built and checked every half hour (Predbat\'s Solis settings map), but nothing is sent. ' + (ctlAcc && ctlAcc.ok ? 'Solis has turned on control access: next is one supervised harmless write, then read back.' : 'Waiting for Solis to turn on API control for Dad\'s account.') });
-  g.push({ key: 'fallback', state: ctlAcc && ctlAcc.ok ? 'warn' : 'crit', head: 'Hands back to Solis AI if anything goes wrong', text: 'Rehearsed: on any "hand back" safety check every Helm slot is switched off (plain self-use) and you are emailed to switch Solis AI back on (the API cannot). Untested until control access is granted.' });
+  var tested = 0, off = null; try { var pc = PropertiesService.getScriptProperties(); tested = Number(pc.getProperty('CTL_TESTED') || 0); off = ((parseJson_(pc.getProperty('LOCAL_SETTINGS'), null) || {}).s || {}).ctl || null; } catch (eca) { tested = 0; }
+  g.push({ key: 'control', state: tested ? 'ok' : off && off.dispatch ? 'warn' : 'crit', head: 'Can set the inverter', text: tested ? 'Passed in the supervised test.' : (off && off.dispatch ? 'Dad\'s inverter says it takes orders from the gateway. ' : 'Not known yet whether the inverter takes orders from the gateway. ') + 'The sender is built and locked. Next is the supervised test.' });
+  g.push({ key: 'fallback', state: tested ? 'ok' : 'warn', head: 'Lets go if anything goes wrong', text: tested ? 'Passed in the supervised test: the inverter dropped the order by itself.' : 'Each order lapses after 3 minutes unless repeated, and the inverter then runs the house by itself. Tried against a pretend inverter, not yet on the real one. Solis AI has to be switched back on by hand.' });
   return g;
 }
 

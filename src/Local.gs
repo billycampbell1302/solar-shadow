@@ -2,7 +2,7 @@
  * Local.gs - readings straight from the inverter over Modbus port 502 (from 17 Dec 2026).
  *
  * campbell-gateway (the Linksys running OpenWrt at Dad's) reads the Solis logger once a minute and posts the raw input registers here.
- * READ ONLY: the gateway only reads registers and nothing here can send anything back to the inverter.
+ * Reading only. The one thing that can go back to the inverter is Helm's order (Control.gs), which is switched off and locked.
  * The decoding lives only here (one source for every figure); the gateway sends raw numbers.
  *
  * Joining: the gateway makes its own key. Its first post waits until Billy presses "Connect the gateway" in Setup, which accepts the
@@ -289,6 +289,7 @@ function gatewayPlugReply_(out, b, props, now) {
     else if (props.getProperty('GW_PLUG_SW')) plugGwCheck_(null);
     var c = plugGwCmd_(parseJson_(props.getProperty('GW_PLUG_SW'), null), now); if (c) out.sw = c;
   } catch (e) { /* the reading still counts */ }
+  try { var ct = ctlTick_(props, now, b); if (ct) out.ct = ct; } catch (ec) { /* no order: the inverter runs the house */ }   // 27 Dec 2026: Helm's order for now (Control.gs), sent only when both locks are open
   return out;
 }
 

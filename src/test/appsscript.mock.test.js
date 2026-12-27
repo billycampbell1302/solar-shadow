@@ -309,7 +309,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
   // READ-ONLY LOCK: the Solis control path is refused before any network call
   const before = fetched.length;
   assert.throws(() => run("solisPost_('/v2/api/control', { cid: 5928 })"), /READ-ONLY lock/);
-  assert.ok(run("SOLIS_READ_PATHS.indexOf('/v2/api/atRead') >= 0 && SOLIS_READ_PATHS.indexOf('/v2/api/control') < 0 && SOLIS_READ_PATHS.every(function (x) { return !/control/.test(x); })"), 'reading one setting is allowed (once a day, to see if control access is on); writing never');
+  assert.ok(run("SOLIS_READ_PATHS.length === 5 && SOLIS_READ_PATHS.indexOf('/v2/api/control') < 0 && SOLIS_READ_PATHS.every(function (x) { return !/control/.test(x); })"), 'SolisCloud is only ever read');
   assert.strictEqual(fetched.length, before, 'refused without sending anything');
   assert.ok(!fetched.some(f => /control|setting|write/i.test(f.url.split('?')[0].replace('/consumption/', ''))), 'no Solis control URL was ever called');
 
@@ -1778,25 +1778,28 @@ if (process.env.PERF) (function () {
     assert.strictEqual(ctx.loadBiasStep_(0.72, 5, 20), 0.85, 'never below 0.85');
     assert.strictEqual(ctx.loadBiasStep_(1, 5, 0.5), 1, 'too little forecast to judge');
     console.log('ok  evening house-use correction'); }
-  { // control rehearsal: the exact SolisCloud settings, unused slots cleared first, only changes written
-    const T0 = Date.UTC(2026, 11, 3, 0, 0), S = 1800e3, hm = ms => new Date(ms).toISOString().slice(11, 16);
-    const wins = [{ kind: 'charge', from: T0 + S, to: T0 + 11 * S, amps: 140, socToPct: 100 }, { kind: 'export', from: T0 + 33 * S, to: T0 + 38 * S, amps: 125, socToPct: 20 }];
-    const b = ctx.solisSettingsFor_(wins, 11, hm), byCid = {}; b.settings.forEach(x => { byCid[x.cid] = x.value; });
-    assert.ok(byCid[5916] === '1' && byCid[5946] === '00:30-05:30' && byCid[5928] === '100' && byCid[5948] === '140', 'charge slot 1: ' + JSON.stringify(b.settings.slice(-8)));
-    assert.ok(byCid[5922] === '1' && byCid[5964] === '16:30-19:00' && byCid[5965] === '20' && byCid[5967] === '125', 'discharge slot 1');
-    assert.ok(byCid[5917] === '0' && byCid[5949] === '00:00-00:00', 'unused slot 2 off and cleared');
-    assert.ok(b.settings.findIndex(x => !x.clear) > b.settings.filter(x => x.clear).length - 1, 'clears first');
-    const ch = ctx.solisChanges_(b.settings, byCid); assert.strictEqual(ch.changes.length, 0, 'nothing changed: nothing to write');
-    const ch2 = ctx.solisChanges_(ctx.solisSettingsFor_([wins[0]], 11, hm).settings, byCid); assert.ok(ch2.changes.length === 2 && ch2.requests === 4, 'the sell slot dropped: switched off and its time cleared, 4 requests (old values known): ' + JSON.stringify(ch2.changes));
-    // 11 Dec 2026: when an earlier slot ends, the ones still to come keep their places (they used to move up one and all be rewritten)
-    const w3 = [{ kind: 'export', from: T0 + 1 * S, to: T0 + 2 * S, amps: 100, socToPct: 60 }, { kind: 'export', from: T0 + 33 * S, to: T0 + 38 * S, amps: 125, socToPct: 20 }, { kind: 'charge', from: T0 + 3 * S, to: T0 + 11 * S, amps: 140, socToPct: 100 }];
-    const on3 = {}; ctx.solisSettingsFor_(w3, 11, hm).settings.forEach(x => { on3[x.cid] = x.value; });
-    assert.strictEqual(on3[5964], '00:30-01:00'); assert.strictEqual(on3[5968], '16:30-19:00', 'evening sale in discharge slot 2');
-    const later = ctx.solisSettingsFor_(w3.slice(1), 11, hm, on3), ch3 = ctx.solisChanges_(later.settings, on3);
-    assert.strictEqual(later.settings.find(x => x.cid === 5968).value, '16:30-19:00', 'the evening sale stays in slot 2');
-    assert.strictEqual(ch3.changes.length, 2, 'only slot 1 switched off and cleared: ' + JSON.stringify(ch3.changes.map(c => c.what)));
-    assert.strictEqual(ctx.solisHandBack_().filter(x => x.value === '1').length, 0, 'hand-back switches every slot off');
-    console.log('ok  control rehearsal: SolisCloud settings built, cleared first, only changes'); }
+  { // Helm's orders to the inverter (Control.gs, 27 Dec 2026): right order for each slot, and nothing sent unless both locks are open
+    const O = o => ctx.ctlOrder_(Object.assign({ win: null, netKw: 0.5, pvKw: 0, lo: 12, axle: false, stale: null }, o)), is = (x, k, w, lo, hi) => assert.deepStrictEqual([x.kind, x.w, x.lo, x.hi], [k, w, lo, hi], JSON.stringify(x));
+    is(O({}), 'stop', 0, 12, 100); is(O({ win: { kind: 'charge', kw: 3.27, socToPct: 96.6 } }), 'charge', 3200, 12, 97); is(O({ win: { kind: 'charge', kw: 9 } }), 'charge', 7500, 12, 100); is(O({ win: { kind: 'charge', kw: 0 } }), 'hold', 0, 12, 100);
+    is(O({ win: { kind: 'hold' } }), 'hold', 0, 12, 100); is(O({ win: { kind: 'hold' }, pvKw: 1 }), 'save', 0, 12, 100);
+    is(O({ win: { kind: 'export', kw: 4, socToPct: 30 } }), 'sell', 3500, 30, 100); is(O({ win: { kind: 'export', kw: 7.5, socToPct: 5 }, netKw: -2 }), 'sell', 6000, 12, 100); is(O({ win: { kind: 'export', kw: 1 }, netKw: 2 }), 'stop', 0, 12, 100);
+    is(O({ win: { kind: 'export', kw: 4 }, axle: true }), 'stop', 0, 12, 100); is(O({ win: { kind: 'export', kw: 4 }, stale: 'no plan' }), 'stop', 0, 12, 100); is(O({ win: { kind: 'boom', kw: 4 } }), 'stop', 0, 12, 100); is(O({ lo: 2 }), 'stop', 0, 11, 100);
+    assert.ok(/^\d{13} charge 3200 12 97$/.test(ctx.ctlWire_({ kind: 'charge', w: 3200, lo: 12, hi: 97 }, 1800000000123.4)));
+    assert.strictEqual(ctx.ctlReport_('nonsense'), null); assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.ctlReport_('open charge 3000 Order <b>taken'))), { state: 'open', kind: 'charge', w: 3000, note: 'Order btaken' });
+    const now = run('new Date().getTime()'), keepAx = ctx.axleActiveAt_, keepAl = ctx.alert_, said = []; ctx.axleActiveAt_ = () => null; ctx.alert_ = (a, b) => said.push(a + b);
+    const keys = ['CTL_GW', 'CTL_STATE', 'CTL_NET', 'CTL_TESTED', 'HELM_CONTROL', 'HELM_SENT'], was = {}; keys.forEach(k => { was[k] = store[k]; delete store[k]; });
+    const P = run('PropertiesService.getScriptProperties()'), tick = (t, cs) => ctx.ctlTick_(P, t, { cs });
+    store.HELM_SENT = JSON.stringify({ at: now, windows: [{ kind: 'charge', from: now - 1000, to: now + 3600e3, kw: 3, socToPct: 100 }] });
+    assert.strictEqual(tick(now, 'open none 0 x'), null, 'no plan: nothing'); store.CTL_NET = JSON.stringify({ at: now, net: 0.4, pv: 0, lo: 12 });
+    const n0 = run("sheet_('CtlOrders').getLastRow()"); assert.strictEqual(tick(now + 1e4, 'open none 0 x'), null, 'the app is off: practice only'); assert.strictEqual(tick(now + 2e4, 'open none 0 x'), null); assert.strictEqual(run("sheet_('CtlOrders').getLastRow()"), n0 + 1, 'one row for the change, not one for every reading');
+    store.HELM_CONTROL = 'on'; assert.strictEqual(tick(now + 3e4, undefined), null, 'the gateway is locked: nothing goes'); assert.strictEqual(tick(now + 4e4, 'locked none 0 x'), null); assert.strictEqual(tick(now + 5e4, 'open none 0 x'), (now + 5e4) + ' charge 3000 12 100', 'both open');
+    ctx.axleActiveAt_ = () => ({ end: 1 }); assert.ok(/ stop 0 /.test(tick(now + 12e4, 'open charge 3000 x')), 'Axle: let go'); ctx.axleActiveAt_ = () => null;
+    assert.ok(/ stop 0 /.test(tick(now + 41 * 60e3, 'open none 0 x')), 'an old plan is not followed');
+    tick(now + 42 * 60e3, 'locked none 0 TEST PASSED. Locked again'); assert.ok(store.CTL_TESTED); assert.ok(ctx.helmGates_({ n: 0 }, {}, null, { ok: true, text: '' }).filter(g => g.key === 'control' || g.key === 'fallback').every(g => g.state === 'ok'));
+    tick(now + 43 * 60e3, 'locked none 0 PROBLEM: told to hold, but the battery is at -900 W. Locked'); assert.ok(!store.CTL_TESTED && said.length === 1, 'a problem alerts once and takes the pass away'); tick(now + 43.2 * 60e3, 'locked none 0 PROBLEM: told to hold, but the battery is at -900 W. Locked'); assert.strictEqual(said.length, 1);
+    const v = ctx.controlView_(now + 44 * 60e3); assert.ok(/practice/.test(v.title) && /Locked: nothing is sent/.test(v.items[0].head), JSON.stringify(v));
+    ctx.axleActiveAt_ = keepAx; ctx.alert_ = keepAl; keys.forEach(k => { if (was[k] === undefined) delete store[k]; else store[k] = was[k]; });
+    console.log('ok  orders to the inverter: right for each slot, sent only with both locks open'); }
   { // the heater unplugged at the Tapo plug during a heating part of the day: Smart Life says 2001, the app asks for the heater plug ON (never off)
     const keep = {}; ['shControlOn_', 'summerhouseConfigured_', 'shHeaterRangeRefresh_', 'shPlanFor_', 'shBlockAt_', 'shEmptyNow_', 'shHeaterTarget_', 'ghConfigured_', 'ghWriteJson_'].forEach(k => { keep[k] = ctx[k]; });
     const asked = [];

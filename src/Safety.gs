@@ -260,7 +260,7 @@ function helmSafetyRun_(nowMs, m, plan) {
     if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
     ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
-    try { var onInvW = dec.send ? wins : ((parseJson_(p.getProperty('HELM_SENT'), null) || {}).windows || wins); controlRehearse_(nowMs, onInvW.filter(function (w) { return w.to > nowMs; }), dec.send); controlAccessProbe_(nowMs); } catch (ecr) { /* rehearsal is optional */ }
+    p.setProperty('CTL_NET', JSON.stringify({ at: nowMs, net: rows.length ? Math.round(((rows[0].load || 0) - (rows[0].pv || 0)) * 100) / 100 : 0, pv: rows.length ? Math.round((rows[0].pv || 0) * 100) / 100 : 0, lo: L.socMinPct }));   // for the order sender (Control.gs): what the house is expected to take now
     // the live system
     var lv = helmLiveState_(p, nowMs), fails = lv.fails, age = lv.age;
     var zs = null; try { zs = parseJson_(p.getProperty('ZAPPI_STATUS'), null); } catch (ez) { zs = null; }

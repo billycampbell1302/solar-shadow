@@ -11,7 +11,7 @@
 // READ-ONLY LOCK. Every Solis request goes through solisPost_, and this list is the only thing it will
 // send. Control paths (/v2/api/control and anything else) are refused here, before any network call.
 // There is no write code in this project; this is the second safeguard in case some is added later.
-var SOLIS_READ_PATHS = ['/v1/api/inverterList', '/v1/api/inverterDetail', '/v1/api/stationDetail', '/v1/api/userStationList', '/v1/api/inverterDay', '/v2/api/atRead'];   // atRead reads one setting (Control.gs: once a day, to see whether control access has been granted)
+var SOLIS_READ_PATHS = ['/v1/api/inverterList', '/v1/api/inverterDetail', '/v1/api/stationDetail', '/v1/api/userStationList', '/v1/api/inverterDay'];
 
 /**
  * Solis signs the Content-Type into the request signature, and the live server wants plain 'application/json'
