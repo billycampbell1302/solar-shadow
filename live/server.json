@@ -1,60 +1,39 @@
 {
- "at": "2026-12-27T09:34:59.399Z",
+ "at": "2026-12-27T09:50:01.104Z",
  "mode": "live",
- "build": "c869482 ",
+ "build": "429c8a7 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 904,
+ "uptimeMin": 919,
  "load": [
-  0.07,
-  0.13,
-  0.1
+  0.15,
+  0.24,
+  0.16
  ],
- "memFreeMb": 10826,
+ "memFreeMb": 10871,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 40,
  "triggers": [
   {
-   "fn": "notifyTick",
-   "next": "2026-12-27T09:35:06.828Z",
-   "last": "2026-12-27T09:30:06.828Z",
-   "ms": 18,
+   "fn": "helmReplan",
+   "next": "2026-12-27T09:50:03.430Z",
+   "last": "2026-12-27T09:45:03.430Z",
+   "ms": 1328,
    "err": null
   },
   {
-   "fn": "helmReplan",
-   "next": "2026-12-27T09:39:58.118Z",
-   "last": "2026-12-27T09:34:58.118Z",
-   "ms": 1281,
+   "fn": "notifyTick",
+   "next": "2026-12-27T09:50:14.962Z",
+   "last": "2026-12-27T09:45:14.962Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-27T09:40:24.450Z",
-   "last": "2026-12-27T09:30:24.450Z",
-   "ms": 33081,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-27T09:44:40.521Z",
-   "last": "2026-12-27T09:29:40.521Z",
-   "ms": 9,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-27T09:46:08.304Z",
-   "last": "2026-12-27T09:16:08.304Z",
-   "ms": 7153,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-27T09:47:08.543Z",
-   "last": "2026-12-27T08:47:08.543Z",
-   "ms": 30165,
+   "next": "2026-12-27T09:50:30.361Z",
+   "last": "2026-12-27T09:40:30.361Z",
+   "ms": 7387,
    "err": null
   },
   {
@@ -65,10 +44,31 @@
    "err": null
   },
   {
+   "fn": "battery2Tick",
+   "next": "2026-12-27T09:59:43.400Z",
+   "last": "2026-12-27T09:44:43.400Z",
+   "ms": 10,
+   "err": null
+  },
+  {
    "fn": "solcastFetch",
    "next": "2026-12-27T10:05:00.000Z",
    "last": "2026-12-26T10:05:04.573Z",
    "ms": 2193,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-27T10:16:10.765Z",
+   "last": "2026-12-27T09:46:10.765Z",
+   "ms": 62911,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-27T10:47:13.678Z",
+   "last": "2026-12-27T09:47:13.678Z",
+   "ms": 1820,
    "err": null
   },
   {
@@ -118,18 +118,10 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10252,
+   "n": 10247,
    "bad": 0,
    "avgMs": 32,
    "maxMs": 15944
-  },
-  {
-   "kind": "trigger",
-   "fn": "helmReplan",
-   "n": 285,
-   "bad": 0,
-   "avgMs": 1338,
-   "maxMs": 6751
   },
   {
    "kind": "trigger",
@@ -140,9 +132,17 @@
    "maxMs": 822
   },
   {
+   "kind": "trigger",
+   "fn": "helmReplan",
+   "n": 284,
+   "bad": 0,
+   "avgMs": 1340,
+   "maxMs": 6751
+  },
+  {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 173,
+   "n": 168,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 40
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 17971,
+   "avgMs": 17969,
    "maxMs": 84842
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 25889,
+   "avgMs": 26506,
    "maxMs": 83376
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 3157,
+   "avgMs": 3207,
    "maxMs": 30165
   },
   {
@@ -239,30 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-27T09:30:24.760Z",
+  "2026-12-27T09:40:30.368Z",
   93,
-  0.296,
-  0.295,
-  0.29,
+  0.37,
+  0.369,
+  0.17,
   0,
-  0,
+  0.165,
   0.3,
   16,
   0,
-  3.2,
+  3.3,
   13.4,
   1.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-27T09:30:24.760Z",
+  "time": "2026-12-27T09:40:30.368Z",
   "soc": 93
  },
  "appLog": [
-  [
-   "2026-12-26T17:05:21.652Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-26T18:15:55.336Z",
    "INFO",
@@ -382,6 +377,11 @@
    "2026-12-27T09:10:42.325Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-27T09:47:13.676Z",
+   "INFO",
+   "Predbat: sent 1"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
