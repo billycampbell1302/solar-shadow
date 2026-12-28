@@ -1,60 +1,53 @@
 {
- "at": "2026-12-28T00:07:57.674Z",
+ "at": "2026-12-28T00:23:02.207Z",
  "mode": "live",
- "build": "51476b5 ",
+ "build": "62692a5 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1777,
+ "uptimeMin": 1792,
  "load": [
-  0.13,
-  0.26,
-  0.19
+  0.06,
+  0.12,
+  0.15
  ],
- "memFreeMb": 10863,
+ "memFreeMb": 10831,
  "disk": "/dev/sda1        45G  7.3G   37G  17% /",
  "dbMb": 42,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-28T00:09:20.362Z",
-   "last": "2026-12-28T00:04:20.362Z",
-   "ms": 1568,
+   "next": "2026-12-28T00:24:31.597Z",
+   "last": "2026-12-28T00:19:31.597Z",
+   "ms": 1320,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-28T00:10:07.180Z",
-   "last": "2026-12-28T00:05:07.180Z",
-   "ms": 22,
+   "next": "2026-12-28T00:25:21.009Z",
+   "last": "2026-12-28T00:20:21.009Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-28T00:15:22.443Z",
-   "last": "2026-12-28T00:05:22.443Z",
-   "ms": 79992,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-28T00:17:20.682Z",
-   "last": "2026-12-27T23:47:20.682Z",
-   "ms": 1706,
+   "next": "2026-12-28T00:25:25.537Z",
+   "last": "2026-12-28T00:15:25.537Z",
+   "ms": 9142,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-28T00:18:00.064Z",
-   "last": "2026-12-28T00:03:00.064Z",
-   "ms": 80298,
+   "next": "2026-12-28T00:33:01.318Z",
+   "last": "2026-12-28T00:18:01.318Z",
+   "ms": 14,
    "err": null
   },
   {
-   "fn": "closeDay",
-   "next": "2026-12-28T00:20:00.000Z",
-   "last": "2026-12-27T00:20:01.838Z",
-   "ms": 18629,
+   "fn": "scoreToday",
+   "next": "2026-12-28T00:47:24.977Z",
+   "last": "2026-12-28T00:17:24.977Z",
+   "ms": 1320,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "closeDay",
+   "next": "2026-12-29T00:20:00.000Z",
+   "last": "2026-12-28T00:20:02.943Z",
+   "ms": 18064,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10184,
+   "n": 10183,
    "bad": 0,
    "avgMs": 30,
    "maxMs": 15432
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 16986,
+   "avgMs": 16972,
    "maxMs": 105852
   },
   {
@@ -160,7 +160,7 @@
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 2606,
+   "avgMs": 1776,
    "maxMs": 80298
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 30051,
+   "avgMs": 30070,
    "maxMs": 113296
   },
   {
@@ -216,8 +216,8 @@
    "fn": "closeDay",
    "n": 1,
    "bad": 0,
-   "avgMs": 18629,
-   "maxMs": 18629
+   "avgMs": 18064,
+   "maxMs": 18064
   },
   {
    "kind": "trigger",
@@ -239,30 +239,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T00:05:22.691Z",
+  "2026-12-28T00:15:25.894Z",
   27,
   0,
-  "",
+  0,
   0.422,
-  0,
-  -0.401,
-  0,
-  0,
+  0.083,
+  -0.375,
   0,
   0,
+  0,
+  0.1,
   0,
   0.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-27T23:55:19.593Z",
+  "time": "2026-12-28T00:15:25.894Z",
   "soc": 27
  },
  "appLog": [
-  [
-   "2026-12-27T11:48:07.293Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-23."
-  ],
   [
    "2026-12-27T12:02:38.971Z",
    "ERROR",
@@ -382,6 +377,11 @@
    "2026-12-28T00:06:22.714Z",
    "ERROR",
    "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
+  ],
+  [
+   "2026-12-28T00:20:20.851Z",
+   "INFO",
+   "Helm's real cost worked out: 2026-12-27 half"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
