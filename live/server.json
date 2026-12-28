@@ -1,53 +1,39 @@
 {
- "at": "2026-12-28T18:56:55.026Z",
+ "at": "2026-12-28T19:12:09.070Z",
  "mode": "live",
- "build": "2a3a4aa ",
+ "build": "5b9e9d4 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2906,
+ "uptimeMin": 2921,
  "load": [
-  0.06,
-  0.14,
-  0.11
+  0.27,
+  0.17,
+  0.12
  ],
- "memFreeMb": 10816,
+ "memFreeMb": 10764,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 43,
  "triggers": [
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-28T18:57:53.311Z",
-   "last": "2026-12-28T17:57:53.311Z",
-   "ms": 653,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-28T19:00:17.005Z",
-   "last": "2026-12-28T18:55:17.005Z",
-   "ms": 1648,
+   "next": "2026-12-28T19:15:23.100Z",
+   "last": "2026-12-28T19:10:23.100Z",
+   "ms": 1651,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-28T19:01:18.696Z",
-   "last": "2026-12-28T18:56:18.696Z",
-   "ms": 17,
+   "next": "2026-12-28T19:16:25.000Z",
+   "last": "2026-12-28T19:11:25.000Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-28T19:01:35.519Z",
-   "last": "2026-12-28T18:51:35.519Z",
-   "ms": 23999,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-28T19:07:01.455Z",
-   "last": "2026-12-28T18:52:01.455Z",
-   "ms": 11,
+   "next": "2026-12-28T19:21:41.029Z",
+   "last": "2026-12-28T19:11:41.029Z",
+   "ms": 23035,
    "err": null
   },
   {
@@ -58,10 +44,24 @@
    "err": null
   },
   {
+   "fn": "battery2Tick",
+   "next": "2026-12-28T19:22:02.734Z",
+   "last": "2026-12-28T19:07:02.734Z",
+   "ms": 11,
+   "err": null
+  },
+  {
    "fn": "brightTick",
    "next": "2026-12-28T19:50:42.615Z",
    "last": "2026-12-28T18:50:42.615Z",
    "ms": 5108,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-28T19:57:56.991Z",
+   "last": "2026-12-28T18:57:56.991Z",
+   "ms": 1943,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10407,
+   "n": 10419,
    "bad": 0,
-   "avgMs": 35,
+   "avgMs": 36,
    "maxMs": 60031
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 301,
+   "n": 303,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 90
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 14078,
+   "avgMs": 14553,
    "maxMs": 79992
   },
   {
@@ -182,9 +182,9 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 23,
+   "n": 24,
    "bad": 0,
-   "avgMs": 1019,
+   "avgMs": 1058,
    "maxMs": 2065
   },
   {
@@ -231,40 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T18:51:35.806Z",
-  58,
+  "2026-12-28T19:11:41.290Z",
+  53,
   0,
   0,
-  0.67,
-  -5.725,
-  -6.832,
+  0.604,
+  0.076,
+  -0.581,
   7.5,
-  13.3,
-  3.2,
-  11.9,
+  13.4,
+  3.9,
+  12.1,
   12.8,
-  8.7
+  9.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-28T18:51:35.806Z",
-  "soc": 58
+  "time": "2026-12-28T19:11:41.290Z",
+  "soc": 53
  },
  "appLog": [
-  [
-   "2026-12-28T06:40:04.046Z",
-   "INFO",
-   "Christmas: 1 day kept for next year."
-  ],
-  [
-   "2026-12-28T06:40:04.048Z",
-   "INFO",
-   "Evening house-use correction x1.006 (last 3 evenings: 20.3 kWh used, 26.6 forecast)."
-  ],
-  [
-   "2026-12-28T06:40:05.780Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-28T06:40:06.234Z",
    "INFO",
@@ -374,6 +359,21 @@
    "2026-12-28T17:10:55.426Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-28T19:02:36.445Z",
+   "ERROR",
+   "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
+  ],
+  [
+   "2026-12-28T19:11:47.298Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-28T19:11:47.822Z",
+   "INFO",
+   "Octopus export days: added 1 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
