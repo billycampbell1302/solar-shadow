@@ -1,53 +1,39 @@
 {
- "at": "2026-12-28T10:55:35.262Z",
+ "at": "2026-12-28T11:10:37.470Z",
  "mode": "live",
- "build": "0df157c ",
+ "build": "63bb2ea ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2425,
+ "uptimeMin": 2440,
  "load": [
-  0.18,
-  0.19,
-  0.16
+  0.28,
+  0.24,
+  0.18
  ],
- "memFreeMb": 10817,
+ "memFreeMb": 10790,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 42,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-28T10:56:03.370Z",
-   "last": "2026-12-28T10:51:03.370Z",
-   "ms": 1732,
+   "next": "2026-12-28T11:11:09.900Z",
+   "last": "2026-12-28T11:06:09.900Z",
+   "ms": 1588,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-28T10:56:05.103Z",
-   "last": "2026-12-28T10:51:05.103Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-28T10:57:32.224Z",
-   "last": "2026-12-28T09:57:32.224Z",
-   "ms": 751,
+   "next": "2026-12-28T11:11:11.488Z",
+   "last": "2026-12-28T11:06:11.488Z",
+   "ms": 22,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-28T10:58:49.471Z",
-   "last": "2026-12-28T10:48:49.471Z",
-   "ms": 33464,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-28T11:05:18.104Z",
-   "last": "2026-12-28T10:50:18.104Z",
-   "ms": 9,
+   "next": "2026-12-28T11:18:53.404Z",
+   "last": "2026-12-28T11:08:53.404Z",
+   "ms": 19005,
    "err": null
   },
   {
@@ -58,10 +44,24 @@
    "err": null
   },
   {
+   "fn": "battery2Tick",
+   "next": "2026-12-28T11:20:19.869Z",
+   "last": "2026-12-28T11:05:19.869Z",
+   "ms": 11,
+   "err": null
+  },
+  {
    "fn": "brightTick",
    "next": "2026-12-28T11:49:22.935Z",
    "last": "2026-12-28T10:49:22.935Z",
    "ms": 1312,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-28T11:57:33.417Z",
+   "last": "2026-12-28T10:57:33.417Z",
+   "ms": 1890,
    "err": null
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 16762,
+   "avgMs": 16547,
    "maxMs": 105852
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1032,
+   "avgMs": 1036,
    "maxMs": 2074
   },
   {
@@ -198,9 +198,9 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 4,
+   "n": 5,
    "bad": 0,
-   "avgMs": 13,
+   "avgMs": 11,
    "maxMs": 36
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T10:48:49.773Z",
-  89,
-  1.21,
-  1.209,
-  0.35,
-  0,
-  0.767,
-  1.2,
+  "2026-12-28T11:08:53.700Z",
+  90,
+  0.474,
+  0.473,
+  0.667,
+  -0.093,
+  -0.314,
+  1.6,
   13.1,
   0.1,
-  4.4,
-  11.1,
-  2
+  4.6,
+  11.2,
+  2.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-28T10:48:49.773Z",
-  "soc": 89
+  "time": "2026-12-28T11:08:53.700Z",
+  "soc": 90
  },
  "appLog": [
-  [
-   "2026-12-27T19:11:51.448Z",
-   "INFO",
-   "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
-  ],
-  [
-   "2026-12-27T19:13:39.441Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-27T19:13:39.904Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-28T10:50:18.103Z",
    "INFO",
    "Helm gap breakdown worked out for 2026-12-27."
+  ],
+  [
+   "2026-12-28T11:09:00.766Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-28T11:09:01.207Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
