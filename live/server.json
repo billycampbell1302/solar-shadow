@@ -1,60 +1,32 @@
 {
- "at": "2026-12-28T10:40:31.828Z",
+ "at": "2026-12-28T10:55:35.262Z",
  "mode": "live",
- "build": "fc880c0 ",
+ "build": "0df157c ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2410,
+ "uptimeMin": 2425,
  "load": [
-  0.38,
-  0.22,
-  0.13
+  0.18,
+  0.19,
+  0.16
  ],
- "memFreeMb": 10829,
+ "memFreeMb": 10817,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 42,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-28T10:40:56.546Z",
-   "last": "2026-12-28T10:35:56.546Z",
-   "ms": 1807,
+   "next": "2026-12-28T10:56:03.370Z",
+   "last": "2026-12-28T10:51:03.370Z",
+   "ms": 1732,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-28T10:40:58.354Z",
-   "last": "2026-12-28T10:35:58.354Z",
-   "ms": 25,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-28T10:48:48.819Z",
-   "last": "2026-12-28T10:38:48.819Z",
-   "ms": 42752,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-28T10:49:06.881Z",
-   "last": "2026-12-28T09:49:06.881Z",
-   "ms": 1020,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-28T10:49:14.481Z",
-   "last": "2026-12-28T10:19:14.481Z",
-   "ms": 8036,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-28T10:49:41.261Z",
-   "last": "2026-12-28T10:34:41.261Z",
-   "ms": 9,
+   "next": "2026-12-28T10:56:05.103Z",
+   "last": "2026-12-28T10:51:05.103Z",
+   "ms": 17,
    "err": null
   },
   {
@@ -62,6 +34,34 @@
    "next": "2026-12-28T10:57:32.224Z",
    "last": "2026-12-28T09:57:32.224Z",
    "ms": 751,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-28T10:58:49.471Z",
+   "last": "2026-12-28T10:48:49.471Z",
+   "ms": 33464,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-28T11:05:18.104Z",
+   "last": "2026-12-28T10:50:18.104Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-28T11:19:24.249Z",
+   "last": "2026-12-28T10:49:24.249Z",
+   "ms": 53855,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-28T11:49:22.935Z",
+   "last": "2026-12-28T10:49:22.935Z",
+   "ms": 1312,
    "err": null
   },
   {
@@ -118,10 +118,18 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10154,
+   "n": 10153,
    "bad": 0,
    "avgMs": 34,
    "maxMs": 60031
+  },
+  {
+   "kind": "trigger",
+   "fn": "helmReplan",
+   "n": 285,
+   "bad": 0,
+   "avgMs": 1384,
+   "maxMs": 3479
   },
   {
    "kind": "trigger",
@@ -130,14 +138,6 @@
    "bad": 0,
    "avgMs": 19,
    "maxMs": 296
-  },
-  {
-   "kind": "trigger",
-   "fn": "helmReplan",
-   "n": 284,
-   "bad": 0,
-   "avgMs": 1383,
-   "maxMs": 3479
   },
   {
    "kind": "live",
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 16650,
+   "avgMs": 16762,
    "maxMs": 105852
   },
   {
@@ -168,15 +168,15 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 21322,
-   "maxMs": 113296
+   "avgMs": 20083,
+   "maxMs": 112397
   },
   {
    "kind": "trigger",
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 5204,
+   "avgMs": 5229,
    "maxMs": 30291
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T10:38:48.825Z",
-  88,
-  0.941,
-  0.941,
-  0.4,
+  "2026-12-28T10:48:49.773Z",
+  89,
+  1.21,
+  1.209,
+  0.35,
   0,
-  0.518,
-  1.1,
+  0.767,
+  1.2,
   13.1,
   0.1,
-  4.3,
-  11,
+  4.4,
+  11.1,
   2
  ],
  "lastReadingProp": {
-  "time": "2026-12-28T10:38:48.825Z",
-  "soc": 88
+  "time": "2026-12-28T10:48:49.773Z",
+  "soc": 89
  },
  "appLog": [
-  [
-   "2026-12-27T17:13:06.097Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-27T19:11:51.448Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-28T10:03:50.725Z",
    "WARN",
    "live read: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
+  ],
+  [
+   "2026-12-28T10:50:18.103Z",
+   "INFO",
+   "Helm gap breakdown worked out for 2026-12-27."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
