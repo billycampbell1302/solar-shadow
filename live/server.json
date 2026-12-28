@@ -1,60 +1,32 @@
 {
- "at": "2026-12-28T09:40:21.265Z",
+ "at": "2026-12-28T09:55:25.564Z",
  "mode": "live",
- "build": "45e7275 ",
+ "build": "181efd9 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2349,
+ "uptimeMin": 2364,
  "load": [
-  0.16,
-  0.16,
-  0.11
+  0.06,
+  0.11,
+  0.09
  ],
- "memFreeMb": 10881,
+ "memFreeMb": 10860,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 42,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-28T09:40:22.096Z",
-   "last": "2026-12-28T09:35:22.096Z",
-   "ms": 1597,
+   "next": "2026-12-28T09:55:33.195Z",
+   "last": "2026-12-28T09:50:33.195Z",
+   "ms": 1724,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-28T09:40:33.705Z",
-   "last": "2026-12-28T09:35:33.705Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-28T09:48:04.248Z",
-   "last": "2026-12-28T09:38:04.248Z",
-   "ms": 11684,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-28T09:48:14.354Z",
-   "last": "2026-12-28T09:18:14.354Z",
-   "ms": 6989,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-28T09:49:02.342Z",
-   "last": "2026-12-28T08:49:02.342Z",
-   "ms": 3672,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-28T09:49:31.867Z",
-   "last": "2026-12-28T09:34:31.867Z",
-   "ms": 11,
+   "next": "2026-12-28T09:55:39.925Z",
+   "last": "2026-12-28T09:50:39.925Z",
+   "ms": 18,
    "err": null
   },
   {
@@ -65,10 +37,38 @@
    "err": null
   },
   {
+   "fn": "tick",
+   "next": "2026-12-28T09:58:06.929Z",
+   "last": "2026-12-28T09:48:06.929Z",
+   "ms": 50838,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-28T10:04:33.154Z",
+   "last": "2026-12-28T09:49:33.154Z",
+   "ms": 13,
+   "err": null
+  },
+  {
    "fn": "solcastFetch",
    "next": "2026-12-28T10:05:00.000Z",
    "last": "2026-12-27T10:05:01.026Z",
    "ms": 1987,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-28T10:18:57.768Z",
+   "last": "2026-12-28T09:48:57.768Z",
+   "ms": 4108,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-28T10:49:06.881Z",
+   "last": "2026-12-28T09:49:06.881Z",
+   "ms": 1020,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10172,
+   "n": 10164,
    "bad": 0,
    "avgMs": 29,
    "maxMs": 15432
@@ -142,7 +142,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 255,
+   "n": 240,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 90
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 16330,
+   "avgMs": 16695,
    "maxMs": 105852
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 22536,
+   "avgMs": 21311,
    "maxMs": 113296
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 5237,
+   "avgMs": 5204,
    "maxMs": 30291
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T09:38:04.254Z",
-  89,
-  0.46,
-  "",
-  0.89,
+  "2026-12-28T09:48:07.313Z",
+  88,
+  0.357,
+  0.356,
+  0.49,
   0,
-  -0.487,
-  0.4,
+  -0.18,
+  0.5,
   13.1,
   0,
-  3.7,
+  3.9,
   10.7,
   1.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-28T09:28:00.141Z",
-  "soc": 90
+  "time": "2026-12-28T09:48:07.313Z",
+  "soc": 88
  },
  "appLog": [
-  [
-   "2026-12-27T16:02:42.294Z",
-   "ERROR",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
-  [
-   "2026-12-27T16:12:57.174Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
   [
    "2026-12-27T17:13:05.642Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-28T09:38:04.599Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-28T09:48:53.913Z",
+   "WARN",
+   "state share: GitHub write live/state.json HTTP 409: {\"message\":\"is at [hidden] but expected 181efd92d"
+  ],
+  [
+   "2026-12-28T09:49:01.874Z",
+   "INFO",
+   "Predbat: sent 1"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
