@@ -1,67 +1,67 @@
 {
- "at": "2026-12-28T19:42:12.785Z",
+ "at": "2026-12-28T19:57:13.927Z",
  "mode": "live",
- "build": "80bf27c ",
+ "build": "e2eddd5 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2951,
+ "uptimeMin": 2966,
  "load": [
-  0.11,
-  0.16,
-  0.15
+  0.13,
+  0.09,
+  0.09
  ],
- "memFreeMb": 10802,
+ "memFreeMb": 10827,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 43,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-28T19:45:39.138Z",
-   "last": "2026-12-28T19:40:39.138Z",
-   "ms": 1592,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-28T19:46:35.946Z",
-   "last": "2026-12-28T19:41:35.946Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-28T19:50:42.615Z",
-   "last": "2026-12-28T18:50:42.615Z",
-   "ms": 5108,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-28T19:51:51.455Z",
-   "last": "2026-12-28T19:41:51.455Z",
-   "ms": 1318,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-28T19:52:03.561Z",
-   "last": "2026-12-28T19:22:03.561Z",
-   "ms": 14798,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-28T19:52:18.784Z",
-   "last": "2026-12-28T19:37:18.784Z",
-   "ms": 10,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2026-12-28T19:57:56.991Z",
    "last": "2026-12-28T18:57:56.991Z",
    "ms": 1943,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-28T20:00:45.102Z",
+   "last": "2026-12-28T19:55:45.102Z",
+   "ms": 1600,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-28T20:01:41.735Z",
+   "last": "2026-12-28T19:56:41.735Z",
+   "ms": 17,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-28T20:01:54.056Z",
+   "last": "2026-12-28T19:51:54.056Z",
+   "ms": 8495,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-28T20:07:19.507Z",
+   "last": "2026-12-28T19:52:19.507Z",
+   "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-28T20:22:07.556Z",
+   "last": "2026-12-28T19:52:07.556Z",
+   "ms": 1945,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-28T20:50:43.430Z",
+   "last": "2026-12-28T19:50:43.430Z",
+   "ms": 722,
    "err": null
   },
   {
@@ -133,26 +133,26 @@
   },
   {
    "kind": "trigger",
-   "fn": "helmReplan",
-   "n": 285,
-   "bad": 0,
-   "avgMs": 1399,
-   "maxMs": 3752
-  },
-  {
-   "kind": "trigger",
    "fn": "notifyTick",
-   "n": 285,
+   "n": 286,
    "bad": 0,
    "avgMs": 35,
    "maxMs": 818
   },
   {
    "kind": "trigger",
-   "fn": "tick",
-   "n": 144,
+   "fn": "helmReplan",
+   "n": 285,
    "bad": 0,
-   "avgMs": 14471,
+   "avgMs": 1398,
+   "maxMs": 3752
+  },
+  {
+   "kind": "trigger",
+   "fn": "tick",
+   "n": 143,
+   "bad": 0,
+   "avgMs": 14437,
    "maxMs": 79992
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 7885,
+   "avgMs": 7887,
    "maxMs": 59315
   },
   {
@@ -176,23 +176,23 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 4122,
+   "avgMs": 4075,
    "maxMs": 44127
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 24,
+   "n": 23,
    "bad": 0,
-   "avgMs": 1058,
+   "avgMs": 1073,
    "maxMs": 2065
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 12,
    "bad": 0,
-   "avgMs": 66884,
+   "avgMs": 66889,
    "maxMs": 68543
   },
   {
@@ -231,23 +231,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T19:41:51.462Z",
-  51,
+  "2026-12-28T19:51:54.344Z",
+  49,
   0,
   0,
-  0.602,
-  0.073,
-  -0.58,
+  0.607,
+  0.092,
+  -0.554,
   7.5,
   13.5,
   3.9,
-  12.5,
+  12.6,
   12.8,
-  9.9
+  10
  ],
  "lastReadingProp": {
-  "time": "2026-12-28T19:41:51.462Z",
-  "soc": 51
+  "time": "2026-12-28T19:51:54.344Z",
+  "soc": 49
  },
  "appLog": [
   [
