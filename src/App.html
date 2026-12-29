@@ -1497,10 +1497,11 @@
     var gp = sect('Gas'); if (!S.gas) { gp.appendChild(el('div', { class: 'small muted' }, 'Checking gas deals…')); if (!S.gasAsk) { S.gasAsk = 1; gs('getGasTariffs', [key()], function (r) { S.gasAsk = 0; S.gas = r || {}; if (screen === 'tariffs') gasCard(clear(gp)); }, function (m) { S.gasAsk = 0; S.gas = { error: m }; if (screen === 'tariffs') gasCard(clear(gp)); }); } } else gasCard(gp);
     // 8. how it is worked out
     p = sect('What it\'s worked out from');
+    var billyCarKwh = Y.carB ? Y.carB.kwh : (num(Y.carKwh) ? Y.carKwh * 365 : 0);
     var yearRows = [['House use', fmt(Y.useKwh) + ' kWh a year'], ['Solar', fmt(Y.pvKwh) + ' kWh a year'], ['Grid import, house and battery', fmt(Y.impKwh) + ' kWh a year']];
-    if (Y.carB) yearRows.push(['Billy\'s EV (mileage / charging)', fmt(Y.carB.miles) + ' miles / ' + fmt(Y.carB.kwh) + ' kWh a year']);
-    else yearRows.push(['EV charging', num(Y.carKwh) ? fmt(Y.carKwh * 365, 0) + ' kWh a year' : 'Not available']);
-    yearRows.push(['Total grid import including Billy\'s EV', fmt(Y.impKwh + (Y.carB ? Y.carB.kwh : (Y.carKwh || 0) * 365)) + ' kWh a year'], ['Deals compared', fmt(Y.screened)]);
+    if (Y.carB) yearRows.push(['Billy\'s car', fmt(Y.carB.miles) + ' miles a year'], ['Billy\'s car charging', fmt(Y.carB.kwh) + ' kWh a year']);
+    else yearRows.push(['Billy\'s car charging', num(Y.carKwh) ? fmt(Y.carKwh * 365, 0) + ' kWh a year' : 'Not available']);
+    yearRows.push(['Total grid import including cars', fmt(Y.impKwh + billyCarKwh) + ' kWh a year'], ['Deals compared', fmt(Y.screened)]);
     kvs(p, yearRows);
     if (Y.carB) say(p, 'The EV estimate uses the annual mileage assumption, adjusted towards real Zappi charging as more charging history builds up (' + Y.carB.days + ' days used). Seasonal efficiency is included.', true);
     if (Y.chk && Y.chk.days) say(p, 'Check against real life: over the last ' + Y.chk.days + ' finished days the house really cost ' + gbp(Y.chk.realP, true) + ' a day before the car and standing charge. These sums say ' + gbp(Y.chk.modelP, true) + '.' + (Y.chk.realP > Y.chk.modelP * 1.05 ? ' So expect every deal to come out a little dearer than shown; the gaps between them hold.' : ''));
