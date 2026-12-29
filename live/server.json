@@ -1,53 +1,39 @@
 {
- "at": "2026-12-28T23:57:58.295Z",
+ "at": "2026-12-29T00:13:02.906Z",
  "mode": "live",
- "build": "e81d29d ",
+ "build": "494c2fb ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3207,
+ "uptimeMin": 3222,
  "load": [
-  0.08,
-  0.1,
-  0.09
+  0.03,
+  0.18,
+  0.17
  ],
- "memFreeMb": 10808,
+ "memFreeMb": 10774,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
- "dbMb": 43,
+ "dbMb": 44,
  "triggers": [
   {
-   "fn": "helmReplan",
-   "next": "2026-12-28T23:58:08.537Z",
-   "last": "2026-12-28T23:53:08.537Z",
-   "ms": 1346,
+   "fn": "tick",
+   "next": "2026-12-29T00:13:31.135Z",
+   "last": "2026-12-29T00:03:31.135Z",
+   "ms": 25781,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-28T23:58:11.951Z",
-   "last": "2026-12-28T22:58:11.951Z",
-   "ms": 1811,
+   "fn": "helmReplan",
+   "next": "2026-12-29T00:14:31.961Z",
+   "last": "2026-12-29T00:09:31.961Z",
+   "ms": 1313,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-29T00:00:22.655Z",
-   "last": "2026-12-28T23:55:22.655Z",
-   "ms": 20,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-29T00:03:29.914Z",
-   "last": "2026-12-28T23:53:29.914Z",
-   "ms": 27468,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-29T00:08:09.884Z",
-   "last": "2026-12-28T23:53:09.884Z",
-   "ms": 13,
+   "next": "2026-12-29T00:15:28.523Z",
+   "last": "2026-12-29T00:10:28.523Z",
+   "ms": 22,
    "err": null
   },
   {
@@ -65,10 +51,24 @@
    "err": null
   },
   {
+   "fn": "battery2Tick",
+   "next": "2026-12-29T00:23:12.216Z",
+   "last": "2026-12-29T00:08:12.216Z",
+   "ms": 79745,
+   "err": null
+  },
+  {
    "fn": "brightTick",
    "next": "2026-12-29T00:50:55.310Z",
    "last": "2026-12-28T23:50:55.310Z",
    "ms": 826,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-29T00:58:16.210Z",
+   "last": "2026-12-28T23:58:16.210Z",
+   "ms": 294,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10439,
+   "n": 10440,
    "bad": 0,
    "avgMs": 36,
    "maxMs": 60031
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1410,
+   "avgMs": 1398,
    "maxMs": 3752
   },
   {
@@ -152,16 +152,16 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14727,
-   "maxMs": 79992
+   "avgMs": 14348,
+   "maxMs": 78978
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 1151,
-   "maxMs": 80298
+   "avgMs": 1145,
+   "maxMs": 79745
   },
   {
    "kind": "trigger",
@@ -182,17 +182,17 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 23,
+   "n": 24,
    "bad": 0,
-   "avgMs": 1120,
+   "avgMs": 1085,
    "maxMs": 2065
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 13,
    "bad": 0,
-   "avgMs": 67241,
+   "avgMs": 67180,
    "maxMs": 69593
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-28T23:53:30.216Z",
-  34,
+  "2026-12-29T00:03:31.651Z",
+  33,
+  0,
+  "",
+  0.196,
+  0.088,
+  -0.156,
   0,
   0,
-  0.275,
-  0.075,
-  -0.256,
-  7.5,
-  13.8,
-  3.9,
-  14.9,
-  12.8,
-  12.2
+  0,
+  0,
+  0,
+  0.1
  ],
  "lastReadingProp": {
   "time": "2026-12-28T23:53:30.216Z",
   "soc": 34
  },
  "appLog": [
-  [
-   "2026-12-28T07:07:26.289Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-28T08:37:45.519Z",
    "ERROR",
@@ -374,6 +369,11 @@
    "2026-12-28T23:04:10.345Z",
    "ERROR",
    "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
+  ],
+  [
+   "2026-12-29T00:03:32.023Z",
+   "ERROR",
+   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
