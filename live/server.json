@@ -1,53 +1,39 @@
 {
- "at": "2026-12-29T15:01:59.768Z",
+ "at": "2026-12-29T15:16:59.978Z",
  "mode": "live",
- "build": "ebb6dfa ",
+ "build": "eaa5b9a ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 4111,
+ "uptimeMin": 4126,
  "load": [
-  0.12,
-  0.13,
-  0.13
+  0.08,
+  0.14,
+  0.14
  ],
- "memFreeMb": 10802,
+ "memFreeMb": 10797,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 45,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-29T15:18:06.173Z",
+   "last": "2026-12-29T15:08:06.173Z",
+   "ms": 27578,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-29T15:04:11.439Z",
-   "last": "2026-12-29T14:59:11.439Z",
-   "ms": 1884,
+   "next": "2026-12-29T15:19:16.786Z",
+   "last": "2026-12-29T15:14:16.786Z",
+   "ms": 1659,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-29T15:04:23.333Z",
-   "last": "2026-12-29T14:59:23.333Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-29T15:05:00.000Z",
-   "last": "2026-12-28T15:05:00.701Z",
-   "ms": 2291,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-29T15:08:01.005Z",
-   "last": "2026-12-29T14:58:01.005Z",
-   "ms": 8656,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-29T15:12:30.754Z",
-   "last": "2026-12-29T14:57:30.754Z",
-   "ms": 12,
+   "next": "2026-12-29T15:19:33.454Z",
+   "last": "2026-12-29T15:14:33.454Z",
+   "ms": 22,
    "err": null
   },
   {
@@ -55,6 +41,13 @@
    "next": "2026-12-29T15:23:46.978Z",
    "last": "2026-12-29T14:53:46.978Z",
    "ms": 1551,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-29T15:27:31.511Z",
+   "last": "2026-12-29T15:12:31.511Z",
+   "ms": 39,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-30T15:05:00.000Z",
+   "last": "2026-12-29T15:05:03.434Z",
+   "ms": 2212,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11124,
+   "n": 11207,
    "bad": 0,
    "avgMs": 44,
    "maxMs": 26463
@@ -126,9 +126,9 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 477,
+   "n": 496,
    "bad": 0,
-   "avgMs": 6,
+   "avgMs": 7,
    "maxMs": 69
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1405,
+   "avgMs": 1403,
    "maxMs": 3752
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15113,
+   "avgMs": 15152,
    "maxMs": 78978
   },
   {
@@ -200,8 +200,8 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2090,
-   "maxMs": 2291
+   "avgMs": 2071,
+   "maxMs": 2212
   },
   {
    "kind": "get",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-29T14:58:01.012Z",
-  93,
-  0.365,
-  0.364,
-  0.68,
+  "2026-12-29T15:13:29.809Z",
+  91,
+  0.016,
+  0.015,
+  0.6,
   0,
-  -0.376,
-  7.1,
+  -0.65,
+  7.2,
   13,
   0.3,
-  9.1,
+  9.3,
   12.7,
-  3.2
+  3.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-29T14:58:01.012Z",
-  "soc": 93
+  "time": "2026-12-29T15:13:29.809Z",
+  "soc": 91
  },
  "appLog": [
-  [
-   "2026-12-28T19:11:47.822Z",
-   "INFO",
-   "Octopus export days: added 1 (meter 1545)"
-  ],
-  [
-   "2026-12-28T19:12:52.089Z",
-   "INFO",
-   "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
-  ],
   [
    "2026-12-28T22:02:57.600Z",
    "ERROR",
@@ -372,6 +362,16 @@
   ],
   [
    "2026-12-29T13:07:36.314Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-29T15:08:16.314Z",
+   "INFO",
+   "Octopus meter days: added 1"
+  ],
+  [
+   "2026-12-29T15:08:16.851Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ]
