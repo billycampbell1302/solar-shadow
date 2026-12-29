@@ -1,4 +1,5 @@
 /**
+ * Annual tariff result contract: carB.kwh is Billy's annual charging estimate; the UI must use it, not Y.cars.bKwh.
  * TariffYear.gs - every deal over a full year (24 Dec 2026, Billy: "we need it to be over a full year"). Read only: public prices and our own sheets.
  *
  * Why: the scan prices each deal on the last 14 days. In December Dad sells almost nothing, so a deal that means losing a good export price looked better
