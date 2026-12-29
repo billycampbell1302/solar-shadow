@@ -1,46 +1,39 @@
 {
- "at": "2026-12-29T19:02:30.083Z",
+ "at": "2026-12-29T19:17:30.199Z",
  "mode": "live",
- "build": "d69bb5e ",
+ "build": "6b31594 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 4352,
+ "uptimeMin": 4367,
  "load": [
-  0.16,
-  0.14,
-  0.11
+  0.17,
+  0.15,
+  0.13
  ],
- "memFreeMb": 10754,
+ "memFreeMb": 10788,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 45,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-29T19:19:15.538Z",
+   "last": "2026-12-29T19:09:15.538Z",
+   "ms": 23064,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-29T19:06:32.679Z",
-   "last": "2026-12-29T19:01:32.679Z",
-   "ms": 5,
+   "next": "2026-12-29T19:21:42.624Z",
+   "last": "2026-12-29T19:16:42.624Z",
+   "ms": 1342,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-29T19:06:37.689Z",
-   "last": "2026-12-29T19:01:37.689Z",
+   "next": "2026-12-29T19:21:43.966Z",
+   "last": "2026-12-29T19:16:43.966Z",
    "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-29T19:09:11.692Z",
-   "last": "2026-12-29T18:59:11.692Z",
-   "ms": 3410,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-29T19:13:11.648Z",
-   "last": "2026-12-29T18:58:11.648Z",
-   "ms": 10,
    "err": null
   },
   {
@@ -48,6 +41,13 @@
    "next": "2026-12-29T19:23:57.711Z",
    "last": "2026-12-29T18:53:57.711Z",
    "ms": 1670,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-29T19:28:12.014Z",
+   "last": "2026-12-29T19:13:12.014Z",
+   "ms": 13,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11241,
+   "n": 11246,
    "bad": 0,
    "avgMs": 45,
    "maxMs": 26463
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 501,
+   "n": 534,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 69
@@ -144,7 +144,7 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 25,
+   "avgMs": 28,
    "maxMs": 824
   },
   {
@@ -231,40 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-29T18:59:11.699Z",
-  39,
+  "2026-12-29T19:09:15.854Z",
+  37,
   0,
   0,
-  0.864,
-  0.214,
-  -0.819,
+  0.582,
+  0.144,
+  -0.615,
   7.2,
   13.3,
   4.3,
-  13,
+  13.2,
   12.7,
-  11.2
+  11.4
  ],
  "lastReadingProp": {
-  "time": "2026-12-29T18:59:11.699Z",
-  "soc": 39
+  "time": "2026-12-29T19:09:15.854Z",
+  "soc": 37
  },
  "appLog": [
-  [
-   "2026-12-29T04:51:31.501Z",
-   "WARN",
-   "Bright: Address unavailable: https://api.glowmarkt.com/api/v0-1/resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings"
-  ],
-  [
-   "2026-12-29T06:40:01.793Z",
-   "INFO",
-   "Christmas: 1 day kept for next year."
-  ],
-  [
-   "2026-12-29T06:40:01.795Z",
-   "INFO",
-   "Evening house-use correction x0.913 (last 3 evenings: 20.8 kWh used, 25.2 forecast)."
-  ],
   [
    "2026-12-29T06:40:03.304Z",
    "INFO",
@@ -374,6 +359,21 @@
    "2026-12-29T17:09:02.890Z",
    "INFO",
    "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (15 s)"
+  ],
+  [
+   "2026-12-29T19:04:21.839Z",
+   "WARN",
+   "live read: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center"
+  ],
+  [
+   "2026-12-29T19:09:19.460Z",
+   "INFO",
+   "Octopus export days: added 1 (meter 1545)"
+  ],
+  [
+   "2026-12-29T19:13:51.704Z",
+   "INFO",
+   "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
