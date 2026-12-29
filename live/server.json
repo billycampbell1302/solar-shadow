@@ -1,46 +1,39 @@
 {
- "at": "2026-12-29T16:02:06.178Z",
+ "at": "2026-12-29T16:17:06.714Z",
  "mode": "live",
- "build": "e9d7fef ",
+ "build": "a6be4ea ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 4171,
+ "uptimeMin": 4186,
  "load": [
-  0.22,
-  0.29,
-  0.2
+  0.16,
+  0.15,
+  0.17
  ],
- "memFreeMb": 10802,
+ "memFreeMb": 10765,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 45,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-29T16:18:25.085Z",
+   "last": "2026-12-29T16:08:25.085Z",
+   "ms": 14947,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-29T16:05:03.712Z",
-   "last": "2026-12-29T16:00:03.712Z",
-   "ms": 7,
+   "next": "2026-12-29T16:20:14.497Z",
+   "last": "2026-12-29T16:15:14.497Z",
+   "ms": 1341,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-29T16:05:03.719Z",
-   "last": "2026-12-29T16:00:03.719Z",
-   "ms": 22,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-29T16:08:23.603Z",
-   "last": "2026-12-29T15:58:23.603Z",
-   "ms": 17407,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-29T16:12:43.564Z",
-   "last": "2026-12-29T15:57:43.564Z",
-   "ms": 11,
+   "next": "2026-12-29T16:20:15.839Z",
+   "last": "2026-12-29T16:15:15.839Z",
+   "ms": 19,
    "err": null
   },
   {
@@ -48,6 +41,13 @@
    "next": "2026-12-29T16:23:47.367Z",
    "last": "2026-12-29T15:53:47.367Z",
    "ms": 1367,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-29T16:27:44.137Z",
+   "last": "2026-12-29T16:12:44.137Z",
+   "ms": 9,
    "err": null
   },
   {
@@ -144,7 +144,7 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 24,
+   "avgMs": 25,
    "maxMs": 818
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15219,
+   "avgMs": 15188,
    "maxMs": 78978
   },
   {
@@ -196,20 +196,20 @@
    "maxMs": 69593
   },
   {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 4,
+   "bad": 0,
+   "avgMs": 14,
+   "maxMs": 35
+  },
+  {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
    "avgMs": 2071,
    "maxMs": 2212
-  },
-  {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 3,
-   "bad": 0,
-   "avgMs": 16,
-   "maxMs": 35
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-29T15:58:23.611Z",
-  82,
+  "2026-12-29T16:08:25.489Z",
+  80,
   0,
   0,
-  0.774,
-  0.165,
-  -0.792,
+  0.897,
+  -3.965,
+  -5.242,
   7.2,
   13,
-  0.4,
-  10.4,
+  0.6,
+  10.5,
   12.7,
-  4.5
+  4.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-29T15:58:23.611Z",
-  "soc": 82
+  "time": "2026-12-29T16:08:25.489Z",
+  "soc": 80
  },
  "appLog": [
-  [
-   "2026-12-29T00:03:32.023Z",
-   "ERROR",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
   [
    "2026-12-29T00:20:19.936Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-29T15:51:42.076Z",
    "WARN",
    "Bright: Bright HTTP 500 for /resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings: {\"status\":\"error\",\"error\":\"An error has occurred\"}"
+  ],
+  [
+   "2026-12-29T16:08:35.604Z",
+   "INFO",
+   "Prices: added 48 half hours"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
