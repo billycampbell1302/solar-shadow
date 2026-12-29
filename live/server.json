@@ -1,67 +1,25 @@
 {
- "at": "2026-12-29T09:45:47.953Z",
+ "at": "2026-12-29T10:00:54.630Z",
  "mode": "live",
- "build": "0045ac2 ",
+ "build": "36f9af1 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3795,
+ "uptimeMin": 3810,
  "load": [
-  0.1,
-  0.12,
-  0.1
+  0.44,
+  0.28,
+  0.16
  ],
- "memFreeMb": 10785,
+ "memFreeMb": 10843,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 44,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-29T09:46:25.151Z",
-   "last": "2026-12-29T09:36:25.151Z",
-   "ms": 2841,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-29T09:49:15.857Z",
-   "last": "2026-12-29T09:44:15.857Z",
-   "ms": 1344,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-29T09:50:32.447Z",
-   "last": "2026-12-29T09:45:32.447Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-29T09:51:08.882Z",
-   "last": "2026-12-29T08:51:08.882Z",
-   "ms": 792,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-29T09:53:17.167Z",
-   "last": "2026-12-29T09:23:17.167Z",
-   "ms": 6473,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-29T09:55:55.490Z",
-   "last": "2026-12-29T09:40:55.490Z",
-   "ms": 11,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-29T09:58:35.611Z",
-   "last": "2026-12-29T08:58:35.611Z",
-   "ms": 1710,
+   "next": "2026-12-29T10:04:51.960Z",
+   "last": "2026-12-29T09:59:51.960Z",
+   "ms": 1308,
    "err": null
   },
   {
@@ -69,6 +27,48 @@
    "next": "2026-12-29T10:05:00.000Z",
    "last": "2026-12-28T10:05:04.602Z",
    "ms": 1955,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-29T10:05:38.530Z",
+   "last": "2026-12-29T10:00:38.530Z",
+   "ms": 22,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-29T10:06:33.741Z",
+   "last": "2026-12-29T09:56:33.741Z",
+   "ms": 15708,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-29T10:10:58.467Z",
+   "last": "2026-12-29T09:55:58.467Z",
+   "ms": 10,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-29T10:23:17.241Z",
+   "last": "2026-12-29T09:53:17.241Z",
+   "ms": 3533,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-29T10:51:10.600Z",
+   "last": "2026-12-29T09:51:10.600Z",
+   "ms": 1338,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-29T10:58:39.773Z",
+   "last": "2026-12-29T09:58:39.773Z",
+   "ms": 392,
    "err": null
   },
   {
@@ -128,7 +128,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1397,
+   "avgMs": 1403,
    "maxMs": 3752
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14470,
+   "avgMs": 14215,
    "maxMs": 78978
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 7665,
+   "avgMs": 7653,
    "maxMs": 57747
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 4752,
+   "avgMs": 4765,
    "maxMs": 44127
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1119,
+   "avgMs": 1104,
    "maxMs": 2066
   },
   {
@@ -192,7 +192,7 @@
    "fn": "tariffScanBg_",
    "n": 13,
    "bad": 0,
-   "avgMs": 67215,
+   "avgMs": 67235,
    "maxMs": 69593
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-29T09:36:25.159Z",
+  "2026-12-29T09:56:33.748Z",
   93,
-  0.282,
-  "",
-  0.17,
+  0.402,
+  0.401,
+  0.19,
   0,
-  0,
-  0.2,
+  0.175,
+  0.3,
   12.9,
   0,
-  3.1,
+  3.2,
   10.7,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2026-12-29T09:26:23.610Z",
+  "time": "2026-12-29T09:56:33.748Z",
   "soc": 93
  },
  "appLog": [
-  [
-   "2026-12-28T15:09:59.126Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-28T15:09:59.596Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-29T09:36:25.562Z",
    "ERROR",
    "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
+  ],
+  [
+   "2026-12-29T09:53:20.773Z",
+   "INFO",
+   "Predbat: sent 1"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
