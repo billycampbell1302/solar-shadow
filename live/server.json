@@ -1,46 +1,39 @@
 {
- "at": "2026-12-29T13:01:43.132Z",
+ "at": "2026-12-29T13:16:45.179Z",
  "mode": "live",
- "build": "fbca4f5 ",
+ "build": "3acd6a1 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 3991,
+ "uptimeMin": 4006,
  "load": [
-  0.15,
-  0.24,
+  0.09,
+  0.13,
   0.15
  ],
- "memFreeMb": 10829,
+ "memFreeMb": 10810,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 45,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-29T13:17:31.603Z",
+   "last": "2026-12-29T13:07:31.603Z",
+   "ms": 6929,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-29T13:02:59.837Z",
-   "last": "2026-12-29T12:57:59.837Z",
-   "ms": 1343,
+   "next": "2026-12-29T13:18:11.013Z",
+   "last": "2026-12-29T13:13:11.013Z",
+   "ms": 1982,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-29T13:03:01.181Z",
-   "last": "2026-12-29T12:58:01.181Z",
-   "ms": 19,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-29T13:07:30.336Z",
-   "last": "2026-12-29T12:57:30.336Z",
-   "ms": 19492,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-29T13:12:10.110Z",
-   "last": "2026-12-29T12:57:10.110Z",
-   "ms": 12,
+   "next": "2026-12-29T13:18:12.995Z",
+   "last": "2026-12-29T13:13:12.995Z",
+   "ms": 16,
    "err": null
   },
   {
@@ -48,6 +41,13 @@
    "next": "2026-12-29T13:23:28.707Z",
    "last": "2026-12-29T12:53:28.707Z",
    "ms": 1107,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-29T13:27:10.715Z",
+   "last": "2026-12-29T13:12:10.715Z",
+   "ms": 13,
    "err": null
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14828,
+   "avgMs": 14811,
    "maxMs": 78978
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-29T12:57:30.344Z",
+  "2026-12-29T13:07:31.905Z",
   91,
-  1.357,
-  1.357,
-  0.582,
+  1.377,
+  1.376,
+  0.57,
   0,
-  0.649,
-  4.4,
+  0.737,
+  4.6,
   13,
   0.1,
-  6.4,
-  12.1,
+  6.5,
+  12.2,
   2.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-29T12:57:30.344Z",
+  "time": "2026-12-29T13:07:31.905Z",
   "soc": 91
  },
  "appLog": [
-  [
-   "2026-12-28T19:02:36.445Z",
-   "ERROR",
-   "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail"
-  ],
-  [
-   "2026-12-28T19:11:47.298Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-28T19:11:47.822Z",
    "INFO",
@@ -372,6 +362,16 @@
   ],
   [
    "2026-12-29T11:06:56.121Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-29T13:07:35.820Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-29T13:07:36.314Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ]
