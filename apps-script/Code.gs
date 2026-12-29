@@ -4525,6 +4525,7 @@ function actionRemove(key, id) {
 
 // ======== TariffYear.gs ========
 /**
+ * Annual tariff result contract: carB.kwh is Billy's annual charging estimate; the UI must use it, not Y.cars.bKwh.
  * TariffYear.gs - every deal over a full year (24 Dec 2026, Billy: "we need it to be over a full year"). Read only: public prices and our own sheets.
  *
  * Why: the scan prices each deal on the last 14 days. In December Dad sells almost nothing, so a deal that means losing a good export price looked better
@@ -5171,9 +5172,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '637';
-var BUILD_ID = '42302b2949';
-var BUILD_TIME = '2026-12-29 14:45 UTC';
+var BUILD_NO = '638';
+var BUILD_ID = 'b16484853e';
+var BUILD_TIME = '2026-12-29 15:07 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
