@@ -228,7 +228,7 @@ function tariffYearApply_(now, out, exps, curI, curStand, sw) {   // sw: the dea
   var path = tyCapPath_(projPath_(model), model.months, CONFIG.priceCap, localDate_(now)), index = function (row) { var p = projKnownPath_(path, model, row.known || []), term = projTerm_(row), fx = projFixed_(term, row.kind), o = []; for (var i = 0; i < 12; i++) o.push(Math.round((fx && i < term ? 1 : p[i].base) * vat[i] * 1000) / 1000); return o.every(function (v) { return v === 1; }) ? null : o; };
   var freeOf = function (row) { var term = projTerm_(row), fx = projFixed_(term, row.kind), o = []; for (var i = 0; i < 12; i++) o.push(!(fx && i < term)); return o; };
   // the car bill, car by car: Billy pays his back
-  var carOf = function (y) { var b = 0, d = 0; y.q.forEach(function (z, i) { b += CY.b[i] * z.cheap * z.days; d += CY.d[i] * z.cheap * z.days; }); return { b: Math.round(b), d: Math.round(d) }; };
+  var carOf = function (y) { var b = 0, d = 0, bk = 0, dk = 0; y.q.forEach(function (z, i) { b += CY.b[i] * z.cheap * z.days; d += CY.d[i] * z.cheap * z.days; bk += CY.b[i] * z.days; dk += CY.d[i] * z.days; }); return { b: Math.round(b), d: Math.round(d), bKwh: Math.round(bk), dKwh: Math.round(dk) }; };
   var R1 = function (a) { return a.map(function (v) { return Math.round(v * 100) / 100; }); }, slim = function (y, nowP, e) {
     var o = { nowP: Math.round(nowP), exName: e ? e.name : '', exSid: e ? e.sid : '', exP: e && !isAgile(e) ? e.avgP : null, sell: { b: y.bP === null ? null : Math.round(y.bP), n: Math.round(y.nP) }, m: y.m.map(Math.round), sum: R1(y.sum), win: R1(y.win), cars: carOf(y) };
     ['netP', 'loP', 'hiP', 'impP', 'carP', 'standP', 'expP', 'impKwh', 'expKwh', 'soldKwh'].forEach(function (f) { o[f] = Math.round(y[f]); }); return o;
