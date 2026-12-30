@@ -1,60 +1,53 @@
 {
- "at": "2026-12-30T22:55:11.408Z",
+ "at": "2026-12-30T23:10:57.525Z",
  "mode": "live",
- "build": "5de4bc1 ",
+ "build": "438c834 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 6024,
+ "uptimeMin": 6040,
  "load": [
-  0.15,
-  0.16,
-  0.11
+  0.38,
+  0.2,
+  0.16
  ],
- "memFreeMb": 10768,
+ "memFreeMb": 10719,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 48,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2026-12-30T22:56:10.210Z",
-   "last": "2026-12-30T22:26:10.210Z",
-   "ms": 17266,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-30T22:59:28.805Z",
-   "last": "2026-12-30T22:54:28.805Z",
-   "ms": 1645,
+   "next": "2026-12-30T23:14:36.514Z",
+   "last": "2026-12-30T23:09:36.514Z",
+   "ms": 1594,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T22:59:35.457Z",
-   "last": "2026-12-30T22:54:35.457Z",
-   "ms": 17,
+   "next": "2026-12-30T23:14:43.113Z",
+   "last": "2026-12-30T23:09:43.113Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T22:59:55.398Z",
-   "last": "2026-12-30T22:49:55.398Z",
-   "ms": 26114,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T23:00:27.723Z",
-   "last": "2026-12-30T22:00:27.723Z",
-   "ms": 1802,
+   "next": "2026-12-30T23:20:03.755Z",
+   "last": "2026-12-30T23:10:03.755Z",
+   "ms": 48553,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T23:05:36.717Z",
-   "last": "2026-12-30T22:50:36.717Z",
-   "ms": 11,
+   "next": "2026-12-30T23:20:40.994Z",
+   "last": "2026-12-30T23:05:40.994Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T23:26:12.855Z",
+   "last": "2026-12-30T22:56:12.855Z",
+   "ms": 1091,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2026-12-30T23:53:17.030Z",
    "last": "2026-12-30T22:53:17.030Z",
    "ms": 1561,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-31T00:00:30.065Z",
+   "last": "2026-12-30T23:00:30.065Z",
+   "ms": 304,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10303,
+   "n": 10301,
    "bad": 0,
-   "avgMs": 34,
-   "maxMs": 55377
+   "avgMs": 29,
+   "maxMs": 1940
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 325,
+   "n": 314,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 38
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1386,
+   "avgMs": 1393,
    "maxMs": 3438
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 14002,
+   "avgMs": 14033,
    "maxMs": 77651
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6137,
+   "avgMs": 6032,
    "maxMs": 58269
   },
   {
@@ -184,16 +184,24 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1043,
+   "avgMs": 1034,
    "maxMs": 2260
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 10,
+   "n": 11,
    "bad": 0,
-   "avgMs": 67115,
+   "avgMs": 67068,
    "maxMs": 67871
+  },
+  {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 7,
+   "bad": 0,
+   "avgMs": 5,
+   "maxMs": 5
   },
   {
    "kind": "trigger",
@@ -202,14 +210,6 @@
    "bad": 0,
    "avgMs": 2128,
    "maxMs": 2409
-  },
-  {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 1,
-   "bad": 0,
-   "avgMs": 5,
-   "maxMs": 5
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T22:49:55.663Z",
+  "2026-12-30T23:10:04.003Z",
   12,
   0,
   0,
-  0.793,
-  0.065,
-  -0.797,
+  1.014,
+  0.106,
+  -1.004,
   3.6,
   16.6,
   0.2,
-  18.2,
+  18.4,
   12.7,
-  12.6
+  12.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T22:49:55.663Z",
+  "time": "2026-12-30T23:10:04.003Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-30T06:40:05.745Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-30T06:40:06.208Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-30T19:14:51.674Z",
    "INFO",
    "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
+  ],
+  [
+   "2026-12-30T23:09:34.949Z",
+   "WARN",
+   "live read: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
