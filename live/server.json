@@ -1,74 +1,67 @@
 {
- "at": "2026-12-30T09:50:58.290Z",
+ "at": "2026-12-30T10:06:57.830Z",
  "mode": "live",
- "build": "b204024 ",
+ "build": "2e54725 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5240,
+ "uptimeMin": 5256,
  "load": [
-  0.09,
-  0.09,
-  0.09
+  1.03,
+  0.5,
+  0.27
  ],
- "memFreeMb": 10818,
- "disk": "/dev/sda1        45G  7.4G   37G  17% /",
+ "memFreeMb": 10682,
+ "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 46,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T09:51:51.242Z",
-   "last": "2026-12-30T09:46:51.242Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-30T09:52:28.362Z",
-   "last": "2026-12-30T08:52:28.362Z",
-   "ms": 12941,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-30T09:55:01.231Z",
-   "last": "2026-12-30T09:25:01.231Z",
-   "ms": 3836,
+   "next": "2026-12-30T10:07:00.757Z",
+   "last": "2026-12-30T10:02:00.757Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-30T09:55:36.602Z",
-   "last": "2026-12-30T09:50:36.602Z",
-   "ms": 1677,
+   "next": "2026-12-30T10:11:51.268Z",
+   "last": "2026-12-30T10:06:51.268Z",
+   "ms": 1556,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T09:55:39.264Z",
-   "last": "2026-12-30T09:45:39.264Z",
-   "ms": 6910,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T09:59:44.065Z",
-   "last": "2026-12-30T08:59:44.065Z",
-   "ms": 2029,
+   "next": "2026-12-30T10:15:43.763Z",
+   "last": "2026-12-30T10:05:43.763Z",
+   "ms": 67505,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T10:02:06.253Z",
-   "last": "2026-12-30T09:47:06.253Z",
+   "next": "2026-12-30T10:17:11.045Z",
+   "last": "2026-12-30T10:02:11.045Z",
    "ms": 11,
    "err": null
   },
   {
-   "fn": "solcastFetch",
-   "next": "2026-12-30T10:05:00.000Z",
-   "last": "2026-12-29T10:05:03.077Z",
-   "ms": 2050,
+   "fn": "scoreToday",
+   "next": "2026-12-30T10:25:01.910Z",
+   "last": "2026-12-30T09:55:01.910Z",
+   "ms": 3598,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-30T10:52:31.044Z",
+   "last": "2026-12-30T09:52:31.044Z",
+   "ms": 544,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-30T10:59:48.320Z",
+   "last": "2026-12-30T09:59:48.320Z",
+   "ms": 348,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-31T10:05:00.000Z",
+   "last": "2026-12-30T10:05:01.359Z",
+   "ms": 2140,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11297,
+   "n": 11304,
    "bad": 0,
    "avgMs": 49,
    "maxMs": 55377
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 718,
+   "n": 723,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 69
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1360,
+   "avgMs": 1355,
    "maxMs": 3636
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14125,
+   "avgMs": 14178,
    "maxMs": 77651
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 6899,
+   "avgMs": 6900,
    "maxMs": 58269
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 6494,
+   "avgMs": 6461,
    "maxMs": 91803
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 994,
+   "avgMs": 992,
    "maxMs": 2037
   },
   {
@@ -192,7 +192,7 @@
    "fn": "tariffScanBg_",
    "n": 12,
    "bad": 0,
-   "avgMs": 67291,
+   "avgMs": 67299,
    "maxMs": 69001
   },
   {
@@ -208,7 +208,7 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2133,
+   "avgMs": 2156,
    "maxMs": 2227
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T09:45:39.520Z",
-  79,
-  0.212,
-  0.212,
-  0.68,
+  "2026-12-30T10:05:44.087Z",
+  78,
+  0.359,
+  0.359,
+  0.87,
   0,
-  -0.555,
-  0.1,
+  -0.603,
+  0.2,
   16,
   0,
-  4.2,
+  4.5,
   12.7,
-  1.6
+  1.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T09:45:39.520Z",
-  "soc": 79
+  "time": "2026-12-30T10:05:44.087Z",
+  "soc": 78
  },
  "appLog": [
-  [
-   "2026-12-29T13:07:35.820Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-29T13:07:36.314Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-29T15:08:16.314Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-30T09:05:34.132Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-30T09:55:05.506Z",
+   "INFO",
+   "Predbat: sent 1"
+  ],
+  [
+   "2026-12-30T10:06:51.046Z",
+   "INFO",
+   "Helm gap breakdown worked out for 2026-12-29."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
