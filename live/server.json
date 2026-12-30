@@ -1,67 +1,67 @@
 {
- "at": "2026-12-30T10:52:11.821Z",
+ "at": "2026-12-30T11:07:16.005Z",
  "mode": "live",
- "build": "5b4fa34 ",
+ "build": "a4d6ba0 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5301,
+ "uptimeMin": 5316,
  "load": [
-  0.41,
-  0.18,
-  0.13
+  0.59,
+  0.26,
+  0.14
  ],
- "memFreeMb": 10791,
+ "memFreeMb": 10789,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 46,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T10:52:28.061Z",
-   "last": "2026-12-30T10:47:28.061Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-30T10:52:31.044Z",
-   "last": "2026-12-30T09:52:31.044Z",
-   "ms": 544,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-30T10:55:05.725Z",
-   "last": "2026-12-30T10:25:05.725Z",
-   "ms": 7538,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-30T10:55:53.885Z",
-   "last": "2026-12-30T10:45:53.885Z",
-   "ms": 17474,
+   "next": "2026-12-30T11:07:36.013Z",
+   "last": "2026-12-30T11:02:36.013Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2026-12-30T10:57:10.202Z",
-   "last": "2026-12-30T10:52:10.202Z",
-   "ms": 1618,
+   "next": "2026-12-30T11:12:14.344Z",
+   "last": "2026-12-30T11:07:14.344Z",
+   "ms": 1659,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T10:59:48.320Z",
-   "last": "2026-12-30T09:59:48.320Z",
-   "ms": 348,
+   "fn": "tick",
+   "next": "2026-12-30T11:16:02.730Z",
+   "last": "2026-12-30T11:06:02.730Z",
+   "ms": 26574,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T11:02:39.314Z",
-   "last": "2026-12-30T10:47:39.314Z",
-   "ms": 9,
+   "next": "2026-12-30T11:17:47.179Z",
+   "last": "2026-12-30T11:02:47.179Z",
+   "ms": 10,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T11:25:05.965Z",
+   "last": "2026-12-30T10:55:05.965Z",
+   "ms": 1534,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-30T11:52:39.561Z",
+   "last": "2026-12-30T10:52:39.561Z",
+   "ms": 1112,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-30T11:59:48.366Z",
+   "last": "2026-12-30T10:59:48.366Z",
+   "ms": 2066,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11304,
+   "n": 11362,
    "bad": 0,
-   "avgMs": 49,
+   "avgMs": 48,
    "maxMs": 55377
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 723,
+   "n": 722,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 69
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1351,
+   "avgMs": 1350,
    "maxMs": 3636
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14412,
+   "avgMs": 14323,
    "maxMs": 77651
   },
   {
@@ -168,24 +168,24 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 6903,
+   "avgMs": 5872,
    "maxMs": 58269
+  },
+  {
+   "kind": "trigger",
+   "fn": "brightTick",
+   "n": 24,
+   "bad": 0,
+   "avgMs": 6482,
+   "maxMs": 91803
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 992,
-   "maxMs": 2037
-  },
-  {
-   "kind": "trigger",
-   "fn": "brightTick",
-   "n": 23,
-   "bad": 0,
-   "avgMs": 6715,
-   "maxMs": 91803
+   "avgMs": 1000,
+   "maxMs": 2066
   },
   {
    "kind": "trigger",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T10:45:54.205Z",
+  "2026-12-30T11:06:03.141Z",
   75,
-  0.548,
-  0.548,
-  0.84,
+  0.723,
+  0.722,
+  0.81,
   0,
-  -0.323,
-  0.5,
+  -0.159,
+  0.7,
   16,
   0,
-  5.1,
+  5.3,
   12.7,
-  2.2
+  2.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T10:45:54.205Z",
+  "time": "2026-12-30T11:06:03.141Z",
   "soc": 75
  },
  "appLog": [
-  [
-   "2026-12-29T15:08:16.851Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-29T15:48:42.158Z",
-   "INFO",
-   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (13 s)"
-  ],
   [
    "2026-12-29T15:51:42.076Z",
    "WARN",
@@ -374,6 +364,16 @@
    "2026-12-30T10:15:44.252Z",
    "INFO",
    "EDF from 1 January: Standard Variable first, then EDF Go Electric 12m v3 once EDF reads the meter. No export deal yet."
+  ],
+  [
+   "2026-12-30T11:06:16.215Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-30T11:06:16.672Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
