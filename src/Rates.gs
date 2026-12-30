@@ -40,6 +40,7 @@ function compareRates_(t, values) {
 
 function checkRates() {
   var now = new Date(), t = tariffRaw_(localDate_(now.getTime())), out;
+  if (dealImport_(localDate_(now.getTime()))) { PropertiesService.getScriptProperties().setProperty('RATES_CHECK', JSON.stringify({ time: now.toISOString(), tariff: tariffAt_(localDate_(now.getTime())).name, ok: null, text: 'Not on Octopus Go any more: prices come from the new supplier\'s own list.' })); return { ok: null, text: 'Not on Octopus Go any more' }; }
   try {
     var prods = findProducts_(t.productPrefix), best = null, tried = 0;
     if (!prods.length) { out = { ok: null, text: 'Could not find an Octopus product starting ' + t.productPrefix + '.' }; }

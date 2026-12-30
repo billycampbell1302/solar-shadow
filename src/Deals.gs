@@ -7,7 +7,10 @@
  * they rarely change on the same day: export often starts weeks later, and earns nothing until it does.
  *
  * DEAL_SWITCHES (a property): {imp: [...], exp: [...]}, oldest first.
- *   imp: {from, name, sid, code, p48, standing, term, variable, exitFeeP}
+ *   imp: {from, name, sid, code, p48, standing, term, variable, exitFeeP, then}
+ *        then (30 Dec 2026, Billy: "it won't switch straight away, it's got a variable period then it switches"): the deal he signed for, while he waits on this one.
+ *        EDF starts everyone on Standard Variable, one price all day, until it can read the meter. Nobody knows the day in advance, so nothing cheap is assumed until
+ *        Billy says it has started (dealArrived). The comparison judges the deal he signed for, not the wait.
  *   exp: {from, name, sid, kind: 'slots' | 'agile' | 'none', p48, pays: 'all' | 'solar', term}   pays: may battery power bought from the grid be sold?
  * Everything asks the same few functions: importRate_, tariffAt_, standingAt_ (Config.gs), priceMap_, typicalExport_ (Octopus.gs), plannerOverrides_.
  * Before the first switch they all behave as they always have.
@@ -36,8 +39,10 @@ function dealTariff_(e, dateStr, vatFrom) {
   var k = dealVat_(e, dateStr, vatFrom), p = e.p48.map(function (v) { return Math.round(v * k * 1000) / 1000; }), lo = Math.min.apply(null, p), hi = Math.max.apply(null, p), best = null, i, n;
   var ch = function (j) { return p[(j + 48) % 48] < lo + 0.05; };
   if (hi - lo >= 0.05) for (i = 0; i < 48; i++) if (ch(i) && !ch(i - 1)) { n = 0; while (n < 48 && ch(i + n)) n++; if (!best || n > best.n) best = { i: i, n: n }; }
-  return { from: e.from, name: e.name, code: e.code || '', sid: e.sid || '', night: lo, day: hi, nightFrom: best ? best.i / 2 : 0, nightTo: best ? ((best.i + best.n) % 48) / 2 : 0, p48: p, term: e.term || 0, variable: !!e.variable, fromDeal: true };
+  return { from: e.from, name: e.name, code: e.code || '', sid: e.sid || '', night: lo, day: hi, nightFrom: best ? best.i / 2 : 0, nightTo: best ? ((best.i + best.n) % 48) / 2 : 0, p48: p, term: e.term || 0, variable: !!e.variable, fromDeal: true, waitingFor: e.then ? e.then.name : '' };
 }
+/** Pure: the deal itself, for judging it over a year: the one he is waiting for, if he is waiting. */
+function dealMain_(e) { return e && e.then ? Object.assign({}, e.then, { from: e.from }) : e; }
 /** Pure: when a fixed deal ends (ms), 0 for one that doesn't. Counted from its first day, not from a later price change. */
 function dealEndMs_(e) { if (!e || !e.term || e.variable) return 0; var d = String(e.first || e.from).split('-').map(Number); return Date.UTC(d[0], d[1] - 1 + e.term, d[2]); }
 /** Pure: the number of different prices in a day. */
@@ -80,6 +85,39 @@ function exportRule_(sid, name) {
   return { k: 'ask', s: 'solar only until they say', why: 'Not known. Ask before counting on it.', url: '' };
 }
 
+/** Pure: the wait before a deal starts: EDF's Go Electric for someone joining from another supplier begins on its Standard Variable. std: that tariff's {name, code, p48, standing}. */
+function dealWithWait_(e, was, std) {
+  if (!std || !/^edf\b.*(go ?electric|freephase)/i.test(e.name) || (was && was.sid === 'edf')) return e;
+  var t = Object.assign({}, e); delete t.from;
+  return { from: e.from, saved: e.saved, name: std.name, sid: 'edf', code: std.code, p48: std.p48, standing: std.standing, term: 0, variable: true, exitFeeP: 0, then: t };
+}
+/** EDF's Standard Variable for Dad's area: from the comparison, else CONFIG.edfStandard (read from EDF's price list on 30 Dec 2026). */
+function edfStandard_(S) {
+  var r = ((S && S.deals && S.deals.imp) || []).filter(function (x) { return x.sid === 'edf' && /standard variable$/i.test(x.name) && dealBands_(x.p48) === 1; })[0], c = CONFIG.edfStandard;
+  return r ? { name: r.name, code: r.code, p48: r.p48, standing: r.standing } : { name: 'EDF Standard Variable', code: c.code, p48: tyFlat_(c.p), standing: c.standing };
+}
+/** Pure: the list with the awaited deal starting on a day. Null when nothing is being waited for. */
+function dealStarts_(list, from, today) {
+  var w = (list || []).filter(function (e) { return e.then; }).pop(); if (!w) return null;
+  if (from < w.from) throw new Error('That is before EDF took over');
+  var rest = list.filter(function (e) { return e.from !== from; }).map(function (e) { var o = Object.assign({}, e); delete o.then; return o; });
+  return dealPut_(rest, Object.assign({}, w.then, { from: from, first: from, saved: w.then.saved || today }));
+}
+/** Billy says the awaited rate has started (or takes the wait's end from the bill). */
+function dealArrived(from) {
+  requireOwner_(); var v = deals_(), now = new Date().getTime(), today = localDate_(now), d = String(from || today);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d))) throw new Error('Pick the day it started'); if (d > localDate_(now + 14 * 86400e3)) throw new Error('That day is too far away');
+  var L = dealStarts_(v.imp, d, today); if (!L) throw new Error('The app isn\'t waiting for a deal to start');
+  dealsSave_(dealsClean_({ imp: L, exp: v.exp })); PropertiesService.getScriptProperties().deleteProperty('TARIFF_SIG'); log_('INFO', 'The new cheap rate started on ' + d); return dealsView_(now);
+}
+/** Once a day: a week on the waiting tariff is longer than EDF says it takes, so Billy is told once. */
+function dealWaitCheck_(now) {
+  var e = dealOn_(deals_().imp, localDate_(now)); if (!e || !e.then) return null;
+  var days = Math.round((now - dayStartMs_(e.from)) / 86400e3), p = PropertiesService.getScriptProperties();
+  if (days >= 7 && p.getProperty('DEAL_WAIT_SAID') !== e.from) { p.setProperty('DEAL_WAIT_SAID', e.from); alert_('Still on the full price after a week', e.then.name + ' hasn\'t been marked as started. EDF says to get in touch if it isn\'t on within 7 days. If it has started, tell the app on the Tariffs page.'); }
+  return days;
+}
+
 /** Pure: add or replace one deal in the list. Same start day: replaced. */
 function dealPut_(list, e) { return (list || []).filter(function (x) { return x.from !== e.from; }).concat([e]).sort(function (a, b) { return a.from < b.from ? -1 : 1; }); }
 
@@ -112,7 +150,7 @@ function dealSwitch(o) {
   var when = function (d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || isNaN(Date.parse(d))) throw new Error('Pick the day it starts'); if (d < localDate_(now - 60 * 86400e3) || d > localDate_(now + 120 * 86400e3)) throw new Error('That day is too far away'); return String(d); };
   if (o && o.imp) {
     var r = S.deals.imp.filter(function (x) { return x.name === o.imp.name; })[0]; if (!r || !deal48_(r.p48)) throw new Error('That deal\'s prices aren\'t in the comparison');
-    out.imp = dealPut_(out.imp, { from: when(o.imp.from), saved: today, name: r.name, sid: r.sid, code: r.code, p48: r.p48, standing: r.standing, term: r.term, variable: r.variable, exitFeeP: r.exitFeeP });
+    var from0 = when(o.imp.from); out.imp = dealPut_(out.imp, dealWithWait_({ from: from0, saved: today, name: r.name, sid: r.sid, code: r.code, p48: r.p48, standing: r.standing, term: r.term, variable: r.variable, exitFeeP: r.exitFeeP }, dealOn_(out.imp, localDate_(dayStartMs_(from0) - 3600e3)), edfStandard_(S)));
   }
   if (o && o.exp) {
     var none = o.exp.name === 'none', x = none ? { name: 'No export deal', sid: '', kind: 'none' } : S.deals.exp.filter(function (q) { return q.name === o.exp.name; })[0]; if (!x) throw new Error('That export deal\'s prices aren\'t in the comparison');
@@ -128,7 +166,8 @@ function dealUndo(which, from) {
 }
 /** What the app shows: every deal entered, and the one in force now. */
 function dealsView_(now) {
-  var v = deals_(), today = localDate_(now), f = function (list) { var on = dealOn_(list, today); return list.map(function (e) { return { from: e.from, name: e.name, kind: e.kind || '', pays: e.pays || '', now: e === on, later: e.from > today }; }); };
-  return { imp: f(v.imp), exp: f(v.exp) };
+  var v = deals_(), today = localDate_(now), f = function (list) { var on = dealOn_(list, today); return list.map(function (e) { return { from: e.from, name: e.name, kind: e.kind || '', pays: e.pays || '', now: e === on, later: e.from > today }; }); }, w = v.imp.filter(function (e) { return e.then; }).pop(), wait = null;
+  if (w) { var a = dealTariff_(w, today, CONFIG.vatBackFrom), b = dealTariff_(w.then, today, CONFIG.vatBackFrom); wait = { from: w.from, begun: w.from <= today, name: b.name, p: a.day, standing: w.standing, lowP: b.night, highP: b.day, winFrom: b.nightFrom, winTo: b.nightTo }; }
+  return { imp: f(v.imp), exp: f(v.exp), wait: wait };
 }
-if (typeof module !== 'undefined') module.exports = { dealsClean_: dealsClean_, dealOn_: dealOn_, dealVat_: dealVat_, dealTariff_: dealTariff_, dealBands_: dealBands_, dealExP_: dealExP_, dealPut_: dealPut_, dealMoved_: dealMoved_ };
+if (typeof module !== 'undefined') module.exports = { dealsClean_: dealsClean_, dealOn_: dealOn_, dealVat_: dealVat_, dealTariff_: dealTariff_, dealBands_: dealBands_, dealExP_: dealExP_, dealPut_: dealPut_, dealMoved_: dealMoved_, dealWithWait_: dealWithWait_, dealStarts_: dealStarts_, dealMain_: dealMain_ };

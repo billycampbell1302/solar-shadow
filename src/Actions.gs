@@ -5,8 +5,10 @@
  */
 var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (a screen in the app) or url, auto (a check that ticks it by itself)
   { id: 'oracle-limit', t: 'Check the server limit at Oracle', d: 'Governance, then Limits, Quotas and Usage. Service: Compute, search for A1. It should allow 4 cores and 24 GB.', due: '2026-12-28', url: 'https://cloud.oracle.com/limits' },
-  { id: 'edf-export', t: 'Ask EDF five things before switching', d: '1. Is 13p paid on all his solar when the battery also charges from the grid? 2. Can he keep Axle\'s standard events? 3. Does he qualify if the car isn\'t his? 4. Can he sell his export to another supplier? 5. Is the price held from sign-up, and how long until the meter connects?', due: '2026-12-31', go: 'tariffs' },
-  { id: 'fuse-confirm', t: 'Email Fuse with a photo of the meter', d: 'Show the export reading, and send a second photo a few days later. Ask: will it take the meter, does it pay 13p for battery power bought from the grid, is there a limit, and is Axle all right?', go: 'tariffs' },
+  { id: 'octopus-export', t: 'Ask Octopus what happens to the export on 1 January', d: 'Agile Outgoing needs Octopus to supply the house. Ask if anything is paid after that, and if taking its 4.1p deal means a £100 fee for moving the export to EDF within a year.', due: '2026-12-31' },
+  { id: 'edf-export-13', t: 'Apply for EDF\'s 13p export', d: 'Email EDF and name the deal: Export 12m V2. It wants the MCS certificate, the DNO letter and a photo of the export reading. Ask if solar is still paid when the battery also charges from the grid, and if Axle\'s standard events are all right.', due: '2027-01-01', go: 'tariffs' },
+  { id: 'solis-flat', t: 'Set the battery for the full-price days', d: 'From 1 January, until EDF\'s cheap rate starts: no charging from the grid and no selling, just run the house. Stop the car\'s and the charger\'s night timers too.', due: '2027-01-01' },
+  { id: 'edf-cheap', t: 'Tell the app when EDF\'s cheap rate starts', d: 'Tariffs page, at the top. EDF usually takes a few days. Then set the battery and the car to the new cheap hours, 11pm to 6am.', due: '2027-01-08', go: 'tariffs', auto: 'dealOn' },
   { id: 'mcs-dno', t: 'Find the MCS certificate and the network (DNO) letter', d: 'Any 13p export deal will want both.', due: '2026-12-31' },
   { id: 'bright', t: 'Connect Bright', d: 'Settings, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
   { id: 'optimisers', t: 'Find the make and model of the optimisers', d: 'On the label or the installer\'s paperwork. It decides whether the gateway can read each panel.' }
@@ -23,7 +25,7 @@ function actionsState_() { var s = parseJson_(prop_('ACTIONS_STATE', ''), null) 
 function actionsSave_(s) { PropertiesService.getScriptProperties().setProperty('ACTIONS_STATE', JSON.stringify(s)); }
 function getActions(key) {
   requireView_(key); if (!isOwner_()) return { list: [] };
-  var auto = { bright: !!prop_('BRIGHT_OK_AT') && !prop_('BRIGHT_ERR') };
+  var auto = { bright: !!prop_('BRIGHT_OK_AT') && !prop_('BRIGHT_ERR'), dealOn: deals_().imp.some(function (e) { return e.sid === 'edf' && !e.then && !/standard variable/i.test(e.name) && e.from <= localDate_(new Date().getTime()); }) };
   return { list: actionsList_(ACTIONS_, actionsState_(), auto, localDate_(new Date().getTime())) };
 }
 function actionSet(key, id, done) {

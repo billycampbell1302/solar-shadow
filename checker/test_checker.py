@@ -93,6 +93,11 @@ def main():
     # clocks changing: 46 and 50 half hours
     assert c.day_start(c.next_day('2026-03-29')) - c.day_start('2026-03-29') == 23 * 3600000 and c.day_start(c.next_day('2026-10-25')) - c.day_start('2026-10-25') == 25 * 3600000
     assert c.spread([(S, S + 5400000, 7)], S, S + 3600000) == {S: 7.0, S + 1800000: 7.0}
+    # which deal on which day
+    L = [{'from': '2027-01-06', 'n': 2}, {'from': '2027-01-01', 'n': 1}]
+    assert c.deal_on(L, '2026-12-31') is None and c.deal_on(L, '2027-01-01')['n'] == 1 and c.deal_on(L, '2027-01-05')['n'] == 1 and c.deal_on(L, '2027-01-09')['n'] == 2 and c.deal_on(None, '2027-01-09') is None
+    f = c.bill_of(V, {'bought': 20, 'cheap': 0, 'soldP': 0}, [(33.052, 0)] * 48, 60.621)
+    assert f is None or abs(f['bill'] - (20 * 33.052 + 60.621)) < 0.06, f
     # it must stay separate
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'checker.py')).read()
     assert 'src/' not in src.replace('from src/ here', ''), 'the checker must not read the app\'s code'

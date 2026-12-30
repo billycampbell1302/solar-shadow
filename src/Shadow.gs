@@ -278,7 +278,7 @@ function rescoreRecent(n) {
   for (var i = (n || 7); i >= 1; i--) scoreDay_(localDate_(todayStart - (i * 24 - 12) * 3600e3));
 }
 
-function dailyChecks() { return jobRun_('dailyChecks', dailyChecksBody_); }
+function dailyChecks() { try { dealWaitCheck_(new Date().getTime()); } catch (edw) { /* only a reminder */ } return jobRun_('dailyChecks', dailyChecksBody_); }
 /** If a finished day never got its result (the evening job failed or was late), score it now. Looks back five days, at most two per run. */
 function scoreMissingDays_() {
   var sh = sheet_('Daily'), last = sh.getLastRow(), have = {}, todayStart = dayStartMs_(localDate_(new Date().getTime())), done = 0;

@@ -124,6 +124,15 @@ function settingsOnce_() {
   }
   if (p.getProperty('ONCE_PLUG_IDLE2') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=60'); p.setProperty('ONCE_PLUG_IDLE2', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 60 W).'); }
   if (p.getProperty('ONCE_PLUG_AUTO') !== '1') { p.setProperty('PLUG_AUTO', 'true'); p.setProperty('PLUG_IDLE_W', '20'); p.setProperty('ONCE_PLUG_AUTO', '1'); log_('INFO', 'Summerhouse plugs: automatic switching turned on (off after 17:00 and at weekends once under 20 W for 20 minutes, on at 08:00 on working days).'); }
+  if (p.getProperty('ONCE_EDF_2027') !== '1') {   // 30 Dec 2026, Billy: "EDF switch is made and it's due to switch on 1 of Jan"; "export I haven't done anything with yet"
+    if (!deals_().imp.length) {
+      var edS = tariffRead_(), edG = ((edS && edS.deals && edS.deals.imp) || []).filter(function (x) { return /^edf go ?electric 12m/i.test(x.name); })[0] || { name: 'EDF Go Electric 12m v3', sid: 'edf', code: 'E-1R-EDF_EV_FIX_GOELEC_12M_V3_HH-A', p48: tyFlat_(0).map(function (v, i) { return i < 12 || i >= 46 ? 6.66 : 35.922; }), standing: 56.99, term: 12, variable: false, exitFeeP: 7500 };
+      dealsSave_(dealsClean_({ imp: [dealWithWait_({ from: '2027-01-01', saved: '2026-12-30', name: edG.name, sid: 'edf', code: edG.code, p48: edG.p48, standing: edG.standing, term: edG.term, variable: false, exitFeeP: edG.exitFeeP }, null, edfStandard_(edS))],
+        exp: [{ from: '2027-01-01', saved: '2026-12-30', name: 'No export deal', sid: '', kind: 'none', p48: null, pays: 'solar', term: 0 }] }));
+      log_('INFO', 'EDF from 1 January: Standard Variable first, then ' + edG.name + ' once EDF reads the meter. No export deal yet.');
+    }
+    p.setProperty('ONCE_EDF_2027', '1');
+  }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 

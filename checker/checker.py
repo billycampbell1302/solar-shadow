@@ -330,7 +330,7 @@ def check_day(ds, W, app, meter, today, helm=None, car_known=True):
         add('meter_sold', not bad, 'The export meter says %.1f kWh was sold; the raw records say %.1f%s' % (M['sold'], W['sold'], ' (the meter\'s day has %d half hours instead of %d)' % (M['soldHalves'], halves) if short else ''), M['sold'], W['sold'])
     # prices and money
     if app.get('priceGap') is not None:
-        add('price', app['priceGap'] <= TOL['price'][0], 'The app\'s prices are up to %.2fp away from Octopus\'s' % app['priceGap'], app['priceGap'], 0)
+        add('price', app['priceGap'] <= TOL['price'][0], 'The app\'s prices are up to %.2fp away from the supplier\'s own list' % app['priceGap'], app['priceGap'], 0)
     if car_known and W['priced'] and app.get('gridP') is not None:
         bad = differ('grid_cost', app['gridP'], W['gridP'])
         add('grid_cost', not bad, 'What the grid cost the house: the app says %s, the raw records say %s' % (gbp(app['gridP']), gbp(W['gridP'])), app['gridP'], W['gridP'])
@@ -378,7 +378,10 @@ def load(path):
         return None
 
 
-def fetch_prices(product, region, frm, to, what='standard-unit-rates'):
+API = {'octopus': 'https://api.octopus.energy', 'edf': 'https://api.edfgb-kraken.energy', 'eonnext': 'https://api.eonnext-kraken.energy'}   # each supplier's own public price list
+
+
+def fetch_prices(product, region, frm, to, what='standard-unit-rates', who='octopus'):
     """Octopus's own published prices {half hour ms: p}, or None. Pages are followed one by one and every half hour must be there."""
     code = 'E-1R-%s-%s' % (product, region.strip('_'))
     iso = lambda ms: datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
@@ -386,7 +389,7 @@ def fetch_prices(product, region, frm, to, what='standard-unit-rates'):
     a = frm
     while a < to:   # ten days at a time, so an answer is always one page
         b = min(to, a + 10 * 86400000)
-        url = 'https://api.octopus.energy/v1/products/%s/electricity-tariffs/%s/%s/?page_size=1500&period_from=%s&period_to=%s' % (product, code, what, iso(a), iso(b))
+        url = '%s/v1/products/%s/electricity-tariffs/%s/%s/?page_size=1500&period_from=%s&period_to=%s' % (API[who], product, code, what, iso(a), iso(b))
         got = None
         for k in range(3):
             try:
@@ -430,6 +433,15 @@ def by_day(rows):
     return out
 
 
+def deal_on(rows, day):
+    """The deal in force on a day, or None before the first."""
+    hit = None
+    for e in sorted(rows or [], key=lambda e: e['from']):
+        if e['from'] <= day:
+            hit = e
+    return hit
+
+
 def run(days, now_ms, offline=False):
     S = load('live/state.json')
     if not S:
@@ -459,10 +471,30 @@ def run(days, now_ms, offline=False):
         if not buy or not sell:
             own = False
             buy, sell = saved_prices(m.group(1), region, frm, to), saved_prices('AGILE-OUTGOING-19-05-13', region, frm, to)
+    # 30 Dec 2026: from the day Dad leaves Octopus. The app says which deal is on which day; the prices are read here from that supplier's own list.
+    deals = S.get('Deals') or {}
+    moved = {}
+    for d in want:
+        i, x = deal_on(deals.get('imp'), d), deal_on(deals.get('exp'), d)
+        if (i or x) and buy is not None and sell is not None:
+            a, b = day_start(d), day_start(next_day(d))
+            for t in range(a, b, 1800000):   # nothing is carried over from the old supplier
+                if i:
+                    buy.pop(t, None)
+                if x and x.get('kind') != 'agile':
+                    sell.pop(t, None)
+            if i and not offline:
+                got = re.match(r'E-1R-(.+)-[A-P]$', str(i.get('code')))
+                if got and i.get('sid') in API:
+                    buy.update(fetch_prices(got.group(1), region, a, b, who=i['sid']) or {})
+                    moved[d] = (fetch_prices(got.group(1), region, a, b, 'standing-charges', who=i['sid']) or {}).get(a)
+            if x and x.get('kind') != 'agile':   # no public list for these: what Billy entered, nothing at all while there is no export deal
+                for k, t in enumerate(range(a, b, 1800000)):
+                    sell[t] = 0.0 if x.get('kind') == 'none' else float(x['p48'][k % 48])
     stand = {}
     if m and own:
         for d in want:
-            v = (standing or {}).get(day_start(d))
+            v = moved[d] if d in moved else None if deal_on(deals.get('imp'), d) else (standing or {}).get(day_start(d))
             stand[d] = v
     price = lambda t: (buy[t - t % 1800000], sell[t - t % 1800000]) if buy and sell and t - t % 1800000 in buy and t - t % 1800000 in sell else None
     raw = {d: ((load('archive/solis5/%s.json' % d) or {}).get('records')) for d in want}

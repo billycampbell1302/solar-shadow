@@ -1396,15 +1396,28 @@
     lab('e', 'Who will buy his export', sel); var d2 = lab('b', 'First day the export deal pays', date('b', today));
     var bt = el('select', { id: id + 'c', class: 'inp', style: 'width:100%' }, el('option', { value: 'no' }, 'No, or not sure'), el('option', { value: 'yes' }, 'Yes, they pay for it')); lab('c', 'Do they pay for battery power charged from the grid?', bt);
     var fit = function () { var R = sellRule(S.tariffs && S.tariffs.scan, sel.value); bt.value = R && R.k === 'yes' && !R.check ? 'yes' : 'no'; }; sel.addEventListener('change', fit); fit();
-    body.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'This only tells the app. Helm plans with the new prices from that day. If export starts later than the tariff, add the tariff first with "None yet", then come back.'));
+    body.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'This only tells the app. Helm plans with the new prices from that day. ' + (/^edf\b.*(go ?electric|freephase)/i.test(t.name) ? 'EDF starts new customers on its one-price Standard Variable until it can read the meter: the app allows for that, and asks when the cheap rate starts. ' : '') + 'If export starts later than the tariff, add the tariff first with "None yet", then come back.'));
     body.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function (e) {
       var b = e.currentTarget; b.disabled = true; var o = { imp: { name: t.name, from: d1.value } }; if (sel.value) o.exp = { name: sel.value, from: sel.value === 'none' ? d1.value : d2.value, battery: bt.value };
       gs('dealSwitch', [o], function (r) { if (S.tariffs) S.tariffs.switched = r; S.switchSaid = 'Saved. Helm uses the new prices from that day, and the comparison will run again within the hour.'; renderTariffs(); window.scrollTo(0, 0); }, function (m) { b.disabled = false; alert('Could not save: ' + m); });
     } }, 'Save the switch')); return box;
   }
+  /** The days on the new supplier's one-price tariff before the deal he signed for starts (30 Dec 2026), and the button for when it does. */
+  function waitBox(w) {
+    var s = el('section', { class: 'sect', style: 'margin-bottom:22px' }, el('h2', null, w.begun ? 'Waiting for the cheap rate' : 'Switching soon')), p = el('div', { class: 'panel calf' }); s.appendChild(p);
+    var on = new Date(w.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    p.appendChild(el('div', null, (w.begun ? 'Dad has paid ' : 'From ' + on + ' Dad pays ') + p1(w.p) + ' at any time of day' + (w.begun ? ' since ' + on : '') + ', until EDF can read his meter. Then it\'s ' + p1(w.lowP) + ' ' + winText([w.winFrom, w.winTo]) + ' and ' + p1(w.highP) + ' the rest of the day.'));
+    p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'EDF says it usually takes 2 to 3 days, and to get in touch after 7. Until then nothing is gained by charging the battery or the car at night.'));
+    if (w.begun && owner()) {
+      var d = el('input', { type: 'date', id: 'waitDay', value: localDate(Date.now()), min: w.from, class: 'inp', style: 'width:100%' }); p.appendChild(el('label', { for: 'waitDay', class: 'small', style: 'display:block;margin:12px 0 4px;font-weight:700' }, 'First day on the cheap rate')); p.appendChild(d);
+      p.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function (ev) { var b = ev.currentTarget; b.disabled = true; gs('dealArrived', [d.value], function (r) { S.tariffs.switched = r; S.switchSaid = 'Saved. Helm uses the cheap hours from that day.'; S.acts = null; renderTariffs(); }, function (m) { b.disabled = false; alert('Could not save: ' + m); }); } }, 'The cheap rate has started'));
+    }
+    return s;
+  }
   /** The deals entered, with Undo. */
   function switchList(body) {
     var W = S.tariffs && S.tariffs.switched; if (S.switchSaid) { body.appendChild(el('div', { class: 'msg', role: 'status' }, S.switchSaid)); }
+    if (W && W.wait) body.appendChild(waitBox(W.wait));
     if (!W || !(W.imp.length || W.exp.length)) return; var s = el('section', { class: 'sect', style: 'margin-bottom:22px' }, el('h2', null, 'Dad\'s deals')), p = el('div', { class: 'panel' }), r = el('div', { class: 'rows' }); s.appendChild(p); p.appendChild(r); body.appendChild(s);
     [['imp', 'Buys from'], ['exp', 'Sells to']].forEach(function (k) { W[k[0]].slice().reverse().forEach(function (e) {
       var v = owner() ? el('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'Undo ' + e.name, onclick: function (ev) { if (!confirm('Take out ' + e.name + ' from ' + dayIn(e.from) + '?')) return; ev.currentTarget.disabled = true; gs('dealUndo', [k[0], e.from], function (x) { S.tariffs.switched = x; S.switchSaid = 'Taken out.'; renderTariffs(); }, function (m) { alert('Could not undo: ' + m); }); } }, 'Undo') : null;
