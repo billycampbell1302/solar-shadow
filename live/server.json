@@ -1,67 +1,67 @@
 {
- "at": "2026-12-30T06:49:55.841Z",
+ "at": "2026-12-30T07:05:04.930Z",
  "mode": "live",
- "build": "96f0a20 ",
+ "build": "16d5ec9 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5059,
+ "uptimeMin": 5074,
  "load": [
-  0.08,
-  0.09,
-  0.09
+  0.34,
+  0.16,
+  0.11
  ],
- "memFreeMb": 10801,
+ "memFreeMb": 10655,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 46,
  "triggers": [
   {
-   "fn": "brightTick",
-   "next": "2026-12-30T06:52:18.687Z",
-   "last": "2026-12-30T05:52:18.687Z",
-   "ms": 402,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-30T06:54:04.281Z",
-   "last": "2026-12-30T06:49:04.281Z",
-   "ms": 1375,
+   "next": "2026-12-30T07:09:13.470Z",
+   "last": "2026-12-30T07:04:13.470Z",
+   "ms": 1357,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T06:54:20.672Z",
-   "last": "2026-12-30T06:49:20.672Z",
-   "ms": 16,
+   "next": "2026-12-30T07:09:29.840Z",
+   "last": "2026-12-30T07:04:29.840Z",
+   "ms": 17,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T06:54:33.893Z",
-   "last": "2026-12-30T06:44:33.893Z",
-   "ms": 9755,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-30T06:54:44.381Z",
-   "last": "2026-12-30T06:24:44.381Z",
-   "ms": 1702,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T06:59:36.981Z",
-   "last": "2026-12-30T05:59:36.981Z",
-   "ms": 717,
+   "next": "2026-12-30T07:14:45.218Z",
+   "last": "2026-12-30T07:04:45.218Z",
+   "ms": 14709,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T07:01:28.930Z",
-   "last": "2026-12-30T06:46:28.930Z",
-   "ms": 12,
+   "next": "2026-12-30T07:16:32.897Z",
+   "last": "2026-12-30T07:01:32.897Z",
+   "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T07:24:46.546Z",
+   "last": "2026-12-30T06:54:46.546Z",
+   "ms": 1503,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-30T07:52:22.433Z",
+   "last": "2026-12-30T06:52:22.433Z",
+   "ms": 4018,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-30T07:59:40.838Z",
+   "last": "2026-12-30T06:59:40.838Z",
+   "ms": 1767,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1355,
+   "avgMs": 1358,
    "maxMs": 3636
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 14954,
+   "avgMs": 14953,
    "maxMs": 77651
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 7078,
+   "avgMs": 7083,
    "maxMs": 58269
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 6127,
+   "avgMs": 6078,
    "maxMs": 91803
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 988,
+   "avgMs": 983,
    "maxMs": 2037
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T06:44:34.181Z",
-  88,
+  "2026-12-30T07:04:45.518Z",
+  87,
   0,
   0,
-  0.322,
-  0.058,
-  -0.313,
+  0.503,
+  0.081,
+  -0.488,
   0,
   15.9,
   0,
-  3.1,
+  3.3,
   12.7,
-  0.6
+  0.7
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T06:44:34.181Z",
-  "soc": 88
+  "time": "2026-12-30T07:04:45.518Z",
+  "soc": 87
  },
  "appLog": [
-  [
-   "2026-12-29T10:36:44.398Z",
-   "ERROR",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
-  [
-   "2026-12-29T10:54:13.179Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-28."
-  ],
   [
    "2026-12-29T11:06:55.618Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-30T06:40:10.767Z",
    "INFO",
    "Daily job done in 8s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (kept 1), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, r"
+  ],
+  [
+   "2026-12-30T07:04:54.157Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-30T07:04:54.612Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
