@@ -1,52 +1,45 @@
 {
- "at": "2026-12-30T20:24:04.476Z",
+ "at": "2026-12-30T20:39:08.757Z",
  "mode": "live",
- "build": "16013d2 ",
+ "build": "8e391e6 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5873,
+ "uptimeMin": 5888,
  "load": [
-  0.2,
-  0.13,
-  0.14
+  0.17,
+  0.11,
+  0.1
  ],
- "memFreeMb": 10754,
+ "memFreeMb": 10486,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 47,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2026-12-30T20:25:58.478Z",
-   "last": "2026-12-30T19:55:58.478Z",
-   "ms": 1299,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-30T20:28:07.148Z",
-   "last": "2026-12-30T20:23:07.148Z",
-   "ms": 1633,
+   "next": "2026-12-30T20:43:11.125Z",
+   "last": "2026-12-30T20:38:11.125Z",
+   "ms": 1366,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T20:28:08.781Z",
-   "last": "2026-12-30T20:23:08.781Z",
-   "ms": 16,
+   "next": "2026-12-30T20:43:12.491Z",
+   "last": "2026-12-30T20:38:12.491Z",
+   "ms": 21,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T20:28:29.549Z",
-   "last": "2026-12-30T20:18:29.549Z",
-   "ms": 6987,
+   "next": "2026-12-30T20:48:37.445Z",
+   "last": "2026-12-30T20:38:37.445Z",
+   "ms": 6287,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T20:35:06.798Z",
-   "last": "2026-12-30T20:20:06.798Z",
+   "next": "2026-12-30T20:50:10.624Z",
+   "last": "2026-12-30T20:35:10.624Z",
    "ms": 10,
    "err": null
   },
@@ -55,6 +48,13 @@
    "next": "2026-12-30T20:53:10.851Z",
    "last": "2026-12-30T19:53:10.851Z",
    "ms": 747,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T20:56:01.085Z",
+   "last": "2026-12-30T20:26:01.085Z",
+   "ms": 15780,
    "err": null
   },
   {
@@ -118,25 +118,17 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10256,
+   "n": 10207,
    "bad": 0,
-   "avgMs": 35,
+   "avgMs": 33,
    "maxMs": 55377
-  },
-  {
-   "kind": "live",
-   "fn": "apiCall_",
-   "n": 291,
-   "bad": 0,
-   "avgMs": 6,
-   "maxMs": 37
   },
   {
    "kind": "trigger",
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1378,
+   "avgMs": 1376,
    "maxMs": 3488
   },
   {
@@ -144,15 +136,23 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 36,
+   "avgMs": 35,
    "maxMs": 1343
+  },
+  {
+   "kind": "live",
+   "fn": "apiCall_",
+   "n": 242,
+   "bad": 0,
+   "avgMs": 6,
+   "maxMs": 37
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 13988,
+   "avgMs": 13901,
    "maxMs": 77651
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 5815,
+   "avgMs": 6023,
    "maxMs": 58269
   },
   {
@@ -231,23 +231,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T20:18:29.556Z",
-  27,
+  "2026-12-30T20:38:37.453Z",
+  24,
   0,
   0,
-  1.865,
-  0.097,
-  -1.888,
+  2.477,
+  0.073,
+  -2.477,
   3.6,
-  16.3,
-  0.1,
-  15,
+  16.4,
+  0.2,
+  15.4,
   12.7,
-  9.4
+  9.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T20:18:29.556Z",
-  "soc": 27
+  "time": "2026-12-30T20:38:37.453Z",
+  "soc": 24
  },
  "appLog": [
   [
