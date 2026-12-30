@@ -1,67 +1,67 @@
 {
- "at": "2026-12-30T12:52:30.609Z",
+ "at": "2026-12-30T13:07:32.026Z",
  "mode": "live",
- "build": "a2ce894 ",
+ "build": "c20bff7 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5422,
+ "uptimeMin": 5437,
  "load": [
-  0.08,
-  0.1,
-  0.09
+  0.55,
+  0.26,
+  0.14
  ],
- "memFreeMb": 10800,
+ "memFreeMb": 10737,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 47,
  "triggers": [
   {
-   "fn": "brightTick",
-   "next": "2026-12-30T12:52:43.562Z",
-   "last": "2026-12-30T11:52:43.562Z",
-   "ms": 815,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-30T12:53:07.521Z",
-   "last": "2026-12-30T12:48:07.521Z",
-   "ms": 1615,
+   "next": "2026-12-30T13:08:14.287Z",
+   "last": "2026-12-30T13:03:14.287Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T12:53:24.141Z",
-   "last": "2026-12-30T12:48:24.141Z",
-   "ms": 20,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-30T12:55:13.845Z",
-   "last": "2026-12-30T12:25:13.845Z",
-   "ms": 9574,
+   "next": "2026-12-30T13:08:29.302Z",
+   "last": "2026-12-30T13:03:29.302Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T12:56:25.411Z",
-   "last": "2026-12-30T12:46:25.411Z",
-   "ms": 6819,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T12:59:52.516Z",
-   "last": "2026-12-30T11:59:52.516Z",
-   "ms": 365,
+   "next": "2026-12-30T13:16:32.105Z",
+   "last": "2026-12-30T13:06:32.105Z",
+   "ms": 24901,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T13:03:34.995Z",
-   "last": "2026-12-30T12:48:34.995Z",
-   "ms": 10,
+   "next": "2026-12-30T13:18:41.561Z",
+   "last": "2026-12-30T13:03:41.561Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T13:25:15.872Z",
+   "last": "2026-12-30T12:55:15.872Z",
+   "ms": 1523,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-30T13:52:46.918Z",
+   "last": "2026-12-30T12:52:46.918Z",
+   "ms": 5685,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-30T13:59:53.184Z",
+   "last": "2026-12-30T12:59:53.184Z",
+   "ms": 371,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11324,
+   "n": 11323,
    "bad": 0,
    "avgMs": 44,
    "maxMs": 55377
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 681,
+   "n": 695,
    "bad": 0,
    "avgMs": 7,
    "maxMs": 69
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1358,
+   "avgMs": 1359,
    "maxMs": 3636
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 13555,
+   "avgMs": 13574,
    "maxMs": 77651
   },
   {
@@ -168,8 +168,16 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 5915,
+   "avgMs": 5924,
    "maxMs": 58269
+  },
+  {
+   "kind": "trigger",
+   "fn": "brightTick",
+   "n": 24,
+   "bad": 0,
+   "avgMs": 2885,
+   "maxMs": 12941
   },
   {
    "kind": "trigger",
@@ -181,18 +189,10 @@
   },
   {
    "kind": "trigger",
-   "fn": "brightTick",
-   "n": 23,
-   "bad": 0,
-   "avgMs": 2764,
-   "maxMs": 12941
-  },
-  {
-   "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 11,
    "bad": 0,
-   "avgMs": 67130,
+   "avgMs": 67190,
    "maxMs": 68662
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T12:50:15.477Z",
-  72,
-  0.835,
-  0.834,
-  0.82,
+  "2026-12-30T13:06:32.363Z",
+  71,
+  0.836,
+  0.838,
+  0.98,
   0,
-  0,
-  1.9,
+  -0.206,
+  2.1,
   16,
   0.1,
-  6.8,
+  7.1,
   12.7,
-  2.7
+  2.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T12:50:15.477Z",
-  "soc": 72
+  "time": "2026-12-30T13:06:32.363Z",
+  "soc": 71
  },
  "appLog": [
-  [
-   "2026-12-29T15:51:42.076Z",
-   "WARN",
-   "Bright: Bright HTTP 500 for /resource/70e92ad2-ea54-4b2e-9e98-6e1c62cfa316/readings: {\"status\":\"error\",\"error\":\"An error has occurred\"}"
-  ],
-  [
-   "2026-12-29T16:08:35.604Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
   [
    "2026-12-29T17:08:44.977Z",
    "INFO",
@@ -372,6 +362,16 @@
   ],
   [
    "2026-12-30T11:06:16.672Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-30T13:06:42.919Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-30T13:06:43.382Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
   ]
