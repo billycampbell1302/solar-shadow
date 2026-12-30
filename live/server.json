@@ -1,60 +1,46 @@
 {
- "at": "2026-12-30T06:34:51.985Z",
+ "at": "2026-12-30T06:49:55.841Z",
  "mode": "live",
- "build": "a10a041 ",
+ "build": "96f0a20 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5044,
+ "uptimeMin": 5059,
  "load": [
-  0.45,
-  0.19,
-  0.12
+  0.08,
+  0.09,
+  0.09
  ],
- "memFreeMb": 9512,
+ "memFreeMb": 10801,
  "disk": "/dev/sda1        45G  7.4G   37G  17% /",
  "dbMb": 46,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-30T06:38:56.422Z",
-   "last": "2026-12-30T06:33:56.422Z",
-   "ms": 5,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-30T06:39:11.443Z",
-   "last": "2026-12-30T06:34:11.443Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "dailyChecks",
-   "next": "2026-12-30T06:40:00.000Z",
-   "last": "2026-12-29T06:40:00.752Z",
-   "ms": 7442,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-30T06:44:28.151Z",
-   "last": "2026-12-30T06:34:28.151Z",
-   "ms": 8824,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-30T06:46:25.892Z",
-   "last": "2026-12-30T06:31:25.892Z",
-   "ms": 10,
-   "err": null
-  },
   {
    "fn": "brightTick",
    "next": "2026-12-30T06:52:18.687Z",
    "last": "2026-12-30T05:52:18.687Z",
    "ms": 402,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-30T06:54:04.281Z",
+   "last": "2026-12-30T06:49:04.281Z",
+   "ms": 1375,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-30T06:54:20.672Z",
+   "last": "2026-12-30T06:49:20.672Z",
+   "ms": 16,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-30T06:54:33.893Z",
+   "last": "2026-12-30T06:44:33.893Z",
+   "ms": 9755,
    "err": null
   },
   {
@@ -69,6 +55,13 @@
    "next": "2026-12-30T06:59:36.981Z",
    "last": "2026-12-30T05:59:36.981Z",
    "ms": 717,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-30T07:01:28.930Z",
+   "last": "2026-12-30T06:46:28.930Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "dailyChecks",
+   "next": "2026-12-31T06:40:00.000Z",
+   "last": "2026-12-30T06:40:03.220Z",
+   "ms": 7547,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11298,
+   "n": 11297,
    "bad": 0,
    "avgMs": 51,
    "maxMs": 55377
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1354,
+   "avgMs": 1355,
    "maxMs": 3636
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 14893,
+   "avgMs": 14954,
    "maxMs": 77651
   },
   {
@@ -224,20 +224,20 @@
    "fn": "dailyChecks",
    "n": 1,
    "bad": 0,
-   "avgMs": 7442,
-   "maxMs": 7442
+   "avgMs": 7547,
+   "maxMs": 7547
   }
  ],
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T06:34:28.159Z",
+  "2026-12-30T06:44:34.181Z",
   88,
   0,
   0,
-  0.307,
-  0.087,
-  -0.292,
+  0.322,
+  0.058,
+  -0.313,
   0,
   15.9,
   0,
@@ -246,35 +246,10 @@
   0.6
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T06:34:28.159Z",
+  "time": "2026-12-30T06:44:34.181Z",
   "soc": 88
  },
  "appLog": [
-  [
-   "2026-12-29T07:06:00.224Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-29T09:06:32.063Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-29T09:06:32.519Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-29T09:36:25.562Z",
-   "ERROR",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
-  [
-   "2026-12-29T09:53:20.773Z",
-   "INFO",
-   "Predbat: sent 1"
-  ],
   [
    "2026-12-29T10:36:44.398Z",
    "ERROR",
@@ -374,6 +349,31 @@
    "2026-12-30T01:54:25.510Z",
    "INFO",
    "Helm's real cost worked out: 2026-12-29 min"
+  ],
+  [
+   "2026-12-30T06:40:04.257Z",
+   "INFO",
+   "Christmas: 1 day kept for next year."
+  ],
+  [
+   "2026-12-30T06:40:04.259Z",
+   "INFO",
+   "Evening house-use correction x0.85 (last 3 evenings: 18.6 kWh used, 22.9 forecast)."
+  ],
+  [
+   "2026-12-30T06:40:05.745Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-30T06:40:06.208Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-30T06:40:10.767Z",
+   "INFO",
+   "Daily job done in 8s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (kept 1), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
