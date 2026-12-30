@@ -1,67 +1,53 @@
 {
- "at": "2026-12-30T20:54:11.658Z",
+ "at": "2026-12-30T21:09:21.989Z",
  "mode": "live",
- "build": "4439824 ",
+ "build": "68acd3a ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5903,
+ "uptimeMin": 5918,
  "load": [
-  0.05,
-  0.09,
-  0.09
+  0.65,
+  0.24,
+  0.14
  ],
- "memFreeMb": 10777,
+ "memFreeMb": 10435,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 47,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2026-12-30T20:56:01.085Z",
-   "last": "2026-12-30T20:26:01.085Z",
-   "ms": 15780,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-30T20:58:18.946Z",
-   "last": "2026-12-30T20:53:18.946Z",
-   "ms": 1877,
+   "next": "2026-12-30T21:13:25.189Z",
+   "last": "2026-12-30T21:08:25.189Z",
+   "ms": 1380,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T20:58:25.828Z",
-   "last": "2026-12-30T20:53:25.828Z",
-   "ms": 16,
+   "next": "2026-12-30T21:13:31.573Z",
+   "last": "2026-12-30T21:08:31.573Z",
+   "ms": 15,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T20:58:42.106Z",
-   "last": "2026-12-30T20:48:42.106Z",
-   "ms": 24432,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T21:00:21.735Z",
-   "last": "2026-12-30T20:00:21.735Z",
-   "ms": 412,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-30T21:05:00.000Z",
-   "last": "2026-12-29T21:05:02.277Z",
-   "ms": 2227,
+   "next": "2026-12-30T21:18:51.926Z",
+   "last": "2026-12-30T21:08:51.926Z",
+   "ms": 25057,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T21:05:11.585Z",
-   "last": "2026-12-30T20:50:11.585Z",
-   "ms": 11,
+   "next": "2026-12-30T21:20:14.823Z",
+   "last": "2026-12-30T21:05:14.823Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T21:26:03.376Z",
+   "last": "2026-12-30T20:56:03.376Z",
+   "ms": 1314,
    "err": null
   },
   {
@@ -69,6 +55,13 @@
    "next": "2026-12-30T21:53:12.162Z",
    "last": "2026-12-30T20:53:12.162Z",
    "ms": 1783,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-30T22:00:24.706Z",
+   "last": "2026-12-30T21:00:24.706Z",
+   "ms": 311,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2026-12-31T21:05:00.000Z",
+   "last": "2026-12-30T21:05:02.897Z",
+   "ms": 1918,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10215,
+   "n": 10216,
    "bad": 0,
    "avgMs": 34,
    "maxMs": 55377
@@ -128,8 +128,8 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1385,
-   "maxMs": 3488
+   "avgMs": 1378,
+   "maxMs": 3438
   },
   {
    "kind": "trigger",
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 13951,
+   "avgMs": 13977,
    "maxMs": 77651
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 6123,
+   "avgMs": 6022,
    "maxMs": 58269
   },
   {
@@ -184,23 +184,23 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1001,
+   "avgMs": 994,
    "maxMs": 2260
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 11,
    "bad": 0,
-   "avgMs": 67295,
-   "maxMs": 68662
+   "avgMs": 67171,
+   "maxMs": 67871
   },
   {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2205,
+   "avgMs": 2128,
    "maxMs": 2409
   },
   {
@@ -231,23 +231,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T20:48:42.386Z",
-  22,
+  "2026-12-30T21:08:52.193Z",
+  21,
   0,
   0,
-  2.68,
-  0.118,
-  -2.83,
+  0.958,
+  0.083,
+  -0.884,
   3.6,
   16.4,
   0.2,
-  15.8,
+  16.4,
   12.7,
-  10.2
+  10.8
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T20:48:42.386Z",
-  "soc": 22
+  "time": "2026-12-30T21:08:52.193Z",
+  "soc": 21
  },
  "appLog": [
   [
