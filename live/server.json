@@ -1,60 +1,53 @@
 {
- "at": "2026-12-30T15:52:57.885Z",
+ "at": "2026-12-30T16:08:16.040Z",
  "mode": "live",
- "build": "2567aa9 ",
+ "build": "700b9c5 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5602,
+ "uptimeMin": 5617,
  "load": [
+  0.16,
   0.13,
-  0.13,
-  0.12
+  0.1
  ],
- "memFreeMb": 10793,
+ "memFreeMb": 10730,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 47,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-30T15:54:43.560Z",
-   "last": "2026-12-30T15:49:43.560Z",
-   "ms": 1966,
+   "next": "2026-12-30T16:09:49.461Z",
+   "last": "2026-12-30T16:04:49.461Z",
+   "ms": 1380,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T15:54:45.527Z",
-   "last": "2026-12-30T15:49:45.527Z",
-   "ms": 19,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-30T15:55:33.519Z",
-   "last": "2026-12-30T15:25:33.519Z",
-   "ms": 11530,
+   "next": "2026-12-30T16:09:50.842Z",
+   "last": "2026-12-30T16:04:50.842Z",
+   "ms": 17,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-30T15:57:00.574Z",
-   "last": "2026-12-30T15:47:00.574Z",
-   "ms": 12612,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2026-12-30T16:00:00.210Z",
-   "last": "2026-12-30T15:00:00.210Z",
-   "ms": 380,
+   "next": "2026-12-30T16:17:07.311Z",
+   "last": "2026-12-30T16:07:07.311Z",
+   "ms": 63721,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-30T16:04:23.537Z",
-   "last": "2026-12-30T15:49:23.537Z",
+   "next": "2026-12-30T16:19:24.255Z",
+   "last": "2026-12-30T16:04:24.255Z",
    "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-30T16:25:36.698Z",
+   "last": "2026-12-30T15:55:36.698Z",
+   "ms": 1387,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2026-12-30T16:52:56.816Z",
    "last": "2026-12-30T15:52:56.816Z",
    "ms": 1069,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2026-12-30T17:00:06.338Z",
+   "last": "2026-12-30T16:00:06.338Z",
+   "ms": 2260,
    "err": null
   },
   {
@@ -120,7 +120,7 @@
    "fn": "doPost",
    "n": 10325,
    "bad": 0,
-   "avgMs": 37,
+   "avgMs": 36,
    "maxMs": 55377
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1365,
+   "avgMs": 1369,
    "maxMs": 3636
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 13307,
+   "avgMs": 13686,
    "maxMs": 77651
   },
   {
@@ -184,15 +184,15 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 1016,
-   "maxMs": 2072
+   "avgMs": 1093,
+   "maxMs": 2260
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 11,
    "bad": 0,
-   "avgMs": 67166,
+   "avgMs": 67157,
    "maxMs": 68662
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T15:47:00.833Z",
-  65,
-  0.015,
-  0.014,
-  1.01,
+  "2026-12-30T16:07:07.593Z",
+  63,
   0,
-  -1.057,
+  "",
+  0.919,
+  0,
+  -1.032,
   3.6,
   16,
   0.1,
-  9.5,
+  9.8,
   12.7,
-  3.8
+  4.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T15:47:00.833Z",
-  "soc": 65
+  "time": "2026-12-30T15:57:03.364Z",
+  "soc": 64
  },
  "appLog": [
-  [
-   "2026-12-29T19:09:19.460Z",
-   "INFO",
-   "Octopus export days: added 1 (meter 1545)"
-  ],
-  [
-   "2026-12-29T19:13:51.704Z",
-   "INFO",
-   "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
-  ],
   [
    "2026-12-29T20:29:16.834Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-30T15:07:03.490Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-30T15:57:21.900Z",
+   "INFO",
+   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (12 s)"
+  ],
+  [
+   "2026-12-30T16:08:07.615Z",
+   "WARN",
+   "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail (this reading came from campbell-gateway)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
