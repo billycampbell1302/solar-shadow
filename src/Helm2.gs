@@ -107,10 +107,17 @@ function h2Spread_(days) {
   return out;
 }
 
+/** Pure (30 Dec 2026, Billy): a day with one import price all day and nothing paid for export (EDF's Standard Variable while waiting for Go Electric) leaves
+ *  nothing to choose: both controllers just run the house, so the day is left out of the race rather than watering it down with draws. */
+function h2Flat_(slots) {
+  var lo = 1e9, hi = -1e9, ex = 0; (slots || []).forEach(function (s) { var v = Number(s.imp); if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } if (Number(s.exp) > ex) ex = Number(s.exp); });
+  return hi >= lo && hi - lo < 0.5 && !(ex > 0.05);
+}
 /** One finished day of the race: both controllers, as they are today, play the same day from the same saved forecasts, and both are priced on the inverter's minute records. */
 function h2RaceDay_(ds) {
   var pack = dayGetCore_(ds); if (!pack || pack.error || !pack.paths || !pack.fullDay) return null;
   var start = dayStartMs_(ds), inp = dayInputs_(start, nextDayStartMs_(start)), slots = inp.act.slots; if (slots.length !== 48 || inp.act.coverage < 0.8 || inp.act.socPct[0] === null) return null;
+  if (h2Flat_(slots)) return { skip: 'flat' };
   var over = plannerOverrides_(), p = plannerParams_(over), fc = makeForecastAt_(inp.snaps, slots, inp.ctx), cash = 0, sb = p.standbyKw || 0;
   slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
   var sim = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots, soc0 = battKwhAtPct_(p, inp.act.socPct[0]);
@@ -135,13 +142,13 @@ function h2RaceOne_(nowMs) {
       log_('WARN', 'Helm 2.0 race ' + d + ': ' + String(e1.message).slice(0, 120)); if (tr.n < 3) return false;
     }
     var r2 = function (x) { return Math.round(x * 100) / 100; };
-    sh.appendRow(v ? [d, r2(v[1]), r2(v[2]), r2(v[3]), r2(v[4]), v[5], nowMs] : [d, '', '', '', '', '', nowMs]);
+    sh.appendRow(v && v.skip ? [d, '', '', '', '', v.skip, nowMs] : v ? [d, r2(v[1]), r2(v[2]), r2(v[3]), r2(v[4]), v[5], nowMs] : [d, '', '', '', '', '', nowMs]);
     return d;
   } catch (e) { log_('WARN', 'Helm 2.0 race: ' + String(e.message).slice(0, 120)); return false; }
 }
 function h2Rows_(all) {
   return lastRows_('Helm2Days', H2_HEAD.length, 0).filter(function (r) { return r[0] && r[0] !== 'date' && (all || r[1] !== ''); }).map(function (r) {
-    return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10), helm: Number(r[1]), h2: Number(r[2]), out: Number(r[3]), out2: Number(r[4]), changes: Number(r[5]) }; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    return { date: r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10), helm: Number(r[1]), h2: Number(r[2]), out: Number(r[3]), out2: Number(r[4]), changes: Number(r[5]), note: r[1] === '' ? String(r[5]) : '' }; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
 }
 /** Pure: where the race stands. Money and wear are added up apart; the verdict uses both (wearP a kWh). won/lost: by over 2p. ready: enough days, enough money, and not down to luck. */
 function h2Stand_(rows, wearP) {
@@ -152,12 +159,13 @@ function h2Stand_(rows, wearP) {
 }
 /** For Helm's page: the race so far. */
 function h2View_() {
-  var rows = h2Rows_(), S = h2Stand_(rows, CONFIG.planner.wearPencePerKwh); if (!rows.length) return null;
+  var rows = h2Rows_(), S = h2Stand_(rows, CONFIG.planner.wearPencePerKwh), flat = h2Rows_(true).filter(function (r) { return r.note === 'flat'; }).length; if (!rows.length) return null;
   var pp = function (v) { v = Math.round(v); return v === 0 ? 'same' : Math.abs(v) >= 100 ? '£' + (Math.abs(v) / 100).toFixed(2) + (v > 0 ? ' less' : ' more') : Math.abs(v) + 'p' + (v > 0 ? ' less' : ' more'); };
   var kw = Math.round(S.outKwh * 10) / 10, paid = pp(S.moneyP) === 'same' ? 'the same as Helm' : pp(S.moneyP) + ' than Helm';
   return { title: 'Helm 2.0 against Helm', intro: 'Helm 2.0 is a challenger that weighs each choice against many possible days. Both play every finished day from the same forecasts, and neither controls anything. Over ' + S.n + ' day' + (S.n === 1 ? '' : 's') + ', Helm 2.0 would have paid ' + paid + ', with ' + (Math.abs(kw) < 0.1 ? 'the same battery use' : Math.abs(kw) + ' kWh ' + (kw < 0 ? 'less' : 'more') + ' battery use') + '. Better on ' + S.won + ', worse on ' + S.lost + ', about the same on ' + (S.n - S.won - S.lost) + '. ' +
+      (flat ? flat + ' day' + (flat === 1 ? '' : 's') + ' on one price all day with nothing paid for export ' + (flat === 1 ? 'is' : 'are') + ' left out: there was nothing to choose. ' : '') +
       (S.ready ? 'It is clearly ahead: time to decide whether it takes over.' : S.n < H2_NEED.days ? 'It is judged after ' + H2_NEED.days + ' days.' : 'Not clearly ahead, so Helm stays.'),
     table: { cols: ['Day', 'Helm 2.0 paid', 'Taken from battery'], rows: rows.slice(-14).reverse().map(function (r) { var w = Math.round((r.out2 - r.out) * 10) / 10; return [helmDay_(r.date), pp(r.helm - r.h2), (w > 0 ? '+' : '') + (w || 0) + ' kWh']; }) } };
 }
 
-if (typeof module !== 'undefined') module.exports = { H2: H2, h2Decide_: h2Decide_, h2Replay_: h2Replay_, h2Modes_: h2Modes_, h2Power_: h2Power_, h2Spread_: h2Spread_, h2Stand_: h2Stand_ };
+if (typeof module !== 'undefined') module.exports = { H2: H2, h2Decide_: h2Decide_, h2Replay_: h2Replay_, h2Modes_: h2Modes_, h2Power_: h2Power_, h2Spread_: h2Spread_, h2Stand_: h2Stand_, h2Flat_: h2Flat_ };

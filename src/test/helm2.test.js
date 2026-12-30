@@ -56,4 +56,12 @@ assert.ok(!c.h2Modes_(c.plannerParams_(Object.assign({}, over, { exportEnabled: 
 { // a new version plays every day again: the table never mixes two
   const f = fs.readFileSync(path.join(__dirname, '..', 'Helm2.gs'), 'utf8'); assert.ok(/getProperty\('H2_VER'\) !== H2_VER/.test(f) && /deleteRow/.test(f));
 }
+{ // one price all day and nothing paid for export: nothing to choose, so the day is left out of the race (30 Dec 2026)
+  const sl = (imp, exp) => Array.from({ length: 48 }, (_, i) => ({ imp: imp(i), exp: exp(i) }));
+  assert.ok(c.h2Flat_(sl(() => 33.05, () => 0)), 'EDF Standard Variable, no export deal');
+  assert.ok(!c.h2Flat_(sl(i => i >= 1 && i < 11 ? 9.4 : 34.71, () => 0)), 'a cheap night: still raced');
+  assert.ok(!c.h2Flat_(sl(() => 33.05, () => 4.1)), 'one price but export paid: still raced');
+  assert.ok(!c.h2Flat_([]), 'no slots is not a flat day');
+  const f = fs.readFileSync(path.join(__dirname, '..', 'Helm2.gs'), 'utf8'); assert.ok(/h2Flat_\(slots\)\) return \{ skip: 'flat' \}/.test(f) && /v && v\.skip/.test(f), 'race leaves flat days out, marked');
+}
 console.log('Helm 2.0 and the race ok');
