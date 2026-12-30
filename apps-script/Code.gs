@@ -3246,9 +3246,10 @@ function tickBody_() {
     var reading = null;
     try { reading = prof_('solis', readSolis_); prof_('save', function () { logReading_(now, reading); }); props.setProperty('FAILS', '0'); try { captureReading_(now, reading); } catch (ec) { log_('WARN', 'capture: ' + String(ec.message).slice(0, 120)); } }
     catch (e) {
-      fail_('Solis read failed: ' + e.message);
+      var lrG = null; try { lrG = localRecent_(now.getTime()); } catch (eg0) { lrG = null; }
+      fail_('Solis read failed: ' + e.message + (lrG ? ' (this reading came from campbell-gateway)' : ''), lrG ? 'WARN' : 'ERROR');   // 30 Dec 2026: a reading the gateway covered is a warning, not an error; it still counts towards the three-failures alert, because planning needs SolisCloud
       // 17 Dec 2026: SolisCloud down but campbell-gateway fresh: keep the 10-minute record going from the gateway (no planning from it yet)
-      try { var lrG = localRecent_(now.getTime()); if (lrG) { var gm = {}; Object.keys(lrG.m).forEach(function (k) { gm[k] = lrG.m[k]; }); gm.acKw = null; logReading_(now, { m: gm, raw: { source: 'campbell-gateway' } }); } } catch (eg) { log_('WARN', 'gateway reading: ' + String(eg.message).slice(0, 120)); }
+      try { if (lrG) { var gm = {}; Object.keys(lrG.m).forEach(function (k) { gm[k] = lrG.m[k]; }); gm.acKw = null; logReading_(now, { m: gm, raw: { source: 'campbell-gateway' } }); } } catch (eg) { log_('WARN', 'gateway reading: ' + String(eg.message).slice(0, 120)); }
     }
     // Record the reading as soon as it is saved, so "latest reading" is true even if planning below is slow or fails.
     if (reading) props.setProperty('LAST_READING', JSON.stringify({ time: now.toISOString(), m: reading.m }));
@@ -3275,8 +3276,8 @@ function tickBody_() {
   } finally { lock.releaseLock(); }
 }
 
-function fail_(msg) {
-  log_('ERROR', msg);
+function fail_(msg, level) {
+  log_(level || 'ERROR', msg);
   var props = PropertiesService.getScriptProperties();
   var n = Number(props.getProperty('FAILS') || 0) + 1;
   props.setProperty('FAILS', String(n));
@@ -4944,8 +4945,10 @@ function brightToken_(fresh) {
 
 function brightGet_(path) {
   var go = function (tok) { return UrlFetchApp.fetch(BRIGHT_API + path, { method: 'get', muteHttpExceptions: true, headers: { applicationId: BRIGHT_APP_ID, token: tok, 'Content-Type': 'application/json' } }); };
-  var res = go(brightToken_(false));
-  if (res.getResponseCode() === 401 || res.getResponseCode() === 403) res = go(brightToken_(true));
+  var tryGo = function (tok) { try { return go(tok); } catch (e) { Utilities.sleep(3000); return go(tok); } };   // 30 Dec 2026: 'Address unavailable' now and then; one retry
+  var res = tryGo(brightToken_(false));
+  if (res.getResponseCode() === 401 || res.getResponseCode() === 403) res = tryGo(brightToken_(true));
+  if (res.getResponseCode() >= 500) { Utilities.sleep(3000); res = tryGo(brightToken_(false)); }   // and once for its own 'An error has occurred' (HTTP 500)
   if (res.getResponseCode() !== 200) throw new Error('Bright HTTP ' + res.getResponseCode() + ' for ' + path.split('?')[0] + ': ' + res.getContentText().slice(0, 120));
   return parseJson_(res.getContentText(), null);
 }
@@ -5034,11 +5037,12 @@ function brightTick() {
       st[res.kind] = s;
       msgs.push(res.kind + ' ' + stored + ' day rows' + (s.done ? '' : ', history still loading'));
     });
-    props.setProperty('BRIGHT_STATE', JSON.stringify(st)); props.setProperty('BRIGHT_OK_AT', String(now)); props.deleteProperty('BRIGHT_ERR');
+    props.setProperty('BRIGHT_STATE', JSON.stringify(st)); props.setProperty('BRIGHT_OK_AT', String(now)); props.deleteProperty('BRIGHT_ERR'); props.deleteProperty('BRIGHT_FAILS');
     return 'Bright: ' + (msgs.join('; ') || 'no electricity or gas readings on this account');
   } catch (e) {
     props.setProperty('BRIGHT_STATE', JSON.stringify(st)); props.setProperty('BRIGHT_ERR', JSON.stringify({ at: now, e: String(e.message).slice(0, 200) }));
-    log_('WARN', 'Bright: ' + String(e.message).slice(0, 160));
+    var was = Number(props.getProperty('BRIGHT_FAILS') || 0) + 1; props.setProperty('BRIGHT_FAILS', String(was));
+    if (was >= 2) log_('WARN', 'Bright: ' + String(e.message).slice(0, 160) + (was > 2 ? ' (' + was + ' hours running)' : ''));   // one bad hour is Bright's own hiccup; the next hour fetches the same 3 days again
     return 'Bright: ' + e.message;
   }
 }
@@ -5230,9 +5234,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '641';
-var BUILD_ID = 'eddfbdc5d8';
-var BUILD_TIME = '2026-12-30 10:33 UTC';
+var BUILD_NO = '642';
+var BUILD_ID = '0c0c6b5cd8';
+var BUILD_TIME = '2026-12-30 10:43 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

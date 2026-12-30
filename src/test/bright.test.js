@@ -24,7 +24,7 @@ const ctx = { console, JSON, Math, Date, String, Array, Error, Object, Number, i
   prop_: n => props[n] || '', log_: (l, m) => logs.push(m), parseJson_: (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } },
   sheet_: mkSheet, localDate_: ms => new Date(ms).toISOString().slice(0, 10), dayStartMs_: ds => Date.parse(ds + 'T00:00:00Z'),
   tariffAt_: () => ({ nightFrom: 0.5, nightTo: 5.5, night: 7, day: 27 }),
-  Utilities: { formatDate: (d, tz, f) => d.toISOString().slice(0, 19) },
+  Utilities: { formatDate: (d, tz, f) => d.toISOString().slice(0, 19), sleep: () => {} },
   UrlFetchApp: { fetch },
   PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }, getProperty: k => props[k] === undefined ? null : props[k] }) } };
 ctx.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } };
@@ -55,5 +55,16 @@ assert(md['2026-12-22'] && !md['2026-12-23'], 'finished days only, never today')
 assert.strictEqual(JSON.stringify(md['2026-12-22'].slice(1).map(Number)), '[12,2.5,48]');
 assert(!calls.some(u => /readings/.test(u) && /impc/.test(u)), 'cost readings are never read');
 const st = ctx.brightStatus_(now); assert.strictEqual(st.state, 'ok', st.text);
+{ // 30 Dec 2026: one 'Address unavailable' or HTTP 500 is retried once; a bad hour is only logged once it happens twice running
+  let n = 0; const real = ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp.fetch = (u, o) => { if (/\/resource$/.test(u) && n++ === 0) throw new Error('Address unavailable: ' + u); return real(u, o); };
+  delete props.BRIGHT_RES; assert.ok(Array.isArray(ctx.brightGet_('/resource')), 'thrown once, then answered');
+  n = 0; ctx.UrlFetchApp.fetch = (u, o) => /\/resource$/.test(u) && n++ === 0 ? { getResponseCode: () => 500, getContentText: () => '{"status":"error"}' } : real(u, o);
+  assert.ok(Array.isArray(ctx.brightGet_('/resource')), 'a 500, then answered');
+  ctx.UrlFetchApp.fetch = (u, o) => /\/resource$/.test(u) ? { getResponseCode: () => 500, getContentText: () => 'down' } : real(u, o);
+  const before = logs.length; delete props.BRIGHT_RES; ctx.brightTick(); assert.strictEqual(logs.length, before, 'first bad hour: not logged');
+  ctx.brightTick(); assert.strictEqual(logs.length, before + 1, 'second bad hour running: logged'); assert.ok(/Bright HTTP 500/.test(logs[logs.length - 1]));
+  ctx.UrlFetchApp.fetch = real; ctx.brightTick(); assert.ok(!props.BRIGHT_FAILS, 'a good hour clears the count');
+}
 props.BRIGHT_PASSWORD = ''; assert(/Settings/.test(ctx.brightTick()), 'nothing without a login');
 console.log('bright tests passed');

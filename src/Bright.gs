@@ -37,8 +37,10 @@ function brightToken_(fresh) {
 
 function brightGet_(path) {
   var go = function (tok) { return UrlFetchApp.fetch(BRIGHT_API + path, { method: 'get', muteHttpExceptions: true, headers: { applicationId: BRIGHT_APP_ID, token: tok, 'Content-Type': 'application/json' } }); };
-  var res = go(brightToken_(false));
-  if (res.getResponseCode() === 401 || res.getResponseCode() === 403) res = go(brightToken_(true));
+  var tryGo = function (tok) { try { return go(tok); } catch (e) { Utilities.sleep(3000); return go(tok); } };   // 30 Dec 2026: 'Address unavailable' now and then; one retry
+  var res = tryGo(brightToken_(false));
+  if (res.getResponseCode() === 401 || res.getResponseCode() === 403) res = tryGo(brightToken_(true));
+  if (res.getResponseCode() >= 500) { Utilities.sleep(3000); res = tryGo(brightToken_(false)); }   // and once for its own 'An error has occurred' (HTTP 500)
   if (res.getResponseCode() !== 200) throw new Error('Bright HTTP ' + res.getResponseCode() + ' for ' + path.split('?')[0] + ': ' + res.getContentText().slice(0, 120));
   return parseJson_(res.getContentText(), null);
 }
@@ -127,11 +129,12 @@ function brightTick() {
       st[res.kind] = s;
       msgs.push(res.kind + ' ' + stored + ' day rows' + (s.done ? '' : ', history still loading'));
     });
-    props.setProperty('BRIGHT_STATE', JSON.stringify(st)); props.setProperty('BRIGHT_OK_AT', String(now)); props.deleteProperty('BRIGHT_ERR');
+    props.setProperty('BRIGHT_STATE', JSON.stringify(st)); props.setProperty('BRIGHT_OK_AT', String(now)); props.deleteProperty('BRIGHT_ERR'); props.deleteProperty('BRIGHT_FAILS');
     return 'Bright: ' + (msgs.join('; ') || 'no electricity or gas readings on this account');
   } catch (e) {
     props.setProperty('BRIGHT_STATE', JSON.stringify(st)); props.setProperty('BRIGHT_ERR', JSON.stringify({ at: now, e: String(e.message).slice(0, 200) }));
-    log_('WARN', 'Bright: ' + String(e.message).slice(0, 160));
+    var was = Number(props.getProperty('BRIGHT_FAILS') || 0) + 1; props.setProperty('BRIGHT_FAILS', String(was));
+    if (was >= 2) log_('WARN', 'Bright: ' + String(e.message).slice(0, 160) + (was > 2 ? ' (' + was + ' hours running)' : ''));   // one bad hour is Bright's own hiccup; the next hour fetches the same 3 days again
     return 'Bright: ' + e.message;
   }
 }

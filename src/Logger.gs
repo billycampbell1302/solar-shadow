@@ -200,9 +200,10 @@ function tickBody_() {
     var reading = null;
     try { reading = prof_('solis', readSolis_); prof_('save', function () { logReading_(now, reading); }); props.setProperty('FAILS', '0'); try { captureReading_(now, reading); } catch (ec) { log_('WARN', 'capture: ' + String(ec.message).slice(0, 120)); } }
     catch (e) {
-      fail_('Solis read failed: ' + e.message);
+      var lrG = null; try { lrG = localRecent_(now.getTime()); } catch (eg0) { lrG = null; }
+      fail_('Solis read failed: ' + e.message + (lrG ? ' (this reading came from campbell-gateway)' : ''), lrG ? 'WARN' : 'ERROR');   // 30 Dec 2026: a reading the gateway covered is a warning, not an error; it still counts towards the three-failures alert, because planning needs SolisCloud
       // 17 Dec 2026: SolisCloud down but campbell-gateway fresh: keep the 10-minute record going from the gateway (no planning from it yet)
-      try { var lrG = localRecent_(now.getTime()); if (lrG) { var gm = {}; Object.keys(lrG.m).forEach(function (k) { gm[k] = lrG.m[k]; }); gm.acKw = null; logReading_(now, { m: gm, raw: { source: 'campbell-gateway' } }); } } catch (eg) { log_('WARN', 'gateway reading: ' + String(eg.message).slice(0, 120)); }
+      try { if (lrG) { var gm = {}; Object.keys(lrG.m).forEach(function (k) { gm[k] = lrG.m[k]; }); gm.acKw = null; logReading_(now, { m: gm, raw: { source: 'campbell-gateway' } }); } } catch (eg) { log_('WARN', 'gateway reading: ' + String(eg.message).slice(0, 120)); }
     }
     // Record the reading as soon as it is saved, so "latest reading" is true even if planning below is slow or fails.
     if (reading) props.setProperty('LAST_READING', JSON.stringify({ time: now.toISOString(), m: reading.m }));
@@ -229,8 +230,8 @@ function tickBody_() {
   } finally { lock.releaseLock(); }
 }
 
-function fail_(msg) {
-  log_('ERROR', msg);
+function fail_(msg, level) {
+  log_(level || 'ERROR', msg);
   var props = PropertiesService.getScriptProperties();
   var n = Number(props.getProperty('FAILS') || 0) + 1;
   props.setProperty('FAILS', String(n));

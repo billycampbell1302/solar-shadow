@@ -1757,6 +1757,14 @@ if (process.env.PERF) (function () {
     const hw = JSON.parse(run("PropertiesService.getScriptProperties().getProperty('HELM_WATCH')"));
     assert.ok(hw && hw.fails === 6 && hw.handback.length >= 1, 'a failed read runs the watchdog on its own: ' + JSON.stringify(hw));
     run("PropertiesService.getScriptProperties().setProperty('FAILS', '0'); PropertiesService.getScriptProperties().deleteProperty('HELM_WATCH'); PropertiesService.getScriptProperties().deleteProperty('LAST_READING')");
+    { // 30 Dec 2026: a SolisCloud failure the gateway covered is a warning; it still counts towards the three-failures alert
+      run("var LG_ = [], LOG0_ = log_; log_ = function (l, m) { LG_.push(l + ' ' + m); }; PropertiesService.getScriptProperties().setProperty('FAILS', '0')");
+      run("fail_('Solis read failed: x (this reading came from campbell-gateway)', 'WARN'); fail_('Solis read failed: y')");
+      const lg = JSON.parse(run('JSON.stringify(LG_)'));
+      assert.ok(/^WARN Solis read failed: x/.test(lg[0]) && /^ERROR Solis read failed: y/.test(lg[1]), 'levels: ' + JSON.stringify(lg));
+      assert.strictEqual(run("PropertiesService.getScriptProperties().getProperty('FAILS')"), '2', 'both count');
+      assert.ok(/fail_\('Solis read failed: ' \+ e\.message \+ \(lrG \?/.test(fs.readFileSync(path.join(__dirname, '..', 'Logger.gs'), 'utf8')), 'the reading job picks the level from the gateway');
+      run("log_ = LOG0_; PropertiesService.getScriptProperties().setProperty('FAILS', '0'); PropertiesService.getScriptProperties().deleteProperty('HELM_WATCH')"); }
     console.log('ok  Helm watchdog: runs after failed reads, and spots stale cloud data'); }
   { // automation audit, 9 Dec: the heartbeat for the outside watchdog, every 30 minutes, never the alert address
     run("var HB_ = null, GHC0_ = ghConfigured_, GHW0_ = ghWriteJson_; ghConfigured_ = function () { return true; }; ghWriteJson_ = function (path, obj) { HB_ = { path: path, obj: obj }; return true; }; PropertiesService.getScriptProperties().deleteProperty('HEARTBEAT_AT')");
