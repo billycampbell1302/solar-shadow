@@ -1,46 +1,32 @@
 {
- "at": "2026-12-30T16:08:16.040Z",
+ "at": "2026-12-30T16:23:18.205Z",
  "mode": "live",
- "build": "700b9c5 ",
+ "build": "53c153c ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5617,
+ "uptimeMin": 5632,
  "load": [
-  0.16,
-  0.13,
+  0.21,
+  0.15,
   0.1
  ],
- "memFreeMb": 10730,
+ "memFreeMb": 10757,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 47,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-30T16:09:49.461Z",
-   "last": "2026-12-30T16:04:49.461Z",
-   "ms": 1380,
+   "next": "2026-12-30T16:24:59.270Z",
+   "last": "2026-12-30T16:19:59.270Z",
+   "ms": 1663,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-30T16:09:50.842Z",
-   "last": "2026-12-30T16:04:50.842Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-30T16:17:07.311Z",
-   "last": "2026-12-30T16:07:07.311Z",
-   "ms": 63721,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-30T16:19:24.255Z",
-   "last": "2026-12-30T16:04:24.255Z",
-   "ms": 11,
+   "next": "2026-12-30T16:25:00.933Z",
+   "last": "2026-12-30T16:20:00.933Z",
+   "ms": 19,
    "err": null
   },
   {
@@ -48,6 +34,20 @@
    "next": "2026-12-30T16:25:36.698Z",
    "last": "2026-12-30T15:55:36.698Z",
    "ms": 1387,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-30T16:27:11.122Z",
+   "last": "2026-12-30T16:17:11.122Z",
+   "ms": 32842,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-30T16:34:29.231Z",
+   "last": "2026-12-30T16:19:29.231Z",
+   "ms": 13,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10325,
+   "n": 10318,
    "bad": 0,
    "avgMs": 36,
    "maxMs": 55377
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 448,
+   "n": 444,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 37
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 13686,
+   "avgMs": 13790,
    "maxMs": 77651
   },
   {
@@ -196,20 +196,20 @@
    "maxMs": 68662
   },
   {
-   "kind": "get",
-   "fn": "doGet",
-   "n": 4,
-   "bad": 0,
-   "avgMs": 6,
-   "maxMs": 8
-  },
-  {
    "kind": "trigger",
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
    "avgMs": 2205,
    "maxMs": 2409
+  },
+  {
+   "kind": "get",
+   "fn": "doGet",
+   "n": 2,
+   "bad": 0,
+   "avgMs": 5,
+   "maxMs": 5
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T16:07:07.593Z",
-  63,
+  "2026-12-30T16:17:11.128Z",
+  62,
   0,
-  "",
-  0.919,
   0,
-  -1.032,
+  0.9,
+  0,
+  -0.969,
   3.6,
   16,
   0.1,
-  9.8,
+  9.9,
   12.7,
-  4.1
+  4.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T15:57:03.364Z",
-  "soc": 64
+  "time": "2026-12-30T16:17:11.128Z",
+  "soc": 62
  },
  "appLog": [
-  [
-   "2026-12-29T20:29:16.834Z",
-   "INFO",
-   "Deal change saved: {\"imp\":{\"name\":\"EDF Go Electric 12m v3\",\"from\":\"2027-01-01\"}}"
-  ],
   [
    "2026-12-29T23:12:11.275Z",
    "ERROR",
@@ -374,6 +369,11 @@
    "2026-12-30T16:08:07.615Z",
    "WARN",
    "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail (this reading came from campbell-gateway)"
+  ],
+  [
+   "2026-12-30T16:17:27.538Z",
+   "INFO",
+   "Prices: added 48 half hours"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
