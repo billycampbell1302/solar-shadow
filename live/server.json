@@ -1,53 +1,39 @@
 {
- "at": "2026-12-30T14:37:47.794Z",
+ "at": "2026-12-30T14:52:48.216Z",
  "mode": "live",
- "build": "97ec0dd ",
+ "build": "65b7472 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 5527,
+ "uptimeMin": 5542,
  "load": [
-  0.36,
-  0.22,
-  0.19
+  0.16,
+  0.11,
+  0.12
  ],
- "memFreeMb": 10811,
+ "memFreeMb": 10721,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 47,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-30T14:39:10.904Z",
-   "last": "2026-12-30T14:34:10.904Z",
-   "ms": 1346,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-30T14:39:12.250Z",
-   "last": "2026-12-30T14:34:12.250Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-30T14:46:48.283Z",
-   "last": "2026-12-30T14:36:48.283Z",
-   "ms": 9465,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-30T14:49:12.266Z",
-   "last": "2026-12-30T14:34:12.266Z",
-   "ms": 10,
-   "err": null
-  },
   {
    "fn": "brightTick",
    "next": "2026-12-30T14:52:48.971Z",
    "last": "2026-12-30T13:52:48.971Z",
    "ms": 592,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-30T14:54:20.223Z",
+   "last": "2026-12-30T14:49:20.223Z",
+   "ms": 1856,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-30T14:54:22.080Z",
+   "last": "2026-12-30T14:49:22.080Z",
+   "ms": 18,
    "err": null
   },
   {
@@ -58,10 +44,24 @@
    "err": null
   },
   {
+   "fn": "tick",
+   "next": "2026-12-30T14:56:50.699Z",
+   "last": "2026-12-30T14:46:50.699Z",
+   "ms": 19208,
+   "err": null
+  },
+  {
    "fn": "tariffPeriodic",
    "next": "2026-12-30T14:59:58.058Z",
    "last": "2026-12-30T13:59:58.058Z",
    "ms": 2072,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-30T15:04:15.210Z",
+   "last": "2026-12-30T14:49:15.210Z",
+   "ms": 11,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10664,
+   "n": 10499,
    "bad": 0,
-   "avgMs": 39,
+   "avgMs": 38,
    "maxMs": 55377
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 524,
+   "n": 493,
    "bad": 0,
    "avgMs": 6,
    "maxMs": 37
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1354,
+   "avgMs": 1356,
    "maxMs": 3636
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 13383,
+   "avgMs": 13381,
    "maxMs": 77651
   },
   {
@@ -173,19 +173,19 @@
   },
   {
    "kind": "trigger",
-   "fn": "brightTick",
-   "n": 24,
-   "bad": 0,
-   "avgMs": 2772,
-   "maxMs": 12941
-  },
-  {
-   "kind": "trigger",
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
    "avgMs": 1072,
    "maxMs": 2072
+  },
+  {
+   "kind": "trigger",
+   "fn": "brightTick",
+   "n": 23,
+   "bad": 0,
+   "avgMs": 2855,
+   "maxMs": 12941
   },
   {
    "kind": "trigger",
@@ -198,10 +198,10 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 5,
+   "n": 4,
    "bad": 0,
-   "avgMs": 11,
-   "maxMs": 35
+   "avgMs": 6,
+   "maxMs": 8
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-30T14:36:48.290Z",
+  "2026-12-30T14:46:51.064Z",
   69,
-  0.321,
-  0.32,
-  0.885,
-  0.07,
-  -0.691,
+  0.328,
+  0.327,
+  0.87,
+  0,
+  -0.586,
   3.3,
   16,
   0.1,
-  8.5,
+  8.7,
   12.7,
-  3.1
+  3.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-30T14:36:48.290Z",
+  "time": "2026-12-30T14:46:51.064Z",
   "soc": 69
  },
  "appLog": [
-  [
-   "2026-12-29T17:08:44.977Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-29T17:09:02.890Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-30T13:06:43.382Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-30T14:47:11.326Z",
+   "WARN",
+   "Gateway didn't switch Dad Summerhouse Plugs off (192.168.68.66: check handshake2 400): using Alexa instead"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
