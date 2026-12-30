@@ -122,7 +122,7 @@ function getHelm(key) {
       return { cols: ['Day', 'Solis', 'Helm'].concat(anyPb ? ['Predbat'] : []).concat(['Hindsight', 'Saved']), rows: rs.map(function (r) { var so = Number(r.solis_cost_p), ou = Number(r.ours_cost_p), pf = Number(r.perfect_cost_p), d = so - ou;
         return [helmDay_(r.date), gbp(so), gbp(ou)].concat(anyPb ? [PB[r.date] !== undefined ? gbp(PB[r.date]) : ''] : []).concat([gbp(pf), (d >= 0 ? gbp(d) : '-' + gbp(-d))]); }) };
     })() });
-  try { var h2v = h2View_(); if (h2v) sections.push(h2v); } catch (eh2) { /* optional */ }   // 27 Dec 2026: the challenger (Helm2.gs)
+  try { var h2v = h2View_(rows); if (h2v) sections.push(h2v); } catch (eh2) { /* optional */ }   // 27 Dec 2026: the challenger (Helm2.gs)
   // forecasts
   sections.push({ title: 'Forecasts against what happened', intro: 'Forecast → actual, whole-day totals, for the forecast the planner was using each half hour (made a few hours ahead). Solar: ' + (acc.pvN ? 'typically ' + Math.round(acc.pvMedErr) + '% out' : 'not enough days') + '. House use: ' + (acc.ldN ? 'typically ' + Math.round(acc.ldMedErr) + '% out' : 'not enough days') + '.',
     table: { cols: ['Day', 'Solar kWh', 'Out', 'Use kWh', 'Out'], rows: acc.days.slice(-14).reverse().map(function (d) { var k = function (f, a) { return f === null ? '' : (Math.round(f * 10) / 10) + '→' + (Math.round(a * 10) / 10); }, e = function (v) { return v === null ? '' : Math.round(v) + '%'; }; return [helmDay_(d.date), k(d.pvF, d.pvA), e(d.pvErr), k(d.ldF, d.ldA), e(d.ldErr)]; }) } });

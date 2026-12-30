@@ -1814,18 +1814,31 @@ function h2Stand_(rows, wearP) {
   if (o.n > 1) { var m = o.totalP / o.n, s = Math.sqrt(d.reduce(function (t, x) { return t + (x - m) * (x - m); }, 0) / (o.n - 1)); o.t = s > 0 ? m / (s / Math.sqrt(o.n)) : 0; o.ready = o.n >= H2_NEED.days && o.totalP >= H2_NEED.p && o.t >= H2_NEED.t; }
   return o;
 }
-/** For Helm's page: the race so far. */
-function h2View_() {
+/** Pure (30 Dec 2026, Billy: "I don't know what this saving is against, ie Helm or Solis AI"): the race's days laid out like the main Helm table: Solis AI's real cost, Helm 2.0's,
+ *  what it saved against Solis AI, and apart from that how it did against Helm. The race's figures are already pence against Solis AI's real day (helmRealDay_), and the same rule
+ *  as the main table decides what is too small to count (helmRealTol_). map: helmRealMap_(), real: { date: Solis AI's cost in pence, as the main table shows it }. */
+function h2Days_(rows, map, real) {
+  return rows.filter(function (r) { return typeof real[r.date] === 'number' && isFinite(real[r.date]); }).map(function (r) {
+    var m = map[r.date] || {}, d = helmRealTol_(r.h2, Math.max(HELMREAL_SAME_P, Math.abs(m.copy || 0))) || 0, so = real[r.date];
+    return { date: r.date, solis: so, h2: so + d, saved: -d, vsHelm: r.helm - r.h2 };
+  });
+}
+/** For Helm's page: the race so far. days: the page's Daily rows (helmRealApply_), for Solis AI's cost. */
+function h2View_(days) {
   var rows = h2Rows_(), S = h2Stand_(rows, CONFIG.planner.wearPencePerKwh), flat = h2Rows_(true).filter(function (r) { return r.note === 'flat'; }).length; if (!rows.length) return null;
-  var pp = function (v) { v = Math.round(v); return v === 0 ? 'same' : Math.abs(v) >= 100 ? '£' + (Math.abs(v) / 100).toFixed(2) + (v > 0 ? ' less' : ' more') : Math.abs(v) + 'p' + (v > 0 ? ' less' : ' more'); };
-  var kw = Math.round(S.outKwh * 10) / 10, paid = pp(S.moneyP) === 'same' ? 'the same as Helm' : pp(S.moneyP) + ' than Helm';
-  return { title: 'Helm 2.0 against Helm', intro: 'Helm 2.0 is a challenger that weighs each choice against many possible days. Both play every finished day from the same forecasts, and neither controls anything. Over ' + S.n + ' day' + (S.n === 1 ? '' : 's') + ', Helm 2.0 would have paid ' + paid + ', with ' + (Math.abs(kw) < 0.1 ? 'the same battery use' : Math.abs(kw) + ' kWh ' + (kw < 0 ? 'less' : 'more') + ' battery use') + '. Better on ' + S.won + ', worse on ' + S.lost + ', about the same on ' + (S.n - S.won - S.lost) + '. ' +
-      (flat ? flat + ' day' + (flat === 1 ? '' : 's') + ' on one price all day with nothing paid for export ' + (flat === 1 ? 'is' : 'are') + ' left out: there was nothing to choose. ' : '') +
-      (S.ready ? 'It is clearly ahead: time to decide whether it takes over.' : S.n < H2_NEED.days ? 'It is judged after ' + H2_NEED.days + ' days.' : 'Not clearly ahead, so Helm stays.'),
-    table: { cols: ['Day', 'Helm 2.0 paid', 'Taken from battery'], rows: rows.slice(-14).reverse().map(function (r) { var w = Math.round((r.out2 - r.out) * 10) / 10; return [helmDay_(r.date), pp(r.helm - r.h2), (w > 0 ? '+' : '') + (w || 0) + ' kWh']; }) } };
+  var gbp = function (p) { p = Math.round(p); return (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); }, pp = function (v) { v = Math.round(v); return v === 0 ? 'same' : (Math.abs(v) >= 100 ? gbp(Math.abs(v)) : Math.abs(v) + 'p') + (v > 0 ? ' less' : ' more'); };
+  var real = {}; (days || []).forEach(function (o) { if (o.status === 'ok' && o.solis_cost_p !== '' && o.solis_cost_p !== null && o.solis_cost_p !== undefined) real[o.date] = Number(o.solis_cost_p); });
+  var D = h2Days_(rows, helmRealMap_(), real), so = 0, h2 = 0; D.forEach(function (x) { so += x.solis; h2 += x.h2; });
+  var kw = Math.round(S.outKwh * 10) / 10, sv = Math.round(so - h2), many = function (n) { return n + ' day' + (n === 1 ? '' : 's'); };
+  return { title: 'Helm 2.0 day by day', intro: 'Helm 2.0 is a challenger to Helm, and controls nothing. Each finished day is played again from that day\'s forecasts and priced like the table above. ' +
+      (D.length ? 'Over ' + many(D.length) + ', Solis AI cost ' + gbp(so) + ' and Helm 2.0 ' + gbp(h2) + ': ' + (sv === 0 ? 'no difference' : gbp(Math.abs(sv)) + (sv > 0 ? ' saved' : ' dearer') + ' against Solis AI') + ' (under 10p a day counts as the same). ' : '') +
+      'The last column is against Helm as it is today, on the same days: ' + (pp(S.moneyP) === 'same' ? 'the same money' : pp(S.moneyP)) + ' over ' + many(S.n) + ', with ' + (Math.abs(kw) < 0.1 ? 'the same battery use' : Math.abs(kw) + ' kWh ' + (kw < 0 ? 'less' : 'more') + ' battery use') + '. Better on ' + S.won + ', worse on ' + S.lost + ', about the same on ' + (S.n - S.won - S.lost) + '. ' +
+      (flat ? many(flat) + ' on one price all day with nothing paid for export ' + (flat === 1 ? 'is' : 'are') + ' left out: there was nothing to choose. ' : '') +
+      (S.ready ? 'It is clearly ahead of Helm: time to decide whether it takes over.' : S.n < H2_NEED.days ? 'It is judged after ' + H2_NEED.days + ' days.' : 'Not clearly ahead, so Helm stays.'),
+    table: { cols: ['Day', 'Solis', 'Helm 2.0', 'Saved', 'Against Helm'], rows: D.slice(-14).reverse().map(function (x) { return [helmDay_(x.date), gbp(x.solis), gbp(x.h2), gbp(x.saved), pp(x.vsHelm)]; }) } };
 }
 
-if (typeof module !== 'undefined') module.exports = { H2: H2, h2Decide_: h2Decide_, h2Replay_: h2Replay_, h2Modes_: h2Modes_, h2Power_: h2Power_, h2Spread_: h2Spread_, h2Stand_: h2Stand_, h2Flat_: h2Flat_ };
+if (typeof module !== 'undefined') module.exports = { H2: H2, h2Decide_: h2Decide_, h2Replay_: h2Replay_, h2Modes_: h2Modes_, h2Power_: h2Power_, h2Spread_: h2Spread_, h2Stand_: h2Stand_, h2Flat_: h2Flat_, h2Days_: h2Days_ };
 
 
 // ======== Checker.gs ========
@@ -5234,9 +5247,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '642';
-var BUILD_ID = '0c0c6b5cd8';
-var BUILD_TIME = '2026-12-30 10:43 UTC';
+var BUILD_NO = '644';
+var BUILD_ID = '66e4c4bc6c';
+var BUILD_TIME = '2026-12-30 19:22 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6495,7 +6508,7 @@ function getHelm(key) {
       return { cols: ['Day', 'Solis', 'Helm'].concat(anyPb ? ['Predbat'] : []).concat(['Hindsight', 'Saved']), rows: rs.map(function (r) { var so = Number(r.solis_cost_p), ou = Number(r.ours_cost_p), pf = Number(r.perfect_cost_p), d = so - ou;
         return [helmDay_(r.date), gbp(so), gbp(ou)].concat(anyPb ? [PB[r.date] !== undefined ? gbp(PB[r.date]) : ''] : []).concat([gbp(pf), (d >= 0 ? gbp(d) : '-' + gbp(-d))]); }) };
     })() });
-  try { var h2v = h2View_(); if (h2v) sections.push(h2v); } catch (eh2) { /* optional */ }   // 27 Dec 2026: the challenger (Helm2.gs)
+  try { var h2v = h2View_(rows); if (h2v) sections.push(h2v); } catch (eh2) { /* optional */ }   // 27 Dec 2026: the challenger (Helm2.gs)
   // forecasts
   sections.push({ title: 'Forecasts against what happened', intro: 'Forecast → actual, whole-day totals, for the forecast the planner was using each half hour (made a few hours ahead). Solar: ' + (acc.pvN ? 'typically ' + Math.round(acc.pvMedErr) + '% out' : 'not enough days') + '. House use: ' + (acc.ldN ? 'typically ' + Math.round(acc.ldMedErr) + '% out' : 'not enough days') + '.',
     table: { cols: ['Day', 'Solar kWh', 'Out', 'Use kWh', 'Out'], rows: acc.days.slice(-14).reverse().map(function (d) { var k = function (f, a) { return f === null ? '' : (Math.round(f * 10) / 10) + '→' + (Math.round(a * 10) / 10); }, e = function (v) { return v === null ? '' : Math.round(v) + '%'; }; return [helmDay_(d.date), k(d.pvF, d.pvA), e(d.pvErr), k(d.ldF, d.ldA), e(d.ldErr)]; }) } });

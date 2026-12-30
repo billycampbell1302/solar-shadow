@@ -64,4 +64,10 @@ assert.ok(!c.h2Modes_(c.plannerParams_(Object.assign({}, over, { exportEnabled: 
   assert.ok(!c.h2Flat_([]), 'no slots is not a flat day');
   const f = fs.readFileSync(path.join(__dirname, '..', 'Helm2.gs'), 'utf8'); assert.ok(/h2Flat_\(slots\)\) return \{ skip: 'flat' \}/.test(f) && /v && v\.skip/.test(f), 'race leaves flat days out, marked');
 }
+{ // the page's table: against Solis AI like the main Helm table, with Helm in a column of its own
+  const rows = [{ date: '2026-12-27', helm: 15.29, h2: -1.65 }, { date: '2026-12-23', helm: 1.43, h2: -8.93 }, { date: '2026-12-21', helm: -37.44, h2: -36.09 }, { date: '2026-12-20', helm: -21.56, h2: -23.04 }, { date: '2026-12-10', helm: 0, h2: 0 }];
+  const d = c.h2Days_(rows, { '2026-12-20': { copy: 30 } }, { '2026-12-27': 132.9, '2026-12-23': 241.3, '2026-12-21': 386.3, '2026-12-20': 184.8 });
+  assert.strictEqual(d.length, 4, 'a day without Solis AI\'s cost is left out'); assert.ok(d[0].saved == 0 && d[0].h2 === 132.9 && Math.abs(d[0].vsHelm - 16.94) < 1e-9, 'level with Solis AI, 17p less than Helm'); assert.ok(d[1].saved == 0, 'under 10p is the same');
+  assert.ok(Math.abs(d[2].saved - 36.1) < 1e-9 && Math.abs(d[2].solis - d[2].h2 - d[2].saved) < 1e-9 && Math.abs(d[2].vsHelm + 1.35) < 1e-9); assert.ok(d[3].saved == 0, 'a day the replay itself gets wrong by more');
+}
 console.log('Helm 2.0 and the race ok');
