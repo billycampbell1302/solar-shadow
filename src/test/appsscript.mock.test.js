@@ -206,7 +206,7 @@ const status = JSON.parse(store.STATUS);
 assert.strictEqual(status.mode, 'SHADOW');
 assert.ok(status.socKwh > 9.5 && status.socKwh < 10.6, 'soc 62% of 16.2 kWh (measured 16 Dec 2026)');
 assert.ok(!fetched.some(f => /control|setting|write/i.test(f.url.split('?')[0])), 'no control/write endpoints were called');
-assert.strictEqual(sheets.Log.rows.filter(r => r[1] !== 'INFO' || !/Grid-charged export paid|Summerhouse plugs: automatic switching turned on|Summerhouse plugs: standby limits|Predbat head-to-head reset|EDF from 1 January/.test(r[2])).length, 1 + 1 /* header + price info (the one-off settings line aside) */ , 'no errors logged: ' + JSON.stringify(sheets.Log.rows));
+assert.strictEqual(sheets.Log.rows.filter(r => r[1] !== 'INFO' || !/Grid-charged export paid|Summerhouse plugs: automatic switching turned on|Summerhouse plugs: standby limits|Predbat head-to-head reset/.test(r[2])).length, 1 + 1 /* header + price info (the one-off settings line aside) */ , 'no errors logged: ' + JSON.stringify(sheets.Log.rows));
 const web = vm.runInContext('getStatus()', ctx);
 assert.strictEqual(web.plan.length, 24);
 
@@ -2062,6 +2062,7 @@ if (process.env.PERF) (function () {
   const v = run('dealSwitch({ imp: { name: "EDF Go Electric 18m", from: "' + day(3) + '" }, exp: { name: "EDF Export", from: "' + day(20) + '", battery: "yes" } })'); assert.ok(v.imp[0].later && v.exp[0].pays === 'all'); assert.strictEqual(imp(4, 12), 33.052, 'EDF starts him on its one price');
   assert.throws(() => run('dealSwitch({ imp: { name: "Nope", from: "' + day(3) + '" } })'), /aren/); assert.throws(() => run('dealSwitch({ imp: { name: "EDF Go Electric 18m", from: "2030-01-01" } })'), /too far/);
   run('dealUndo("imp", "' + day(3) + '")'); assert.strictEqual(imp(4, 12), was, 'undone'); run('dealUndo("exp", "' + day(20) + '")'); ctx.tariffRead_ = keep; ctx.requireOwner_ = own; store.DEAL_SWITCHES = ''; run('DEALS_CACHE_ = null');
+  const LG = fs.readFileSync(path.join(__dirname, '..', 'Logger.gs'), 'utf8'), o1 = LG.indexOf("  if (p.getProperty('ONCE_EDF_WAIT')"), ONCE_SRC = '(function () { var p = PropertiesService.getScriptProperties();' + LG.slice(o1, LG.indexOf("  if (p.getProperty('ONCE_BROWN_EXPORT')", o1)) + '})()';
   { // EDF's wait: one price all day until it can read the meter, then the deal he signed for (30 Dec 2026)
     const own2 = run('requireOwner_'), rd = run('tariffRead_'), ge = { name: 'EDF Go Electric 12m v3', sid: 'edf', code: 'E12', p48: edf, standing: 56.99, term: 12, variable: false, exitFeeP: 7500 }; ctx.requireOwner_ = () => true; store.DEAL_SWITCHES = ''; run('DEALS_CACHE_ = null');
     ctx.tariffRead_ = () => ({ deals: { imp: [ge, { name: 'EDF Standard Variable', sid: 'edf', code: 'SV', p48: F(() => 33.052), standing: 60.621, variable: true }], exp: [] } });
@@ -2072,6 +2073,8 @@ if (process.env.PERF) (function () {
     assert.throws(() => run('dealArrived("' + day(1) + '")'), /before EDF/); const v2 = run('dealArrived("' + day(6) + '")'); assert.ok(!v2.wait); assert.deepStrictEqual([imp(5, 3), imp(6, 3), imp(6, 12), run('standingAt_("' + day(6) + '")')], [33.052, 6.66, 36.46, 56.99], 'cheap from the day it starts, and the days before keep the full price'); assert.throws(() => run('dealArrived("' + day(6) + '")'), /isn.t waiting/);
     assert.ok(!run('dealWithWait_({ name: "EDF Go Electric 12m v3", from: "2027-03-01" }, { sid: "edf" }, { name: "SV" })').then, 'already with EDF: no wait'); assert.ok(!run('dealWithWait_({ name: "E.ON Next Drive", from: "2027-03-01" }, null, { name: "SV" })').then);
     const said = [], al = ctx.alert_; ctx.alert_ = t => said.push(t); store.DEAL_SWITCHES = JSON.stringify({ imp: [{ from: day(-8), name: 'SV', sid: 'edf', code: 'SV', p48: F(() => 33), standing: 60, then: ge }], exp: [] }); run('DEALS_CACHE_ = null'); run('dealWaitCheck_(' + now + ')'); run('dealWaitCheck_(' + now + ')'); assert.strictEqual(said.length, 1, 'reminded once after a week'); ctx.alert_ = al;
+    store.DEAL_SWITCHES = JSON.stringify({ imp: [Object.assign({ from: '2027-01-01', saved: '2026-12-29' }, ge)], exp: [] }); run('DEALS_CACHE_ = null'); delete store.ONCE_EDF_WAIT; run(ONCE_SRC); let D = JSON.parse(store.DEAL_SWITCHES);
+    assert.ok(D.imp.length === 1 && D.imp[0].name === 'EDF Standard Variable' && D.imp[0].p48[3] === 33.052 && D.imp[0].then.name === ge.name && D.exp[0].kind === 'none' && D.exp[0].from === '2027-01-01', 'the entry already made becomes the waiting kind: ' + JSON.stringify(D).slice(0, 300)); run('DEALS_CACHE_ = null'); run(ONCE_SRC); assert.deepStrictEqual(JSON.parse(store.DEAL_SWITCHES), D, 'once only');
     ctx.tariffRead_ = rd; ctx.requireOwner_ = own2; store.DEAL_SWITCHES = ''; delete store.DEAL_WAIT_SAID; run('DEALS_CACHE_ = null');
   }
   // Helm doesn't buy and sell in the same cheap hours, but still sells a leftover before them, and sells on the cheap rate when that half hour pays well

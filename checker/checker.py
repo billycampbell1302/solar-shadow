@@ -484,10 +484,10 @@ def run(days, now_ms, offline=False):
                 if x and x.get('kind') != 'agile':
                     sell.pop(t, None)
             if i and not offline:
-                got = re.match(r'E-1R-(.+)-[A-P]$', str(i.get('code')))
-                if got and i.get('sid') in API:
-                    buy.update(fetch_prices(got.group(1), region, a, b, who=i['sid']) or {})
-                    moved[d] = (fetch_prices(got.group(1), region, a, b, 'standing-charges', who=i['sid']) or {}).get(a)
+                code = str(i.get('code') or '')
+                if code and i.get('sid') in API:
+                    buy.update(fetch_prices(code, region, a, b, who=i['sid']) or {})
+                    moved[d] = (fetch_prices(code, region, a, b, 'standing-charges', who=i['sid']) or {}).get(a)
             if x and x.get('kind') != 'agile':   # no public list for these: what Billy entered, nothing at all while there is no export deal
                 for k, t in enumerate(range(a, b, 1800000)):
                     sell[t] = 0.0 if x.get('kind') == 'none' else float(x['p48'][k % 48])

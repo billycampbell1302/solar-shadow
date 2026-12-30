@@ -80,7 +80,7 @@ var CONFIG = {
   helmYear: { made: '2026-12-24', at: [{ nightP: 8.2, share: [0.9, 0.77, 0.73, 0.65, 0.68, 0.66, 0.61, 0.57, 0.66, 0.69, 0.77, 0.5] }, { nightP: 11.7, share: [0.83, 0.28, 0.57, 0.48, 0.45, 0.49, 0.4, 0.53, 0.69, 0.75, 0.69, 0.77] }] },
   vatBackFrom: '2027-07-01',
   // EDF's Standard Variable in Dad's area from 1 January 2027 (its own price list, read 30 Dec 2026): what a new customer pays until EDF can read the meter
-  edfStandard: { code: 'E-1R-EDF_STANDARD_VARIABLE-A', p: 33.052, standing: 60.621 },
+  edfStandard: { code: 'EDF_STANDARD_VARIABLE', p: 33.052, standing: 60.621 },
   // The April standing charge, p/day on top of January's: Cornwall Insight forecasts 64p against 54.77p (prices to 23 Nov 2026). Deals that aren't fixed follow it.
   // Set to null once the April cap is in priceCap.
   standForecast: { from: '2027-04-01', addP: 9.2 },
@@ -3162,14 +3162,11 @@ function settingsOnce_() {
   }
   if (p.getProperty('ONCE_PLUG_IDLE2') !== '1') { p.setProperty('PLUG_IDLE_W', 'Dad Summerhouse Plugs=20, Billy Summerhouse Plugs=60'); p.setProperty('ONCE_PLUG_IDLE2', '1'); log_('INFO', 'Summerhouse plugs: standby limits set per plug (Dad 20 W, Billy 60 W).'); }
   if (p.getProperty('ONCE_PLUG_AUTO') !== '1') { p.setProperty('PLUG_AUTO', 'true'); p.setProperty('PLUG_IDLE_W', '20'); p.setProperty('ONCE_PLUG_AUTO', '1'); log_('INFO', 'Summerhouse plugs: automatic switching turned on (off after 17:00 and at weekends once under 20 W for 20 minutes, on at 08:00 on working days).'); }
-  if (p.getProperty('ONCE_EDF_2027') !== '1') {   // 30 Dec 2026, Billy: "EDF switch is made and it's due to switch on 1 of Jan"; "export I haven't done anything with yet"
-    if (!deals_().imp.length) {
-      var edS = tariffRead_(), edG = ((edS && edS.deals && edS.deals.imp) || []).filter(function (x) { return /^edf go ?electric 12m/i.test(x.name); })[0] || { name: 'EDF Go Electric 12m v3', sid: 'edf', code: 'E-1R-EDF_EV_FIX_GOELEC_12M_V3_HH-A', p48: tyFlat_(0).map(function (v, i) { return i < 12 || i >= 46 ? 6.66 : 35.922; }), standing: 56.99, term: 12, variable: false, exitFeeP: 7500 };
-      dealsSave_(dealsClean_({ imp: [dealWithWait_({ from: '2027-01-01', saved: '2026-12-30', name: edG.name, sid: 'edf', code: edG.code, p48: edG.p48, standing: edG.standing, term: edG.term, variable: false, exitFeeP: edG.exitFeeP }, null, edfStandard_(edS))],
-        exp: [{ from: '2027-01-01', saved: '2026-12-30', name: 'No export deal', sid: '', kind: 'none', p48: null, pays: 'solar', term: 0 }] }));
-      log_('INFO', 'EDF from 1 January: Standard Variable first, then ' + edG.name + ' once EDF reads the meter. No export deal yet.');
-    }
-    p.setProperty('ONCE_EDF_2027', '1');
+  if (p.getProperty('ONCE_EDF_WAIT') !== '1') {   // 30 Dec 2026, Billy: "it won't switch straight away, it's got a variable period then it switches"; "Export I haven't done anything with yet". He had entered EDF the day before, when the app had no way to say that
+    var edV = deals_(), edD = '2027-01-01', edS = tariffRead_(), edE = edV.imp.filter(function (e) { return e.from === edD && !e.then; })[0];
+    if (edE) dealsSave_(dealsClean_({ imp: dealPut_(edV.imp, dealWithWait_(edE, null, edfStandard_(edS))), exp: edV.exp.length ? edV.exp : [{ from: edD, saved: '2026-12-30', name: 'No export deal', sid: '', kind: 'none', p48: null, pays: 'solar', term: 0 }] }));
+    if (edE) log_('INFO', 'EDF from 1 January: Standard Variable first, then ' + edE.name + ' once EDF reads the meter. No export deal yet.');
+    p.deleteProperty('ONCE_EDF_2027'); p.setProperty('ONCE_EDF_WAIT', '1');
   }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
@@ -5225,9 +5222,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '639';
-var BUILD_ID = '748d0e3022';
-var BUILD_TIME = '2026-12-30 10:03 UTC';
+var BUILD_NO = '640';
+var BUILD_ID = 'f47a3b07ae';
+var BUILD_TIME = '2026-12-30 10:08 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {

@@ -79,7 +79,7 @@ var CONFIG = {
   helmYear: { made: '2026-12-24', at: [{ nightP: 8.2, share: [0.9, 0.77, 0.73, 0.65, 0.68, 0.66, 0.61, 0.57, 0.66, 0.69, 0.77, 0.5] }, { nightP: 11.7, share: [0.83, 0.28, 0.57, 0.48, 0.45, 0.49, 0.4, 0.53, 0.69, 0.75, 0.69, 0.77] }] },
   vatBackFrom: '2027-07-01',
   // EDF's Standard Variable in Dad's area from 1 January 2027 (its own price list, read 30 Dec 2026): what a new customer pays until EDF can read the meter
-  edfStandard: { code: 'E-1R-EDF_STANDARD_VARIABLE-A', p: 33.052, standing: 60.621 },
+  edfStandard: { code: 'EDF_STANDARD_VARIABLE', p: 33.052, standing: 60.621 },
   // The April standing charge, p/day on top of January's: Cornwall Insight forecasts 64p against 54.77p (prices to 23 Nov 2026). Deals that aren't fixed follow it.
   // Set to null once the April cap is in priceCap.
   standForecast: { from: '2027-04-01', addP: 9.2 },
