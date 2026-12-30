@@ -590,7 +590,7 @@ function getLive(key) {
   if (!localFresh_(now)) { r = 'recent'; try { r = liveReadIfStale_(false, 55e3, true); } catch (e) { r = 'error'; } }
   var last = liveLast_(now), rate = null;
   try { rate = importRate_(new Date(now)); } catch (er) { rate = null; }
-  return { live: dashLiveOf_(last, now), rateNowP: rate, read: r, at: now, plugs: localPlugsFresh_(now) };
+  var lv = dashLiveOf_(last, now); return { live: lv, why: whyNow_(now, lv), rateNowP: rate, read: r, at: now, plugs: localPlugsFresh_(now) };
 }
 
 /** When someone opens or refreshes the app and the newest reading is over 3 minutes old, take one now (read only), at most once a minute.

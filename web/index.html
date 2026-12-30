@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '5440c39025', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '119fa5e3cd', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -611,7 +611,12 @@
   function renderNext(D, soc) {
     var host = clear($('nextUp')), rows = el('div', { class: 'rows' }), n = 0, L = D.live || {}, selling = (L.gridKw || 0) < -0.3 && (L.battKw || 0) < -0.3, B = selling ? null : battLasts(D.plan, soc, D.capKwh, Date.now());
     var add = function (t, d) { n++; rows.appendChild(row(t, d, null, null)); };
-    if (B) add('Battery', B.say === 'lasts' ? 'Should last until the cheap rate at ' + hhmm(B.cheapAt)
+    // 30 Dec 2026: what the battery is doing and why, and the next change (Why.gs). Solis AI runs it, so its reasons aren't known; Helm's are.
+    var W = D.why; if (W) {
+      add(W.doing, (W.axle ? 'An Axle event is on, so Axle is in charge.' : 'Solis AI is in charge.') + (W.helm ? ' Helm would ' + (W.helm.same ? 'do the same' : W.helm.say) + (W.helm.why ? ': ' + W.helm.why : '') + '.' : ''));
+      if (W.next) add('Next, ' + whenAt(W.next.at), 'Helm would ' + W.next.say + (W.next.why ? ': ' + W.next.why : '') + '.');
+    }
+    if (B) add(W ? 'Will it last?' : 'Battery', B.say === 'lasts' ? 'Should last until the cheap rate at ' + hhmm(B.cheapAt)
       : B.say === 'out' ? 'Likely to run out at about ' + hhmm(Math.round(B.emptyAt / 1800e3) * 1800e3) + ', then about ' + gbp(Math.round(B.costP / 10) * 10) + ' at the day rate until ' + hhmm(B.cheapAt)
       : B.say === 'empty' ? 'At its lowest level, so the house is buying at ' + fmt(D.rateNowP, 1) + 'p until ' + hhmm(B.cheapAt)
       : 'Could be close: it may run out before the cheap rate at ' + hhmm(B.cheapAt));
@@ -2151,7 +2156,7 @@
     gs('getLive', [key()], function (r) {
       if (!r || !r.live || !S.dash) return;
       var old = S.dash.live || {}; if (old.time && r.live.time && r.live.time < old.time) return;
-      S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP; if (r.plugs !== undefined) S.dash.homePlugs = r.plugs;
+      S.dash.live = r.live; if (r.why !== undefined) S.dash.why = r.why; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP; if (r.plugs !== undefined) S.dash.homePlugs = r.plugs;
       if (screen === 'home') render(); stamp();
     }, function () { /* the 5-minute refresh carries on */ }, { fresh: true });
   }
@@ -2160,7 +2165,7 @@
   function applyLive(r) {
     if (!r || !r.live || !S.dash) return;
     var old = S.dash.live || {}; if (old.time && r.live.time && r.live.time < old.time) return;
-    S.dash.live = r.live; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP;
+    S.dash.live = r.live; if (r.why !== undefined) S.dash.why = r.why; if (r.rateNowP !== null && r.rateNowP !== undefined) S.dash.rateNowP = r.rateNowP;
     liveAt = Date.now(); if (screen === 'home') render(); else if (screen === 'helm' && Date.now() - (S.helmAt || 0) > 120e3) renderHelm(); stamp();
   }
   function liveStream() {

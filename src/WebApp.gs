@@ -186,7 +186,7 @@ function dashLivePatch_(d) {
   var L = dashLiveOf_(last, now); if (L) { if (d.live) ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if ((L[k] === null || L[k] === undefined) && d.live[k] !== undefined) L[k] = d.live[k]; }); d.live = L; }
   try { d.rateNowP = importRate_(new Date(now)); } catch (e) { /* keep */ }
   if (d.plan && d.plan.length) { d.plan = d.plan.filter(function (r) { return r.t + 1800e3 > now; }); var pn = d.plan[0]; if (pn && pn.expP !== undefined) d.expNowP = pn.expP; }
-  d.stale = true; return d;
+  d.why = whyNow_(now, d.live); d.stale = true; return d;
 }
 function dashLiveOf_(last, now) {
   return last ? { time: msOf_(last.time), ageMin: Math.round((now - msOf_(last.time)) / 60000), socPct: last.m.socPct, pvKw: last.m.pvKw, loadKw: last.m.loadKw, gridKw: last.m.gridKw,
@@ -204,6 +204,7 @@ function dashboardBuild_() {
   if (out.live && (out.live.loadTodayKwh === null || out.live.chargeTodayKwh === null || out.live.dischargeTodayKwh === null || out.live.loadTodayKwh === undefined)) {
     try { var ft = dayFlowTotals_(now); if (ft) { ['loadTodayKwh', 'chargeTodayKwh', 'dischargeTodayKwh'].forEach(function (k) { if (out.live[k] === null || out.live[k] === undefined) { out.live[k] = ft[k]; out.live.totalsEstimated = true; } }); } } catch (eft) { log_('WARN', 'day totals: ' + String(eft.message).slice(0, 100)); }
   }
+  out.why = whyNow_(now, out.live);   // 30 Dec 2026: Why.gs
   out.rateNowP = importRate_(new Date(now));
   out.homePlugs = localPlugsFresh_(now);   // 18 Dec 2026: the plugs as read at home by the gateway, when under 5 minutes old
   try {   // the car's charging today: the zappi's hours only change hourly, so kept for 20 minutes (11 Dec 2026)
