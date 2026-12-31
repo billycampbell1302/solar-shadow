@@ -1,46 +1,46 @@
 {
- "at": "2026-12-31T11:04:22.451Z",
+ "at": "2026-12-31T11:19:19.175Z",
  "mode": "live",
- "build": "19f6599 ",
+ "build": "ed153b6 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 0,
+ "uptimeMin": 15,
  "load": [
-  0.11,
-  0.1,
+  0.16,
+  0.14,
   0.11
  ],
- "memFreeMb": 10973,
- "disk": "/dev/sda1        45G  7.5G   37G  17% /",
+ "memFreeMb": 10892,
+ "disk": "/dev/sda1        45G  7.5G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-31T11:06:56.225Z",
-   "last": "2026-12-31T11:01:56.225Z",
-   "ms": 5,
+   "next": "2026-12-31T11:22:02.704Z",
+   "last": "2026-12-31T11:17:02.704Z",
+   "ms": 979,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T11:07:01.236Z",
-   "last": "2026-12-31T11:02:01.236Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-31T11:07:16.536Z",
-   "last": "2026-12-31T10:57:16.536Z",
-   "ms": 10041,
+   "next": "2026-12-31T11:22:08.690Z",
+   "last": "2026-12-31T11:17:08.690Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T11:08:31.428Z",
-   "last": "2026-12-31T10:53:31.428Z",
-   "ms": 10,
+   "next": "2026-12-31T11:23:33.838Z",
+   "last": "2026-12-31T11:08:33.838Z",
+   "ms": 18,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-31T11:27:23.722Z",
+   "last": "2026-12-31T11:17:23.722Z",
+   "ms": 20149,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10382,
+   "n": 10383,
    "bad": 0,
    "avgMs": 36,
    "maxMs": 28727
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1412,
+   "avgMs": 1408,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14917,
+   "avgMs": 14945,
    "maxMs": 76421
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T10:57:16.544Z",
-  67,
-  0.47,
-  0.469,
-  0.3,
+  "2026-12-31T11:17:23.729Z",
+  66,
+  0.176,
+  0.175,
+  0.46,
   0,
-  0.117,
-  1.4,
+  -0.344,
+  1.5,
   21.7,
   0,
-  11.5,
+  11.7,
   13.8,
-  3.3
+  3.4
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T10:57:16.544Z",
-  "soc": 67
+  "time": "2026-12-31T11:17:23.729Z",
+  "soc": 66
  },
  "appLog": [
-  [
-   "2026-12-30T15:07:03.490Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-30T15:57:21.900Z",
-   "INFO",
-   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (12 s)"
-  ],
   [
    "2026-12-30T16:08:07.615Z",
    "WARN",
@@ -374,6 +364,16 @@
    "2026-12-31T10:38:22.798Z",
    "INFO",
    "Helm gap breakdown worked out for 2026-12-30."
+  ],
+  [
+   "2026-12-31T11:07:25.733Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-31T11:07:26.270Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -385,5 +385,30 @@
  "backupError": null,
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
- "next": null
+ "next": {
+  "at": 1798715668876,
+  "ms": 2589,
+  "error": null,
+  "days": 64,
+  "compared": 492,
+  "daysCompared": 60,
+  "waiting": false,
+  "differ": [
+   "2026-10-29 solar",
+   "2026-10-29 house",
+   "2026-10-31 solar",
+   "2026-11-01 solar",
+   "2026-11-01 sold",
+   "2026-11-13 house",
+   "2026-11-13 sold"
+  ],
+  "missing": [],
+  "copied": {
+   "tables": 70,
+   "rows": 166579,
+   "short": []
+  },
+  "database": 2,
+  "problems": []
+ }
 }
