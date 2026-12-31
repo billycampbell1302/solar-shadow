@@ -96,7 +96,7 @@ ds = null; got = []; dishAt(0, 300); dishAt(5, 2); dishAt(16, 2); eq(got, [], 'a
 const ax = [{ start: T, kind: 'export', when: 'Sat 19 Dec 17:00–19:00' }];
 r = ctx.notifyDecide_(null, Object.assign({}, base, { axle: ax })); eq(r.msgs.map(m => m.tag), ['axle']); ok(/Sat 19 Dec 17:00–19:00: Axle will run Dad's battery to sell/.test(r.msgs[0].body));
 r = ctx.notifyDecide_(r.state, Object.assign({}, base, { axle: ax })); eq(r.msgs.length, 0, 'each event once');
-eq(ctx.carPaidNotify_(939, 12.4, 3), 0, 'no ServerPush here: nothing sent, no error');
+eq(ctx.carPaidNotify_(939, 12.4, ['2026-12-18']), 0, 'no ServerPush here: nothing sent, no error');
 eq(typeof ctx.notify_('a', 'b'), 'number', 'no ServerPush (Apps Script): quietly nothing'); eq(ctx.notify_('a', 'b'), 0);
 
 // Helm against Solis AI
@@ -174,4 +174,28 @@ eq(ctx.invState_(0, 0.5, null, 1, 50), null, 'no grid reading: no state');
     eq(JSON.parse(r3.text).method, 'PUT', 'other methods are kept');
     srv.kill(); console.log('push tests (redirects): ' + n + ' checks passed');
   });
+}
+
+// ---- 31 Dec 2026 (Billy: "make sure it never sends two notifications to dad or me when it's pressed twice"): pressed twice, one message
+{
+  const pr = {}, sent = [], tabs = {}; let clock = Date.UTC(2026, 11, 31, 7, 11); class D extends Date { constructor(...a) { if (a.length) super(...a); else super(clock); } }
+  const sheet = name => { const R = tabs[name] = tabs[name] || [['h']]; return { getLastRow: () => R.length, appendRow: r => R.push(r), deleteRow: i => R.splice(i - 1, 1), deleteRows: (i, k) => R.splice(i - 1, k),
+    getRange: (a, b, n = 1, m = 1) => ({ getValues: () => R.slice(a - 1, a - 1 + n).map(r => Array.from({ length: m }, (_, j) => r[b - 1 + j] === undefined ? '' : r[b - 1 + j])), getValue: () => R[a - 1][b - 1], setNumberFormat() {}, setValues: v => v.forEach((r, k) => { R[a - 1 + k] = r.slice(); }) }) }; };
+  const c = { console, JSON, Math, Date: D, String, Array, Error, Object, Number, isFinite, RegExp, parseJson_: (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }, prop_: k => pr[k] || '', log_() {}, sheet_: sheet, requireOwner_() {}, requireView_() {}, isOwner_: () => true, getCars: () => ({}),
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, ServerPush: { publicKey: () => 'k', send: (s, m) => { sent.push([s.endpoint, m.tag, m.body]); return { ok: true }; } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => pr[k] === undefined ? null : pr[k], setProperty: (k, v) => { pr[k] = v; } }) } };
+  vm.createContext(c); for (const f of ['Zappi.gs', 'Push.gs']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), c);
+  const use = { '2026-12-25': 30.6, '2026-12-31': 31.3 }; c.zappiDateKey_ = v => String(v);
+  c.zappiWeek_ = () => { const m = c.zappiPaidMap_(); return { ledger: Object.keys(use).map(d => { const pd = m[d] ? m[d].kwh : 0, k = Math.max(0, Math.round((use[d] - pd) * 10) / 10); return { date: d, paidKwh: pd, owedKwh: k, owedP: Math.round(k * 9.4) }; }) }; };
+  const dad = 'https://web.push.apple.com/dad', me = 'https://web.push.apple.com/me'; sheet('PushSubs').appendRow([1, dad, 'a', 'b', 'iPhone', 'dad', '']); sheet('PushSubs').appendRow([1, me, 'a', 'b', 'iPhone', 'billy', '{"paid":true}']);
+  const count = () => { const n = sent.length; sent.length = 0; return n; };
+  c.zappiMarkPaid('all'); eq(sent.map(x => x[0]), [dad, me], 'one each'); ok(/2 days/.test(sent[0][2]), sent[0][2]); count(); c.zappiMarkPaid('all'); eq(count(), 0, 'pressed again: nothing');
+  clock += 3600e3; c.zappiUnpay('2026-12-25'); c.zappiMarkPaid(['2026-12-25']); eq(count(), 0, 'paid, undone and paid again an hour later: not told twice'); eq(tabs.ZappiPaid.length, 3, 'but the payment is saved');
+  use['2026-12-31'] = 38; c.zappiMarkPaid(['2026-12-31']); eq(count(), 2, 'more charging that day, paid for: that is a new payment'); use['2027-01-02'] = 30.6; use['2027-01-03'] = 30.6;
+  c.zappiMarkPaid(['2027-01-02']); c.zappiMarkPaid(['2027-01-03']); eq(count(), 4, 'two days with the same amount are two payments');
+  c.pushTest(''); const n1 = count(); eq(c.pushTest('').sent, 1, 'a test pressed twice still says it was sent'); eq([n1, count()], [1, 0], 'and arrives once'); clock += 21e3; c.pushTest(''); eq(count(), 1, 'a later test works');
+  c.notify_('Dishwasher finished', 'x', 'dish'); c.notify_('Dishwasher finished', 'x', 'dish'); eq(count(), 2, 'any message: once to each phone'); clock += 3 * 3600e3; c.notify_('Dishwasher finished', 'x', 'dish'); eq(count(), 2, 'the next wash is told');
+  const k1 = { p256dh: 'p'.repeat(60), auth: 'a'.repeat(20) }, nu = { endpoint: 'https://web.push.apple.com/new', keys: k1 }; c.pushSubscribe('', nu, 'iPhone', me); c.pushSubscribe('', nu, 'iPhone', me); eq(count(), 1, 'turned on twice: one hello');
+  eq(c.pushSubs_().map(s => s.endpoint), [dad, nu.endpoint], 'a phone that signs up afresh replaces its old sign-up'); c.notify_('Car finished', 'y', 'car'); eq(count(), 2, 'so it hears once');
+  console.log('ok  one press or two, one notification');
 }

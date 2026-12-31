@@ -280,17 +280,28 @@ function zappiMarkPaid(dates) {
   var sh = sheet_('ZappiPaid'); if (sh.getLastRow() < 1) sh.appendRow(['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms']);
   var at = sh.getLastRow() + 1;
   sh.getRange(at, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(at, 1, rows.length, 4).setValues(rows);
-  // 18 Dec 2026 (Billy): Dad's phone hears about it. On the server that is sent here; on Apps Script the phone asks the server (pushCarPaid).
-  var paid = { p: rows.reduce(function (a, r) { return a + Number(r[2]); }, 0), kwh: rows.reduce(function (a, r) { return a + Number(r[1]); }, 0), n: rows.length, notified: false };
-  if (typeof ServerPush !== 'undefined') { try { carPaidNotify_(paid.p, paid.kwh, paid.n); paid.notified = true; } catch (en) { /* the payment is saved either way */ } }
+  // 18 Dec 2026 (Billy): Dad's phone hears about it, once for each payment (31 Dec): a day paid, undone and paid again isn't told a second time
+  var paid = { p: rows.reduce(function (a, r) { return a + Number(r[2]); }, 0), kwh: rows.reduce(function (a, r) { return a + Number(r[1]); }, 0), n: rows.length };
+  try {
+    var tell = zappiUntold_(rows, week.ledger, parseJson_(prop_('PAID_TOLD'), {}) || {});
+    if (tell.length) carPaidNotify_(tell.reduce(function (a, r) { return a + Number(r[2]); }, 0), tell.reduce(function (a, r) { return a + Number(r[1]); }, 0), tell.map(function (r) { return r[0]; }));
+  } catch (en) { /* the payment is saved either way */ }
   return Object.assign({}, getCars(''), { paidNow: paid });
 }
 
+/** Pure: of the payments just saved, the ones Dad hasn't been told of. told: {date: kWh he was told of before it was undone}. A real top-up (over 0.25 kWh more) is told. */
+function zappiUntold_(rows, ledger, told) {
+  return rows.filter(function (r) { var d = ledger.filter(function (x) { return x.date === r[0]; })[0], total = Number(r[1]) + (d ? d.paidKwh || 0 : 0); return !(told[r[0]] > 0 && total <= told[r[0]] + 0.25); });
+}
 /** Owner only: take a day back to unpaid (undo a mistaken tap). */
 function zappiUnpay(date) {
   requireOwner_();
   var d = String(date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Bad date');
   var sh = sheet_('ZappiPaid'), last = sh.getLastRow();
+  try {   // Dad has already been told of this payment: remember it, so paying it again doesn't tell him twice (31 Dec 2026)
+    var was = zappiPaidMap_()[d], told = parseJson_(prop_('PAID_TOLD'), {}) || {};
+    if (was && was.kwh > 0) { told[d] = Math.max(Number(told[d]) || 0, was.kwh); var ks = Object.keys(told).sort().slice(-60), t2 = {}; ks.forEach(function (k) { t2[k] = told[k]; }); PropertiesService.getScriptProperties().setProperty('PAID_TOLD', JSON.stringify(t2)); }
+  } catch (et) { /* only for the notification */ }
   if (last >= 2) { var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (zappiDateKey_(v[i][0], sh) === d) sh.deleteRows(i + 2, 1); }
   return getCars('');
 }

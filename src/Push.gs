@@ -58,7 +58,7 @@ function pushPrefs(key, endpoint, prefs) {
 }
 
 /** The phone's sign-up (from the browser's PushManager). who: a short name for the phone, e.g. "Billy's iPhone". */
-function pushSubscribe(key, sub, who) {
+function pushSubscribe(key, sub, who, old) {
   requireView_(key);
   if (typeof ServerPush === 'undefined') throw new Error('Notifications come from Dad\'s server');
   sub = sub || {}; var ep = String(sub.endpoint || ''), k = sub.keys || {}, host = '';
@@ -67,10 +67,12 @@ function pushSubscribe(key, sub, who) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   var oldPrefs = (pushSubs_().filter(function (x) { return x.endpoint === ep; })[0] || {}).prefs || {};
   try {
+    if (old && String(old) !== ep) pushDrop_(String(old));   // this phone's earlier sign-up: left in, it would get everything twice
     pushDrop_(ep);
     var sh = sheet_('PushSubs'); if (sh.getLastRow() < 1) sh.appendRow(['time', 'endpoint', 'p256dh', 'auth', 'device', 'role', 'prefs']);
     sh.appendRow([new Date(), ep, String(k.p256dh), String(k.auth), String(who || 'A phone').slice(0, 40), isOwner_() ? 'billy' : 'dad', JSON.stringify(oldPrefs)]);
   } finally { lock.releaseLock(); }
+  if (pushAgain_('hello', ep.slice(-60), new Date().getTime()) !== null) return { ok: true, sent: true, phones: pushSubs_().length };   // pressed twice
   var r = pushOne_({ endpoint: ep, keys: { p256dh: String(k.p256dh), auth: String(k.auth) } }, { title: 'Notifications on', body: isOwner_() ? 'This phone will now get Solar Shadow\'s alerts.' : 'This phone will now hear when Billy pays for the car, the battery runs out, and the car, washer or dishwasher finish.', tag: 'hello' });
   return { ok: true, sent: !!(r && r.ok), phones: pushSubs_().length };
 }
@@ -90,17 +92,23 @@ function pushTest(key) {
   return { ok: n > 0, sent: n, phones: pushSubs_().length };
 }
 
-/** Billy marked car charging as paid: tell Dad's phones. Called by zappiMarkPaid on the server; while Apps Script runs the app, the phone
- *  asks the server for it with pushCarPaid. */
+/** Billy marked car charging as paid: tell Dad's phones. Called only by zappiMarkPaid, once the payment is saved. days: the dates, so the same payment is one message. */
 function carPaidNotify_(pence, kwh, days) {
-  var p = Math.round(Number(pence) || 0); if (!(p > 0)) return 0;
-  return notify_('Billy has paid for the car', 'Billy paid £' + (p / 100).toFixed(2) + ' for ' + (Number(kwh) || 0).toFixed(1) + ' kWh of car charging (' + days + ' day' + (days === 1 ? '' : 's') + ').', 'paid');
+  var p = Math.round(Number(pence) || 0), n = days.length; if (!(p > 0) || !n) return 0;
+  return notify_('Billy has paid for the car', 'Billy paid £' + (p / 100).toFixed(2) + ' for ' + (Number(kwh) || 0).toFixed(1) + ' kWh of car charging (' + n + ' day' + (n === 1 ? '' : 's') + ').', 'paid', null, 'paid ' + days.join(',') + ' ' + p);
 }
-function pushCarPaid(key, pence, kwh, days) {
-  requireView_(key); requireOwner_();
-  if (typeof ServerPush === 'undefined') return { ok: false };
-  return { ok: true, sent: carPaidNotify_(Math.min(100000, Number(pence) || 0), Math.min(1000, Number(kwh) || 0), Math.max(1, Math.min(60, Math.round(Number(days) || 1)))) };
+/**
+ * 31 Dec 2026 (Billy: never two notifications when it's pressed twice). Every notification passes here first. The same message (id, else its kind and
+ * words) within 10 minutes is not sent again; a test can be sent again after 20 seconds. It is noted before sending, so a second press while the first
+ * is still on its way is caught too. Returns null when it is new, else how many phones the first one reached.
+ */
+function pushAgain_(tag, id, nowMs) {
+  var p = PropertiesService.getScriptProperties(), L = parseJson_(p.getProperty('PUSH_RECENT'), {}) || {}, keep = {}, k = String(tag) + '|' + id;
+  Object.keys(L).forEach(function (x) { if (nowMs - L[x][0] < 600e3) keep[x] = L[x]; });
+  if (keep[k] && nowMs - keep[k][0] < (tag === 'test' || tag === 'hello' ? 20e3 : 600e3)) return keep[k][1];
+  keep[k] = [nowMs, 0]; p.setProperty('PUSH_RECENT', JSON.stringify(keep)); return null;
 }
+function pushSent_(tag, id, n) { var p = PropertiesService.getScriptProperties(), L = parseJson_(p.getProperty('PUSH_RECENT'), {}) || {}, k = String(tag) + '|' + id; if (L[k]) { L[k][1] = n; p.setProperty('PUSH_RECENT', JSON.stringify(L)); } }
 
 function pushSubs_() {
   var sh = sheet_('PushSubs'), last = sh.getLastRow(); if (last < 2) return [];
@@ -116,14 +124,16 @@ function pushOne_(sub, msg) { try { return ServerPush.send(sub, msg); } catch (e
 
 /** Send to the phones that have this kind on (notifyWants_; 'to' narrows a test to Billy's or Dad's phones); phones that have gone (404/410)
  *  are dropped. Returns how many it reached. Never throws. */
-function notify_(title, body, tag, to) {
+function notify_(title, body, tag, to, once) {
   if (typeof ServerPush === 'undefined') return 0;
-  var n = 0;
+  var n = 0, id = once || [to || '', title, body].join('|').slice(0, 400);
   try {
+    var was = pushAgain_(tag || 'alert', id, new Date().getTime()); if (was !== null) return was;
     pushSubs_().filter(function (s) { return notifyWants_(s, tag || 'alert') && (!to || to === 'all' || s.role === to); }).forEach(function (s) {
       var r = pushOne_(s, { title: String(title).slice(0, 80), body: String(body || '').slice(0, 300), tag: tag || 'solar', at: new Date().getTime() });
       if (r && r.ok) n++; else if (r && r.gone) pushDrop_(s.endpoint);
     });
+    pushSent_(tag || 'alert', id, n);
   } catch (e) { try { log_('WARN', 'Notification: ' + String(e.message).slice(0, 120)); } catch (e2) { /* nothing more */ } }
   return n;
 }

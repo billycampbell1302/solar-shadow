@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '8684e395bf', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '8e8bc013e8', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1263,7 +1263,6 @@
     if (S.paying) return; S.paying = what; S.paySaid = ''; render();
     gs(fn, [what], function (r) { var pn = r && r.paidNow; S.paying = null; if (r) delete r.paidNow; S.cars = r; keep('getCars', [key()], r);
       S.paySaid = fn === 'zappiUnpay' ? 'Undone. It\'s back on the list.' : pn ? 'Saved: ' + gbp(pn.p, true) + ' marked as paid.' : 'That was already marked as paid.'; render();
-      if (pn && !pn.notified && pn.p > 0) gs('pushCarPaid', [key(), pn.p, pn.kwh, pn.n], function () {}, function () {}, { server: true });   /* Dad's phone hears about it (from the server) */
     }, function (m) { S.paying = null; S.paySaid = 'Not confirmed: ' + m; render(); KEPT.getCars = (KEPT.getCars || 0) + 1; lazy('cars', 'getCars', [key()], true); });
   }
   function dealName(t) { var n = String(t.name || ''), s = String(t.supplier || ''); n = !s || n.toLowerCase().indexOf(s.toLowerCase()) >= 0 ? n : s + ' ' + n; return n.replace(/\bNext Next\b/g, 'Next'); }
@@ -1986,7 +1985,9 @@
       });
     }
     function load() { gs('pushPublicKey', [key(), ep || ''], function (k) { if (k && k.ok) showTypes(k); else if (k && k.e) say(k.e); }, function () {}, { server: true }); }
-    reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) { ep = sub ? sub.endpoint : null; say(sub ? 'On for this phone.' : Notification.permission === 'denied' ? 'Notifications are blocked for this app in the phone\'s settings.' : 'Off for this phone.'); load(); }).catch(function () { say(''); });
+    reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) { ep = sub ? sub.endpoint : null; if (ep) oldEp(ep); say(sub ? 'On for this phone.' : Notification.permission === 'denied' ? 'Notifications are blocked for this app in the phone\'s settings.' : 'Off for this phone.'); load(); }).catch(function () { say(''); });
+    /* 31 Dec 2026: the endpoint this phone last signed up with, so a new sign-up replaces it and nothing arrives twice */
+    var oldEp = function (v) { try { if (v) localStorage.setItem('pushEp', v); return localStorage.getItem('pushEp') || ''; } catch (e) { return ''; } };
     on.addEventListener('click', function () {
       say('Asking the phone…');
       Notification.requestPermission().then(function (perm) {
@@ -1994,12 +1995,12 @@
         gs('pushPublicKey', [key(), ''], function (k) {
           if (!k || !k.ok) { say(k && k.e ? k.e : 'Dad\'s server is not answering.'); return; }
           reg().then(function (r) { return navigator.serviceWorker.ready.then(function () { return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(k.key) }); }); })
-            .then(function (sub) { var j = sub.toJSON(); gs('pushSubscribe', [key(), { endpoint: j.endpoint, keys: j.keys }, /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'], function (r) { ep = j.endpoint; say('On for this phone' + (r && r.sent ? ': a first notification is on its way.' : '.')); load(); }, function (m) { say('Could not sign up: ' + m); }, { server: true }); })
+            .then(function (sub) { var j = sub.toJSON(); gs('pushSubscribe', [key(), { endpoint: j.endpoint, keys: j.keys }, /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone', oldEp()], function (r) { ep = j.endpoint; oldEp(ep); say('On for this phone' + (r && r.sent ? ': a first notification is on its way.' : '.')); load(); }, function (m) { say('Could not sign up: ' + m); }, { server: true }); })
             .catch(function (e) { say('Could not sign up: ' + (e && e.message ? e.message : e)); });
         }, function (m) { say('Could not reach Dad\'s server: ' + m); }, { server: true });
       });
     });
-    test.addEventListener('click', function () { say('Sending…'); gs('pushTest', [key()], function (r) { say(r && r.sent ? 'Sent to ' + r.sent + ' phone' + (r.sent === 1 ? '' : 's') + '.' : 'No phone took it. Turn them on first.'); }, function (m) { say('Could not send: ' + m); }, { server: true }); });
+    test.addEventListener('click', function () { test.disabled = true; say('Sending…'); gs('pushTest', [key()], function (r) { test.disabled = false; say(r && r.sent ? 'Sent to ' + r.sent + ' phone' + (r.sent === 1 ? '' : 's') + '.' : 'No phone took it. Turn them on first.'); }, function (m) { test.disabled = false; say('Could not send: ' + m); }, { server: true }); });
     off.addEventListener('click', function () {
       reg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
         if (!sub) { say('Already off.'); return; }
