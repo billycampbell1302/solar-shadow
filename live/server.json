@@ -1,53 +1,46 @@
 {
- "at": "2026-12-31T15:04:49.665Z",
+ "at": "2026-12-31T15:19:50.568Z",
  "mode": "live",
- "build": "aba2930 ",
+ "build": "7cc1a06 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 241,
+ "uptimeMin": 256,
  "load": [
   0.15,
-  0.23,
-  0.15
+  0.16,
+  0.17
  ],
- "memFreeMb": 10773,
+ "memFreeMb": 10772,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-31T15:04:55.102Z",
-   "last": "2026-12-31T14:59:55.102Z",
-   "ms": 1337,
+   "next": "2026-12-31T15:19:59.069Z",
+   "last": "2026-12-31T15:14:59.069Z",
+   "ms": 1258,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T15:04:56.439Z",
-   "last": "2026-12-31T14:59:56.439Z",
-   "ms": 39,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2026-12-31T15:05:00.000Z",
-   "last": "2026-12-30T15:05:00.248Z",
-   "ms": 2409,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-31T15:08:26.890Z",
-   "last": "2026-12-31T14:58:26.890Z",
-   "ms": 12494,
+   "next": "2026-12-31T15:20:00.328Z",
+   "last": "2026-12-31T15:15:00.328Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T15:09:24.321Z",
-   "last": "2026-12-31T14:54:24.321Z",
-   "ms": 11,
+   "next": "2026-12-31T15:24:26.439Z",
+   "last": "2026-12-31T15:09:26.439Z",
+   "ms": 13,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-31T15:28:31.925Z",
+   "last": "2026-12-31T15:18:31.925Z",
+   "ms": 8377,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2027-01-01T15:05:00.000Z",
+   "last": "2026-12-31T15:05:02.360Z",
+   "ms": 2298,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10887,
+   "n": 10937,
    "bad": 0,
    "avgMs": 38,
    "maxMs": 28727
@@ -126,17 +126,17 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 484,
+   "n": 501,
    "bad": 0,
    "avgMs": 8,
-   "maxMs": 64
+   "maxMs": 89
   },
   {
    "kind": "trigger",
    "fn": "helmReplan",
    "n": 284,
    "bad": 0,
-   "avgMs": 1358,
+   "avgMs": 1353,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15637,
+   "avgMs": 15580,
    "maxMs": 76421
   },
   {
@@ -208,8 +208,8 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2061,
-   "maxMs": 2409
+   "avgMs": 2033,
+   "maxMs": 2298
   },
   {
    "kind": "trigger",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T14:58:26.909Z",
-  66,
-  0.723,
-  0.722,
+  "2026-12-31T15:18:31.934Z",
+  65,
+  0.226,
+  0.226,
   0.8,
   0,
-  0,
-  5,
+  -0.608,
+  5.1,
   22,
   0.2,
+  15.4,
   15.1,
-  15.1,
-  4.6
+  4.7
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T14:58:26.909Z",
-  "soc": 66
+  "time": "2026-12-31T15:18:31.934Z",
+  "soc": 65
  },
  "appLog": [
-  [
-   "2026-12-31T08:26:16.143Z",
-   "WARN",
-   "Solis read failed: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r"
-  ],
-  [
-   "2026-12-31T09:06:46.292Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-31T09:06:46.805Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-31T14:38:25.372Z",
    "INFO",
    "EDF Standard Variable from 1 January corrected to 33.052p."
+  ],
+  [
+   "2026-12-31T15:08:39.239Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-31T15:08:39.681Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798728893503,
-  "ms": 193,
+  "at": 1798729794987,
+  "ms": 210,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 168138,
+   "rows": 168257,
    "short": []
   },
   "database": 2,
