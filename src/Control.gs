@@ -8,6 +8,9 @@
  *   2. When it changes it is written to the CtlOrders tab: practice, to be checked against what Helm meant.
  *   3. It goes to the gateway ONLY if two locks are both open: HELM_CONTROL is 'on' here (no screen or button sets it), and the lock on the gateway
  *      itself, which can only be opened on Dad's home network, for 24 hours at most, and which the gateway reports with its reading.
+ * Apart from Helm's orders, Billy can ask for four fixed things from the app (31 Dec 2026, "it should be done all by the app so we can test it works"): the test,
+ * stop, plain self-use, and back to the mode before (ctlAsk). Only the word is sent; what each does is fixed on the gateway. Solis AI has to be off: it steers
+ * from Solis's cloud, and there is no published way to switch it off from outside.
  * The gateway then checks everything again with its own limits, reads the order back, watches that the battery does as asked, and lets go and locks
  * itself on any problem (src/gateway/campbell-solar, "Orders to the inverter").
  */
@@ -51,6 +54,7 @@ function ctlTick_(props, nowMs, b) {
     if (!gw || gw.note !== rep.note) ctlNote_(props, rep, nowMs);
     gw = { at: nowMs, state: rep.state, kind: rep.kind, w: rep.w, note: rep.note }; props.setProperty('CTL_GW', JSON.stringify(gw));
   } else if (gw && (gw.state !== 'locked' || gw.kind !== 'none')) { gw = { at: nowMs, state: 'locked', kind: 'none', w: 0, note: gw.note }; props.setProperty('CTL_GW', JSON.stringify(gw)); }
+  if (b && b.cv && props.getProperty('CTL_CV') !== String(Number(b.cv))) props.setProperty('CTL_CV', String(Number(b.cv)));
   var st = parseJson_(props.getProperty('CTL_STATE'), null);
   if (!st) { ['CTL_ACCESS', 'CTL_LAST', 'CTL_DAY', 'CTL_ON_INV'].forEach(function (k) { props.deleteProperty(k); }); st = {}; }   // the old rehearsal's notes
   if (!(nowMs - (st.axAt || 0) < 60e3)) { st.ax = !!(axleActiveAt_(nowMs) || axleActiveAt_(nowMs + 180e3) || axleActiveAt_(nowMs - 120e3)); st.axAt = nowMs; }   // from 3 minutes before an event to 2 after it
@@ -65,12 +69,51 @@ function ctlTick_(props, nowMs, b) {
   st.order = x; st.at = nowMs; props.setProperty('CTL_STATE', JSON.stringify(st));
   return send ? ctlWire_(x, nowMs) : null;
 }
+var CTL_ASKS_ = { test: 'Run the test', off: 'Stop', selfuse: 'Set to self-use', back: 'Put the mode back' };
+/** Pure: why a request can't be made now, or ''. o: {what, on: Helm's control switched on, cv: the gateway knows these requests, ageS: seconds since its last reading, soc, axle: event on or within the hour, busy: a test or order is on} */
+function ctlAskNo_(o) {
+  if (!CTL_ASKS_[o.what]) return 'Not something it can be asked';
+  if (o.ageS === null || o.ageS > 60) return 'The gateway isn\'t answering at the moment';
+  if (o.what === 'off') return '';
+  if (!o.cv) return 'The gateway hasn\'t got this update yet. It looks at 01:05, 07:05, 13:05 and 19:05';
+  if (o.on) return 'Helm is in charge';
+  if (o.busy) return 'A test or an order is already on';
+  if (o.what === 'test' && o.axle) return 'There is an Axle event on, or within the hour';
+  if (o.what === 'test' && (o.soc === null || o.soc < 20 || o.soc > 95)) return 'The test needs the battery between 20% and 95%';
+  return '';
+}
+function ctlFacts_(what, now) {
+  var p = PropertiesService.getScriptProperties(), lr = parseJson_(p.getProperty('LOCAL_READING'), null), gw = parseJson_(p.getProperty('CTL_GW'), null), ax = false;
+  try { ax = axleEventsFull_().some(function (e) { return !e.optedOut && e.end > now && e.start < now + 3600e3; }); } catch (e) { ax = false; }
+  return { what: what, on: String(prop_('HELM_CONTROL', 'off')) === 'on', cv: Number(p.getProperty('CTL_CV') || 0) >= 1, ageS: lr ? (now - msOf_(lr.time)) / 1000 : null, soc: lr && lr.m ? lr.m.socPct : null, axle: ax,
+    busy: !!gw && now - gw.at < 60e3 && (gw.state === 'open' || gw.kind !== 'none') };
+}
+/** Billy only: ask the gateway for one of the four. It goes with the reply to its next live reading (every 10 seconds) and lapses after a minute. */
+function ctlAsk(what) {
+  requireOwner_(); if (!onServer_()) throw new Error('Only from Dad\'s server');
+  var now = new Date().getTime(), no = ctlAskNo_(ctlFacts_(String(what), now)); if (no) throw new Error(no);
+  var p = PropertiesService.getScriptProperties(); p.setProperty('CTL_ASK', JSON.stringify({ at: now, what: String(what) })); if (what === 'test') p.setProperty('CTL_NOTES', '[]');
+  log_('INFO', 'Inverter control: Billy asked for "' + CTL_ASKS_[what] + '"'); return getControl('');
+}
+/** Pure: the request as the gateway takes it, "<time in ms> <word>", while it is under a minute old. */
+function ctlAskWire_(ask, now) { return ask && CTL_ASKS_[ask.what] && now - ask.at < 60e3 ? Math.round(ask.at) + ' ' + ask.what : null; }
+/** For the control panel on the Helm page: what the inverter is set to, what can be asked for now, and what has happened. */
+function getControl(key) {
+  if (key !== '') requireView_(key);
+  var now = new Date().getTime(), p = PropertiesService.getScriptProperties(), st = parseJson_(p.getProperty('LOCAL_SETTINGS'), null), s = st && st.s ? st.s : null, b = s && s.modeBits, gw = parseJson_(p.getProperty('CTL_GW'), null), ask = parseJson_(p.getProperty('CTL_ASK'), null), f = ctlFacts_('test', now), lr = parseJson_(p.getProperty('LOCAL_READING'), null);
+  var no = {}; Object.keys(CTL_ASKS_).forEach(function (k) { no[k] = ctlAskNo_(Object.assign({}, f, { what: k })); });
+  return { owner: isOwner_(), mode: b ? { selfUse: b.selfUse && !b.timed && !b.feedInFirst && !b.offGrid, words: (b.offGrid ? 'off-grid' : b.feedInFirst ? 'selling first' : b.selfUse ? 'self-use' : 'no mode') + (b.timed ? ' with timed slots' : ''), gridCharge: b.gridCharge, at: msOf_(st.time) } : null,
+    steered: st && st.raw ? Number(st.raw[43132] || 0) !== 0 || Number(st.raw[43135] || 0) !== 0 : null,   // Solis AI's (or Axle's) remote command is on the inverter
+    busy: f.busy, soc: f.soc, battKw: lr && lr.m ? lr.m.battKw : null, gridKw: lr && lr.m ? lr.m.gridKw : null, order: f.busy && gw.kind !== 'none' ? ctlSay_(gw.kind, gw.w) : null, no: no, tested: Number(p.getProperty('CTL_TESTED') || 0) || null,
+    waiting: !!ask && now - ask.at < 60e3 && !(parseJson_(p.getProperty('CTL_NOTES'), []) || []).some(function (x) { return x[0] > ask.at; }), notes: parseJson_(p.getProperty('CTL_NOTES'), []) || [] };
+}
 /** Something new from the gateway: logged, a problem also alerts Billy, and a finished test is remembered. */
 function ctlNote_(props, rep, nowMs) {
   if (!rep.note) return; var bad = /^PROBLEM|Could not confirm/.test(rep.note);
   log_(bad ? 'WARN' : 'INFO', 'Inverter control: ' + rep.note);
+  props.setProperty('CTL_NOTES', JSON.stringify((parseJson_(props.getProperty('CTL_NOTES'), []) || []).concat([[nowMs, rep.note]]).slice(-14)));
   if (/^TEST PASSED/.test(rep.note)) props.setProperty('CTL_TESTED', String(nowMs));
-  if (bad) { props.deleteProperty('CTL_TESTED'); try { alert_('Inverter control stopped itself', rep.note + '. The inverter runs the house as normal. Nothing more is sent until the lock is opened again at Dad\'s.'); } catch (e) { /* logged already */ } }
+  if (bad) { props.deleteProperty('CTL_TESTED'); try { alert_('Inverter control stopped itself', rep.note + '. The inverter runs the house as normal. It has locked itself.'); } catch (e) { /* logged already */ } }
 }
 
 /** Pure: an order in plain words. */
@@ -82,7 +125,7 @@ function ctlSay_(kind, w) {
 function controlView_(nowMs) {
   var p = PropertiesService.getScriptProperties(), gw = parseJson_(p.getProperty('CTL_GW'), null), st = parseJson_(p.getProperty('CTL_STATE'), null), on = String(prop_('HELM_CONTROL', 'off')) === 'on', tested = Number(p.getProperty('CTL_TESTED') || 0);
   var hm = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); }, open = !!gw && gw.state === 'open' && nowMs - gw.at < 180e3, items = [];
-  items.push({ state: open ? 'warn' : 'ok', head: open ? 'The gateway\'s lock is open' : 'Locked: nothing is sent', text: open ? (on ? 'Helm is steering the battery.' : 'The app is still switched off, so only the supervised test can run.') + (gw.kind !== 'none' ? ' On the inverter now: ' + ctlSay_(gw.kind, gw.w).toLowerCase() + '.' : '') : 'Two locks: one in the app and one on the gateway, which can only be opened at Dad\'s house and closes by itself.' });
+  items.push({ state: open ? 'warn' : 'ok', head: open ? 'The gateway\'s lock is open' : 'Locked: nothing is sent', text: open ? (on ? 'Helm is steering the battery.' : 'The app is still switched off, so only the supervised test can run.') + (gw.kind !== 'none' ? ' On the inverter now: ' + ctlSay_(gw.kind, gw.w).toLowerCase() + '.' : '') : 'Two locks: one in the app and one on the gateway. For Helm\'s orders the second can only be opened at Dad\'s house and closes by itself.' });
   items.push({ state: tested ? 'ok' : 'wait', head: tested ? 'Supervised test passed' : 'Supervised test: not done yet', text: (tested ? Utilities.formatDate(new Date(tested), CONFIG.tz, 'd MMM HH:mm') + '.' : 'Hold, small charge, let the order lapse, small sale. It proves the inverter follows orders and lets go by itself.') + (gw && gw.note ? ' Last message: ' + gw.note + '.' : '') });
   if (st && st.order) items.push({ state: 'na', head: 'Order for now: ' + ctlSay_(st.order.kind, st.order.w).toLowerCase(), text: 'Why: ' + st.order.why + '.' });
   var rows = lastRows_('CtlOrders', 7, dayStartMs_(localDate_(nowMs))).filter(function (r) { return r[0] && r[0] !== 'time'; });

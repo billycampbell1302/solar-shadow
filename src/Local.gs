@@ -290,6 +290,7 @@ function gatewayPlugReply_(out, b, props, now) {
     var c = plugGwCmd_(parseJson_(props.getProperty('GW_PLUG_SW'), null), now); if (c) out.sw = c;
   } catch (e) { /* the reading still counts */ }
   try { var ct = ctlTick_(props, now, b); if (ct) out.ct = ct; } catch (ec) { /* no order: the inverter runs the house */ }   // 27 Dec 2026: Helm's order for now (Control.gs), sent only when both locks are open
+  try { var cq = ctlAskWire_(parseJson_(props.getProperty('CTL_ASK'), null), now); if (cq) out.cq = cq; } catch (eq) { /* nothing asked */ }   // 31 Dec 2026: the test, stop, self-use or back, asked for in the app
   return out;
 }
 

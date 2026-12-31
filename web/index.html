@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'a69d6bf71e', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '6a35d9ed0e', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1835,6 +1835,27 @@
       cl.appendChild(cb); host.appendChild(cl);
     } else host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'No commands from Solis AI recorded for this day.'));
   }
+  /* 31 Dec 2026 (Billy: "it should be done all by the app so we can test it works"): the inverter's mode and the control test, from anywhere. Four fixed requests; Control.gs says why one can't be made. */
+  function ctlLoad() { S.ctlAt = Date.now(); gs('getControl', [key()], function (r) { S.ctl = r; ctlDraw(); }, function (m) { S.ctl = S.ctl || { __err: m }; ctlDraw(); }, { fresh: true }); }
+  function ctlAskFor(what) {
+    if (S.ctlBusy) return; if (what !== 'off' && S.ctlArm !== what) { S.ctlArm = what; ctlDraw(); setTimeout(function () { if (S.ctlArm === what) { S.ctlArm = null; ctlDraw(); } }, 6000); return; }
+    S.ctlArm = null; S.ctlBusy = true; S.ctlSaid = 'Asking the gateway…'; ctlDraw();
+    gs('ctlAsk', [what], function (r) { S.ctlBusy = false; S.ctlSaid = ''; S.ctl = r; ctlDraw(); }, function (m) { S.ctlBusy = false; S.ctlSaid = 'Not done: ' + m; ctlDraw(); });
+  }
+  function ctlPanel() { var s = el('section', { class: 'sect' }, el('h2', null, 'Inverter control')), p = el('div', { class: 'panel', id: 'ctlP' }); s.appendChild(p); ctlDraw(p); if (Date.now() - (S.ctlAt || 0) > 4500) ctlLoad(); return s; }
+  setInterval(function () { if (screen === 'helm' && document.getElementById('ctlP') && !document.hidden && Date.now() - (S.ctlAt || 0) > (S.ctl && (S.ctl.busy || S.ctl.waiting) ? 4500 : 28000)) ctlLoad(); }, 2500);
+  function ctlDraw(p) {
+    p = p || document.getElementById('ctlP'); if (!p) return; clear(p); var C = S.ctl; if (!C) { p.appendChild(el('div', { class: 'msg' }, 'Loading…')); return; } if (C.__err) { p.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + C.__err)); return; }
+    var btn = function (what, text, sure, ghost) { var no = C.no[what], b = el('button', { type: 'button', class: 'btn sm' + (ghost ? ' ghost' : ''), disabled: no || S.ctlBusy || C.waiting ? 'disabled' : null, onclick: function () { ctlAskFor(what); } }, S.ctlArm === what ? sure : text); return b; };
+    p.appendChild(el('div', { style: 'font-weight:700' }, C.busy ? 'The test is running' : C.mode ? 'The inverter is set to ' + C.mode.words : 'The inverter\'s mode hasn\'t been read yet'));
+    p.appendChild(el('div', { class: 'small', style: 'margin-top:2px' }, C.busy ? (C.order ? 'On the inverter now: ' + C.order.charAt(0).toLowerCase() + C.order.slice(1) + '. ' : '') + 'Battery ' + (num(C.battKw) ? (C.battKw > 0.05 ? 'taking in ' : C.battKw < -0.05 ? 'giving out ' : 'at ') + fmt(Math.abs(C.battKw), 2) + ' kW' : 'not read') + '.'
+      : (C.steered ? 'Solis AI, or Axle, is steering it. Turn Solis AI off in the Solis app first: it runs from Solis\'s cloud and can\'t be turned off from here. ' : C.steered === false ? 'Nothing else is steering it. ' : '') + (C.mode && C.mode.at ? 'Read at ' + hhmm(C.mode.at) + '.' : '')));
+    var t = el('div', { class: 'tools', style: 'padding-top:12px' }); p.appendChild(t);
+    if (C.busy) t.appendChild(btn('off', 'Stop now'));
+    else { if (!(C.mode && C.mode.selfUse)) t.appendChild(btn('selfuse', 'Set to self-use', 'Tap again to set it')); t.appendChild(btn('test', 'Test the control', 'Tap again to start')); if (C.mode && C.mode.selfUse && !C.no.back && C.notes.some(function (n) { return /^Set to self-use/.test(n[1]); })) t.appendChild(btn('back', 'Put the mode back', 'Tap again', true)); }
+    var why = C.busy ? '' : C.no.test; p.appendChild(el('div', { class: 'small', style: 'margin-top:8px', role: 'status' }, S.ctlSaid || (C.waiting ? 'Asked. The gateway picks it up within about 10 seconds.' : why ? 'Not possible now: ' + why + '.' : C.busy ? 'About 15 minutes in all. It stops and locks itself if anything looks wrong.' : 'The test takes about 15 minutes: hold the battery, charge at 0.5 kW, let the order run out, then sell 0.5 kW. It costs a penny or two.')));
+    if (C.notes.length) { var L = el('div', { class: 'rows', style: 'margin-top:8px' }); C.notes.slice().reverse().forEach(function (n) { L.appendChild(el('div', { class: 'row', style: 'display:flex;gap:12px' }, el('div', { class: 'small muted', style: 'white-space:nowrap' }, hhmm(n[0])), el('div', { class: 'small', style: /^PROBLEM/.test(n[1]) ? 'color:var(--bad);font-weight:700' : /^TEST PASSED/.test(n[1]) ? 'color:var(--good);font-weight:700' : '' }, n[1]))); }); p.appendChild(L); }
+  }
   function renderHelm() {
     dateBar($('hmBar'));
     var body = clear($('hmBody')), ds = selDate(), today = localDate(Date.now()), isToday = ds === today;
@@ -1857,6 +1878,7 @@
       (M.gates || []).forEach(function (x) { gb.appendChild(status(x.state, x.head, x.text)); }); gd.appendChild(gb); vp.appendChild(gd);
     }
     wide.appendChild(v);
+    if (owner() && isToday) wide.appendChild(ctlPanel());
     // 2. the selected day
     var dsec = el('section', { class: 'sect' }, el('h2', null, isToday ? 'Today' : dayName(ds, true))), dp = el('div', { class: 'panel' }); dsec.appendChild(dp);
     if (!P) dp.appendChild(el('div', { class: 'msg' }, 'Loading ' + dayName(ds).toLowerCase() + '…'));

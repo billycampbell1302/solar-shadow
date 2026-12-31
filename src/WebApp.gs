@@ -40,7 +40,7 @@ function doGet(e) {
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
 // 24 Dec 2026: the calls only the classic page made are off this list, so nothing outside can ask for its figures
-var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'dealArrived', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'dealSwitch', 'dealUndo', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
+var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'dealArrived', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'getControl', 'ctlAsk', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'dealSwitch', 'dealUndo', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
@@ -54,7 +54,7 @@ var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSummerhouse: 150, getApp
 /* 31 Dec 2026 (Billy: "Mark as paid doesn't always work, I click it and they come back"): the payment was saved, but the page's ready copy was cleared under
  * a name it isn't kept under, so for up to 10 minutes the app was handed the copy from before. Each ready copy now carries a change number, and every change
  * made in the app moves it on, so a copy from before a change (or one still being built while it was made) is never handed out again. */
-var API_TOUCHES_ = { zappiMarkPaid: ['getCars'], zappiUnpay: ['getCars'], shCalAdd: ['getSummerhouse'], shCalRemove: ['getSummerhouse'], plugSwitch: ['getSummerhouse', 'getAppliances'] };
+var API_TOUCHES_ = { zappiMarkPaid: ['getCars'], zappiUnpay: ['getCars'], shCalAdd: ['getSummerhouse'], shCalRemove: ['getSummerhouse'], plugSwitch: ['getSummerhouse', 'getAppliances'], ctlAsk: ['getHelm'] };
 /** The ready copies a call makes out of date: named above, none for reading, phone alerts, the to-do list and questions, otherwise (settings, tools, tariffs) all of them. */
 function apiTouches_(fn) { return API_TOUCHES_[fn] || (/^(get|push|action|ask|createView|removeView)/.test(fn) ? [] : ['all']); }
 function apiRev_(fn) { var p = PropertiesService.getScriptProperties(); return (p.getProperty('APIREV_all') || '0') + '.' + (p.getProperty('APIREV_' + fn) || '0'); }

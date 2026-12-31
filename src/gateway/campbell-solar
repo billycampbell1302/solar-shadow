@@ -191,11 +191,12 @@ tuya_take() { [ -s /tmp/campbell-solar.tuya ] && cat /tmp/campbell-solar.tuya &&
 #   campbell-solar -c test      the supervised test (about 15 minutes, then it locks itself again)
 #   campbell-solar -c on 2      open for 2 hours (24 at most)
 #   campbell-solar -c off       lock, and let go of the inverter at once
-# Neither the app, the server nor an update can open the lock: it is a file on this box with an end time in it. While it is locked nothing here
-# touches the inverter, not even an extra read. Any problem locks it again.
+# The lock is a file on this box with an end time in it. While it is locked nothing here touches the inverter, not even an extra read. Any problem locks it again.
+# From the app (31 Dec 2026, Billy: "it should be done all by the app so we can test it works") only four fixed things can be asked for, and no power, time
+# or setting comes with them: the test, stop, plain self-use, and the mode it had before (ctl_ask, ctl_do). Opening it for Helm's own orders still can't be done from there.
 # It uses only Solis's Remote Dispatch (registers 44100-44110): held in memory, wiped at power-off, and dropped by the inverter itself CT_FS minutes
-# after the last order, so if this box, the server or the internet dies the inverter goes back to running the house. ctl_put is the only place in this
-# script that writes to the inverter. Design and sources: project doc claude/helm-control-design.md.
+# after the last order, so if this box, the server or the internet dies the inverter goes back to running the house. ctl_put is the only place that sends
+# an order. The one setting that can be changed for good is the storage mode (43110, ctl_setmode), and only to self-use or back to what it was. Design and sources: project doc claude/helm-control-design.md.
 CT_FS=3                     # minutes until the inverter lets go by itself
 CT_KEEP=60                  # seconds between repeats of the same order
 CT_STALE=90                 # an order from the server older than this is not followed
@@ -213,6 +214,11 @@ ctl_put() {
   [ $# = 6 ] || [ $# = 11 ] || return 1
   for V in "$@"; do case "$V" in ''|*[!0-9]*) return 1 ;; esac; [ "$V" -le 65535 ] || return 1; done
   mbpoll -a1 -0 -t4 -r44100 -1 -o3 "$LOGGER" "$@" 2>&1 | grep -q '^Written'
+}
+# THE ONLY SETTING IT CAN CHANGE: the storage mode. $1 = 1 to 255, never with the off-grid bit (4)
+ctl_setmode() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 255 ] && [ $(($1 & 4)) = 0 ] || return 1
+  mbpoll -a1 -0 -t4 -r43110 -1 -o3 "$LOGGER" "$1" 2>&1 | grep -q '^Written'
 }
 # let go: switch Remote Dispatch off and check. If the inverter can't be reached, its own timer does it.
 ctl_stop() {   # $1 why
@@ -258,6 +264,40 @@ ctl_take() {   # $1 the server's reply (a file): keep its order, if this box is 
   [ ${#1} = 13 ] && [ ${#3} -le 5 ] && [ ${#4} -le 3 ] && [ ${#5} -le 3 ] || return 0
   A3=$((NW - $1 / 1000)); [ $A3 -ge -30 ] && [ $A3 -le 60 ] || return 0
   ct_set ord "$NW $1 $2 $3 $4 $5"
+}
+# what the app asked for: "<time in ms> <word>". Kept only if it is one of the four words, under 90 seconds old, and not done already
+ctl_ask() {
+  C5=$(jsonfilter -i "$1" -e '@.cq' 2>/dev/null); [ -n "$C5" ] || return 0
+  case "$C5" in *[!0-9a-z\ ]*) return 0 ;; esac
+  set -- $C5; [ $# = 2 ] && [ ${#1} = 13 ] || return 0
+  case "$1" in *[!0-9]*) return 0 ;; esac; case "$2" in test|off|selfuse|back) ;; *) return 0 ;; esac
+  A5=$(($(date +%s) - $1 / 1000)); [ $A5 -ge -30 ] && [ $A5 -le 90 ] || return 0
+  [ "$1" = "$(ct_get asked)" ] || ct_set ask "$1 $2"
+}
+ctl_do() {   # $1 now. In the main loop, so it never talks to the inverter at the same time as a read
+  [ -s "$CT.ask" ] || return 0
+  set -- "$1" $(cat "$CT.ask"); rm -f "$CT.ask"; [ $# = 3 ] && [ "$2" != "$(ct_get asked)" ] && [ $(($1 - $2 / 1000)) -le 120 ] || return 0
+  ct_set asked "$2"
+  case "$3" in
+    off) rm -f "$CT_LOCK" "$CT.test" "$CT.ord"; ct_say 'Stopped from the app. Locked' ;;
+    test) if ct_open "$1" || [ -f "$CT.act" ]; then ct_say 'Not started: a test or an order is already on'; return; fi
+      rm -f "$CT.log" "$CT.lapse" "$CT.sell" "$CT.ord" "$CT.bad" "$CT.blind"; echo "$1" > "$CT.test"; echo $(($1 + 1800)) > "$CT_LOCK"; ct_say 'Test started from the app' ;;
+    selfuse|back) ctl_mode "$3" "$1" ;;
+  esac
+}
+ctl_mode() {   # $1 selfuse or back, $2 now
+  if ct_open "$2" || [ -f "$CT.act" ]; then ct_say 'Mode not changed: a test or an order is on'; return; fi
+  WHO=$(ctl_other ''); [ -z "$WHO" ] || { ct_say "Mode not changed: $WHO"; return; }
+  M0=$(rh 43110 1); case "$M0" in ''|0|*[!0-9]*) ct_say 'Mode not changed: could not read the mode it has now'; return ;; esac
+  if [ "$1" = selfuse ]; then M1=$(((M0 | 1) & ~70)); else M1=$(cat "$CONF/mode.was" 2>/dev/null); [ -n "$M1" ] || { ct_say 'Mode not changed: nothing to go back to'; return; }; fi   # self-use on; timed slots, off-grid and feed-in first off; the rest (grid charging allowed, reserve) left as it is
+  [ "$M1" = "$M0" ] && { ct_say "Already set that way. Mode $M0"; touch "$CT.mode"; return; }
+  [ "$1" = back ] || echo "$M0" > "$CONF/mode.was"
+  N6=0; while [ $N6 -lt 2 ]; do
+    ctl_setmode "$M1"; sleep 2
+    [ "$(rh 43110 1)" = "$M1" ] && { [ "$1" = back ] && { rm -f "$CONF/mode.was"; ct_say "Mode put back: $M0 to $M1"; } || ct_say "Set to self-use: mode $M0 to $M1"; touch "$CT.mode"; return; }
+    N6=$((N6 + 1)); sleep 1
+  done
+  ct_say "PROBLEM: the inverter did not take the mode. It is $(rh 43110 1), wanted $M1"; touch "$CT.mode"
 }
 # once after each quick read. $1 now, $2 the quick read's registers
 ctl_step() {
@@ -352,10 +392,10 @@ quick() { join "$(rd 33057 94)" "$(rd 33263 2)"; }
 # (23 Dec 2026) it carries any plug-switch result back, and the server's reply may ask for a plug switch (sw_take)
 live() { [ -n "${LIVE_URL:-}" ] && [ -n "$2" ] || return 0
   ( PS=""; CS=$(ctl_state); [ -s /tmp/campbell-solar.swres ] && PS=$(cat /tmp/campbell-solar.swres); LR=/tmp/campbell-solar.lr.$1
-    printf '{"gw":3,"k":"%s","t":%s,"r":{%s}%s%s}' "$KEY" "$1" "$2" "${PS:+,\"ps\":\"$PS\"}" "${CS:+,\"cs\":\"$CS\"}" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o "$LR" "$LIVE_URL"
+    printf '{"gw":3,"k":"%s","t":%s,"cv":1,"r":{%s}%s%s}' "$KEY" "$1" "$2" "${PS:+,\"ps\":\"$PS\"}" "${CS:+,\"cs\":\"$CS\"}" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o "$LR" "$LIVE_URL"
     if [ -s "$LR" ]; then
       G=$(jsonfilter -i "$LR" -e '@.psgot' 2>/dev/null); [ -n "$PS" ] && [ "$G" = "${PS%% *}" ] && rm -f /tmp/campbell-solar.swres
-      sw_take "$LR"; ctl_take "$LR"
+      sw_take "$LR"; ctl_take "$LR"; ctl_ask "$LR"
     fi
     rm -f "$LR" ) >/dev/null 2>&1 & }
 
@@ -439,10 +479,10 @@ while true; do
   sleep $((M - NOW))
   rollback_check
   [ $((M % 21600)) = 3900 ] && [ ! -f "$MARK" ] && ! ct_open "$NOW" && [ ! -f "$CT.act" ] && selfupdate   # 01:05, 07:05, 13:05 and 19:05 UTC; never while an update is still on trial, or while the control lock is open
-  full; S=""; live "$M" "$F"; H=""; [ $((M % 600)) = 0 ] && settings; N=$(net); PL=$(plugs_take); plugs_bg; TU=$(tuya_take); tuya_bg
+  full; S=""; live "$M" "$F"; H=""; { [ $((M % 600)) = 0 ] || [ -f "$CT.mode" ]; } && { rm -f "$CT.mode"; settings; }; N=$(net); PL=$(plugs_take); plugs_bg; TU=$(tuya_take); tuya_bg
   for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"
-    QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }; ctl_step "$NOWS" "$QS"
+    QS=$(quick); NOWS=$(date +%s); [ -n "$QS" ] && { S="${S:+$S,}[$NOWS,{$QS}]"; live "$NOWS" "$QS"; }; ctl_do "$NOWS"; ctl_step "$NOWS" "$QS"
   done
   record "$M" "$F" "$S" "$ERR" "$H" "$N" "$PL" "$TU"
   # 21 Dec 2026: sent in the background. Sending in line made the loop miss the next minute whenever the post took over ~10 s (about a third of

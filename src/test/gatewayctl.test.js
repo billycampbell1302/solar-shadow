@@ -6,7 +6,8 @@ const cut = (a, b) => { const i = src.indexOf(a); assert(i >= 0, a); return src.
 const code = cut('# read START COUNT', 'join() {') + cut('join() {', '# full read') + cut('# ---- Orders to the inverter', '# ---- keeping itself') + cut('quick() {', '# send one quick');
 // ---- only one place writes, and only to 44100
 assert.equal((src.match(/mbpoll [^\n]*"\$@"/g) || []).length, 1, 'one write in the whole script'); assert(/ctl_put\(\) \{[\s\S]{0,400}mbpoll -a1 -0 -t4 -r44100 -1 -o3 "\$LOGGER" "\$@"/.test(src));
-src.split('\n').filter(l => /mbpoll -a1/.test(l) && !/"\$@"/.test(l)).forEach(l => assert(/-c"/.test(l) && /-o3 "\$LOGGER" 2>&1/.test(l), 'every other call only reads: ' + l.slice(0, 80)));
+assert.equal((src.match(/mbpoll [^\n]*-o3 "\$LOGGER" "\$1"/g) || []).length, 1, 'one setting it can change'); assert(/ctl_setmode\(\) \{[\s\S]{0,300}mbpoll -a1 -0 -t4 -r43110 -1 -o3 "\$LOGGER" "\$1"/.test(src), 'and that is the storage mode');
+src.split('\n').filter(l => /mbpoll -a1/.test(l) && !/"\$@"/.test(l) && !/-r43110 -1 -o3 "\$LOGGER" "\$1"/.test(l)).forEach(l => assert(/-c"/.test(l) && /-o3 "\$LOGGER" 2>&1/.test(l), 'every other call only reads: ' + l.slice(0, 80)));
 assert(/! ct_open "\$NOW" && \[ ! -f "\$CT.act" \] && selfupdate/.test(src), 'never updates itself while open');
 const inverter = `const fs=require('fs'),D=process.argv[2],a=process.argv.slice(3),S=JSON.parse(fs.readFileSync(D+'/inv.json')),t=+fs.readFileSync(D+'/clock','utf8');
 let r=0,c=1,ty=3,v=[],host=false;for(const x of a){if(/^-r/.test(x))r=+x.slice(2);else if(/^-c/.test(x))c=+x.slice(2);else if(/^-t/.test(x))ty=+x.slice(2);else if(x==='inv')host=true;else if(host)v.push(+x);}
@@ -15,15 +16,15 @@ if(H[44100]&&!f.stuck&&t-S.last>=(H[44101]||5)*60){H[44100]=0;S.lapsed=t;}
 const p=()=>{let x=H[44106]*65536+H[44107];return (x>2147483647?x-4294967296:x)*(f.watts?1:10);},load=f.load&&t>=f.load[0]?f.load[1]:600;let on=H[44100]===1&&!f.ignore,m=H[44105],b=-load;
 if(on){if(m===1)b=0;if(m===2)b=p();if(m===3)b=-p()-load;if(m===5)b=((H[44108]>>10)&3)===2?0:-load;if(m===6)b=-load;}if(f.wrong&&on&&m>1)b=-b;
 let soc=S.soc;const meter=-(load+b);
-if(v.length){S.w.push([t,r].concat(v));if(!f.deaf){v.forEach((x,i)=>H[r+i]=x);S.last=t;}fs.writeFileSync(D+'/inv.json',JSON.stringify(S));console.log('Written '+v.length+' references.');process.exit(0);}
+if(v.length){S.w.push([t,r].concat(v));if(!f.deaf&&!(f.modeDeaf&&r===43110)){v.forEach((x,i)=>H[r+i]=x);S.last=t;}fs.writeFileSync(D+'/inv.json',JSON.stringify(S));console.log('Written '+v.length+' references.');process.exit(0);}
 const u=x=>x<0?x+4294967296:x,I={33139:soc,33147:load,33135:b<0?1:0,33149:Math.floor(u(b)/65536),33150:u(b)%65536,33263:Math.floor(u(meter)/65536),33264:u(meter)%65536,34502:f.old?0:43605,34503:3,34504:H[44100]?(m*256+2):f.taken?3:0};
 if(f.zero&&t>=f.zero)for(const k in I)if(k<34000)I[k]=0;if(f.rc&&t>=f.rc)H[43135]=1;
 fs.writeFileSync(D+'/inv.json',JSON.stringify(S));for(let i=0;i<c;i++){const x=(ty===3?I:H)[r+i]||0;console.log('['+(r+i)+']: \\t'+(x>32767?x+' ('+(x-65536)+')':x));}`;
 function box(f, soc) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gwc-')); fs.writeFileSync(d + '/inv.js', inverter); fs.writeFileSync(d + '/clock', '1800000000'); fs.writeFileSync(d + '/inv.json', JSON.stringify({ H: { 44100: 0 }, soc: soc || 60, last: 0, w: [], f: f || {} }));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gwc-')); fs.writeFileSync(d + '/inv.js', inverter); fs.writeFileSync(d + '/clock', '1800000000'); fs.writeFileSync(d + '/inv.json', JSON.stringify({ H: { 44100: 0, 43110: (f || {}).mode === undefined ? 35 : f.mode }, soc: soc || 60, last: 0, w: [], f: f || {} }));
   const pre = `CONF='${d}'; LOGGER=inv; logger() { :; }; mbpoll() { node '${d}/inv.js' '${d}' "$@"; }; sleep() { echo $(($(cat '${d}/clock') + $1)) > '${d}/clock'; }
-date() { if [ "$1" = +%s ]; then cat '${d}/clock'; else echo T; fi; }; jsonfilter() { sed -n 's/.*"ct":"\\([^"]*\\)".*/\\1/p' "$2"; }\n`;
-  const loop = `go() { E9=$(($(cat '${d}/clock') + $1)); while [ "$(cat '${d}/clock')" -lt "$E9" ]; do N9=$(($(cat '${d}/clock') / 10 * 10 + 10)); echo "$N9" > '${d}/clock'; [ -n "$ORD" ] && { printf '{"ok":true,"ct":"%s000 %s"}' "$N9" "$ORD" > '${d}/lr'; ctl_take '${d}/lr'; }; ctl_step "$N9" "$(quick)"; done; }\n`;
+date() { if [ "$1" = +%s ]; then cat '${d}/clock'; else echo T; fi; }; jsonfilter() { case "$4" in *cq) sed -n 's/.*"cq":"\\([^"]*\\)".*/\\1/p' "$2" ;; *) sed -n 's/.*"ct":"\\([^"]*\\)".*/\\1/p' "$2" ;; esac; }\n`;
+  const loop = `go() { E9=$(($(cat '${d}/clock') + $1)); while [ "$(cat '${d}/clock')" -lt "$E9" ]; do N9=$(($(cat '${d}/clock') / 10 * 10 + 10)); echo "$N9" > '${d}/clock'; [ -n "$ORD" ] && { printf '{"ok":true,"ct":"%s000 %s"}' "$N9" "$ORD" > '${d}/lr'; ctl_take '${d}/lr'; }; [ -n "$ASK" ] && { printf '{"ok":true,"cq":"%s"}' "$ASK" > '${d}/lr'; ctl_ask '${d}/lr'; }; ctl_do "$N9"; ctl_step "$N9" "$(quick)"; done; }\n`;
   const sh = cmd => { const r = spawnSync(process.env.GW_SH || 'sh', ['-c', pre + code.replace(/\/tmp\/campbell-solar/g, d + '/cs') + loop + cmd], { encoding: 'utf8', timeout: 200e3 }); assert(!r.error && !/not found|syntax|bad number|unexpected/i.test(r.stderr), r.stderr); return r.stdout; };
   return { d, sh, inv: () => JSON.parse(fs.readFileSync(d + '/inv.json')), log: () => fs.existsSync(d + '/cs.ct.log') ? fs.readFileSync(d + '/cs.ct.log', 'utf8') : '', locked: () => !fs.existsSync(d + '/control'), set: fn => { const s = JSON.parse(fs.readFileSync(d + '/inv.json')); fn(s); fs.writeFileSync(d + '/inv.json', JSON.stringify(s)); } };
 }
@@ -73,4 +74,18 @@ ok('someone else already in control, or an inverter without this feature: nothin
 ok('the inverter goes silent: it gives up, locks, and says the order will lapse', () => { const b = box({ dead: 1800000100 }); b.sh(open + "ORD='charge 3000 12 100'; go 200"); assert(/PROBLEM: three readings/.test(b.log()) && /drops the order by itself within 3 minutes/.test(b.log()), b.log()); assert(b.locked()); });
 ok('a restart in the middle: the next reading picks the order up or lets go', () => { const b = box(); b.sh(open + "ORD='charge 3000 12 100'; go 60"); b.sh('go 130'); assert.equal(b.inv().H[44100], 0); assert(!fs.existsSync(b.d + '/cs.ct.act')); });
 ok('what the app is told', () => { const b = box(); b.sh(open + "ORD='charge 3000 12 100'; go 20"); const s = b.sh('ctl_state'); assert(/^open charge 3000 Order taken: charge 3000 W/.test(s), s); assert(!/["\\]/.test(s)); });
+// ---- 31 Dec 2026 (Billy: "it should be done all by the app so we can test it works"): four fixed requests from the app, and nothing else
+const A = w => `ASK="$(date +%s)000 ${w}"; `;
+ok('the test, started from the app, runs once to the end and locks itself, however often the request is repeated', () => {
+  const b = box(); b.sh(A('test') + 'go 1000'); const L = b.log(); assert(/Test started from the app[\s\S]*let go by itself[\s\S]*TEST PASSED/.test(L), L); assert.equal((L.match(/Test started/g) || []).length, 1); assert.deepEqual(kinds(b), ['1:0', '2:50', '3:50']); letGo(b);
+});
+ok('stop from the app lets go within one reading and locks', () => { const b = box(); b.sh(A('test') + 'go 200; ' + A('off') + 'go 20'); assert(/Stopped from the app/.test(b.log()), b.log()); letGo(b); b.sh('ASK=; go 60'); assert.equal(b.inv().H[44100], 0); });
+ok('the test is refused while Solis AI steers, and on a nearly empty battery', () => { const b = box({ rc: 1 }); b.sh(A('test') + 'go 60'); assert(/something else is steering/.test(b.log())); assert.equal(b.inv().w.filter(x => x[2] === 1 && x[1] === 44100).length, 0); assert(b.locked()); const c = box({}, 14); c.sh(A('test') + 'go 60'); assert(/needs the battery between/.test(c.log())); assert(c.locked()); });
+ok('self-use: timed slots and feed-in first off, grid charging and reserve left alone, read back, and put back after', () => {
+  for (const [from, to] of [[35, 33], [33, 33], [98, 33], [19, 17], [2, 1]]) { const b = box({ mode: from }); b.sh(A('selfuse') + 'go 40'); assert.equal(b.inv().H[43110], to, from + ' to ' + to); const w = b.inv().w; assert.equal(w.length, from === to ? 0 : 1, 'written once'); if (w.length) assert.deepEqual(w[0].slice(1), [43110, to]); assert(from === to ? /Already set/.test(b.log()) : /Set to self-use/.test(b.log()), b.log());
+    if (from !== to) { b.sh(A('back') + 'go 20'); assert.equal(b.inv().H[43110], from, 'put back'); assert(/Mode put back/.test(b.log())); b.sh('sleep 5; ' + A('back') + 'go 20'); assert(/nothing to go back to/.test(b.log())); } }
+});
+ok('the mode is not touched while Solis AI steers or a test is on, and a mode that does not take is reported', () => { const b = box({ rc: 1 }); b.sh(A('selfuse') + 'go 20'); assert(/Mode not changed: something else is steering/.test(b.log())); assert.equal(b.inv().H[43110], 35); const c = box(); c.sh(A('test') + 'go 60; ' + A('selfuse') + 'go 20'); assert(/Mode not changed: a test/.test(c.log())); const d = box({ modeDeaf: true }); d.sh(A('selfuse') + 'go 20'); assert(/PROBLEM: the inverter did not take the mode/.test(d.log()), d.log()); });
+ok('old, strange or unknown requests do nothing', () => { for (const m of ['1799999000000 test', '1800000900000 test', '1800000000000 on', '1800000000000 charge', '1800000000000 test 500', '1800000000000 test;ls', 'x test', '180000000000 selfuse']) { const b = box(); b.sh(`ASK='${m}'; go 40`); assert.equal(b.inv().w.length, 0, m); assert(b.locked(), m); assert.equal(b.log(), '', m); } });
+ok('a request can never open it for Helm\'s own orders', () => { const b = box(); b.sh(A('selfuse') + "ORD='charge 3000 12 100'; go 60"); assert.equal(b.inv().w.filter(x => x[1] === 44100).length, 0); });
 console.log(n + ' order sender checks passed');
