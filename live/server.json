@@ -1,46 +1,46 @@
 {
- "at": "2026-12-31T13:04:29.868Z",
+ "at": "2026-12-31T13:19:32.590Z",
  "mode": "live",
- "build": "befa2d7 ",
+ "build": "c8f6489 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 120,
+ "uptimeMin": 135,
  "load": [
   0.18,
-  0.23,
-  0.14
+  0.13,
+  0.12
  ],
- "memFreeMb": 10770,
+ "memFreeMb": 10745,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-31T13:07:52.871Z",
-   "last": "2026-12-31T12:57:52.871Z",
-   "ms": 12095,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-31T13:08:44.816Z",
-   "last": "2026-12-31T13:03:44.816Z",
-   "ms": 5,
+   "next": "2026-12-31T13:23:51.311Z",
+   "last": "2026-12-31T13:18:51.311Z",
+   "ms": 997,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T13:08:44.822Z",
-   "last": "2026-12-31T13:03:44.822Z",
-   "ms": 20,
+   "next": "2026-12-31T13:23:52.308Z",
+   "last": "2026-12-31T13:18:52.308Z",
+   "ms": 32,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T13:08:59.385Z",
-   "last": "2026-12-31T12:53:59.385Z",
+   "next": "2026-12-31T13:24:03.869Z",
+   "last": "2026-12-31T13:09:03.869Z",
    "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-31T13:28:01.992Z",
+   "last": "2026-12-31T13:18:01.992Z",
+   "ms": 14290,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1378,
+   "avgMs": 1373,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15482,
+   "avgMs": 15450,
    "maxMs": 76421
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T12:57:52.878Z",
-  64,
-  0.69,
-  0.689,
-  0.79,
-  0,
-  -0.122,
-  2.7,
+  "2026-12-31T13:18:02.029Z",
+  65,
+  2.026,
+  2.025,
+  0.737,
+  -0.05,
+  1.188,
+  3.3,
   22,
   0.1,
-  13.4,
-  14.2,
+  13.7,
+  14.5,
   4.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T12:57:52.878Z",
-  "soc": 64
+  "time": "2026-12-31T13:18:02.029Z",
+  "soc": 65
  },
  "appLog": [
-  [
-   "2026-12-31T06:40:02.804Z",
-   "INFO",
-   "Christmas: 1 day kept for next year."
-  ],
-  [
-   "2026-12-31T06:40:02.806Z",
-   "INFO",
-   "Evening house-use correction x0.868 (last 3 evenings: 22.2 kWh used, 21.2 forecast)."
-  ],
   [
    "2026-12-31T06:40:04.256Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-31T12:38:07.236Z",
    "INFO",
    "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (16 s)"
+  ],
+  [
+   "2026-12-31T13:08:01.806Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-31T13:08:02.253Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798721682476,
-  "ms": 236,
+  "at": 1798722583790,
+  "ms": 189,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 167302,
+   "rows": 167414,
    "short": []
   },
   "database": 2,
