@@ -130,6 +130,11 @@ function settingsOnce_() {
     if (edE) log_('INFO', 'EDF from 1 January: Standard Variable first, then ' + edE.name + ' once EDF reads the meter. No export deal yet.');
     p.deleteProperty('ONCE_EDF_2027'); p.setProperty('ONCE_EDF_WAIT', '1');
   }
+  if (p.getProperty('ONCE_EDF_JAN') !== '1') {   // 31 Dec 2026: EDF's one price from 1 January had been saved at December's 26.6p; its own list says 33.052p from that day
+    var ejV = deals_(), ejE = ejV.imp.filter(function (e) { return e.from === '2027-01-01' && e.code === CONFIG.edfStandard.code && e.p48[0] < 30; })[0];
+    if (ejE) { dealsSave_({ imp: dealPut_(ejV.imp, Object.assign({}, ejE, { p48: tyFlat_(CONFIG.edfStandard.p), standing: CONFIG.edfStandard.standing, saved: '2026-12-31' })), exp: ejV.exp }); log_('INFO', 'EDF Standard Variable from 1 January corrected to ' + CONFIG.edfStandard.p + 'p.'); }
+    p.setProperty('ONCE_EDF_JAN', '1');
+  }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 

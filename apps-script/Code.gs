@@ -385,9 +385,9 @@ function dealWithWait_(e, was, std) {
   return { from: e.from, saved: e.saved, name: std.name, sid: 'edf', code: std.code, p48: std.p48, standing: std.standing, term: 0, variable: true, exitFeeP: 0, then: t };
 }
 /** EDF's Standard Variable for Dad's area: from the comparison, else CONFIG.edfStandard (read from EDF's price list on 30 Dec 2026). */
-function edfStandard_(S) {
+function edfStandard_(S, day) {
   var r = ((S && S.deals && S.deals.imp) || []).filter(function (x) { return x.sid === 'edf' && /standard variable$/i.test(x.name) && dealBands_(x.p48) === 1; })[0], c = CONFIG.edfStandard;
-  return r ? { name: r.name, code: r.code, p48: r.p48, standing: r.standing } : { name: 'EDF Standard Variable', code: c.code, p48: tyFlat_(c.p), standing: c.standing };
+  return r ? { name: r.name, code: r.code, p48: day ? dealOnDay_(r, day) : r.p48, standing: r.standing } : { name: 'EDF Standard Variable', code: c.code, p48: tyFlat_(c.p), standing: c.standing };
 }
 /** Pure: the list with the awaited deal starting on a day. Null when nothing is being waited for. */
 function dealStarts_(list, from, today) {
@@ -404,6 +404,17 @@ function dealWaitCheck_(now) {
   return days;
 }
 
+/** Pure: a listed deal's prices on a day: today's, or those of the latest change already published for on or before it (Tariffs.gs, tariffNext_). */
+function dealOnDay_(r, day) { var p = r.p48 || r.slotI; (r.next || []).forEach(function (x) { if (x.from <= day && deal48_(x.p48)) p = x.p48; }); return p; }
+/** Pure: the list with every variable deal that starts later put at the price for its first day. Null when nothing needs changing. */
+function dealsAhead_(list, rows, today) {
+  var hit = false, out = (list || []).map(function (e) {
+    if (e.from <= today || !e.variable || !e.code) return e; var r = (rows || []).filter(function (x) { return x.code === e.code; })[0], p = r ? dealOnDay_(r, e.from) : null;
+    if (!deal48_(p) || !p.some(function (v, i) { return Math.abs(v - e.p48[i]) > 0.05; })) return e;
+    hit = true; return Object.assign({}, e, { p48: p.map(function (v) { return Math.round(v * 1000) / 1000; }), saved: today });
+  });
+  return hit ? out : null;
+}
 /** Pure: add or replace one deal in the list. Same start day: replaced. */
 function dealPut_(list, e) { return (list || []).filter(function (x) { return x.from !== e.from; }).concat([e]).sort(function (a, b) { return a.from < b.from ? -1 : 1; }); }
 
@@ -418,7 +429,8 @@ function dealsSave_(v) { PropertiesService.getScriptProperties().setProperty('DE
 /** After each price scan: a deal Dad is on whose listed price has moved gets a new entry from today, and Billy is told. Fixed deals only move for VAT, which is already allowed for. */
 function dealsFollow_(rows, now) {
   try {
-    var v = deals_(), today = localDate_(now), e = dealOn_(v.imp, today); if (!e || (e.term && !e.variable)) return;
+    var v = deals_(), today = localDate_(now), ah = dealsAhead_(v.imp, rows, today); if (ah) { dealsSave_({ imp: ah, exp: v.exp }); v = deals_(); log_('INFO', 'A deal that starts later now has the price for its first day.'); }
+    var e = dealOn_(v.imp, today); if (!e || (e.term && !e.variable)) return;
     var n = dealMoved_(e, (rows || []).filter(function (r) { return r.code && r.code === e.code; })[0], today, CONFIG.vatBackFrom); if (!n) return;
     dealsSave_({ imp: dealPut_(v.imp, n), exp: v.exp }); var a = dealTariff_(e, today, CONFIG.vatBackFrom), b = dealTariff_(n, today, CONFIG.vatBackFrom);
     alert_('Electricity prices have changed', n.name + ': cheapest rate ' + a.night + 'p to ' + b.night + 'p, dearest ' + a.day + 'p to ' + b.day + 'p, standing charge ' + n.standing + 'p a day. Helm is using the new prices.');
@@ -436,7 +448,7 @@ function dealSwitch(o) {
   var when = function (d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || isNaN(Date.parse(d))) throw new Error('Pick the day it starts'); if (d < localDate_(now - 60 * 86400e3) || d > localDate_(now + 120 * 86400e3)) throw new Error('That day is too far away'); return String(d); };
   if (o && o.imp) {
     var r = S.deals.imp.filter(function (x) { return x.name === o.imp.name; })[0]; if (!r || !deal48_(r.p48)) throw new Error('That deal\'s prices aren\'t in the comparison');
-    var from0 = when(o.imp.from); out.imp = dealPut_(out.imp, dealWithWait_({ from: from0, saved: today, name: r.name, sid: r.sid, code: r.code, p48: r.p48, standing: r.standing, term: r.term, variable: r.variable, exitFeeP: r.exitFeeP }, dealOn_(out.imp, localDate_(dayStartMs_(from0) - 3600e3)), edfStandard_(S)));
+    var from0 = when(o.imp.from); out.imp = dealPut_(out.imp, dealWithWait_({ from: from0, saved: today, name: r.name, sid: r.sid, code: r.code, p48: dealOnDay_(r, from0), standing: r.standing, term: r.term, variable: r.variable, exitFeeP: r.exitFeeP }, dealOn_(out.imp, localDate_(dayStartMs_(from0) - 3600e3)), edfStandard_(S, from0)));
   }
   if (o && o.exp) {
     var none = o.exp.name === 'none', x = none ? { name: 'No export deal', sid: '', kind: 'none' } : S.deals.exp.filter(function (q) { return q.name === o.exp.name; })[0]; if (!x) throw new Error('That export deal\'s prices aren\'t in the comparison');
@@ -474,7 +486,7 @@ function dealPick(o) {
   if (k === 'imp') {
     if (w && w.then.name === name) L = dealStarts_(v.imp, from, today);                                                // the deal he was waiting for has started
     else if (/^edf standard variable$/i.test(name)) {                                                                  // back to, or on to, EDF's one price: still waiting for the deal he signed for, if there is one
-      var s = old || Object.assign({ sid: 'edf', term: 0, variable: true, exitFeeP: 0 }, edfStandard_(tariffRead_())), t = w ? w.then : sign ? Object.assign({}, sign) : null; if (t) delete t.from;
+      var s = Object.assign({ sid: 'edf', term: 0, variable: true, exitFeeP: 0 }, edfStandard_(tariffRead_(), from)), t = w ? w.then : sign ? Object.assign({}, sign) : null; if (t) delete t.from;
       L = dealPut_(v.imp.map(function (e) { var c = Object.assign({}, e); delete c.then; return c; }), Object.assign({}, s, { name: 'EDF Standard Variable', from: from, first: from, saved: today }, t ? { then: t } : {}));
     } else if (old) L = dealPut_(v.imp, Object.assign({}, old, { from: from, first: from }));
   }
@@ -3232,6 +3244,11 @@ function settingsOnce_() {
     if (edE) log_('INFO', 'EDF from 1 January: Standard Variable first, then ' + edE.name + ' once EDF reads the meter. No export deal yet.');
     p.deleteProperty('ONCE_EDF_2027'); p.setProperty('ONCE_EDF_WAIT', '1');
   }
+  if (p.getProperty('ONCE_EDF_JAN') !== '1') {   // 31 Dec 2026: EDF's one price from 1 January had been saved at December's 26.6p; its own list says 33.052p from that day
+    var ejV = deals_(), ejE = ejV.imp.filter(function (e) { return e.from === '2027-01-01' && e.code === CONFIG.edfStandard.code && e.p48[0] < 30; })[0];
+    if (ejE) { dealsSave_({ imp: dealPut_(ejV.imp, Object.assign({}, ejE, { p48: tyFlat_(CONFIG.edfStandard.p), standing: CONFIG.edfStandard.standing, saved: '2026-12-31' })), exp: ejV.exp }); log_('INFO', 'EDF Standard Variable from 1 January corrected to ' + CONFIG.edfStandard.p + 'p.'); }
+    p.setProperty('ONCE_EDF_JAN', '1');
+  }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 
@@ -5290,9 +5307,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '654';
-var BUILD_ID = '49ac654fbf';
-var BUILD_TIME = '2026-12-31 13:52 UTC';
+var BUILD_NO = '655';
+var BUILD_ID = '8c981abfd9';
+var BUILD_TIME = '2026-12-31 14:35 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9175,7 +9192,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
     var nm = String(c.p.display_name || c.p.full_name), term = Number(c.p.term) || 0;
     var isAgile = /agile/i.test(nm), avgP = kwhAll > 0 ? (cost - c.standing * nDays) / kwhAll : lo;
     var si = []; for (var q = 0; q < 48; q++) si.push(null); (days[days.length - 1].slots || []).forEach(function (s) { si[Math.round(hourOf_(new Date(s.t)) * 2) % 48] = tariffRateAt_(rates, s.t); });   // today's prices through the day, for the full-year run (TariffYear.gs)
-    rows.push({ slotI: si, known: isAgile ? [] : tariffKnown_(rates, TARIFF_W_, now), sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, cheapP: tariffCheapP_(rates, days), exitFeeP: tariffExitFee_(c.p), ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
+    rows.push({ slotI: si, next: c.p.is_variable && !isAgile ? tariffNext_(rates, si, now) : [], known: isAgile ? [] : tariffKnown_(rates, TARIFF_W_, now), sid: src.id, blocked: tariffBlockedBy_(c.p, nm, avgP, isAgile), name: src.id === 'octopus' ? nm : src.label + ' ' + nm, code: c.p.code, supplier: src.label, kind: tariffKind_(c.p, rates), costP: round_(cost, 0), dayP: round_(cost / nDays, 1), diffDayP: round_((cost - cur) / nDays, 1), lowP: round_(lo, 1), highP: round_(hi, 1), standingP: round_(c.standing, 1), term: term, variable: !!c.p.is_variable, cheapP: tariffCheapP_(rates, days), exitFeeP: tariffExitFee_(c.p), ev: /intelligent|ev|electric/i.test(nm) && /intelligent|\bEV\b|GoElectric|Drive/i.test(nm), green: !!c.p.is_green, other: src.id !== 'octopus' });
     diag.priced++;
   });
   diag.watch = watch.map(function (p) {
@@ -9269,6 +9286,19 @@ function tariffUsage_(now) {
 }
 
 /** Price (p/kWh) at time t from rate periods sorted by validFrom. Before the tariff existed it borrows the same time of a later day. */
+/**
+ * 31 Dec 2026: a variable deal's prices on the days ahead when they change, from the supplier's own list: [{from: 'YYYY-MM-DD', p48}]. A deal entered to start on a later day
+ * was saved at today's price (EDF from 1 January went in at December's 26.6p, not January's 33.05p).
+ */
+function tariffNext_(rates, today48, now) {
+  var seen = {}, out = [], last = today48; if (!deal48_(last)) return out;
+  rates.map(function (r) { return r.f; }).filter(function (f) { return f > now && f < now + 120 * 86400e3; }).sort(function (a, b) { return a - b; }).forEach(function (f) {
+    var ds = localDate_(f), a = dayStartMs_(ds), p = []; if (seen[ds] || ds <= localDate_(now)) return; seen[ds] = 1;
+    for (var q = 0; q < 48; q++) p.push(tariffRateAt_(rates, a + q * 1800e3)); if (!deal48_(p)) return;
+    if (p.some(function (v, i) { return Math.abs(v - last[i]) > 0.05; })) { out.push({ from: ds, p48: p }); last = p; }
+  });
+  return out.slice(0, 4);
+}
 /**
  * Rate changes the supplier has already published: the rates list has entries starting on a future date. For each change the step is the usage-weighted
  * price just after it against just before it. w is the house's grid use by half hour of the day. Half-hourly (Agile) deals are skipped: they move every slot.
@@ -9428,10 +9458,10 @@ function tariffScanRun_(now) {
   // every deal through a full year (TariffYear.gs)
   var swE = dealMain_(dealOn_(deals_().imp, localDate_(now))), sw = swE ? dealTariff_(swE, localDate_(now), CONFIG.vatBackFrom) : null, year = null; try { var ci = tyFlat_(null); days[days.length - 1].slots.forEach(function (s) { ci[Math.round(hourOf_(new Date(s.t)) * 2) % 48] = s.cur; }); year = tariffYearApply_(now, out, exps, sw ? sw.p48 : ci, sw ? swE.standing * dealVat_(swE, localDate_(now), CONFIG.vatBackFrom) : stand(days[days.length - 1].date), sw); } catch (eY) { year = { error: String(eY.message).slice(0, 160) }; log_('WARN', 'Deals over a year: ' + year.error); }
   // the prices themselves, for when Dad switches (Deals.gs): kept with the result, not sent to the phones
-  var dealList = { imp: out.filter(function (r) { return !r.blocked && deal48_(r.slotI) && !/tracker|agile|half-hourly/i.test(String(r.kind)); }).map(function (r) { return { name: r.name, sid: r.sid || '', code: r.code || '', p48: r.slotI, standing: r.standingP, term: r.term || 0, variable: !!r.variable, exitFeeP: r.exitFeeP || 0 }; }),
+  var dealList = { imp: out.filter(function (r) { return !r.blocked && deal48_(r.slotI) && !/tracker|agile|half-hourly/i.test(String(r.kind)); }).map(function (r) { return { name: r.name, sid: r.sid || '', code: r.code || '', p48: r.slotI, next: r.next && r.next.length ? r.next : undefined, standing: r.standingP, term: r.term || 0, variable: !!r.variable, exitFeeP: r.exitFeeP || 0 }; }),
     exp: exps.filter(function (e) { return !e.blocked; }).map(function (e) { var ag = e.sid === 'octopus' && /agile outgoing/i.test(e.name), p = deal48_(e.slotP) ? e.slotP : typeof e.avgP === 'number' ? tyFlat_(e.avgP) : null; return { name: e.name, sid: e.sid, kind: ag ? 'agile' : 'slots', p48: ag ? null : p, term: e.term || 0 }; }).filter(function (e) { return e.kind === 'agile' || deal48_(e.p48); }) };
   dealsFollow_(out, now);
-  out.forEach(function (r) { delete r.slotI; }); lap('A full year of each deal');
+  out.forEach(function (r) { delete r.slotI; delete r.next; }); lap('A full year of each deal');
   var rules = {}; exps.forEach(function (e) { rules[e.name] = exportRule_(e.sid, e.name); });
   var res = { deals: dealList, sellRules: rules, year: year, build: (typeof BUILD_NO !== 'undefined' ? BUILD_NO : 0), made: now, region: reg.label, days: nDays, from: days[0].date, to: days[days.length - 1].date, kwh: round_(kwhTotal, 1), current: { liveError: (liveCur && liveCur.at) ? '' : (prop_('OCTOPUS_API_KEY') ? String(prop_('TARIFF_LIVE_ERR') || '') : 'No Octopus API key saved'), fromOctopus: !!(liveCur && liveCur.at), tariffCode: liveCur ? liveCur.code : '', endMs: sw ? dealEndMs_(swE) : liveCur && liveCur.end ? liveCur.end : 0, exitP: sw ? (dealEndMs_(swE) > now ? swE.exitFeeP || 0 : 0) : liveCur && liveCur.exitP ? liveCur.exitP : 0, variableDeal: sw ? !(sw.term && !sw.variable) : liveCur ? !!liveCur.variable : true, switched: !!sw, sid: sw ? sw.sid : 'octopus', name: sw ? sw.name : curName, rates: tariffCurRates_(days[days.length - 1].date), costP: round_(cur, 0), dayP: round_(cur / nDays, 1), exportEarnP: round_(curEx, 0), exportDayP: round_(curEx / nDays, 1), netDayP: round_((cur - curEx) / nDays, 1), exportName: 'Agile Outgoing prices' }, tariffs: out.slice(0, 60), skippedDualRegister: skipped, partial: partial, v: 3, horizons: pj.horizons, exNames: pj.exNames, curProj: pj.curProj, timing: (lap('Projection'), T), curScen: pj.curScen, curScenC: pj.curScenC, curKnown: PROJ_CUR_KNOWN_, outlook: outlook ? { at: outlook.at, updated: outlook.updated || '', rows: outlook.rows || [] } : null, whatIf: pj.whatIf, model: pj.model, exports: exps.slice(0, 20).map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { o[k] = e[k]; }); return o; }), exportMode: useEst ? 'estimated' : 'actual', exportKwh: round_(exKwh, 1), sources: sources, blockedCount: out.filter(function (x) { return x.blocked; }).length, trackerRows: tt.rows.length, trackerError: tt.error, seconds: Math.round((new Date().getTime() - t0) / 1000) };
   res.pages = TF_PAGES_; try { tariffNews_(now, res, exps, null); } catch (eN) { log_('WARN', 'Tariff price changes: ' + eN.message); }
@@ -9496,7 +9526,7 @@ function tariffHead_() {
   if (!ghConfigured_()) return null;
   try { var tx = ghReadText_(TF_GH_FILE), h = /^\{"made":(\d+),"region":"([^"]*)","from":(\d+),"until":(\d+)/.exec(tx.slice(0, 200)); return h ? { made: Number(h[1]), region: h[2], from: Number(h[3]), until: Number(h[4]) } : null; } catch (e) { return null; }
 }
-function tariffSig_(made, now) { return ['year5', made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
+function tariffSig_(made, now) { return ['year6', made || 0, localDate_(now), prop_('EXPORT_ENABLED', 'false'), prop_('BROWN_EXPORT_OK', 'false'), prop_('TARIFF_POSTCODE') || ''].join('|'); }
 function tariffPeriodic() {
   try {
     var s = tariffScanState_(), now = new Date().getTime(); if (s && s.state === 'running') return;

@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = 'b920df3c83', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '337c739a46', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -2092,11 +2092,11 @@
       var btn = el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function () {
         btn.disabled = true; said.textContent = 'Saving…'; gs('dealPick', [{ which: k[0], name: sel.value, from: day.value, battery: bt.value }], function (r) { r.at = Date.now(); S.dealSet = r; S.dealSaid = {}; S.dealSaid[k[0]] = 'Saved. Helm uses it from its next plan, within 5 minutes.'; S.helm = null; S.acts = null; if (S.tariffs) S.tariffs.switched = r; if (p.isConnected) dealPanelDraw(p); }, function (m) { btn.disabled = false; said.textContent = 'Not saved: ' + m; });
       } }, 'Save');
-      more.appendChild(el('label', { for: id + 'd', class: 'small', style: 'display:block;margin:10px 0 4px;font-weight:700' }, 'First day on it')); more.appendChild(day); if (exp) { more.appendChild(btl); more.appendChild(bt); } more.appendChild(btn);
+      more.appendChild(el('label', { for: id + 'd', class: 'small', style: 'display:block;margin:10px 0 4px;font-weight:700' }, 'First day on it (it changes at midnight, by itself)')); more.appendChild(day); if (exp) { more.appendChild(btl); more.appendChild(bt); } more.appendChild(btn);
       box.appendChild(rate); box.appendChild(more); box.appendChild(said);
       var fit = function () { var c = L.filter(function (x) { return x.name === sel.value; })[0] || L[0]; var r = dealRates(c, exp); rate.textContent = r.charAt(0).toUpperCase() + r.slice(1) + '.'; more.style.display = c.now ? 'none' : ''; bt.value = c.pays === 'all' ? 'yes' : 'no'; btl.style.display = bt.style.display = exp && c.name !== 'none' ? '' : 'none'; };
       sel.addEventListener('change', function () { said.textContent = ''; fit(); }); fit();
-      D[k[0]].filter(function (e) { return e.later; }).forEach(function (e) { box.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'From ' + new Date(e.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) + ': ' + (e.kind === 'none' ? 'nobody yet' : exp ? exShort(e.name) : e.name) + '. Already entered.')); });
+      D[k[0]].filter(function (e) { return e.later; }).forEach(function (e) { box.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'From ' + new Date(e.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) + ': ' + (e.kind === 'none' ? 'nobody yet' : exp ? exShort(e.name) : e.name) + '. Already entered: it changes by itself at midnight.')); });
     });
     p.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:14px' }, 'This only tells the app. It doesn\'t switch anything with a supplier. To take out a mistake: Tariffs, Dad\'s deals, Undo.'));
   }
