@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '6b72395edb', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = 'b920df3c83', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -156,7 +156,7 @@
   .btn.ghost { background: var(--sunk); color: var(--ink); }
   .btn.sm { padding: 8px 14px; min-height: 40px; font-size: 13px; border-radius: 10px; }
   .btn:disabled { opacity: .5; cursor: default; }
-  .setsearch { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .setsearch, .inp { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   details.sg { border-top: 1px solid var(--line); } details.sg:first-child { border-top: 0; }
   details.sg > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 0; cursor: pointer; font-weight: 600; }
   details.sg > summary::-webkit-details-marker { display: none; }
@@ -1444,7 +1444,7 @@
     lab('e', 'Who will buy his export', sel); var d2 = lab('b', 'First day the export deal pays', date('b', today));
     var bt = el('select', { id: id + 'c', class: 'inp', style: 'width:100%' }, el('option', { value: 'no' }, 'No, or not sure'), el('option', { value: 'yes' }, 'Yes, they pay for it')); lab('c', 'Do they pay for battery power charged from the grid?', bt);
     var fit = function () { var R = sellRule(S.tariffs && S.tariffs.scan, sel.value); bt.value = R && R.k === 'yes' && !R.check ? 'yes' : 'no'; }; sel.addEventListener('change', fit); fit();
-    body.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'This only tells the app. Helm plans with the new prices from that day. ' + (/^edf\b.*(go ?electric|freephase)/i.test(t.name) ? 'EDF starts new customers on its one-price Standard Variable until it can read the meter: the app allows for that, and asks when the cheap rate starts. ' : '') + 'If export starts later than the tariff, add the tariff first with "None yet", then come back.'));
+    body.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'This only tells the app. Helm plans with the new prices from that day. ' + (/^edf\b.*(go ?electric|freephase)/i.test(t.name) ? 'EDF starts new customers on its one-price Standard Variable until it can read the meter: the app allows for that, and asks when the cheap rate starts. ' : '') + 'If export starts later than the tariff, add the tariff first with "None yet", then pick the export in Settings.'));
     body.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function (e) {
       var b = e.currentTarget; b.disabled = true; var o = { imp: { name: t.name, from: d1.value } }; if (sel.value) o.exp = { name: sel.value, from: sel.value === 'none' ? d1.value : d2.value, battery: bt.value };
       gs('dealSwitch', [o], function (r) { if (S.tariffs) S.tariffs.switched = r; S.switchSaid = 'Saved. Helm uses the new prices from that day, and the comparison will run again within the hour.'; renderTariffs(); window.scrollTo(0, 0); }, function (m) { b.disabled = false; alert('Could not save: ' + m); });
@@ -1457,8 +1457,7 @@
     p.appendChild(el('div', null, (w.begun ? 'Dad has paid ' : 'From ' + on + ' Dad pays ') + p1(w.p) + ' at any time of day' + (w.begun ? ' since ' + on : '') + ', until EDF can read his meter. Then it\'s ' + p1(w.lowP) + ' ' + winText([w.winFrom, w.winTo]) + ' and ' + p1(w.highP) + ' the rest of the day.'));
     p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, 'EDF says it usually takes 2 to 3 days, and to get in touch after 7. Until then nothing is gained by charging the battery or the car at night.'));
     if (w.begun && owner()) {
-      var d = el('input', { type: 'date', id: 'waitDay', value: localDate(Date.now()), min: w.from, class: 'inp', style: 'width:100%' }); p.appendChild(el('label', { for: 'waitDay', class: 'small', style: 'display:block;margin:12px 0 4px;font-weight:700' }, 'First day on the cheap rate')); p.appendChild(d);
-      p.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function (ev) { var b = ev.currentTarget; b.disabled = true; gs('dealArrived', [d.value], function (r) { S.tariffs.switched = r; S.switchSaid = 'Saved. Helm uses the cheap hours from that day.'; S.acts = null; renderTariffs(); }, function (m) { b.disabled = false; alert('Could not save: ' + m); }); } }, 'The cheap rate has started'));
+      p.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function () { show('settings'); } }, 'It has started: pick it in Settings'));
     }
     return s;
   }
@@ -2074,6 +2073,33 @@
       fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { go(j && j.id); }).catch(function () { go(); });
     });
   }
+  /** Settings: the tariff Dad buys on and sells on, one drop-down each (31 Dec 2026, Billy). The same record as the Tariffs page (Deals.gs): Helm, the money pages and the inverter's schedule all read it. */
+  function dealPanel(body) {
+    var s = el('section', { class: 'sect', id: 'dealSet' }, el('h2', null, 'Dad\'s tariffs')), p = el('div', { class: 'panel' }); s.appendChild(p); body.appendChild(s); dealPanelDraw(p);
+    if (!S.dealSet || Date.now() - S.dealSet.at > 60e3) gs('getDeals', [], function (r) { r.at = Date.now(); S.dealSet = r; if (p.isConnected) dealPanelDraw(p); }, function (m) { if (p.isConnected && !S.dealSet) { clear(p); p.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + m)); } }, { fresh: true });
+  }
+  function dealRates(c, exp) { return exp ? (c.name === 'none' ? 'nothing is paid' : num(c.p) ? p1(c.p) + ' all day' : /agile/i.test(c.name) ? 'the price changes every half hour' : 'the price changes through the day') : c.hi - c.lo < 0.05 ? p1(c.hi) + ' all day' : p1(c.lo) + ' ' + winText([c.from, c.to]) + ', ' + (c.many ? 'up to ' : '') + p1(c.hi) + (c.many ? '' : ' otherwise'); }
+  function dealPanelDraw(p) {
+    clear(p); var D = S.dealSet; if (!D) { p.appendChild(el('div', { class: 'msg' }, 'Loading…')); return; }
+    [['imp', 'Buying electricity on'], ['exp', 'Selling to']].forEach(function (k, ix) {
+      var L = D.choices[k[0]], exp = k[0] === 'exp', nm = function (n) { return n === 'none' ? 'Nobody yet' : exp ? exShort(n) : n; }, box = el('div', { style: ix ? 'margin-top:18px;padding-top:16px;border-top:1px solid var(--line)' : '' }), id = 'ds' + k[0]; p.appendChild(box);
+      var sel = el('select', { id: id, class: 'inp', style: 'width:100%' }), g1 = L.filter(function (c) { return c.now || c.mine || (exp && c.name === 'none'); }), g2 = L.filter(function (c) { return g1.indexOf(c) < 0; });
+      g1.forEach(function (c) { sel.appendChild(el('option', { value: c.name }, nm(c.name) + (c.now ? ' (now)' : ''))); });
+      if (g2.length) { var og = el('optgroup', { label: 'Other deals' }); g2.forEach(function (c) { og.appendChild(el('option', { value: c.name }, nm(c.name))); }); sel.appendChild(og); }
+      box.appendChild(el('label', { for: id, style: 'display:block;font-weight:700;margin-bottom:6px' }, k[1])); box.appendChild(sel);
+      var rate = el('div', { class: 'small muted', style: 'margin-top:6px' }), more = el('div', { style: 'display:none' }), day = el('input', { type: 'date', id: id + 'd', value: D.today, class: 'inp', style: 'width:100%' }), said = el('div', { class: 'small', role: 'status', style: 'margin-top:8px' }, (S.dealSaid || {})[k[0]] || '');
+      var bt = el('select', { id: id + 'b', class: 'inp', style: 'width:100%' }, el('option', { value: 'no' }, 'No, or not sure'), el('option', { value: 'yes' }, 'Yes')), btl = el('label', { for: id + 'b', class: 'small', style: 'display:block;margin:10px 0 4px;font-weight:700' }, 'Do they pay for battery power charged from the grid?');
+      var btn = el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:12px', onclick: function () {
+        btn.disabled = true; said.textContent = 'Saving…'; gs('dealPick', [{ which: k[0], name: sel.value, from: day.value, battery: bt.value }], function (r) { r.at = Date.now(); S.dealSet = r; S.dealSaid = {}; S.dealSaid[k[0]] = 'Saved. Helm uses it from its next plan, within 5 minutes.'; S.helm = null; S.acts = null; if (S.tariffs) S.tariffs.switched = r; if (p.isConnected) dealPanelDraw(p); }, function (m) { btn.disabled = false; said.textContent = 'Not saved: ' + m; });
+      } }, 'Save');
+      more.appendChild(el('label', { for: id + 'd', class: 'small', style: 'display:block;margin:10px 0 4px;font-weight:700' }, 'First day on it')); more.appendChild(day); if (exp) { more.appendChild(btl); more.appendChild(bt); } more.appendChild(btn);
+      box.appendChild(rate); box.appendChild(more); box.appendChild(said);
+      var fit = function () { var c = L.filter(function (x) { return x.name === sel.value; })[0] || L[0]; var r = dealRates(c, exp); rate.textContent = r.charAt(0).toUpperCase() + r.slice(1) + '.'; more.style.display = c.now ? 'none' : ''; bt.value = c.pays === 'all' ? 'yes' : 'no'; btl.style.display = bt.style.display = exp && c.name !== 'none' ? '' : 'none'; };
+      sel.addEventListener('change', function () { said.textContent = ''; fit(); }); fit();
+      D[k[0]].filter(function (e) { return e.later; }).forEach(function (e) { box.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'From ' + new Date(e.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) + ': ' + (e.kind === 'none' ? 'nobody yet' : exp ? exShort(e.name) : e.name) + '. Already entered.')); });
+    });
+    p.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:14px' }, 'This only tells the app. It doesn\'t switch anything with a supplier. To take out a mistake: Tariffs, Dad\'s deals, Undo.'));
+  }
   function renderSettings() {
     var body = clear($('stBody'));
     if (owner() && window.__API__ && window.__API__.live) body.appendChild(el('div', { class: 'panel', style: 'margin-bottom:12px' }, el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px' }, el('div', null, el('div', { style: 'font-weight:700' }, 'The new app'), el('div', { class: 'small muted' }, 'Being built beside this one. It only shows figures for now')), el('a', { class: 'btn sm', target: '_blank', rel: 'noopener', href: window.__API__.live.replace(/\/+$/, '') + '/next/#k=' + encodeURIComponent(window.__API__.owner || key()) }, 'Preview'))));   /* 31 Dec 2026 */
@@ -2084,7 +2110,8 @@
     var search = el('input', { class: 'setsearch', type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', autocomplete: 'off' }); search.value = S.setQ || '';
     search.addEventListener('input', function () { S.setQ = search.value; var pos = search.selectionStart; renderSettings(); var s2 = $('stBody').querySelector('.setsearch'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (e) {} } });
     body.appendChild(search);
-    body.appendChild(el('div', { class: 'tiny muted', style: 'margin:8px 2px 0' }, 'The app only reads from the inverter: nothing here can change the battery, its reserve or its limits.'));
+    body.appendChild(el('div', { class: 'tiny muted', style: 'margin:8px 2px 0' }, 'Nothing on this page can change the battery, its reserve or its limits. What Helm may set is on the Helm page, under Inverter schedule.'));
+    if (!q) dealPanel(body);
     var groups = {}, order = [];
     st.items.forEach(function (i) { if (!groups[i.group]) { groups[i.group] = []; order.push(i.group); } groups[i.group].push(i); });
     var actBy = {}; (st.actions || []).forEach(function (a) { actBy[a.name] = a; });
@@ -2131,7 +2158,7 @@
     body.appendChild(mt);
     // the fixed facts the app assumes
     var C = st.config || {}, fx = el('section', { class: 'sect' }, el('h2', null, 'The system as the app knows it')), fp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' }); fx.appendChild(fp);
-    [['Tariff', C.tariff], ['Battery', num(C.capKwh) ? fmt(C.capKwh, 1) + ' kWh, of which about ' + fmt(C.capKwh * (1 - (C.reserveFrac || 0.11)), 1) + ' kWh is used and the rest is always kept back. Charges at up to ' + fmt(C.maxChargeKw, 1) + ' kW' : null], ['Export limit', num(C.exportLimitKw) ? fmt(C.exportLimitKw, 1) + ' kW' : null], ['Panels', (C.arrays || []).join(' · ')]]
+    [['Battery', num(C.capKwh) ? fmt(C.capKwh, 1) + ' kWh, of which about ' + fmt(C.capKwh * (1 - (C.reserveFrac || 0.11)), 1) + ' kWh is used and the rest is always kept back. Charges at up to ' + fmt(C.maxChargeKw, 1) + ' kW' : null], ['Export limit', num(C.exportLimitKw) ? fmt(C.exportLimitKw, 1) + ' kW' : null], ['Panels', (C.arrays || []).join(' · ')]]
       .forEach(function (r) { if (r[1]) fp.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, r[0]), el('div', { class: 'd' }, r[1])))); });
     fp.appendChild(el('div', { class: 'tiny muted', style: 'padding:8px 0' }, 'These are set in the code (Config), not here.'));
     body.appendChild(fx);

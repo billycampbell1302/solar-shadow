@@ -303,7 +303,7 @@ function dowOf_(d) { return Number(Utilities.formatDate(d, CONFIG.tz, 'u')) % 7;
  *   imp: {from, name, sid, code, p48, standing, term, variable, exitFeeP, then}
  *        then (30 Dec 2026, Billy: "it won't switch straight away, it's got a variable period then it switches"): the deal he signed for, while he waits on this one.
  *        EDF starts everyone on Standard Variable, one price all day, until it can read the meter. Nobody knows the day in advance, so nothing cheap is assumed until
- *        Billy says it has started (dealArrived). The comparison judges the deal he signed for, not the wait.
+ *        Billy says it has started (Settings, Dad's tariffs: dealPick). The comparison judges the deal he signed for, not the wait.
  *   exp: {from, name, sid, kind: 'slots' | 'agile' | 'none', p48, pays: 'all' | 'solar', term}   pays: may battery power bought from the grid be sold?
  * Everything asks the same few functions: importRate_, tariffAt_, standingAt_ (Config.gs), priceMap_, typicalExport_ (Octopus.gs), plannerOverrides_.
  * Before the first switch they all behave as they always have.
@@ -396,18 +396,11 @@ function dealStarts_(list, from, today) {
   var rest = list.filter(function (e) { return e.from !== from; }).map(function (e) { var o = Object.assign({}, e); delete o.then; return o; });
   return dealPut_(rest, Object.assign({}, w.then, { from: from, first: from, saved: w.then.saved || today }));
 }
-/** Billy says the awaited rate has started (or takes the wait's end from the bill). */
-function dealArrived(from) {
-  requireOwner_(); var v = deals_(), now = new Date().getTime(), today = localDate_(now), d = String(from || today);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d))) throw new Error('Pick the day it started'); if (d > localDate_(now + 14 * 86400e3)) throw new Error('That day is too far away');
-  var L = dealStarts_(v.imp, d, today); if (!L) throw new Error('The app isn\'t waiting for a deal to start');
-  dealsSave_(dealsClean_({ imp: L, exp: v.exp })); PropertiesService.getScriptProperties().deleteProperty('TARIFF_SIG'); log_('INFO', 'The new cheap rate started on ' + d); return dealsView_(now);
-}
 /** Once a day: a week on the waiting tariff is longer than EDF says it takes, so Billy is told once. */
 function dealWaitCheck_(now) {
   var e = dealOn_(deals_().imp, localDate_(now)); if (!e || !e.then) return null;
   var days = Math.round((now - dayStartMs_(e.from)) / 86400e3), p = PropertiesService.getScriptProperties();
-  if (days >= 7 && p.getProperty('DEAL_WAIT_SAID') !== e.from) { p.setProperty('DEAL_WAIT_SAID', e.from); alert_('Still on the full price after a week', e.then.name + ' hasn\'t been marked as started. EDF says to get in touch if it isn\'t on within 7 days. If it has started, tell the app on the Tariffs page.'); }
+  if (days >= 7 && p.getProperty('DEAL_WAIT_SAID') !== e.from) { p.setProperty('DEAL_WAIT_SAID', e.from); alert_('Still on the full price after a week', e.then.name + ' hasn\'t been marked as started. EDF says to get in touch if it isn\'t on within 7 days. If it has started, pick it in Settings, under Dad\'s tariffs.'); }
   return days;
 }
 
@@ -451,6 +444,44 @@ function dealSwitch(o) {
   }
   dealsSave_(dealsClean_(out)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_SIG');   // the comparison runs again, now against the new deal
   log_('INFO', 'Deal change saved: ' + JSON.stringify(o).slice(0, 200)); return dealsView_(now);
+}
+/**
+ * 31 Dec 2026 (Billy: "can we just have a drop down in the settings for export and import tariff so Helm knows exactly what tariff we are on"): what can be picked in
+ * Settings, the one in force first. EDF's one price and the cheap deal it leads to are both listed while he waits, so moving from one to the other is a pick like any other.
+ */
+function dealChoices_(v, S, today, nowT, std) {
+  var on = dealOn_(v.imp, today), w = v.imp.filter(function (e) { return e.then; }).pop(), seen = {}, out = { imp: [], exp: [] };
+  var add = function (t, x) { if (!t || seen[t.name]) return; seen[t.name] = 1; var many = dealBands_(t.p48) > 2; out.imp.push(Object.assign({ name: t.name, lo: t.night, hi: t.day, from: t.nightFrom, to: t.nightTo, many: many }, x)); };
+  var T = function (e) { return dealTariff_(Object.assign({ from: today }, e), today, CONFIG.vatBackFrom); };
+  add(on ? T(on) : nowT, { now: true }); v.imp.forEach(function (e) { if (e !== on) add(T(e), { mine: true }); }); if (w) add(T(w.then), { mine: true });
+  if ((on && on.sid === 'edf') || (w && w.sid === 'edf')) add(T(Object.assign({ sid: 'edf' }, std)), { mine: true });
+  ((S && S.deals && S.deals.imp) || []).filter(function (r) { return deal48_(r.p48); }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }).forEach(function (r) { add(T(r), {}); });
+  var ex = dealOn_(v.exp, today), es = {}, addE = function (o) { if (es[o.name]) return; es[o.name] = 1; out.exp.push(o); }, flat = function (p) { return deal48_(p) && dealBands_(p) === 1 ? p[0] : null; };
+  addE(ex ? { name: ex.kind === 'none' ? 'none' : ex.name, p: flat(ex.p48), now: true, pays: ex.pays || '' } : { name: 'Agile Outgoing', now: true, pays: 'all' });
+  addE({ name: 'none' }); ((S && S.deals && S.deals.exp) || []).forEach(function (q) { if (!ex && /agile outgoing/i.test(q.name)) return; var R = exportRule_(q.sid, q.name); addE({ name: q.name, p: flat(q.p48), pays: R.k === 'yes' && !R.check ? 'all' : '', ask: R.k !== 'yes' || !!R.check }); });
+  return out;
+}
+/** For Settings: the choices, and what has been entered. */
+function getDeals() { requireOwner_(); var now = new Date().getTime(), today = localDate_(now), S = tariffRead_(); return Object.assign(dealsView_(now), { choices: dealChoices_(deals_(), S, today, tariffAt_(today), edfStandard_(S)), today: today }); }
+/**
+ * Billy picks the tariff Dad is on, from a day. which: 'imp' or 'exp'. Anything entered for a day after that and up to today is taken out, so the pick stands; one for a later
+ * day stays. The deal he signed for keeps the price he signed at. o: { which, name, from, battery: 'yes'|'no' (export) }.
+ */
+function dealPick(o) {
+  requireOwner_(); o = o || {}; var now = new Date().getTime(), today = localDate_(now), v = deals_(), k = o.which, name = String(o.name || ''), from = String(o.from || today); if (k !== 'imp' && k !== 'exp') throw new Error('Which one?');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || isNaN(Date.parse(from))) throw new Error('Pick the day it starts'); if (from < localDate_(now - 60 * 86400e3) || from > localDate_(now + 120 * 86400e3)) throw new Error('That day is too far away');
+  var w = v.imp.filter(function (e) { return e.then; }).pop(), old = v[k].filter(function (e) { return e.name === name; }).pop(), sign = v.imp.filter(function (e) { return e.sid === 'edf' && !/standard variable/i.test(e.name); }).pop(), L = null;
+  if (k === 'imp') {
+    if (w && w.then.name === name) L = dealStarts_(v.imp, from, today);                                                // the deal he was waiting for has started
+    else if (/^edf standard variable$/i.test(name)) {                                                                  // back to, or on to, EDF's one price: still waiting for the deal he signed for, if there is one
+      var s = old || Object.assign({ sid: 'edf', term: 0, variable: true, exitFeeP: 0 }, edfStandard_(tariffRead_())), t = w ? w.then : sign ? Object.assign({}, sign) : null; if (t) delete t.from;
+      L = dealPut_(v.imp.map(function (e) { var c = Object.assign({}, e); delete c.then; return c; }), Object.assign({}, s, { name: 'EDF Standard Variable', from: from, first: from, saved: today }, t ? { then: t } : {}));
+    } else if (old) L = dealPut_(v.imp, Object.assign({}, old, { from: from, first: from }));
+  }
+  if (L) dealsSave_(dealsClean_({ imp: L, exp: v.exp }));
+  else { var q = {}; q[k] = { name: name, from: from, battery: o.battery }; dealSwitch(q); }
+  DEALS_CACHE_ = null; v = deals_(); v[k] = v[k].filter(function (e) { return e.from <= from || e.from > today; }); dealsSave_(dealsClean_(v)); PropertiesService.getScriptProperties().deleteProperty('TARIFF_SIG');
+  log_('INFO', 'Tariff picked in Settings: ' + (k === 'imp' ? 'buying on ' : 'selling to ') + name + ' from ' + from); return getDeals();
 }
 /** Take back a deal entered by mistake. which: 'imp' or 'exp'. */
 function dealUndo(which, from) {
@@ -4568,7 +4599,7 @@ var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (
   { id: 'octopus-export', t: 'Ask Octopus what happens to the export on 1 January', d: 'Agile Outgoing needs Octopus to supply the house. Ask if anything is paid after that, and if taking its 4.1p deal means a £100 fee for moving the export to EDF within a year.', due: '2026-12-31' },
   { id: 'edf-export-13', t: 'Apply for EDF\'s 13p export', d: 'Email EDF and name the deal: Export 12m V2. It wants the MCS certificate, the DNO letter and a photo of the export reading. Ask if solar is still paid when the battery also charges from the grid, and if Axle\'s standard events are all right.', due: '2027-01-01', go: 'tariffs' },
   { id: 'solis-flat', t: 'Set the battery for the full-price days', d: 'From 1 January, until EDF\'s cheap rate starts: no charging from the grid and no selling, just run the house. Stop the car\'s and the charger\'s night timers too.', due: '2027-01-01' },
-  { id: 'edf-cheap', t: 'Tell the app when EDF\'s cheap rate starts', d: 'Tariffs page, at the top. EDF usually takes a few days. Then set the battery and the car to the new cheap hours, 11pm to 6am.', due: '2027-01-08', go: 'tariffs', auto: 'dealOn' },
+  { id: 'edf-cheap', t: 'Tell the app when EDF\'s cheap rate starts', d: 'Settings, Dad\'s tariffs: pick EDF Go Electric and the day it started. EDF usually takes a few days. Then set the car to the new cheap hours, 11pm to 6am.', due: '2027-01-08', go: 'settings', auto: 'dealOn' },
   { id: 'mcs-dno', t: 'Find the MCS certificate and the network (DNO) letter', d: 'Any 13p export deal will want both.', due: '2026-12-31' },
   { id: 'bright', t: 'Connect Bright', d: 'Settings, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
   { id: 'optimisers', t: 'Find the make and model of the optimisers', d: 'On the label or the installer\'s paperwork. It decides whether the gateway can read each panel.' }
@@ -5259,9 +5290,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '653';
-var BUILD_ID = 'c573091ff5';
-var BUILD_TIME = '2026-12-31 13:12 UTC';
+var BUILD_NO = '654';
+var BUILD_ID = '49ac654fbf';
+var BUILD_TIME = '2026-12-31 13:52 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -14788,7 +14819,7 @@ function doGet(e) {
 // ---------------------------------------------------------------- JSON API for the static phone site (GitHub Pages)
 // Only these functions can be called from outside, and each still checks view/owner access itself.
 // 24 Dec 2026: the calls only the classic page made are off this list, so nothing outside can ask for its figures
-var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'dealArrived', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'getControl', 'ctlAsk', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'dealSwitch', 'dealUndo', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
+var API_FUNCS_ = ['getLive', 'getBattery2', 'getBoot', 'getAppliances', 'plugSwitch', 'shCalAdd', 'shCalRemove', 'getActions', 'getDeals', 'dealPick', 'actionSet', 'actionAdd', 'actionRemove', 'getHelm', 'askHelm', 'getCars', 'getDay', 'getMinutes', 'getInverterDay', 'getControl', 'ctlAsk', 'pushPublicKey', 'pushSubscribe', 'pushUnsubscribe', 'pushTest', 'pushPrefs', 'getHealth', 'getSetup', 'getAppVersion', 'getSummerhouse', 'getTariffs', 'dealSwitch', 'dealUndo', 'getGasTariffs', 'zappiMarkPaid', 'zappiUnpay', 'createViewLink', 'removeViewLink', 'runSetupAction', 'saveSetting'];
 function apiJson_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ownerKeyOk_(key) {
   var k = prop_('OWNER_KEY'), g = String(key || '');
