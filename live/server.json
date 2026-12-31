@@ -1,46 +1,46 @@
 {
- "at": "2026-12-31T12:04:23.867Z",
+ "at": "2026-12-31T12:19:27.402Z",
  "mode": "live",
- "build": "a771bb9 ",
+ "build": "21f8124 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 60,
+ "uptimeMin": 75,
  "load": [
-  0.14,
-  0.1,
-  0.09
+  0.17,
+  0.15,
+  0.1
  ],
- "memFreeMb": 10810,
+ "memFreeMb": 10752,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-31T12:07:28.496Z",
-   "last": "2026-12-31T12:02:28.496Z",
-   "ms": 5,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-31T12:07:35.934Z",
-   "last": "2026-12-31T11:57:35.934Z",
-   "ms": 13715,
+   "next": "2026-12-31T12:22:39.611Z",
+   "last": "2026-12-31T12:17:39.611Z",
+   "ms": 1006,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T12:07:38.510Z",
-   "last": "2026-12-31T12:02:38.510Z",
-   "ms": 19,
+   "next": "2026-12-31T12:23:07.076Z",
+   "last": "2026-12-31T12:18:07.076Z",
+   "ms": 18,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T12:08:47.039Z",
-   "last": "2026-12-31T11:53:47.039Z",
+   "next": "2026-12-31T12:23:48.871Z",
+   "last": "2026-12-31T12:08:48.871Z",
    "ms": 13,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-31T12:27:40.618Z",
+   "last": "2026-12-31T12:17:40.618Z",
+   "ms": 16451,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10424,
+   "n": 10648,
    "bad": 0,
    "avgMs": 37,
    "maxMs": 28727
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 405,
+   "n": 434,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 64
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1393,
+   "avgMs": 1390,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15061,
+   "avgMs": 15191,
    "maxMs": 76421
   },
   {
@@ -231,40 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T11:57:35.944Z",
-  63,
-  0.29,
-  0.289,
-  1.02,
+  "2026-12-31T12:17:40.625Z",
+  62,
+  0.748,
+  0.747,
+  2.66,
   0,
-  -0.818,
-  1.6,
+  -1.996,
+  1.7,
   21.7,
   0,
-  12.3,
+  12.6,
   13.8,
-  3.9
+  4.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T11:57:35.944Z",
-  "soc": 63
+  "time": "2026-12-31T12:17:40.625Z",
+  "soc": 62
  },
  "appLog": [
-  [
-   "2026-12-30T16:08:07.615Z",
-   "WARN",
-   "Solis read failed: Timeout: https://www.soliscloud.com:13333/v1/api/inverterDetail (this reading came from campbell-gateway)"
-  ],
-  [
-   "2026-12-30T16:17:27.538Z",
-   "INFO",
-   "Prices: added 48 half hours"
-  ],
-  [
-   "2026-12-30T17:07:27.980Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-30T17:07:28.435Z",
    "INFO",
@@ -374,6 +359,21 @@
    "2026-12-31T11:07:26.270Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-31T12:16:49.846Z",
+   "INFO",
+   "Inverter control: Billy asked for \"Run the test\""
+  ],
+  [
+   "2026-12-31T12:17:21.785Z",
+   "INFO",
+   "Inverter control: Test started from the app"
+  ],
+  [
+   "2026-12-31T12:17:41.550Z",
+   "INFO",
+   "Inverter control: Order taken: hold 0 W. Battery 62%, battery flow -2159 W, house 2665 W"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798718077075,
-  "ms": 237,
+  "at": 1798718978393,
+  "ms": 223,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 166861,
+   "rows": 166980,
    "short": []
   },
   "database": 2,
