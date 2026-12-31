@@ -122,7 +122,8 @@ function report() {
     runsLastDay: runs, failuresLastDay: fails, blockedInWatchMode: blocked,
     lastReading, lastReadingProp: (() => { try { const lr = JSON.parse(host.propGet('LAST_READING')); return { time: lr.time, soc: lr.m && lr.m.socPct }; } catch (e) { return null; } })(),
     appLog: lastLog, liveSince: host.meta('live_since'),
-    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err'), ownerKeySynced: host.meta('owner_key_synced') || null, githubJobs: host.propGet('RUNNER_STATE') || null
+    backup: (() => { try { return JSON.parse(host.meta('backup_last') || 'null'); } catch (e) { return null; } })(), backupError: host.meta('backup_err'), ownerKeySynced: host.meta('owner_key_synced') || null, githubJobs: host.propGet('RUNNER_STATE') || null,
+    next: (() => { try { return JSON.parse(require('fs').readFileSync(host.DATA + '/next/status.json', 'utf8')); } catch (e) { return null; } })()   // the new app (app2/): counts and names only
   };
 }
 async function commands() {

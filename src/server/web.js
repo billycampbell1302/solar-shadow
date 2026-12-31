@@ -64,6 +64,12 @@ function live(req, res, u) {
   req.on('close', () => clients.delete(c));
 }
 
+function nextApp(req, res, u) {
+  if (u.pathname === '/next') { res.writeHead(302, { Location: '/next/' }); return res.end(); }
+  const p = http.get({ host: '127.0.0.1', port: +(process.env.NEXT_PORT || 8083), path: u.pathname + u.search, headers: { 'x-key': req.headers['x-key'] || '' }, timeout: 20000 }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+  p.on('timeout', () => p.destroy(new Error('slow'))); p.on('error', () => { if (!res.headersSent) send(res, 503, 'text/plain; charset=utf-8', 'The new app is not running at the moment. Today\'s app is not affected.'); else res.destroy(); });
+  res.on('close', () => p.destroy());
+}
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') return send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' });
@@ -71,6 +77,8 @@ http.createServer((req, res) => {
   const ready = host.mode() !== 'setup' && host.meta('app_ready') === '1';
   if (u.pathname === '/setup' || (!ready && req.method === 'GET')) return send(res, 200, 'text/html; charset=utf-8', setupPage());
   if (u.pathname === '/live' && req.method === 'GET') return live(req, res, u);
+  // 31 Dec 2026: the new app (app2/) is its own service beside this one; its pages come through this address
+  if ((u.pathname === '/next' || u.pathname.startsWith('/next/')) && req.method === 'GET') return nextApp(req, res, u);
   let body = '', size = 0;
   req.on('data', c => { size += c.length; if (size > 20e6) { req.destroy(); return; } body += c; });
   req.on('end', () => {

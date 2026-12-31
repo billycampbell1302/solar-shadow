@@ -38,4 +38,30 @@ fi
 if [ $changed = 1 ]; then echo "server code updated, restarting"; systemctl restart campbell-web campbell-jobs; fi
 # 24 Dec 2026: a one-time code typed in Settings connects this server to a private repo's GitHub jobs (runner.sh, in its own locked-down user)
 if [ -n "$TOKEN" ] && [ -f "$ROOT/repo/src/server/runner.sh" ] && [ -n "$(cli get-prop RUNNER_CODE 2>/dev/null)" ]; then bash "$ROOT/repo/src/server/runner.sh"; fi
+# 31 Dec 2026: the new app (app2/ in the repo), a separate service with its own database. It reads the app's database and can't write to it. /etc/campbell-next.off stops it.
+if [ -f "$ROOT/repo/app2/server.js" ] && [ ! -e /etc/campbell-next.off ]; then
+  if ! diff -rq "$ROOT/repo/app2" "$ROOT/next" >/dev/null 2>&1; then
+    rm -rf "$ROOT/next.new"; cp -r "$ROOT/repo/app2" "$ROOT/next.new" && rm -rf "$ROOT/next" && mv "$ROOT/next.new" "$ROOT/next"; chmod -R a+rX "$ROOT/next"
+    cat > /etc/systemd/system/campbell-next.service <<UNIT
+[Unit]
+Description=Dad's Solar Shadow - the new app, side by side
+After=network-online.target
+[Service]
+User=campbell
+Environment=OLD_DB=$DATA/app.db NEXT_DATA=$DATA/next NEXT_PORT=8083 TZ=Europe/London
+ExecStart=$NODE --no-warnings $ROOT/next/server.js
+Restart=always
+RestartSec=20
+Nice=10
+CPUQuota=60%
+MemoryMax=768M
+ProtectSystem=strict
+ReadWritePaths=$DATA
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target
+UNIT
+    systemctl daemon-reload; systemctl enable campbell-next >/dev/null 2>&1; systemctl restart campbell-next; echo "new app updated"
+  fi
+elif systemctl is-active -q campbell-next 2>/dev/null; then systemctl disable --now campbell-next; fi
 exit 0

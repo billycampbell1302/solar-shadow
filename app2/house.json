@@ -1,0 +1,10 @@
+{
+  "name": "Dad's house",
+  "exportFrom": "2026-11-28",
+  "vatBackFrom": "2027-07-01",
+  "tariffs": [
+    { "from": "2026-10-29", "name": "Octopus standard (before Go)", "nightFrom": 0.5, "nightTo": 5.5, "night": 24.73, "day": 24.73 },
+    { "from": "2026-11-04", "name": "Go variable", "nightFrom": 0.5, "nightTo": 5.5, "night": 9.4, "day": 34.71 }
+  ],
+  "standing": [{ "from": "2026-10-29", "p": 51.67 }]
+}
