@@ -1,53 +1,46 @@
 {
- "at": "2026-12-31T13:19:32.590Z",
+ "at": "2026-12-31T13:34:34.979Z",
  "mode": "live",
- "build": "c8f6489 ",
+ "build": "66001b7 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 135,
+ "uptimeMin": 150,
  "load": [
-  0.18,
-  0.13,
-  0.12
+  0.27,
+  0.17,
+  0.11
  ],
- "memFreeMb": 10745,
+ "memFreeMb": 10689,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-31T13:38:05.815Z",
+   "last": "2026-12-31T13:28:05.815Z",
+   "ms": 13837,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-31T13:23:51.311Z",
-   "last": "2026-12-31T13:18:51.311Z",
-   "ms": 997,
+   "next": "2026-12-31T13:39:02.216Z",
+   "last": "2026-12-31T13:34:02.216Z",
+   "ms": 2717,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T13:23:52.308Z",
-   "last": "2026-12-31T13:18:52.308Z",
-   "ms": 32,
+   "next": "2026-12-31T13:39:04.933Z",
+   "last": "2026-12-31T13:34:04.933Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T13:24:03.869Z",
-   "last": "2026-12-31T13:09:03.869Z",
-   "ms": 9,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-31T13:28:01.992Z",
-   "last": "2026-12-31T13:18:01.992Z",
-   "ms": 14290,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-31T13:28:04.966Z",
-   "last": "2026-12-31T12:58:04.966Z",
-   "ms": 706,
+   "next": "2026-12-31T13:39:06.188Z",
+   "last": "2026-12-31T13:24:06.188Z",
+   "ms": 10,
    "err": null
   },
   {
@@ -55,6 +48,13 @@
    "next": "2026-12-31T13:53:59.395Z",
    "last": "2026-12-31T12:53:59.395Z",
    "ms": 7664,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-31T13:58:19.652Z",
+   "last": "2026-12-31T13:28:19.652Z",
+   "ms": 5405,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10682,
+   "n": 10802,
    "bad": 0,
    "avgMs": 37,
    "maxMs": 28727
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 449,
+   "n": 471,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 64
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1373,
+   "avgMs": 1380,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15450,
+   "avgMs": 15487,
    "maxMs": 76421
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 5965,
+   "avgMs": 5868,
    "maxMs": 58512
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T13:18:02.029Z",
-  65,
-  2.026,
-  2.025,
-  0.737,
-  -0.05,
-  1.188,
-  3.3,
+  "2026-12-31T13:28:06.093Z",
+  66,
+  0.698,
+  0.697,
+  0.79,
+  0,
+  -0.149,
+  3.5,
   22,
   0.1,
-  13.7,
-  14.5,
+  13.8,
+  14.6,
   4.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T13:18:02.029Z",
-  "soc": 65
+  "time": "2026-12-31T13:28:06.093Z",
+  "soc": 66
  },
  "appLog": [
-  [
-   "2026-12-31T06:40:04.256Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-31T06:40:04.702Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-31T06:40:09.112Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2026-12-31T13:08:02.253Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-31T13:33:03.047Z",
+   "INFO",
+   "Inverter schedule: Billy asked for \"Test the schedule\""
+  ],
+  [
+   "2026-12-31T13:33:25.247Z",
+   "INFO",
+   "Inverter schedule: Test: a slot an hour from now is on the inverter"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798722583790,
-  "ms": 189,
+  "at": 1798723485207,
+  "ms": 194,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 167414,
+   "rows": 167510,
    "short": []
   },
   "database": 2,
