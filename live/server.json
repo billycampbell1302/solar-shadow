@@ -1,53 +1,53 @@
 {
- "at": "2026-12-31T13:34:34.979Z",
+ "at": "2026-12-31T13:49:35.672Z",
  "mode": "live",
- "build": "66001b7 ",
+ "build": "d4b1307 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 150,
+ "uptimeMin": 165,
  "load": [
-  0.27,
-  0.17,
-  0.11
+  0.15,
+  0.14,
+  0.1
  ],
- "memFreeMb": 10689,
+ "memFreeMb": 10744,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
-  {
-   "fn": "tick",
-   "next": "2026-12-31T13:38:05.815Z",
-   "last": "2026-12-31T13:28:05.815Z",
-   "ms": 13837,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-31T13:39:02.216Z",
-   "last": "2026-12-31T13:34:02.216Z",
-   "ms": 2717,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-31T13:39:04.933Z",
-   "last": "2026-12-31T13:34:04.933Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-31T13:39:06.188Z",
-   "last": "2026-12-31T13:24:06.188Z",
-   "ms": 10,
-   "err": null
-  },
   {
    "fn": "brightTick",
    "next": "2026-12-31T13:53:59.395Z",
    "last": "2026-12-31T12:53:59.395Z",
    "ms": 7664,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-31T13:54:07.822Z",
+   "last": "2026-12-31T13:39:07.822Z",
+   "ms": 15,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-31T13:54:14.467Z",
+   "last": "2026-12-31T13:49:14.467Z",
+   "ms": 996,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-31T13:54:15.465Z",
+   "last": "2026-12-31T13:49:15.465Z",
+   "ms": 25,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-31T13:58:08.448Z",
+   "last": "2026-12-31T13:48:08.448Z",
+   "ms": 15971,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10802,
+   "n": 10797,
    "bad": 0,
    "avgMs": 37,
    "maxMs": 28727
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1380,
+   "avgMs": 1367,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15487,
+   "avgMs": 15512,
    "maxMs": 76421
   },
   {
@@ -231,40 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T13:28:06.093Z",
+  "2026-12-31T13:48:08.743Z",
   66,
-  0.698,
-  0.697,
-  0.79,
-  0,
-  -0.149,
-  3.5,
+  1.695,
+  1.694,
+  0.858,
+  -0.05,
+  0.593,
+  3.9,
   22,
   0.1,
-  13.8,
-  14.6,
-  4.2
+  14.2,
+  14.7,
+  4.3
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T13:28:06.093Z",
+  "time": "2026-12-31T13:48:08.743Z",
   "soc": 66
  },
  "appLog": [
-  [
-   "2026-12-31T06:40:09.112Z",
-   "INFO",
-   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (kept 1), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, r"
-  ],
-  [
-   "2026-12-31T07:05:29.497Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-31T07:05:29.968Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2026-12-31T08:14:26.860Z",
    "WARN",
@@ -374,6 +359,21 @@
    "2026-12-31T13:33:25.247Z",
    "INFO",
    "Inverter schedule: Test: a slot an hour from now is on the inverter"
+  ],
+  [
+   "2026-12-31T13:34:35.665Z",
+   "INFO",
+   "Inverter schedule: Test: slot moved to start in 3 minutes, at 10 A. Battery now 331 W"
+  ],
+  [
+   "2026-12-31T13:38:31.595Z",
+   "INFO",
+   "Inverter schedule: Test: the slot has started. Battery taking in 600 W, asked for about 500"
+  ],
+  [
+   "2026-12-31T13:45:06.791Z",
+   "INFO",
+   "Inverter schedule: SCHEDULE TEST PASSED. The slots are empty again"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798723485207,
-  "ms": 194,
+  "at": 1798724386586,
+  "ms": 233,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 167510,
+   "rows": 167619,
    "short": []
   },
   "database": 2,
