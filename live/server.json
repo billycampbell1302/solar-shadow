@@ -1,46 +1,32 @@
 {
- "at": "2026-12-31T14:34:42.139Z",
+ "at": "2026-12-31T14:49:45.134Z",
  "mode": "live",
- "build": "6649069 ",
+ "build": "ea76cfb ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 210,
+ "uptimeMin": 225,
  "load": [
-  0.14,
-  0.11,
-  0.1
+  0.06,
+  0.1,
+  0.09
  ],
- "memFreeMb": 10740,
+ "memFreeMb": 10691,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2026-12-31T14:38:23.782Z",
-   "last": "2026-12-31T14:28:23.782Z",
-   "ms": 14941,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-31T14:39:16.221Z",
-   "last": "2026-12-31T14:24:16.221Z",
-   "ms": 11,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2026-12-31T14:39:41.138Z",
-   "last": "2026-12-31T14:34:41.138Z",
-   "ms": 980,
+   "next": "2026-12-31T14:49:47.521Z",
+   "last": "2026-12-31T14:44:47.521Z",
+   "ms": 2871,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T14:39:42.118Z",
-   "last": "2026-12-31T14:34:42.118Z",
-   "ms": 21,
+   "next": "2026-12-31T14:49:50.393Z",
+   "last": "2026-12-31T14:44:50.393Z",
+   "ms": 24,
    "err": null
   },
   {
@@ -48,6 +34,20 @@
    "next": "2026-12-31T14:54:03.272Z",
    "last": "2026-12-31T13:54:03.272Z",
    "ms": 734,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-31T14:54:19.152Z",
+   "last": "2026-12-31T14:39:19.152Z",
+   "ms": 12,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2026-12-31T14:58:26.752Z",
+   "last": "2026-12-31T14:48:26.752Z",
+   "ms": 13311,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10888,
+   "n": 10887,
    "bad": 0,
    "avgMs": 38,
    "maxMs": 28727
@@ -134,15 +134,15 @@
   {
    "kind": "trigger",
    "fn": "helmReplan",
-   "n": 285,
+   "n": 284,
    "bad": 0,
-   "avgMs": 1360,
+   "avgMs": 1362,
    "maxMs": 3438
   },
   {
    "kind": "trigger",
    "fn": "notifyTick",
-   "n": 285,
+   "n": 284,
    "bad": 0,
    "avgMs": 34,
    "maxMs": 1343
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15538,
+   "avgMs": 15597,
    "maxMs": 76421
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T14:28:24.153Z",
-  68,
-  0.7,
-  0.7,
-  0.69,
+  "2026-12-31T14:48:27.063Z",
+  67,
+  0.143,
+  0.142,
+  0.678,
   0,
-  0,
-  4.8,
+  -0.625,
+  5,
   22,
-  0.1,
-  14.8,
+  0.2,
+  15,
   15.1,
-  4.4
+  4.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T14:28:24.153Z",
-  "soc": 68
+  "time": "2026-12-31T14:48:27.063Z",
+  "soc": 67
  },
  "appLog": [
-  [
-   "2026-12-31T08:14:26.860Z",
-   "WARN",
-   "live read: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center"
-  ],
   [
    "2026-12-31T08:26:16.143Z",
    "WARN",
@@ -374,6 +369,11 @@
    "2026-12-31T13:45:06.791Z",
    "INFO",
    "Inverter schedule: SCHEDULE TEST PASSED. The slots are empty again"
+  ],
+  [
+   "2026-12-31T14:38:25.372Z",
+   "INFO",
+   "EDF Standard Variable from 1 January corrected to 33.052p."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798727090815,
-  "ms": 240,
+  "at": 1798727992127,
+  "ms": 238,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 167923,
+   "rows": 168040,
    "short": []
   },
   "database": 2,
