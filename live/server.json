@@ -1,53 +1,46 @@
 {
- "at": "2026-12-31T06:28:15.984Z",
+ "at": "2026-12-31T06:43:16.271Z",
  "mode": "live",
- "build": "f5070a9 ",
+ "build": "5612b94 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 6477,
+ "uptimeMin": 6492,
  "load": [
   0.08,
-  0.13,
-  0.14
+  0.12,
+  0.1
  ],
- "memFreeMb": 10737,
+ "memFreeMb": 10776,
  "disk": "/dev/sda1        45G  7.5G   37G  17% /",
  "dbMb": 48,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-31T06:29:45.996Z",
-   "last": "2026-12-31T06:24:45.996Z",
-   "ms": 1264,
+   "next": "2026-12-31T06:44:50.448Z",
+   "last": "2026-12-31T06:39:50.448Z",
+   "ms": 1263,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T06:29:52.484Z",
-   "last": "2026-12-31T06:24:52.484Z",
-   "ms": 17,
+   "next": "2026-12-31T06:44:56.714Z",
+   "last": "2026-12-31T06:39:56.714Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2026-12-31T06:35:07.591Z",
-   "last": "2026-12-31T06:25:07.591Z",
-   "ms": 13354,
+   "next": "2026-12-31T06:45:18.978Z",
+   "last": "2026-12-31T06:35:18.978Z",
+   "ms": 15833,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T06:37:20.601Z",
-   "last": "2026-12-31T06:22:20.601Z",
-   "ms": 9,
-   "err": null
-  },
-  {
-   "fn": "dailyChecks",
-   "next": "2026-12-31T06:40:00.000Z",
-   "last": "2026-12-30T06:40:03.220Z",
-   "ms": 7547,
+   "next": "2026-12-31T06:52:25.125Z",
+   "last": "2026-12-31T06:37:25.125Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "dailyChecks",
+   "next": "2027-01-01T06:40:00.000Z",
+   "last": "2026-12-31T06:40:01.735Z",
+   "ms": 7378,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1471,
+   "avgMs": 1468,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 13529,
+   "avgMs": 13578,
    "maxMs": 67505
   },
   {
@@ -224,57 +224,32 @@
    "fn": "dailyChecks",
    "n": 1,
    "bad": 0,
-   "avgMs": 7547,
-   "maxMs": 7547
+   "avgMs": 7378,
+   "maxMs": 7378
   }
  ],
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T06:25:07.950Z",
+  "2026-12-31T06:35:18.986Z",
   82,
   0,
   0,
-  0.466,
-  0.086,
-  -0.439,
+  0.541,
+  0,
+  -0.556,
   0,
   21.6,
   0,
-  8.1,
+  8.2,
   13.6,
-  0.8
+  0.9
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T06:25:07.950Z",
+  "time": "2026-12-31T06:35:18.986Z",
   "soc": 82
  },
  "appLog": [
-  [
-   "2026-12-30T07:04:54.157Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-30T07:04:54.612Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-30T09:05:33.662Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2026-12-30T09:05:34.132Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-30T09:55:05.506Z",
-   "INFO",
-   "Predbat: sent 1"
-  ],
   [
    "2026-12-30T10:06:51.046Z",
    "INFO",
@@ -374,6 +349,31 @@
    "2026-12-31T01:56:33.991Z",
    "INFO",
    "Helm's real cost worked out: 2026-12-30 min"
+  ],
+  [
+   "2026-12-31T06:40:02.804Z",
+   "INFO",
+   "Christmas: 1 day kept for next year."
+  ],
+  [
+   "2026-12-31T06:40:02.806Z",
+   "INFO",
+   "Evening house-use correction x0.868 (last 3 evenings: 22.2 kWh used, 21.2 forecast)."
+  ],
+  [
+   "2026-12-31T06:40:04.256Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2026-12-31T06:40:04.702Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2026-12-31T06:40:09.112Z",
+   "INFO",
+   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (kept 1), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
