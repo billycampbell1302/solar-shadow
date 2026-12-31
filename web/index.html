@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '502c0646cb', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '70244b0215', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -1908,7 +1908,7 @@
     var rec = group('How well does it do?'), SEC = M.sections || [], pick = function (re) { return SEC.filter(function (x) { return re.test(x.title || ''); }); };
     rec.appendChild(fold('Against Solis AI, to 30 December', function (b) { helmRecord(b, M, ds); }));
     if (M.conf) rec.appendChild(fold('How sure is the solar forecast?', function (b) { b.appendChild(confSection(M.conf).lastChild); }));
-    helmFolded(rec, pick(/^(Helm 2\.0|Forecasts against|Where Helm loses)/));
+    helmFolded(rec, pick(/^(Against the simple|Helm 2\.0|Forecasts against|Where Helm loses)/));
     // 5. how it works
     var wk = group('How it works'), E = M.evening;
     wk.appendChild(fold('Checks before it runs everything: ' + (M.passed || 0) + ' of ' + (M.total || 0), function (b) { (M.gates || []).forEach(function (x) { b.appendChild(status(x.state, x.head, x.text)); }); }));
@@ -1928,7 +1928,7 @@
       if (E.best && E.best.length) er.appendChild(row('Best export prices ahead', E.best.map(function (b) { return hhmm(b.t) + ' ' + fmt(b.exp, 1) + 'p'; }).join(' · '), null));
       ep.appendChild(er);
     }));
-    helmFolded(wk, SEC.filter(function (x) { return !/^(Helm 2\.0|Forecasts against|Where Helm loses)/.test(x.title || ''); }));
+    helmFolded(wk, SEC.filter(function (x) { return !/^(Against the simple|Helm 2\.0|Forecasts against|Where Helm loses)/.test(x.title || ''); }));
   }
   /** Helm against Solis AI's last days (it ran the battery until 30 December 2026): finished, so it no longer changes. */
   function helmRecord(host, M, ds) {

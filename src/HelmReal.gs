@@ -26,6 +26,7 @@ function helmRealDay_(pack, recs) {
   var F = function (x, k) { var v = Number(x[k]); return isFinite(v) ? v : 0; }, t0 = pack.startMs, n = Math.max(46, pack.fullDay ? pack.n || 48 : 48);
   var ok = function (a) { return (a || []).filter(function (x) { return typeof x === 'number'; }); }, ip = ok(pack.impP); if (!ip.length) return null;
   var night = Math.min.apply(null, ip), day = Math.max.apply(null, ip), imp = [], exp = [], car = [], i;
+  var split = day - night >= 1, cheap = function (k) { return split && imp[k] < night + 1; };   // 31 Dec 2026: on a day with one price no half hour is the cheap rate
   for (i = 0; i < n; i++) { imp.push(pack.impP[i] || day); exp.push(typeof (pack.expP || [])[i] === 'number' ? pack.expP[i] : 14); car.push((pack.carKw || [])[i] || 0); }
   var R = recs.slice().sort(function (a, b) { return Number(a.dataTimestamp) - Number(b.dataTimestamp); }), M = [];
   for (i = 0; i + 1 < R.length; i++) {
@@ -37,7 +38,7 @@ function helmRealDay_(pack, recs) {
   var up = 0, dn = 0, ri = 0, dr = 0;
   for (i = 0; i + 1 < M.length; i++) { var b0 = M[i].g - M[i].net, ds = M[i + 1].soc - M[i].soc; if (b0 > 0) up += b0 * M[i].h; else dn -= b0 * M[i].h; if (ds > 0) ri += ds; else dr -= ds; }
   var kc = ri > 0 ? up / ri : 0.16, kd = dr > 0 ? dn / dr : 0.145, floor = 12, end = M[M.length - 1].soc, dg = 0, dh = 0;
-  M.forEach(function (m) { if (imp[m.i] > night + 1 && m.soc > 13 && m.g > -0.4 && m.g < 0.5) { dg += m.g * m.h; dh += m.h; } });
+  M.forEach(function (m) { if (!cheap(m.i) && m.soc > 13 && m.g > -0.4 && m.g < 0.5) { dg += m.g * m.h; dh += m.h; } });
   var drip = dh > 0 ? dg / dh : 0;   // kW from the grid while the battery is running the house
   var price = function (k, kwh) { return kwh > 0 ? kwh * imp[k] : kwh * (car[k] > 0.05 ? imp[k] : exp[k]); };   // sold while the car charges: it goes into the car
   var real = 0; M.forEach(function (m) { real += price(m.i, m.g * m.h); });
@@ -53,21 +54,22 @@ function helmRealDay_(pack, recs) {
       else if (l === 'COVER' && m.net <= 0) b = 0;   // the sun is sold, not stored
       else if (l === 'EXPORT' && step < 0 && !at) b = step * kd / 0.5;
       else if (at) b = Math.max(0, -m.net);
-      else { b = (m.soc > 12.5 && imp[m.i] > night + 1 && m.g > -0.4 ? m.g : drip) - m.net; if (soc >= 99.9 && b > 0) b = 0; }
+      else { b = (m.soc > 12.5 && !cheap(m.i) && m.g > -0.4 ? m.g : drip) - m.net; if (soc >= 99.9 && b > 0) b = 0; }
       var soc0 = soc; c += price(m.i, (m.net + b) * m.h); soc = Math.max(floor, Math.min(100, soc + b * m.h / (b > 0 ? kc : kd))); if (soc < soc0) dis += (soc0 - soc) * kd;
     });
     return c + (end - soc) * kc * night - real;
   }
-  // Solis AI's own actions, read back from what it did
+  // what the inverter really did, read back from its records (Solis AI until 30 Dec 2026; since then its own self-use or the schedule Helm set).
+  // 31 Dec 2026: the battery running the house in the cheap hours, as on plain self-use, is read as that and not as holding, or the day would fail its own check.
   var half = [], copy = [], first = {}, sumB = {}, sumG = {};
   M.forEach(function (m) { if (first[m.i] === undefined) first[m.i] = m.soc; sumB[m.i] = (sumB[m.i] || 0) + (m.g - m.net) * m.h; sumG[m.i] = (sumG[m.i] || 0) + m.g * m.h; });
   for (i = n; i >= 0; i--) half[i] = first[i] !== undefined ? first[i] : i === n ? end : half[i + 1];
-  for (i = 0; i < n; i++) copy.push(imp[i] < night + 1 && (sumB[i] || 0) > 0.15 ? 'GRID_CHARGE' : (sumG[i] || 0) < -0.25 ? 'EXPORT' : imp[i] < night + 1 ? 'HOLD' : 'SELF_USE');
-  var fillL = [], fillP = []; for (i = 0; i <= n; i++) { fillL.push(imp[i] < night + 1 ? 'GRID_CHARGE' : 'SELF_USE'); fillP.push(21.8 * i); }
+  for (i = 0; i < n; i++) copy.push(cheap(i) && (sumB[i] || 0) > 0.15 ? 'GRID_CHARGE' : (sumG[i] || 0) < -0.25 ? 'EXPORT' : cheap(i) && (sumB[i] || 0) > -0.1 ? 'HOLD' : 'SELF_USE');
+  var fillL = [], fillP = []; for (i = 0; i <= n; i++) { fillL.push(cheap(i) ? 'GRID_CHARGE' : 'SELF_USE'); fillP.push(21.8 * i); }
   var cC = run(copy, half), dC = dis, cH = run(pack.oursActions, pack.paths.ours, pack.oursSellKw), dHl = dis, cP = run(fillL, fillP), dP = dis;
   // 27 Dec 2026: hindsight's own battery path goes through the same run. It used to be priced from half hours only, which made it look about 23p a day better than
   // it could really have been, and Helm's gap to it three times too big (35p a day against 12p, 12-25 Dec).
-  var cF = null, PF = pack.paths.perfect; if (PF && PF.length >= 46) cF = run(helmRealLabels_(PF, pack.loadKw, pack.pvKw, imp, night, kd), PF);
+  var cF = null, PF = pack.paths.perfect; if (PF && PF.length >= 46) cF = run(helmRealLabels_(PF, pack.loadKw, pack.pvKw, imp, split ? night : -1e9, kd), PF);
   // wear: Helm's kWh given out against Solis AI's own actions in the same run; no bigger than the run's own error (copy against the real day) is the same
   var wTol = Math.max(0.2, Math.abs(dC - dn)), wd = dHl - dC;
   return { real: real, copy: cC, helm: cH, plain: cP, perfect: cF, outKwh: dHl, wearDiffKwh: Math.abs(wd) <= wTol ? 0 : Math.round(wd * 100) / 100 };
@@ -101,14 +103,33 @@ function helmRealHalf_(pack, costP) {
 }
 
 var HELMREAL_MEMO_ = null;
-/** { date: { method, copy, diff, plainDiff, perfDiff, raw } } from the HelmReal sheet. */
+/** { date: { method, copy, diff, plainDiff, perfDiff, raw, plainRaw } } from the HelmReal sheet. */
 function helmRealMap_() {
   if (HELMREAL_MEMO_) return HELMREAL_MEMO_;
   var out = {}, sh = sheet_('HelmReal'), last = sh.getLastRow(), num = function (v) { return v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v); };
   if (last >= 2) sh.getRange(2, 1, last - 1, HELMREAL_HEAD.length).getValues().forEach(function (r, i) {
-    out[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = { row: i + 2, method: String(r[1]), copy: num(r[3]), raw: num(r[4]), diff: num(r[6]), plainDiff: num(r[7]), perfDiff: num(r[8]), made: num(r[9]), wear: num(r[10]) };
+    out[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = { row: i + 2, method: String(r[1]), copy: num(r[3]), raw: num(r[4]), plainRaw: num(r[5]), diff: num(r[6]), plainDiff: num(r[7]), perfDiff: num(r[8]), made: num(r[9]), wear: num(r[10]) };
   });
   return HELMREAL_MEMO_ = out;
+}
+
+/**
+ * Pure (31 Dec 2026, Billy): Helm against the simple schedule anyone could set in the Solis app: fill to 100% every night at the cheap rate, then run the house. It replaced
+ * "beats Solis AI", which could never finish once Solis AI was off (30 Dec), and self-use would be too easy to beat. Both go through the same minute-by-minute run, so what
+ * they share cancels out. map: helmRealMap_(). flat(date): one price all day, so there was nothing to choose. The newest G.minDays days count.
+ * Returns { n, days: [{date, diff}] newest first (minus = Helm cheaper, pence), totalP, better, dearer, flat, left (no minute records that day), state }.
+ */
+var HELM_SIMPLE_ = { from: '2027-01-01', minDays: 21, sameP: 10, maxDearer: 2 };
+function helmSimple_(map, flat, G) {
+  G = G || HELM_SIMPLE_; var o = { n: 0, days: [], totalP: 0, better: 0, dearer: 0, flat: 0, left: 0, state: 'wait' }, isN = function (v) { return typeof v === 'number' && isFinite(v); };
+  Object.keys(map || {}).filter(function (d) { return d >= G.from; }).sort().reverse().forEach(function (d) {
+    if (o.n >= G.minDays) return; var m = map[d]; if (flat && flat(d)) { o.flat++; return; }
+    if (m.method !== 'min' || !isN(m.raw) || !isN(m.plainRaw)) { o.left++; return; }
+    var x = Math.round((m.raw - m.plainRaw) * 10) / 10; o.n++; o.days.push({ date: d, diff: x }); o.totalP += x; if (x <= -G.sameP) o.better++; else if (x > G.sameP) o.dearer++;
+  });
+  o.totalP = Math.round(o.totalP * 10) / 10;
+  if (o.n >= G.minDays) o.state = o.totalP <= -G.sameP && o.dearer <= G.maxDearer ? 'ok' : 'warn';
+  return o;
 }
 
 /** Pure: Daily rows (objects) with Helm's, plain fill's and hindsight's costs made realistic. The real cost is untouched. A day not worked out yet
@@ -193,4 +214,4 @@ function helmRealSave_(sh, map, ds, v, wear) {
   if (m && m.row) sh.getRange(m.row, 1, 1, row.length).setValues([row]); else { sh.appendRow(row); map[ds] = { row: sh.getLastRow(), method: v[0], made: 1 }; }
 }
 
-if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_, helmRealHalf_: helmRealHalf_, helmRealLabels_: helmRealLabels_, helmRealRows_: helmRealRows_, helmRealTol_: helmRealTol_, helmSaveP_: helmSaveP_, figuresAgree_: figuresAgree_, helmRealPack_: helmRealPack_ };
+if (typeof module !== 'undefined') module.exports = { helmRealDay_: helmRealDay_, helmRealHalf_: helmRealHalf_, helmRealLabels_: helmRealLabels_, helmRealRows_: helmRealRows_, helmRealTol_: helmRealTol_, helmSaveP_: helmSaveP_, figuresAgree_: figuresAgree_, helmRealPack_: helmRealPack_, helmSimple_: helmSimple_, HELM_SIMPLE_: HELM_SIMPLE_ };

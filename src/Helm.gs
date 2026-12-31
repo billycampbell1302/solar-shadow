@@ -4,7 +4,7 @@
  * what it has calibrated, the car, and where its information comes from.
  */
 
-var HELM_GATE_ = { minDays: 21, minSavePct: 5, minWinShare: 0.6, solarErrPct: 30, loadErrPct: 15 };
+var HELM_GATE_ = { solarErrPct: 30, loadErrPct: 15 };   // what Helm has to beat is HELM_SIMPLE_ (HelmReal.gs)
 var SOLIS_AI_LAST = '2026-12-30';   // the last whole day Solis AI ran the battery (Billy switched it off on 31 Dec 2026 at 12:09): only days up to here count as Helm against Solis AI
 var HELM_MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** Pure: "2026-11-30" -> "30 Nov". */
@@ -54,15 +54,12 @@ function helmAccuracy_(packs) {
 }
 
 /** Pure: the checks Helm must pass before it may steer the battery. eta: the learned losses {eta, capKwh, days} or null. Each {state: ok|wait|warn|crit, head, text}. */
-function helmGates_(sc, acc, eta, car, G) {
+function helmGates_(sim, acc, eta, car, G) {
   G = G || HELM_GATE_;
-  var g = [], f1 = function (x) { return Math.round(x * 10) / 10; }, gbp = function (p) { return (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); };
-  var winShare = sc.n ? sc.wins / sc.n : 0;
-  var fWin = sc.n ? (sc.fairWins !== undefined ? sc.fairWins : sc.wins) / sc.n : 0, fPct = sc.fairSavePct !== undefined ? sc.fairSavePct : sc.savePct, fSave = sc.fairSaveP !== undefined ? sc.fairSaveP : sc.saveP;
-  g.push({ key: 'beats', state: sc.n < G.minDays ? 'wait' : (fPct !== null && fPct >= G.minSavePct && fWin >= G.minWinShare ? 'ok' : 'warn'), head: 'Beats Solis AI',
-    text: sc.n ? 'Over ' + sc.n + (sc.minute ? ' days checked minute by minute' : ' scored days') + ', money paid: Helm ' + gbp(sc.oursP) + ' against Solis AI\'s ' + gbp(sc.solisP) + '. ' + (sc.minute ? 'Each day is re-run minute by minute with the real house use, solar, battery and small grid draws; under 10p counts as the same (' + sc.ties + ' days)' : 'Allowing for the battery each left at midnight (refilled at the night rate')
-      + (sc.minute ? '' : (sc.endAdjP ? ', ' + (sc.endAdjP >= 0 ? '+' : '-') + gbp(Math.abs(sc.endAdjP)).replace('-', '') + ' for Helm' : '') + ')') + ': Helm ' + (fSave >= 0 ? gbp(fSave) + ' cheaper' : gbp(-fSave) + ' dearer') + (fPct !== null ? ' (' + f1(Math.abs(fPct)) + '%)' : '')
-      + ', cheaper on ' + (sc.fairWins !== undefined ? sc.fairWins : sc.wins) + ' days and dearer on ' + (sc.fairLosses !== undefined ? sc.fairLosses : sc.losses) + '. Needs ' + G.minDays + ' days, at least ' + G.minSavePct + '% cheaper overall and cheaper on ' + Math.round(G.minWinShare * 100) + '% of days.' : 'No scored days yet.' });
+  var g = [], S = HELM_SIMPLE_, pn = function (p) { p = Math.round(Math.abs(p)); return p >= 100 ? '£' + (p / 100).toFixed(2) : p + 'p'; }, dn = function (n) { return n + ' day' + (n === 1 ? '' : 's'); };
+  g.push({ key: 'beats', state: sim.state, head: 'Beats the simple schedule',
+    text: 'The simple schedule: fill to 100% every night at the cheap rate, then run the house. ' + (sim.n ? 'Over ' + (sim.n >= S.minDays ? 'the last ' : '') + dn(sim.n) + ' Helm would have cost ' + (Math.abs(sim.totalP) < 0.5 ? 'the same' : pn(sim.totalP) + (sim.totalP < 0 ? ' less' : ' more')) + ', and was over ' + S.sameP + 'p dearer on ' + (sim.dearer ? dn(sim.dearer) : 'no days') + '. ' : 'Counting starts on the first day with a cheap rate. ')
+      + 'Needs ' + S.minDays + ' days, cheaper by at least ' + S.sameP + 'p in all, and no more than ' + S.maxDearer + ' days over ' + S.sameP + 'p dearer.' });
   g.push({ key: 'solar', state: acc.pvN < 7 ? 'wait' : acc.pvMedErr <= G.solarErrPct ? 'ok' : 'warn', head: 'Solar forecast accurate enough',
     text: acc.pvN ? 'Typical day is ' + Math.round(acc.pvMedErr) + '% out (middle of ' + acc.pvN + ' days, days under 1 kWh left out). Needs ' + G.solarErrPct + '% or better over at least 7 days.' : 'Not enough finished days with a forecast yet.' });
   g.push({ key: 'load', state: acc.ldN < 7 ? 'wait' : acc.ldMedErr <= G.loadErrPct ? 'ok' : 'warn', head: 'House use forecast accurate enough',
@@ -110,10 +107,11 @@ function getHelm(key) {
     var dk = Object.keys(sv.days), nRef = dk.reduce(function (t, d) { return t + sv.days[d].refused; }, 0), nWd = dk.reduce(function (t, d) { return t + sv.days[d].watchdog; }, 0), fresh = sv.latest && now - sv.latest.at < 90 * 60e3;
     car.safety = { key: 'safety', state: !fresh ? 'wait' : nRef || nWd ? 'warn' : 'ok', head: 'Safety checks pass', text: !sv.latest ? 'The read-only safety check starts with the next plan.' : (nRef || nWd ? 'In the last 7 days: ' + nRef + ' plan' + (nRef === 1 ? '' : 's') + ' had a command that would be refused and ' + nWd + ' would have stopped Helm (see Safety).' : 'Every plan in the last 7 days passed: no command would have been refused and nothing would have stopped Helm.') + ' Needs 14 clean days before control.' };
   }
-  // control is judged only on days re-run minute by minute; older days are a rougher estimate
-  var scMin = helmScore_(aiRows.filter(function (r) { return r.fair === 'min'; }), packs, null); scMin.minute = true;
-  var gates = helmGates_(scMin, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
+  var sim = helmSimple_({}, null); try { sim = helmSimple_(helmRealMap_(), flatDay_); } catch (esi) { /* no days yet */ }
+  var gates = helmGates_(sim, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
   var sections = [];
+  if (sim.n) sections.push({ title: 'Against the simple schedule', intro: gates[0].text + ' Both are played through the day\'s real minutes, so what they share cancels out.' + (sim.flat ? ' ' + sim.flat + ' day' + (sim.flat === 1 ? '' : 's') + ' on one price left out: there was nothing to choose.' : '') + (sim.left ? ' ' + sim.left + ' left out for want of minute readings.' : ''),
+    table: { cols: ['Day', 'Helm against it'], rows: sim.days.map(function (d) { var v = Math.round(d.diff); return [helmDay_(d.date), Math.abs(v) < HELM_SIMPLE_.sameP ? 'same (' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + 'p)' : Math.abs(v) + 'p ' + (v < 0 ? 'cheaper' : 'dearer')]; }) } });
   try { var h2v = h2View_(rows); if (h2v) sections.push(h2v); } catch (eh2) { /* optional */ }   // 27 Dec 2026: the challenger (Helm2.gs)
   // forecasts
   sections.push({ title: 'Forecasts against what happened', intro: 'Forecast → actual, whole-day totals, for the forecast the planner was using each half hour (made a few hours ahead). Solar: ' + (acc.pvN ? 'typically ' + Math.round(acc.pvMedErr) + '% out' : 'not enough days') + '. House use: ' + (acc.ldN ? 'typically ' + Math.round(acc.ldMedErr) + '% out' : 'not enough days') + '.',

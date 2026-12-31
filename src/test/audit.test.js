@@ -107,6 +107,17 @@ console.log('audit.test.js: ' + n + ' checks passed');
   assert.ok(low.helm > 30, 'a worse plan costs more ' + low.helm);
   assert.ok(same.wearDiffKwh === 0, 'same actions: same battery wear ' + same.wearDiffKwh);   // 21 Dec 2026: wear from the same minute run
   assert.ok(full.wearDiffKwh !== undefined && low.wearDiffKwh !== undefined, 'wear worked out for other plans too');
+  { // 31 Dec 2026: a day on plain self-use (the battery runs the house in the cheap hours too) and a day with one price both pass the replay's own check, so they can count
+    const recs = []; let soc = 40; const half = []; for (let i = 0; i < 1440; i++) { if (i % 30 === 0) half.push(Math.round(soc * 10) / 10); const net = 0.7, b = soc > 12 ? DRIP - net : 0; recs.push({ dataTimestamp: String(t0 + i * 60000), familyLoadPower: net * 1000, pac: 0, pSum: -(net + b) * 1000, batteryCapacitySoc: soc }); soc = Math.max(12, soc + b / 60 / KD); } half.push(soc);
+    const self = Array(48).fill('SELF_USE'), two = Object.assign(pk(half, self), { paths: { ours: half, actual: half, plain: half, perfect: half } }), one = Object.assign({}, two, { impP: imp.map(() => 33.05), expP: imp.map(() => 0) }), a = H.helmRealDay_(two, recs), b = H.helmRealDay_(one, recs);
+    assert.ok(Math.abs(a.copy) < 5 && Math.abs(a.helm) < 5, 'self-use on two rates ' + JSON.stringify(a)); assert.ok(a.plain < -50, 'filling at the cheap rate beats it easily, which is why self-use is no test ' + a.plain); assert.ok(Math.abs(b.copy) < 5 && Math.abs(b.helm) < 5 && Math.abs(b.plain) < 5, 'one price: nothing to choose ' + JSON.stringify(b));
+  }
+  { // the check Helm has to pass: the simple schedule
+    const D = n => new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10), map = f => { const m = {}; for (let i = 0; i < 25; i++) m[D(i)] = Object.assign({ method: 'min', raw: -50, plainRaw: -47 }, f(i)); return m; }, S = (f, flat) => H.helmSimple_(map(f), flat);
+    let r = S(() => ({})); assert.deepStrictEqual([r.n, r.totalP, r.dearer, r.state, r.days[0].date], [21, -63, 0, 'ok', D(24)], 'a few pence a day, never dearer: passes');
+    assert.strictEqual(S(() => ({ raw: -47 })).state, 'warn', 'exactly the same is not better'); assert.strictEqual(S(i => (i >= 22 ? { raw: -30 } : { raw: -60 })).state, 'warn', 'three dear days fail it, however much it saved'); assert.strictEqual(S(i => (i >= 23 ? { raw: -30 } : { raw: -60 })).state, 'ok', 'two are allowed'); assert.strictEqual(S(i => (i < 4 ? { raw: 100 } : {})).state, 'ok', 'only the newest 21 count');
+    r = S(i => (i === 9 ? { method: 'half' } : {}), d => d <= D(5)); assert.deepStrictEqual([r.n, r.flat, r.left, r.state], [18, 6, 1, 'wait'], 'one-price days and days without minutes are left out'); assert.strictEqual(H.helmSimple_({ '2026-12-20': { method: 'min', raw: -90, plainRaw: 0 } }).n, 0, 'nothing from before the new tariff');
+  }
   // half-hour allowances: a run that copies the battery path but had no small draws is not a saving
   const A = real.half.map(v => Math.max(v, 20)), drip = imp.map(x => x > 10 ? 0.03 : 2), raw = { solis: 300, ours: 300 - 0.03 * 38 * (34.71 - 9.4 / 0.814), plain: 300, perfect: 250 };
   const hf = H.helmRealHalf_({ impP: imp, importKwh: drip, paths: { actual: A, ours: A, plain: A, perfect: A } }, raw);

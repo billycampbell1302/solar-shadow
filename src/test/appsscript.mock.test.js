@@ -628,7 +628,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
       { // Helm: the owner's page on our planner
         const Hm = run('getHelm("")'); const hj = JSON.stringify(Hm);
         assert.ok(!/undefined|NaN|\[object/.test(hj), 'no broken text on Helm: ' + (hj.match(/.{40}(undefined|NaN|\[object).{40}/) || [''])[0]);
-        assert.strictEqual(Hm.gates.length, 8); assert.ok(Hm.gates.some(g => g.key === 'safety'), 'safety gate'); assert.ok(Hm.gates.find(g => g.key === 'control').state === 'warn', 'the schedule is not tested yet');
+        assert.strictEqual(Hm.gates.length, 8); { const g = Hm.gates[0]; assert.ok(g.key === 'beats' && g.state === 'wait' && /simple schedule/.test(g.head) && /starts on the first day with a cheap rate/.test(g.text) && !/Solis AI/.test(JSON.stringify(Hm.gates)), g.text); } assert.ok(Hm.gates.some(g => g.key === 'safety'), 'safety gate'); assert.ok(Hm.gates.find(g => g.key === 'control').state === 'warn', 'the schedule is not tested yet');
         assert.ok(!Hm.sections.some(x => /Day by day against Solis AI|dry run/.test(x.title)) && Hm.sections.some(x => /Forecasts/.test(x.title)) && Hm.sections.some(x => /calibrated/.test(x.title)), 'sections');
         const sc2 = run("helmScore_([{status:'ok',solis_cost_p:200,ours_cost_p:150,perfect_cost_p:100,plain_cost_p:220},{status:'ok',solis_cost_p:100,ours_cost_p:120,perfect_cost_p:80,plain_cost_p:130},{status:'partial',solis_cost_p:1,ours_cost_p:999}])");
         assert.strictEqual(sc2.n, 2); assert.strictEqual(sc2.wins, 1); assert.strictEqual(sc2.losses, 1); assert.ok(Math.abs(sc2.savePct - 10) < 1e-9);
