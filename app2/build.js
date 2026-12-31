@@ -21,12 +21,12 @@ function worker(store, house) {
   const scale = meterScale(q('SELECT * FROM meter_match ORDER BY date').all()), events = q('SELECT * FROM event').all(), hours = q('SELECT * FROM car_hour ORDER BY t').all(), carAt = new Map(hours.map(h => [h.t, h.grid + h.sun]));
   const agile = new Map(q('SELECT t,p FROM agile').all().map(x => [x.t, x.p])), sellAt = t => T.sellAt(t, u => (agile.has(u) ? agile.get(u) : null), events), paid = car.paidByDay(q('SELECT * FROM payment ORDER BY id').all());
   const meter = (d, kind) => q("SELECT * FROM meter_day WHERE date=? AND kind=? ORDER BY src='octopus' DESC").get(d, kind) || null;
-  function day(d, now, known) {
+  function day(d, now, known, to = now) {   // to: add up only the half hours that start before this, from the same readings
     const today = dateOf(now), slots = halves(d), a = slots[0], z = a + slots.length * 1800e3, facts = dayReadings(q, a, Math.min(z, now + 1)), imp = d < today ? meter(d, 'import') : null, exp = d < today ? meter(d, 'export') : null, tf = T.day(d);
     if (!facts.length && !imp) return null;   // nothing was read that day: it has no figures, rather than wrong ones
     const hs = hours.filter(h => h.t >= a - 2 * 36e5 && h.t < z + 2 * 36e5), stamp = crypto.createHash('sha1').update(JSON.stringify([VERSION, facts, imp, exp, imp ? 0 : scale, tf, slots.map(sellAt), hs, paid[d] || 0, d === today ? Math.floor(now / 1800e3) : 0])).digest('hex');
     if (stamp === known) return { same: true };
-    const upto = d === today ? slots.filter(t => t < now) : slots, hh = facts.length ? halfHours(facts, upto, t => carAt.get(t) || 0) : [];
+    const upto = d === today ? slots.filter(t => t < Math.min(now, to)) : slots, hh = facts.length ? halfHours(facts, upto, t => carAt.get(t) || 0) : [];
     hh.forEach(x => { x.imp_p = T.buyAt(x.t); x.exp_p = sellAt(x.t); });
     const toCar = new Map(hh.map(x => [x.t, x.to_car])), c = car.carDays(hs, T.buyAt, sellAt, t => toCar.get(t) || 0, x => T.day(x).low)[d] || null;
     const s = f => (hh.length ? hh.reduce((n, x) => n + f(x), 0) : null), ok = hh.length ? s(x => x.ok) / hh.length : 0, m = dayMoney(hh, tf, imp, exp, scale, c), due = c ? car.owed(c, paid[d]) : { kwh: 0, p: 0 };

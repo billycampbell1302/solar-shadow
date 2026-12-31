@@ -32,8 +32,8 @@ function rows(store, oldFile) {
 function today(store, house, oldFile, now = Date.now()) {
   const date = dateOf(now), db = new DatabaseSync(oldFile, { readOnly: true }); let made = 0, old = null;
   try { for (const x of db.prepare("SELECT v FROM cells WHERE sheet='DayPacks' ORDER BY r DESC LIMIT 5").all()) { const r = JSON.parse(x.v); if (String(r[0] && r[0].$d ? dateOf(r[0].$d) : r[0]).replace(/^'/, '').slice(0, 10) === date && Number(r[1]) > made) { made = Number(r[1]); old = JSON.parse(r[2]); } } } catch { old = null; } finally { db.close(); }
-  if (!old || !old.totals || !old.live || made > now || dateOf(made) !== date || now - made > 30 * 60e3) return null;
-  const w = worker(store, house).day(date, made), d = w && w.v; if (!d) return null;
+  if (!old || !old.totals || !old.live || !(old.n > 0) || made > now || dateOf(made) !== date || now - made > 30 * 60e3) return null;
+  const w = worker(store, house).day(date, made, null, old.startMs + old.n * 1800e3), d = w && w.v;   // today's app stops at the last finished half hour, so this does too if (!d) return null;
   const L = old.live, out = { at: made, compared: 0, differ: [] };
   for (const [figure, there, tol] of [['solar', old.totals.pvKwh, 0.2], ['house', old.totals.loadKwh, 0.2], ['costP', L.totalP, 3], ['soldP', L.exportP, 1.5], ['standingP', L.standingP, 0.1]]) { if (!isN(there)) continue; out.compared++; if (!isN(d[figure]) || Math.abs(d[figure] - Number(there)) > tol) out.differ.push({ date, figure, here: d[figure], there: Number(there) }); }
   return out;

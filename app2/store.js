@@ -25,7 +25,9 @@ CREATE TABLE day       (date TEXT PRIMARY KEY, v TEXT, made INTEGER) WITHOUT ROW
   // 2: what went wrong and when, so a fault can be found afterwards
   `CREATE TABLE problem (id INTEGER PRIMARY KEY, first INTEGER, last INTEGER, times INTEGER, place TEXT, what TEXT, UNIQUE (place, what));`,
   // 3: how each day's comparison with today's app went, so the clean days in a row can be counted
-  `CREATE TABLE compared (date TEXT PRIMARY KEY, figures INTEGER, differ INTEGER, what TEXT) WITHOUT ROWID;`
+  `CREATE TABLE compared (date TEXT PRIMARY KEY, figures INTEGER, differ INTEGER, what TEXT) WITHOUT ROWID;`,
+  // 4: the first comparison of today so far (31 Dec 2026) set a part half hour against none; start the count again
+  `DELETE FROM compared;`
 ];
 function upgrade(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version; if (v > STEPS.length) throw new Error('This database is from a newer version of the app');
