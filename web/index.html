@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '8e8bc013e8', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = 'd0f3d5ad55', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -564,6 +564,7 @@
     if (D.axle && D.axle.next) ch.appendChild(el('span', { class: 'chip' }, el('i', { style: 'background:var(--car)' }), 'Grid event ' + hhmm(D.axle.next.startMs || D.axle.next.start || Date.now())));
     // today so far
     var day = S.day || {}, T = day.totals || {}, LV = day.live || {};
+    var th = clear($('hTodayH')); th.appendChild(document.createTextNode('Today so far')); if (day.madeAt && day.date === localDate(Date.now())) th.appendChild(el('span', { class: 'small muted', style: 'font-weight:500;margin-left:8px' }, 'to ' + hhmm(day.madeAt)));   /* 31 Dec 2026: these are added up at each 10-minute reading, not live */
     var f = clear($('todayFigs'));
     f.appendChild(fig('Solar made', 'var(--sun)', fmt(num(T.pvKwh) ? T.pvKwh : L.pvTodayKwh, 1), 'kWh', pvExpect(day)));
     f.appendChild(fig('House used', 'var(--house)', fmt(num(T.loadKwh) ? T.loadKwh : L.loadTodayKwh, 1), 'kWh', loadExpect(day)));

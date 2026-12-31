@@ -304,11 +304,11 @@ function planRobust(slots, soc0, over) {
 
 /** Pure: for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, by day when a later export price pays for it, or while spare solar is worth more sold than stored; otherwise it is self-use. */
 function helmHoldRule_(rows, p) {
-  var minImp = rows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9), after = [], best = 0;
+  var after = [], best = 0;
   for (var i = rows.length - 1; i >= 0; i--) { after[i] = best; if (Number(rows[i].exp) > best) best = Number(rows[i].exp); }
   rows.forEach(function (r, i) {
     if (r.a !== 'HOLD') return;
-    var cheap = r.imp <= minImp * 1.02 && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
+    var cheap = cheapHold_(rows, i) && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
     // 24 Dec 2026, from a year of real days: solar well above the house, going out now because the plan fills the battery from later, cheaper solar. A hold slot
     // (almost no battery current) lets it out; plain self-use would fill the battery with it first. 1 kW to spare, so a passing cloud doesn't buy at the day rate.
     var solarOut = (Number(r.g) || 0) < -0.5 && (Number(r.pv) || 0) - (Number(r.load) || 0) >= 1;
@@ -327,9 +327,15 @@ function dayHoldPays_(horizon, impNow, p) {
   return best * p.etaDischarge - p.wearPencePerKwh > impNow + (p.tradeMarginPencePerKwh || 0);
 }
 
-/** Plain-words label for a planned slot (used for the report and, later, slots). */
-function classify(slot, planned) {
+/**
+ * Plain-words label for a planned slot (used for the report and, later, slots). p: the planner's settings.
+ * 31 Dec 2026 (Billy: "why would Helm fill from grid at day rate"): the plan moves the battery in whole steps (about 0.28 kW over a half hour). When the spare
+ * sun falls between two steps it rounds up, and the sliver of grid that takes made the half hour a grid charge at 34.7p. While there is spare sun, a grid
+ * share within one step is rounding: the battery just takes the sun.
+ */
+function classify(slot, planned, p) {
   var net = slot.load - slot.pv;
+  if (p && net < 0 && planned.b > 0.05 && planned.g > 0 && planned.g <= p.step / (p.etaCharge * p.dt) + 1e-9) return 'SOLAR_CHARGE';
   if (planned.b > 0.05) return planned.g > Math.max(net, 0) + 0.05 ? 'GRID_CHARGE' : 'SOLAR_CHARGE';
   if (planned.b < -0.05) return planned.g < -0.05 ? 'EXPORT' : 'DISCHARGE';
   return 'HOLD';
@@ -391,13 +397,13 @@ function replayMPC(actual, soc0, over, forecastAt) {
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
     var pl = over && over.robust ? planRobust(horizon, soc, over) : planReserve_(horizon, soc, over), first = pl.slots[0], f = horizon[0];
-    var lab = classify(f, first), netA = actual[k].load - actual[k].pv, b, kind = null;
+    var lab = classify(f, first, p), netA = actual[k].load - actual[k].pv, b, kind = null;
     var selfUse = function () { return netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw); };
     if (over && over.literal) {
       b = first.b; // old behaviour: obey every instruction, including "hold"
     } else if (lab === 'GRID_CHARGE' || lab === 'EXPORT') {
       b = first.b; kind = lab === 'EXPORT' ? 'discharge' : 'charge'; // the only things we really set on the inverter: a charge window and an export window
-    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (f.imp <= cheapImp_(horizon) * 1.02 || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
+    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (cheapHold_(horizon, 0) || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
       b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house, on the cheap rate (same price as the battery, without the losses and wear) or, from 11 Dec 2026, by day when a later export price pays for it (replay of 1-10 Dec: never dearer, 14p and 21p cheaper on 3 and 4 Dec)
     } else if (lab === 'HOLD' && !(over && over.noHold) && first.g < -0.5 && f.pv - f.load >= 1) {
       b = 0; kind = 'charge';   // 24 Dec 2026: spare solar worth more sold now than stored (helmHoldRule_ sets the same hold slot)
@@ -419,13 +425,16 @@ function replayMPC(actual, soc0, over, forecastAt) {
       carKw = got; slotA = Object.assign({}, actual[k], { car: got });
     }
     var r = applySlot(soc, b, slotA, pp);
-    soc = r.soc; total += r.costP + carExtra; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first) : 'SELF_USE', car: carKw === null ? undefined : carKw, carExtraP: carExtra || undefined });
+    soc = r.soc; total += r.costP + carExtra; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first, p) : 'SELF_USE', car: carKw === null ? undefined : carKw, carExtraP: carExtra || undefined });
   }
   // car energy still held back at the end: charged at the last slot's price, and what that costs more than when it was wanted counts against the plan
   if (carDue.kwh > 1e-6 && actual.length) { var lastImp = actual[actual.length - 1].imp, ex = carDue.kwh * lastImp - carDue.p; total += ex; var lr = rows[rows.length - 1]; lr.carExtraP = (lr.carExtraP || 0) + ex; }
   return { costP: total, rows: rows, socEnd: soc, windows: used, carLateKwh: carDue.kwh };
 }
 
+/** Pure (31 Dec 2026): is half hour i a cheap one worth keeping the battery through? The lowest price in the plan, with a dearer one still to come. On a deal with one price all
+ *  day (EDF until it can read the meter) every hour is "the lowest", and Helm held the battery while the grid ran the house at 33p. */
+function cheapHold_(rows, i) { var x = rows[i].imp; if (x > cheapImp_(rows) * 1.02) return false; for (var j = i + 1; j < rows.length; j++) if (rows[j].imp > x * 1.02) return true; return false; }
 /** Lowest import price in a horizon: a hold only makes the grid carry the house when this slot is at that cheap price. */
 function cheapImp_(horizon) { var m = Infinity; for (var i = 0; i < horizon.length; i++) if (horizon[i].imp < m) m = horizon[i].imp; return m; }
 

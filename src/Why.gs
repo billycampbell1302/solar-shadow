@@ -15,7 +15,7 @@ function whyReason_(kind, from, to, rows, wins, hm, eff) {
   if (!inS.length) return null;
   var avg = function (k) { return inS.reduce(function (a, r) { return a + (r[k] || 0); }, 0) / inS.length; }, lo = 1e9, hi = -1e9; rows.forEach(function (r) { lo = Math.min(lo, r.imp); hi = Math.max(hi, r.imp); });
   var flat = hi - lo < 1, imp = avg('imp'), dear = aft.filter(function (r) { return r.imp > imp + 1; })[0];
-  if (kind === 'charge') return flat ? null : 'power is ' + p1(imp) + (imp <= lo + 0.5 ? ', the cheapest coming up' : '') + (dear ? '. It\'s ' + p1(dear.imp) + ' from ' + hm(dear.t) : '');
+  if (kind === 'charge') return flat ? null : 'power is ' + p1(imp) + (imp <= lo + 0.5 ? ', the cheapest coming up' : '') + (dear ? '. It\'s ' + p1(dear.imp) + ' from ' + hm(dear.t) : (function () { var x = aft.reduce(function (b, r) { return !b || r.exp > b.exp ? r : b; }, null); return x && x.exp * (eff || 0.85) > imp ? ', and it sells for ' + p1(x.exp) + ' at ' + hm(x.t) : ''; })());
   if (kind === 'hold') {
     if (!flat && imp <= lo + 0.5) return 'power is only ' + p1(imp) + (dear ? ', so the battery is kept for the ' + p1(dear.imp) + ' hours from ' + hm(dear.t) : '');
     var ex = (wins || []).filter(function (w) { return w.kind === 'export' && w.from >= to; })[0], er = ex ? rows.filter(function (r) { return r.t >= ex.from && r.t < ex.to; }) : [];
@@ -31,14 +31,14 @@ function whyReason_(kind, from, to, rows, wins, hm, eff) {
  */
 function whyBattery_(o) {
   var m = o.m || {}, st = invState_(m.pvKw, m.loadKw, m.gridKw, m.battKw, m.socPct, o.floorPct); if (!st) return null;
+  if (st === 'idle' && Math.abs(m.battKw) > 0.05) st = m.battKw > 0 ? 'solar_charge' : 'battery_house';   // a trickle: the same words as the sentence above it on Home
   var SAY = { grid_charge: 'filling from the grid', solar_charge: 'filling from the sun', battery_house: 'running the house', sell: 'selling to the grid', hold: 'holding, and the grid is running the house', empty: 'at its lowest, so the grid is running the house', idle: 'resting' };
   var out = { state: st, doing: 'The battery is ' + SAY[st], axle: !!o.axle, helm: null, next: null }; if (o.axle || !o.wins || !o.rows || !o.rows.length) return out;
-  var w = whySlot_(o.wins, o.now), k = w ? w.kind : 'self', sun = (m.pvKw || 0) > (m.loadKw || 0) + 0.2, low = m.socPct !== null && m.socPct !== undefined && m.socPct <= (o.floorPct || 12) + 1.5;
+  var w = whySlot_(o.wins, o.now), k = w ? w.kind : 'self', sun = (m.pvKw || 0) > (m.loadKw || 0) + 0.05, low = m.socPct !== null && m.socPct !== undefined && m.socPct <= (o.floorPct || 12) + 1.5;
   var ahead = o.wins.filter(function (x) { return x.from > o.now; }).sort(function (a, b) { return a.from - b.from; }), to = w ? w.to : ahead.length ? ahead[0].from : o.rows[o.rows.length - 1].t + 1800e3;
   // what Helm's slot would look like on the inverter, to say "the same" only when it is
-  var as = k === 'charge' ? ['grid_charge'] : k === 'export' ? ['sell'] : k === 'hold' ? (sun ? ['solar_charge'] : ['hold', 'empty']) : low && !sun ? ['empty', 'idle'] : sun ? ['solar_charge'] : ['battery_house', 'idle'];
+  var as = k === 'charge' ? ['grid_charge'] : k === 'export' ? ['sell'] : k === 'hold' ? (sun ? ['solar_charge'] : ['hold', 'empty']) : low && !sun ? ['empty', 'idle'] : ['solar_charge', 'battery_house', 'idle'];   // self-use: whichever way the sun and the house push it
   if (k === 'charge' && m.socPct >= 99) as = as.concat(['hold', 'idle']);   // full: nothing more goes in
-  if (k === 'self' && sun && m.socPct >= 99) as.push('idle');
   var same = as.indexOf(st) >= 0, empty = k === 'self' && low && !sun;
   out.helm = { same: same, say: empty ? 'leave it: there\'s nothing left in it' : whySay_(k, k === 'self' && sun), why: empty ? null : whyReason_(k, Math.max(o.now, w ? w.from : 0), to, o.rows, o.wins, o.hm, o.eff) };
   var at = to, nw = whySlot_(o.wins, at + 1000), nk = nw ? nw.kind : 'self';

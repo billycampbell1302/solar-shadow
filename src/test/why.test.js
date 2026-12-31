@@ -18,4 +18,6 @@ const night = [{ kind: 'charge', from: at(24, 30), to: at(29, 30), kw: 3 }];
 { const r = W({}, null); assert(r.doing && r.helm === null && r.next === null, 'no fresh plan: only what is seen'); assert.strictEqual(W({ battKw: null }, night), null); }
 { const r = W({ socPct: 100, battKw: 0, gridKw: 0.6 }, [{ kind: 'charge', from: T0, to: T0 + 4 * H }]); assert(r.helm.same, 'full on a charge slot'); }
 { const r = W({ gridKw: -5, battKw: -5.6 }, night, { axle: {} }); assert(r.axle && r.helm === null && r.next === null, 'an Axle event: Axle runs it'); }
+{ // 31 Dec 2026 (Billy's screenshot): 0.1 kW going in is "filling from the sun", as the sentence above it says, not "resting"
+  const r = W({ pvKw: 0.6, loadKw: 0.5, battKw: 0.1, gridKw: 0 }, []); assert(r.doing === 'The battery is filling from the sun' && r.helm.same, J(r)); const q = W({ pvKw: 0.5, loadKw: 0.6, battKw: -0.1, gridKw: 0 }, []); assert(q.doing === 'The battery is running the house' && q.helm.same, J(q)); }
 console.log('what the battery is doing, and why: ok');

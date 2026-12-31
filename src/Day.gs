@@ -7,7 +7,7 @@
 // 23 Dec 2026: on Dad's own server the background run (every 10 minutes) renews today's picture once it is 20 minutes old, whether or not anyone has the
 // app open, and a phone takes whatever is ready up to an hour old. So opening the app never waits for a rebuild (it had twice taken over a minute).
 var WARMING_ = false;
-function dayTodayMaxAge_() { var srv = false; try { srv = onServer_(); } catch (e) { srv = false; } return !srv ? DAYPACK_TODAY_MS : WARMING_ ? 20 * 60e3 : 60 * 60e3; }
+function dayTodayMaxAge_() { var srv = false; try { srv = onServer_(); } catch (e) { srv = false; } return !srv ? DAYPACK_TODAY_MS : WARMING_ ? 8 * 60e3 : 60 * 60e3; }   // on Dad's server today's picture is remade at every 10-minute reading (31 Dec 2026: it was every second one, and "Today so far" sat up to 30 minutes behind)
 var DAYPACK_TODAY_MS = 30 * 60e3;   // 3 Dec: today's picture replays the whole day so far (20-60 s); Helm replans half-hourly, so half-hourly is enough
 
 function dayCacheGet_(dateStr) {
@@ -175,7 +175,7 @@ function dayGetCore_(dateStr) {
   var start = dayStartMs_(dateStr), full = nextDayStartMs_(start), pack, made;
   var filledAt = Number(parseJson_(prop_('HIST_FILLED', '{}'), {})[dateStr] || 0);   // a picture made before the last history fill is out of date
   var cc = cacheGetBig_('day_' + dateStr);
-  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < dayTodayMaxAge_())) { pack = cc.pack; }
+  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < dayTodayMaxAge_())) { pack = cc.pack; made = cc.made; }
   else {
     var c = dayCacheGet_(dateStr);
     var fresh = c && c.made >= filledAt && (dateStr < today ? c.made >= full : now - c.made < dayTodayMaxAge_());
@@ -184,7 +184,7 @@ function dayGetCore_(dateStr) {
     if (!fresh && !pack.error) dayCachePut_(dateStr, now, pack);
     if (!pack.error) cachePutBig_('day_' + dateStr, { made: made, pack: pack }, dateStr < today ? (made >= full ? 21600 : 60) : 300);
   }
-  pack.minDate = first; pack.maxDate = today; pack.generated = now;
+  pack.minDate = first; pack.maxDate = today; pack.generated = now; pack.madeAt = made || now;
   return pack;
 }
 
@@ -235,7 +235,8 @@ function getBoot(key, fresh, force) {
   if (!fresh) { var bs = cacheGetBig_('bootStale'); if (bs && bs.day && bs.day.date === localDate_(new Date().getTime())) { var d0 = cacheGetBig_('dash'); return { dash: d0 || dashLivePatch_(bs.dash), day: bs.day, live: '', stale: !d0 }; } }
   var live = '';
   if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
-  var out = { dash: getDashboard(key), day: dayWithPlugs_(helmRealPack_(dayGetCore_(null))), live: live };
+  var dsh = getDashboard(key); if (fresh) try { dsh = dashLivePatch_(dsh); delete dsh.stale; } catch (edp) { /* as it was built */ }   // the newest reading, not the one it was built with
+  var out = { dash: dsh, day: dayWithPlugs_(helmRealPack_(dayGetCore_(null))), live: live };
   try { cachePutBig_('bootStale', { dash: out.dash, day: out.day }, 21600); } catch (e) { /* optional */ }
   return out;
 }
@@ -597,6 +598,7 @@ function getLive(key) {
  *  Returns true if a new reading was saved. The scheduled 10-minute reading carries on as before. */
 function liveReadIfStale_(force, maxAgeMs, quiet) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
+  if (localFresh_(now)) return 'gateway';   // 31 Dec 2026: a refresh waited 29 seconds on SolisCloud while the gateway had a reading seconds old
   if (!force && last && now - msOf_(last.time) < (maxAgeMs || 180e3)) return 'recent';
   if (now - Number(props.getProperty('LIVE_TRY') || 0) < (force ? 45e3 : 60e3)) return 'recent';
   props.setProperty('LIVE_TRY', String(now));

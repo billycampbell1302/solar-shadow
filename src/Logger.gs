@@ -301,16 +301,16 @@ function runPlan_(now, m, raw) {
  *  plan also adds its row to Plans; the 5-minute re-plan doesn't, so that record stays one row a half hour. Returns the plan. */
 function planFinish_(now, m, I, quick) {
   var p = I.p, socKwh = I.socKwh, pv = I.pv, slots = I.slots, hedge = I.hedge;
-  var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
+  var pl = planRobust(slots, socKwh, p), first = pl.slots[0], PP = plannerParams_(p), lab = classify(slots[0], first, PP);
   var fc6 = 0; for (var i = 0; i < 12; i++) fc6 += slots[i].pv * 0.5;
   if (!quick) sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
   var rows = pl.slots.map(function (r, i) {
-    return [new Date(r.t), classify(slots[i], r), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
+    return [new Date(r.t), classify(slots[i], r, PP), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
   });
   var latest = sheet_('PlanLatest');
   latest.getRange(2, 1, Math.max(latest.getLastRow(), 2), 9).clearContent();
   latest.getRange(2, 1, rows.length, 9).setValues(rows);
-  try { helmSafetyRun_(now.getTime(), m, pl.slots.map(function (r, i) { return { t: r.t, a: classify(slots[i], r), b: r.b, g: r.g, soc: r.soc, load: slots[i].load, pv: slots[i].pv, imp: slots[i].imp, exp: slots[i].exp }; })); } catch (ehs) { /* the safety record is never allowed to stop a plan */ }   // g and exp: without them helmHoldRule_ turned every daytime hold into self-use (audit 16 Dec 2026)
+  try { helmSafetyRun_(now.getTime(), m, pl.slots.map(function (r, i) { return { t: r.t, a: classify(slots[i], r, PP), b: r.b, g: r.g, soc: r.soc, load: slots[i].load, pv: slots[i].pv, imp: slots[i].imp, exp: slots[i].exp }; })); } catch (ehs) { /* the safety record is never allowed to stop a plan */ }   // g and exp: without them helmHoldRule_ turned every daytime hold into self-use (audit 16 Dec 2026)
   var sell = null;
   try { sell = planSell(slots, socKwh, p, CONFIG.planner.exportDailyKwh); } catch (e) { log_('WARN', 'Sell plan: ' + e.message); }
   PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({

@@ -773,11 +773,11 @@ function planRobust(slots, soc0, over) {
 
 /** Pure: for a plan's rows [{a, imp, exp, g, load, pv}]: a hold stays a hold on the cheap rate, by day when a later export price pays for it, or while spare solar is worth more sold than stored; otherwise it is self-use. */
 function helmHoldRule_(rows, p) {
-  var minImp = rows.reduce(function (m, r) { return Math.min(m, r.imp); }, 1e9), after = [], best = 0;
+  var after = [], best = 0;
   for (var i = rows.length - 1; i >= 0; i--) { after[i] = best; if (Number(rows[i].exp) > best) best = Number(rows[i].exp); }
   rows.forEach(function (r, i) {
     if (r.a !== 'HOLD') return;
-    var cheap = r.imp <= minImp * 1.02 && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
+    var cheap = cheapHold_(rows, i) && r.load > r.pv, day = (Number(r.g) || 0) > 0.05 && after[i] * p.etaDischarge - p.wearPencePerKwh > r.imp + (p.tradeMarginPencePerKwh || 0);
     // 24 Dec 2026, from a year of real days: solar well above the house, going out now because the plan fills the battery from later, cheaper solar. A hold slot
     // (almost no battery current) lets it out; plain self-use would fill the battery with it first. 1 kW to spare, so a passing cloud doesn't buy at the day rate.
     var solarOut = (Number(r.g) || 0) < -0.5 && (Number(r.pv) || 0) - (Number(r.load) || 0) >= 1;
@@ -796,9 +796,15 @@ function dayHoldPays_(horizon, impNow, p) {
   return best * p.etaDischarge - p.wearPencePerKwh > impNow + (p.tradeMarginPencePerKwh || 0);
 }
 
-/** Plain-words label for a planned slot (used for the report and, later, slots). */
-function classify(slot, planned) {
+/**
+ * Plain-words label for a planned slot (used for the report and, later, slots). p: the planner's settings.
+ * 31 Dec 2026 (Billy: "why would Helm fill from grid at day rate"): the plan moves the battery in whole steps (about 0.28 kW over a half hour). When the spare
+ * sun falls between two steps it rounds up, and the sliver of grid that takes made the half hour a grid charge at 34.7p. While there is spare sun, a grid
+ * share within one step is rounding: the battery just takes the sun.
+ */
+function classify(slot, planned, p) {
   var net = slot.load - slot.pv;
+  if (p && net < 0 && planned.b > 0.05 && planned.g > 0 && planned.g <= p.step / (p.etaCharge * p.dt) + 1e-9) return 'SOLAR_CHARGE';
   if (planned.b > 0.05) return planned.g > Math.max(net, 0) + 0.05 ? 'GRID_CHARGE' : 'SOLAR_CHARGE';
   if (planned.b < -0.05) return planned.g < -0.05 ? 'EXPORT' : 'DISCHARGE';
   return 'HOLD';
@@ -860,13 +866,13 @@ function replayMPC(actual, soc0, over, forecastAt) {
   for (var k = 0; k < actual.length; k++) {
     var horizon = forecastAt(k);
     var pl = over && over.robust ? planRobust(horizon, soc, over) : planReserve_(horizon, soc, over), first = pl.slots[0], f = horizon[0];
-    var lab = classify(f, first), netA = actual[k].load - actual[k].pv, b, kind = null;
+    var lab = classify(f, first, p), netA = actual[k].load - actual[k].pv, b, kind = null;
     var selfUse = function () { return netA > 0 ? -Math.min(netA, p.maxDischargeKw) : Math.min(-netA, p.maxChargeKw); };
     if (over && over.literal) {
       b = first.b; // old behaviour: obey every instruction, including "hold"
     } else if (lab === 'GRID_CHARGE' || lab === 'EXPORT') {
       b = first.b; kind = lab === 'EXPORT' ? 'discharge' : 'charge'; // the only things we really set on the inverter: a charge window and an export window
-    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (f.imp <= cheapImp_(horizon) * 1.02 || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
+    } else if (lab === 'HOLD' && netA > 0 && !(over && over.noHold) && (cheapHold_(horizon, 0) || (!(over && over.noDayHold) && first.g > 0.05 && dayHoldPays_(horizon, f.imp, p)))) {
       b = 0; kind = 'charge'; // the plan says leave the battery alone: the grid carries the house, on the cheap rate (same price as the battery, without the losses and wear) or, from 11 Dec 2026, by day when a later export price pays for it (replay of 1-10 Dec: never dearer, 14p and 21p cheaper on 3 and 4 Dec)
     } else if (lab === 'HOLD' && !(over && over.noHold) && first.g < -0.5 && f.pv - f.load >= 1) {
       b = 0; kind = 'charge';   // 24 Dec 2026: spare solar worth more sold now than stored (helmHoldRule_ sets the same hold slot)
@@ -888,13 +894,16 @@ function replayMPC(actual, soc0, over, forecastAt) {
       carKw = got; slotA = Object.assign({}, actual[k], { car: got });
     }
     var r = applySlot(soc, b, slotA, pp);
-    soc = r.soc; total += r.costP + carExtra; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first) : 'SELF_USE', car: carKw === null ? undefined : carKw, carExtraP: carExtra || undefined });
+    soc = r.soc; total += r.costP + carExtra; rows.push({ b: r.b, g: r.g, soc: r.soc, costP: r.costP, label: kind ? classify(f, first, p) : 'SELF_USE', car: carKw === null ? undefined : carKw, carExtraP: carExtra || undefined });
   }
   // car energy still held back at the end: charged at the last slot's price, and what that costs more than when it was wanted counts against the plan
   if (carDue.kwh > 1e-6 && actual.length) { var lastImp = actual[actual.length - 1].imp, ex = carDue.kwh * lastImp - carDue.p; total += ex; var lr = rows[rows.length - 1]; lr.carExtraP = (lr.carExtraP || 0) + ex; }
   return { costP: total, rows: rows, socEnd: soc, windows: used, carLateKwh: carDue.kwh };
 }
 
+/** Pure (31 Dec 2026): is half hour i a cheap one worth keeping the battery through? The lowest price in the plan, with a dearer one still to come. On a deal with one price all
+ *  day (EDF until it can read the meter) every hour is "the lowest", and Helm held the battery while the grid ran the house at 33p. */
+function cheapHold_(rows, i) { var x = rows[i].imp; if (x > cheapImp_(rows) * 1.02) return false; for (var j = i + 1; j < rows.length; j++) if (rows[j].imp > x * 1.02) return true; return false; }
 /** Lowest import price in a horizon: a hold only makes the grid carry the house when this slot is at that cheap price. */
 function cheapImp_(horizon) { var m = Infinity; for (var i = 0; i < horizon.length; i++) if (horizon[i].imp < m) m = horizon[i].imp; return m; }
 
@@ -3360,16 +3369,16 @@ function runPlan_(now, m, raw) {
  *  plan also adds its row to Plans; the 5-minute re-plan doesn't, so that record stays one row a half hour. Returns the plan. */
 function planFinish_(now, m, I, quick) {
   var p = I.p, socKwh = I.socKwh, pv = I.pv, slots = I.slots, hedge = I.hedge;
-  var pl = planRobust(slots, socKwh, p), first = pl.slots[0], lab = classify(slots[0], first);
+  var pl = planRobust(slots, socKwh, p), first = pl.slots[0], PP = plannerParams_(p), lab = classify(slots[0], first, PP);
   var fc6 = 0; for (var i = 0; i < 12; i++) fc6 += slots[i].pv * 0.5;
   if (!quick) sheet_('Plans').appendRow([now, socKwh, lab, first.b, first.g, pl.costP, slots[0].exp, slots[0].imp, fc6, p.exportEnabled]);
   var rows = pl.slots.map(function (r, i) {
-    return [new Date(r.t), classify(slots[i], r), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
+    return [new Date(r.t), classify(slots[i], r, PP), r.b, r.g, r.soc, slots[i].load, slots[i].pv, slots[i].imp, slots[i].exp];
   });
   var latest = sheet_('PlanLatest');
   latest.getRange(2, 1, Math.max(latest.getLastRow(), 2), 9).clearContent();
   latest.getRange(2, 1, rows.length, 9).setValues(rows);
-  try { helmSafetyRun_(now.getTime(), m, pl.slots.map(function (r, i) { return { t: r.t, a: classify(slots[i], r), b: r.b, g: r.g, soc: r.soc, load: slots[i].load, pv: slots[i].pv, imp: slots[i].imp, exp: slots[i].exp }; })); } catch (ehs) { /* the safety record is never allowed to stop a plan */ }   // g and exp: without them helmHoldRule_ turned every daytime hold into self-use (audit 16 Dec 2026)
+  try { helmSafetyRun_(now.getTime(), m, pl.slots.map(function (r, i) { return { t: r.t, a: classify(slots[i], r, PP), b: r.b, g: r.g, soc: r.soc, load: slots[i].load, pv: slots[i].pv, imp: slots[i].imp, exp: slots[i].exp }; })); } catch (ehs) { /* the safety record is never allowed to stop a plan */ }   // g and exp: without them helmHoldRule_ turned every daytime hold into self-use (audit 16 Dec 2026)
   var sell = null;
   try { sell = planSell(slots, socKwh, p, CONFIG.planner.exportDailyKwh); } catch (e) { log_('WARN', 'Sell plan: ' + e.message); }
   PropertiesService.getScriptProperties().setProperty('STATUS', JSON.stringify({
@@ -5247,9 +5256,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '649';
-var BUILD_ID = '5db327128d';
-var BUILD_TIME = '2026-12-31 08:41 UTC';
+var BUILD_NO = '650';
+var BUILD_ID = 'e59713f0e8';
+var BUILD_TIME = '2026-12-31 10:30 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -7241,7 +7250,7 @@ function whyReason_(kind, from, to, rows, wins, hm, eff) {
   if (!inS.length) return null;
   var avg = function (k) { return inS.reduce(function (a, r) { return a + (r[k] || 0); }, 0) / inS.length; }, lo = 1e9, hi = -1e9; rows.forEach(function (r) { lo = Math.min(lo, r.imp); hi = Math.max(hi, r.imp); });
   var flat = hi - lo < 1, imp = avg('imp'), dear = aft.filter(function (r) { return r.imp > imp + 1; })[0];
-  if (kind === 'charge') return flat ? null : 'power is ' + p1(imp) + (imp <= lo + 0.5 ? ', the cheapest coming up' : '') + (dear ? '. It\'s ' + p1(dear.imp) + ' from ' + hm(dear.t) : '');
+  if (kind === 'charge') return flat ? null : 'power is ' + p1(imp) + (imp <= lo + 0.5 ? ', the cheapest coming up' : '') + (dear ? '. It\'s ' + p1(dear.imp) + ' from ' + hm(dear.t) : (function () { var x = aft.reduce(function (b, r) { return !b || r.exp > b.exp ? r : b; }, null); return x && x.exp * (eff || 0.85) > imp ? ', and it sells for ' + p1(x.exp) + ' at ' + hm(x.t) : ''; })());
   if (kind === 'hold') {
     if (!flat && imp <= lo + 0.5) return 'power is only ' + p1(imp) + (dear ? ', so the battery is kept for the ' + p1(dear.imp) + ' hours from ' + hm(dear.t) : '');
     var ex = (wins || []).filter(function (w) { return w.kind === 'export' && w.from >= to; })[0], er = ex ? rows.filter(function (r) { return r.t >= ex.from && r.t < ex.to; }) : [];
@@ -7257,14 +7266,14 @@ function whyReason_(kind, from, to, rows, wins, hm, eff) {
  */
 function whyBattery_(o) {
   var m = o.m || {}, st = invState_(m.pvKw, m.loadKw, m.gridKw, m.battKw, m.socPct, o.floorPct); if (!st) return null;
+  if (st === 'idle' && Math.abs(m.battKw) > 0.05) st = m.battKw > 0 ? 'solar_charge' : 'battery_house';   // a trickle: the same words as the sentence above it on Home
   var SAY = { grid_charge: 'filling from the grid', solar_charge: 'filling from the sun', battery_house: 'running the house', sell: 'selling to the grid', hold: 'holding, and the grid is running the house', empty: 'at its lowest, so the grid is running the house', idle: 'resting' };
   var out = { state: st, doing: 'The battery is ' + SAY[st], axle: !!o.axle, helm: null, next: null }; if (o.axle || !o.wins || !o.rows || !o.rows.length) return out;
-  var w = whySlot_(o.wins, o.now), k = w ? w.kind : 'self', sun = (m.pvKw || 0) > (m.loadKw || 0) + 0.2, low = m.socPct !== null && m.socPct !== undefined && m.socPct <= (o.floorPct || 12) + 1.5;
+  var w = whySlot_(o.wins, o.now), k = w ? w.kind : 'self', sun = (m.pvKw || 0) > (m.loadKw || 0) + 0.05, low = m.socPct !== null && m.socPct !== undefined && m.socPct <= (o.floorPct || 12) + 1.5;
   var ahead = o.wins.filter(function (x) { return x.from > o.now; }).sort(function (a, b) { return a.from - b.from; }), to = w ? w.to : ahead.length ? ahead[0].from : o.rows[o.rows.length - 1].t + 1800e3;
   // what Helm's slot would look like on the inverter, to say "the same" only when it is
-  var as = k === 'charge' ? ['grid_charge'] : k === 'export' ? ['sell'] : k === 'hold' ? (sun ? ['solar_charge'] : ['hold', 'empty']) : low && !sun ? ['empty', 'idle'] : sun ? ['solar_charge'] : ['battery_house', 'idle'];
+  var as = k === 'charge' ? ['grid_charge'] : k === 'export' ? ['sell'] : k === 'hold' ? (sun ? ['solar_charge'] : ['hold', 'empty']) : low && !sun ? ['empty', 'idle'] : ['solar_charge', 'battery_house', 'idle'];   // self-use: whichever way the sun and the house push it
   if (k === 'charge' && m.socPct >= 99) as = as.concat(['hold', 'idle']);   // full: nothing more goes in
-  if (k === 'self' && sun && m.socPct >= 99) as.push('idle');
   var same = as.indexOf(st) >= 0, empty = k === 'self' && low && !sun;
   out.helm = { same: same, say: empty ? 'leave it: there\'s nothing left in it' : whySay_(k, k === 'self' && sun), why: empty ? null : whyReason_(k, Math.max(o.now, w ? w.from : 0), to, o.rows, o.wins, o.hm, o.eff) };
   var at = to, nw = whySlot_(o.wins, at + 1000), nk = nw ? nw.kind : 'self';
@@ -7956,7 +7965,7 @@ function xmasSave_(nowMs) {
 // 23 Dec 2026: on Dad's own server the background run (every 10 minutes) renews today's picture once it is 20 minutes old, whether or not anyone has the
 // app open, and a phone takes whatever is ready up to an hour old. So opening the app never waits for a rebuild (it had twice taken over a minute).
 var WARMING_ = false;
-function dayTodayMaxAge_() { var srv = false; try { srv = onServer_(); } catch (e) { srv = false; } return !srv ? DAYPACK_TODAY_MS : WARMING_ ? 20 * 60e3 : 60 * 60e3; }
+function dayTodayMaxAge_() { var srv = false; try { srv = onServer_(); } catch (e) { srv = false; } return !srv ? DAYPACK_TODAY_MS : WARMING_ ? 8 * 60e3 : 60 * 60e3; }   // on Dad's server today's picture is remade at every 10-minute reading (31 Dec 2026: it was every second one, and "Today so far" sat up to 30 minutes behind)
 var DAYPACK_TODAY_MS = 30 * 60e3;   // 3 Dec: today's picture replays the whole day so far (20-60 s); Helm replans half-hourly, so half-hourly is enough
 
 function dayCacheGet_(dateStr) {
@@ -8124,7 +8133,7 @@ function dayGetCore_(dateStr) {
   var start = dayStartMs_(dateStr), full = nextDayStartMs_(start), pack, made;
   var filledAt = Number(parseJson_(prop_('HIST_FILLED', '{}'), {})[dateStr] || 0);   // a picture made before the last history fill is out of date
   var cc = cacheGetBig_('day_' + dateStr);
-  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < dayTodayMaxAge_())) { pack = cc.pack; }
+  if (cc && cc.pack && cc.made >= filledAt && (dateStr < today ? cc.made >= full : now - cc.made < dayTodayMaxAge_())) { pack = cc.pack; made = cc.made; }
   else {
     var c = dayCacheGet_(dateStr);
     var fresh = c && c.made >= filledAt && (dateStr < today ? c.made >= full : now - c.made < dayTodayMaxAge_());
@@ -8133,7 +8142,7 @@ function dayGetCore_(dateStr) {
     if (!fresh && !pack.error) dayCachePut_(dateStr, now, pack);
     if (!pack.error) cachePutBig_('day_' + dateStr, { made: made, pack: pack }, dateStr < today ? (made >= full ? 21600 : 60) : 300);
   }
-  pack.minDate = first; pack.maxDate = today; pack.generated = now;
+  pack.minDate = first; pack.maxDate = today; pack.generated = now; pack.madeAt = made || now;
   return pack;
 }
 
@@ -8184,7 +8193,8 @@ function getBoot(key, fresh, force) {
   if (!fresh) { var bs = cacheGetBig_('bootStale'); if (bs && bs.day && bs.day.date === localDate_(new Date().getTime())) { var d0 = cacheGetBig_('dash'); return { dash: d0 || dashLivePatch_(bs.dash), day: bs.day, live: '', stale: !d0 }; } }
   var live = '';
   if (fresh) { try { live = liveReadIfStale_(!!force); } catch (e) { live = 'error: ' + String(e.message).slice(0, 120); } }
-  var out = { dash: getDashboard(key), day: dayWithPlugs_(helmRealPack_(dayGetCore_(null))), live: live };
+  var dsh = getDashboard(key); if (fresh) try { dsh = dashLivePatch_(dsh); delete dsh.stale; } catch (edp) { /* as it was built */ }   // the newest reading, not the one it was built with
+  var out = { dash: dsh, day: dayWithPlugs_(helmRealPack_(dayGetCore_(null))), live: live };
   try { cachePutBig_('bootStale', { dash: out.dash, day: out.day }, 21600); } catch (e) { /* optional */ }
   return out;
 }
@@ -8546,6 +8556,7 @@ function getLive(key) {
  *  Returns true if a new reading was saved. The scheduled 10-minute reading carries on as before. */
 function liveReadIfStale_(force, maxAgeMs, quiet) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), last = parseJson_(props.getProperty('LAST_READING'), null);
+  if (localFresh_(now)) return 'gateway';   // 31 Dec 2026: a refresh waited 29 seconds on SolisCloud while the gateway had a reading seconds old
   if (!force && last && now - msOf_(last.time) < (maxAgeMs || 180e3)) return 'recent';
   if (now - Number(props.getProperty('LIVE_TRY') || 0) < (force ? 45e3 : 60e3)) return 'recent';
   props.setProperty('LIVE_TRY', String(now));
