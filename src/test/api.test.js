@@ -61,3 +61,21 @@ console.log('api.test.js: all passed');
   c2.Session.getEffectiveUser = () => ({ getEmail: () => 'other' }); assert.throws(() => c2.getAppVersion(), /owner/i, 'owner only');
   console.log('app version tests passed');
 }
+// ---- 31 Dec 2026 (Billy: "Mark as paid doesn't always work, I click it and they come back"): after a payment the page is never the copy from before it
+{
+  const box = {}, pr = { VIEW_KEY: 'v'.repeat(40), OWNER_KEY: 'o'.repeat(64) }, cache = { get: k => box[k] === undefined ? null : box[k], put: (k, v) => { box[k] = v; }, putAll: m => Object.assign(box, m), getAll: ks => ks.reduce((m, k) => { if (box[k] !== undefined) m[k] = box[k]; return m; }, {}), removeAll: ks => ks.forEach(k => { delete box[k]; }) };
+  const c = { console, JSON, Math, Date, String, Array, Error, Object, Number, parseInt, isFinite, prop_: n => pr[n] || '', parseJson_: (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }, log_: () => {},
+    Session: { getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'b' }) }, CacheService: { getScriptCache: () => cache },
+    Utilities: { computeDigest: (a, s) => Array.from(String(s)).map(x => x.charCodeAt(0)), base64EncodeWebSafe: b => b.join('-'), DigestAlgorithm: { MD5: 2 } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => pr[k] === undefined ? null : pr[k], setProperty: (k, v) => { pr[k] = v; } }) } };
+  vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'WebApp.gs'), 'utf8'), c);
+  vm.runInContext("var owed = 288, built = 0, during = null; function getCars() { built++; var r = { owed: owed }; if (during) { var f = during; during = null; f(); } return r; } function getHelm() { built++; return { h: built }; } function zappiMarkPaid() { owed = 0; return getCars(); } function zappiUnpay() { owed = 288; return getCars(); } function saveSetting() { return 1; } function actionSet() { return 1; } function pushTest() { return 1; }", c);
+  const K = 'v'.repeat(40), O = 'o'.repeat(64), call = (fn, a) => { const x = c.apiCall_(fn, a, O); assert(x.ok, fn + ': ' + x.e); return x.r; }, built = () => vm.runInContext('built', c);
+  assert.strictEqual(call('getCars', [K]).owed, 288); let b = built(); assert(call('getCars', [K]).owed === 288 && built() === b, 'the ready copy is used while nothing has changed');
+  const h = call('getHelm', [K]).h; call('zappiMarkPaid', ['all']); assert.strictEqual(call('getCars', [K]).owed, 0, 'paid stays paid when the page is opened again'); assert.strictEqual(call('getHelm', [K]).h, h, 'a payment leaves the other pages\' copies alone');
+  call('zappiUnpay', ['2026-12-25']); assert.strictEqual(call('getCars', [K]).owed, 288, 'undo shows at once too');
+  c.apiCall_('getCars', [K, 1], O); vm.runInContext("during = function () { var o = REQ_OWNER_; apiCall_('zappiMarkPaid', ['all'], 'o'.repeat(64)); REQ_OWNER_ = o; }", c); call('getCars', [K, 2]);
+  assert.strictEqual(call('getCars', [K, 2]).owed, 0, 'a page being built while the payment is made is not kept as the ready copy');
+  b = built(); call('actionSet', []); call('pushTest', []); call('getCars', [K, 2]); assert.strictEqual(built(), b, 'to-dos and phone alerts change no page'); call('saveSetting', []); call('getHelm', [K]); assert(built() > b, 'a setting can change any page');
+  console.log('ok  a payment is never undone by an older copy of the page');
+}

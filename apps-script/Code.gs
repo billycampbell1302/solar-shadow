@@ -5247,9 +5247,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '646';
-var BUILD_ID = '75fb948fd6';
-var BUILD_TIME = '2026-12-30 19:56 UTC';
+var BUILD_NO = '648';
+var BUILD_ID = '4a034b415f';
+var BUILD_TIME = '2026-12-31 07:21 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -11421,7 +11421,7 @@ function zappiLedger_(rows, priceFn, paid, battAt) {
   });
   return Object.keys(days).sort().map(function (k) {
     var d = days[k], pd = paid && paid[k] ? paid[k] : { kwh: 0, p: 0, t: 0 }, owedKwh = Math.max(0, d.kwh - pd.kwh), owedP = Math.max(0, d.p - pd.p);
-    if (owedKwh < 0.05) { owedKwh = 0; owedP = 0; }
+    if (owedKwh < 0.051) { owedKwh = 0; owedP = 0; }   // payments are saved to 0.1 kWh, so up to 0.05 can be left over
     var parts = Object.keys(d.parts).map(function (x) { var o = d.parts[x]; return { k: o.k, rate: o.rate, kwh: round_(o.kwh, 2), p: Math.round(o.p) }; }).sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.rate - b.rate; });
     return { date: k, kwh: round_(d.kwh, 1), p: Math.round(d.p), paidKwh: round_(pd.kwh, 1), paidP: Math.round(pd.p), paidAt: pd.t || null, owedKwh: round_(owedKwh, 1), owedP: Math.round(owedP), status: owedKwh === 0 && d.kwh > 0 ? 'paid' : pd.kwh > 0 ? 'part' : 'owed', parts: parts };
   }).filter(function (d) { return d.kwh > 0; });
@@ -11460,7 +11460,6 @@ function zappiMarkPaid(dates) {
   var sh = sheet_('ZappiPaid'); if (sh.getLastRow() < 1) sh.appendRow(['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms']);
   var at = sh.getLastRow() + 1;
   sh.getRange(at, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(at, 1, rows.length, 4).setValues(rows);
-  try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
   // 18 Dec 2026 (Billy): Dad's phone hears about it. On the server that is sent here; on Apps Script the phone asks the server (pushCarPaid).
   var paid = { p: rows.reduce(function (a, r) { return a + Number(r[2]); }, 0), kwh: rows.reduce(function (a, r) { return a + Number(r[1]); }, 0), n: rows.length, notified: false };
   if (typeof ServerPush !== 'undefined') { try { carPaidNotify_(paid.p, paid.kwh, paid.n); paid.notified = true; } catch (en) { /* the payment is saved either way */ } }
@@ -11473,7 +11472,6 @@ function zappiUnpay(date) {
   var d = String(date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Bad date');
   var sh = sheet_('ZappiPaid'), last = sh.getLastRow();
   if (last >= 2) { var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (zappiDateKey_(v[i][0], sh) === d) sh.deleteRows(i + 2, 1); }
-  try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
   return getCars('');
 }
 
@@ -14628,9 +14626,17 @@ function ownerKeyOk_(key) {
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
 var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSummerhouse: 150, getAppliances: 1500, getHelm: 300, getGasTariffs: 1500 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
-function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
+/* 31 Dec 2026 (Billy: "Mark as paid doesn't always work, I click it and they come back"): the payment was saved, but the page's ready copy was cleared under
+ * a name it isn't kept under, so for up to 10 minutes the app was handed the copy from before. Each ready copy now carries a change number, and every change
+ * made in the app moves it on, so a copy from before a change (or one still being built while it was made) is never handed out again. */
+var API_TOUCHES_ = { zappiMarkPaid: ['getCars'], zappiUnpay: ['getCars'], shCalAdd: ['getSummerhouse'], shCalRemove: ['getSummerhouse'], plugSwitch: ['getSummerhouse', 'getAppliances'] };
+/** The ready copies a call makes out of date: named above, none for reading, phone alerts, the to-do list and questions, otherwise (settings, tools, tariffs) all of them. */
+function apiTouches_(fn) { return API_TOUCHES_[fn] || (/^(get|push|action|ask|createView|removeView)/.test(fn) ? [] : ['all']); }
+function apiRev_(fn) { var p = PropertiesService.getScriptProperties(); return (p.getProperty('APIREV_all') || '0') + '.' + (p.getProperty('APIREV_' + fn) || '0'); }
+function apiBump_(fn) { var p = PropertiesService.getScriptProperties(); apiTouches_(fn).forEach(function (k) { p.setProperty('APIREV_' + k, String((Number(p.getProperty('APIREV_' + k)) || 0) + 1)); }); }
+function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + apiRev_(fn) + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
-function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
+function apiWarm_(fn, args) { var ck = apiCacheKey_(fn, args), r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(ck, { r: r }, API_CACHE_S_[fn] || 300); return r; }
 function apiCall_(fn, args, ownerKey, noCache) {
   var out, t0 = new Date().getTime(), hit = false;
   try {
@@ -14644,7 +14650,7 @@ function apiCall_(fn, args, ownerKey, noCache) {
       var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);
       if (c && c.r !== undefined) { r = c.r; hit = true; }
       else { r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a); try { cachePutBig_(ck, { r: r }, ttl); } catch (ec) { /* too big to keep: fine */ } }
-    } else r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a);
+    } else { try { r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a); } finally { apiBump_(fn); } }
     out = { ok: true, r: r };
   } catch (err) { out = { ok: false, e: String(err && err.message ? err.message : err).slice(0, 300) }; }
   REQ_OWNER_ = false;
@@ -15146,8 +15152,8 @@ function runSetupAction(name) {
     else if (name === 'washerTest') res = washerTest();
     else if (name === 'brightTick') { res = brightTick(); try { cacheDropBig_('dash'); } catch (ec) { /* no cache */ } }
     else if (name === 'axleTest') res = axleTest();
-    else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
-    else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
+    else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); }
+    else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') res = restoreHistoryStart_();
     else if (name === 'swapStrings') res = swapRoofStrings_();

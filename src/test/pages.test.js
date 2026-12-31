@@ -31,7 +31,7 @@ console.log('page scripts parse: ' + n + ' scripts in ' + pages.length + ' pages
   assert.ok(!/runs\.slice\(-1\)/.test(app), 'dishwasher runs are newest first');
   assert.strictEqual((app.match(/function ago\(/g) || []).length, 1, 'one ago()');
   // changes are sent once, and only to the system in charge; reads may fall back and be tried again
-  const gs = app.slice(app.indexOf('  function gs(fn, args, ok, bad, opts) {'), app.indexOf('  // ------------------------------------------------------------ state'));
+  const gs = app.slice(app.indexOf('  var KEPT = {};'), app.indexOf('  // ------------------------------------------------------------ state'));
   const run = (fn, answers) => new Promise(res => {
     const calls = [], w = { __API__: { url: 'https://google/exec', live: 'https://server', owner: 'k' } };
     const c = { window: w, JSON, Date, Error, String, clearTimeout: () => {}, setTimeout: (f, ms) => { if (ms < 5000) f(); return 0; }, localStorage: { getItem: () => null, setItem: () => {} }, srvLive: true,
@@ -43,7 +43,16 @@ console.log('page scripts parse: ' + n + ' scripts in ' + pages.length + ' pages
     const pay = await run('zappiMarkPaid', ['down', { ok: true, r: 1 }, { ok: true, r: 1 }]);
     assert.ok(pay.calls.length === 1 && /may still have been saved/.test(pay.bad), 'a payment is sent once: ' + JSON.stringify(pay));
     const get = await run('getDay', ['down', 'down', { ok: true, r: 7 }]);
-    assert.ok(get.r === 7 && get.calls.length === 3, 'a read falls back and tries again: ' + JSON.stringify(get));
+    assert.ok(get.r === 7 && get.calls.length === 3 && get.calls.every(u => u === 'https://server/'), 'a read is tried again, always on Dad\'s server, never the old Google copy: ' + JSON.stringify(get));
+    { // 31 Dec 2026 (Billy: "I click it and they come back"): an answer asked for before a payment never replaces the one from after it, on screen or on the phone
+      const box = {}, waiting = [], shown = [], c = { window: { __API__: { url: 'https://google/exec', live: 'https://server', owner: 'k' } }, JSON, Date, Error, String, clearTimeout: () => {}, setTimeout: () => 0,
+        localStorage: { getItem: k => box[k] === undefined ? null : box[k], setItem: (k, v) => { box[k] = v; } }, fetch: () => new Promise(r => waiting.push(v => r({ text: () => Promise.resolve(JSON.stringify({ ok: true, r: v })) }))) };
+      vm.createContext(c); vm.runInContext("function apiUrl(api) { return api.live + '/'; }\n" + gs, c); const tick = () => new Promise(r => setImmediate(r));
+      c.gs('getCars', ['k'], r => shown.push(r)); c.gs('zappiMarkPaid', ['all'], r => { shown.push(r); c.keep('getCars', ['k'], r); });
+      waiting[1]('paid'); await tick(); await tick(); waiting[0]('owed'); await tick(); await tick(); assert.deepStrictEqual(shown, ['paid'], 'the late answer from before the payment is ignored: ' + shown);
+      c.gs('getCars', ['k'], r => shown.push(r)); assert.strictEqual(shown[1], 'paid', 'reopening shows the paid copy at once'); waiting[2]('next'); await tick(); await tick(); assert.strictEqual(shown[2], 'next', 'later answers are used as normal');
+      assert.ok(/srvLive = true; try \{ srvLive = localStorage\.getItem\('srvLive'\) !== '0'/.test(app), 'Dad\'s server unless it says otherwise');
+    }
     console.log('ok  page checks: colours defined, tables scroll, day totals right, changes sent once');
   })().catch(e => { console.error(e); process.exit(1); });
 }

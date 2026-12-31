@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '119fa5e3cd', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '8684e395bf', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -382,7 +382,8 @@
   // ------------------------------------------------------------ talking to the server (same calls as the old page)
   // Apps Script: google.script.run. Phone site: POST to the web app, with the last answer on this phone shown first.
   /* 18 Dec 2026: once Dad's Oracle server has taken over (its /health says live), every call goes to it; until then, to Apps Script */
-  var srvLive = false; try { srvLive = localStorage.getItem('srvLive') === '1'; } catch (e) { }
+  /* 31 Dec 2026: Dad's server unless it has itself said it isn't in charge. The Google copy stopped on 20 December, so falling back to it brought old charges back */
+  var srvLive = true; try { srvLive = localStorage.getItem('srvLive') !== '0'; } catch (e) { }
   function apiUrl(api, srv) { return api.live && (srvLive || srv) ? api.live.replace(/\/$/, '') + '/' : api.url; }   /* srv: always the server (phone notifications come only from it) */
   (function checkServer() {
     var api = window.__API__; if (!api || !api.live || !window.fetch || window.__FIXTURE__) return;
@@ -390,8 +391,11 @@
       srvLive = !!(j && j.mode === 'live'); try { localStorage.setItem('srvLive', srvLive ? '1' : '0'); } catch (e) { }
     }).catch(function () { /* server unreachable: keep the last answer */ });
   })();
+  /* 31 Dec 2026 (Billy: paid charges came back): after a change, its answer becomes the phone's saved copy, and any answer asked for before it is thrown away */
+  var KEPT = {};
+  function keep(fn, args, r) { KEPT[fn] = (KEPT[fn] || 0) + 1; try { localStorage.setItem('n:' + fn + ':' + JSON.stringify(args), JSON.stringify({ t: Date.now(), r: r })); } catch (e) { /* phone storage full */ } }
   function gs(fn, args, ok, bad, opts) {
-    bad = bad || function () {}; opts = opts || {};
+    bad = bad || function () {}; opts = opts || {}; var kept = KEPT[fn] || 0;
     if (window.__FIXTURE__) { setTimeout(function () { var f = window.__FIXTURE__[fn]; if (f === undefined) bad('No sample for ' + fn); else ok(typeof f === 'function' ? f.apply(null, args) : JSON.parse(JSON.stringify(f))); }, 30); return; }
     if (window.google && google.script && google.script.run) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { bad(e && e.message ? e.message : String(e)); }); r[fn].apply(r, args); return; }
     var api = window.__API__; if (!api || !api.url) { bad('Not connected'); return; }
@@ -401,10 +405,9 @@
     (function go() {
       tries++;
       var urls = [apiUrl(api, opts.server)];
-      // 23 Dec 2026: only reading falls back to the Google copy or is tried again. A change (Paid, a setting, a plug) goes once, to the system in charge:
+      // 23 Dec 2026: only reading is tried again. A change (Paid, a setting, a plug) goes once, to the system in charge:
       // a slow tap used to be sent twice (payments of 7 and 9-13 Dec were saved twice), and could have landed in the Google copy, which nobody reads now.
       var reads = /^get/.test(fn);
-      if (reads && !opts.server && urls[0] !== api.url) urls.push(api.url);   // Apps Script, when the server is away or has an out-of-date owner key
       var payload = JSON.stringify(opts.fresh ? { fn: fn, args: args, o: api.owner || '', nc: 1 } : { fn: fn, args: args, o: api.owner || '' });
       function ask(n) {
         fetch(urls[n], { method: 'POST', redirect: 'follow', cache: 'no-store', body: payload })
@@ -413,7 +416,7 @@
             if (done) return;
             var j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
             if (j && !j.ok && j.e === 'Not allowed' && n + 1 < urls.length) { ask(n + 1); return; }
-            done = true; clearTimeout(to);
+            done = true; clearTimeout(to); if ((KEPT[fn] || 0) !== kept) return;   // from before a change made since: out of date
             if (!j) { if (!shown) bad('The server sent something unexpected.'); return; }
             if (!j.ok) { if (!shown) bad(j.e || 'The server said no'); return; }
             if (ck) { try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r: j.r })); } catch (e) { /* phone storage full */ } }
@@ -422,7 +425,7 @@
           .catch(function () {
             if (done) return;
             if (n + 1 < urls.length) { ask(n + 1); return; }
-            if (reads && tries < 2) { setTimeout(go, 1200); return; }
+            if (reads && tries < 3) { setTimeout(go, tries < 2 ? 1200 : 4000); return; }
             done = true; clearTimeout(to); if (!shown) bad(reads ? 'Could not reach the server.' : 'Could not reach the server. It may still have been saved: refresh and check before trying again.');
           });
       }
@@ -464,6 +467,7 @@
 
   // ------------------------------------------------------------ navigation
   function show(name) {
+    if (name !== screen) S.paySaid = '';
     screen = name;
     SCREENS.forEach(function (s) { $('s-' + s).classList.toggle('on', s === name); });
     Array.prototype.forEach.call($('tabs').children, function (b) { if (b.dataset.s === (name === 'tariffs' ? 'money' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -1242,20 +1246,26 @@
     var led = (Z.ledger || []).filter(function (d) { return d.owedKwh > 0; }).slice().reverse(), list = el('div', { class: 'rows', style: 'margin-top:8px' });
     led.forEach(function (d) {
       var v = el('div', { class: 'v', style: 'display:flex;align-items:center;gap:10px' }, gbp(d.owedP, true));
-      if (C.owner) v.appendChild(el('button', { class: 'btn sm ghost', type: 'button', onclick: function (e) { pay(d.date, e.currentTarget); } }, 'Paid'));
+      if (C.owner) v.appendChild(el('button', { class: 'btn sm ghost', type: 'button', disabled: S.paying ? 'disabled' : null, onclick: function () { carChange('zappiMarkPaid', d.date); } }, S.paying === d.date || S.paying === 'all' ? 'Saving…' : 'Paid'));
       list.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, dayName(d.date)), el('div', { class: 'd' }, fmt(d.owedKwh, 1) + ' kWh')), v));
     });
     if (led.length) p.appendChild(list);
+    if (S.paySaid) p.appendChild(el('div', { class: 'small', role: 'status', style: 'margin-top:8px' }, S.paySaid));
     /* 24 Dec 2026: undo a mistaken tap (it was only in the classic app) */
     var pd = C.owner ? (Z.ledger || []).filter(function (d) { return d.paidKwh > 0; }).slice(-7).reverse() : [], paidBox = null;
-    if (pd.length) { var pl = el('div', { class: 'body' }); pd.forEach(function (d) { pl.appendChild(row(dayName(d.date), fmt(d.paidKwh, 1) + ' kWh paid', el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Undo the payment for ' + dayName(d.date), onclick: function (e) { var b = e.currentTarget; b.disabled = true; gs('zappiUnpay', [d.date], function (r) { S.cars = r; render(); }, function (m) { b.disabled = false; alert('Could not undo it: ' + m); }); } }, 'Undo'))); }); paidBox = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main', style: 'font-weight:600' }, 'Paid days')), pl); }
-    if (C.owner && led.length > 1) p.appendChild(el('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px', onclick: function (e) { pay('all', e.currentTarget); } }, 'Mark all as paid · ' + gbp(Z.owedP, true)));
+    if (pd.length) { var pl = el('div', { class: 'body' }); pd.forEach(function (d) { pl.appendChild(row(dayName(d.date), fmt(d.paidKwh, 1) + ' kWh paid', el('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Undo the payment for ' + dayName(d.date), disabled: S.paying ? 'disabled' : null, onclick: function () { carChange('zappiUnpay', d.date); } }, 'Undo'))); }); paidBox = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main', style: 'font-weight:600' }, 'Paid days')), pl); }
+    if (C.owner && led.length > 1) p.appendChild(el('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px', disabled: S.paying ? 'disabled' : null, onclick: function () { carChange('zappiMarkPaid', 'all'); } }, S.paying === 'all' ? 'Saving…' : 'Mark all as paid · ' + gbp(Z.owedP, true)));
     if (paidBox) p.appendChild(paidBox);
     return sec;
   }
-  function pay(what, btn) { btn.disabled = true; gs('zappiMarkPaid', [what], function (r) { S.cars = r; render();
-      var pn = r && r.paidNow; if (pn && !pn.notified && pn.p > 0) gs('pushCarPaid', [key(), pn.p, pn.kwh, pn.n], function () {}, function () {}, { server: true });   /* Dad's phone hears about it (from the server) */
-    }, function (m) { btn.disabled = false; alert('Could not save: ' + m); }); }
+  /** Mark charging as paid, or undo it. One at a time; if it fails, the list is read again so it shows what was really saved. */
+  function carChange(fn, what) {
+    if (S.paying) return; S.paying = what; S.paySaid = ''; render();
+    gs(fn, [what], function (r) { var pn = r && r.paidNow; S.paying = null; if (r) delete r.paidNow; S.cars = r; keep('getCars', [key()], r);
+      S.paySaid = fn === 'zappiUnpay' ? 'Undone. It\'s back on the list.' : pn ? 'Saved: ' + gbp(pn.p, true) + ' marked as paid.' : 'That was already marked as paid.'; render();
+      if (pn && !pn.notified && pn.p > 0) gs('pushCarPaid', [key(), pn.p, pn.kwh, pn.n], function () {}, function () {}, { server: true });   /* Dad's phone hears about it (from the server) */
+    }, function (m) { S.paying = null; S.paySaid = 'Not confirmed: ' + m; render(); KEPT.getCars = (KEPT.getCars || 0) + 1; lazy('cars', 'getCars', [key()], true); });
+  }
   function dealName(t) { var n = String(t.name || ''), s = String(t.supplier || ''); n = !s || n.toLowerCase().indexOf(s.toLowerCase()) >= 0 ? n : s + ' ' + n; return n.replace(/\bNext Next\b/g, 'Next'); }
   function exShort(n) { return String(n || '').replace(/ \(.*\)$/, '').replace(/ export$/i, '').replace(/ Octopus$/, ''); }
   /** Pure: the whole comparison as one picture (24 Dec 2026, Billy: "it seems to differ depending on where I look"): with the battery as it is run now, or as Helm would

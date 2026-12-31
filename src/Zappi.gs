@@ -241,7 +241,7 @@ function zappiLedger_(rows, priceFn, paid, battAt) {
   });
   return Object.keys(days).sort().map(function (k) {
     var d = days[k], pd = paid && paid[k] ? paid[k] : { kwh: 0, p: 0, t: 0 }, owedKwh = Math.max(0, d.kwh - pd.kwh), owedP = Math.max(0, d.p - pd.p);
-    if (owedKwh < 0.05) { owedKwh = 0; owedP = 0; }
+    if (owedKwh < 0.051) { owedKwh = 0; owedP = 0; }   // payments are saved to 0.1 kWh, so up to 0.05 can be left over
     var parts = Object.keys(d.parts).map(function (x) { var o = d.parts[x]; return { k: o.k, rate: o.rate, kwh: round_(o.kwh, 2), p: Math.round(o.p) }; }).sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.rate - b.rate; });
     return { date: k, kwh: round_(d.kwh, 1), p: Math.round(d.p), paidKwh: round_(pd.kwh, 1), paidP: Math.round(pd.p), paidAt: pd.t || null, owedKwh: round_(owedKwh, 1), owedP: Math.round(owedP), status: owedKwh === 0 && d.kwh > 0 ? 'paid' : pd.kwh > 0 ? 'part' : 'owed', parts: parts };
   }).filter(function (d) { return d.kwh > 0; });
@@ -280,7 +280,6 @@ function zappiMarkPaid(dates) {
   var sh = sheet_('ZappiPaid'); if (sh.getLastRow() < 1) sh.appendRow(['date_utc', 'kwh_paid', 'pence_paid', 'paid_at_ms']);
   var at = sh.getLastRow() + 1;
   sh.getRange(at, 1, rows.length, 1).setNumberFormat('@'); sh.getRange(at, 1, rows.length, 4).setValues(rows);
-  try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
   // 18 Dec 2026 (Billy): Dad's phone hears about it. On the server that is sent here; on Apps Script the phone asks the server (pushCarPaid).
   var paid = { p: rows.reduce(function (a, r) { return a + Number(r[2]); }, 0), kwh: rows.reduce(function (a, r) { return a + Number(r[1]); }, 0), n: rows.length, notified: false };
   if (typeof ServerPush !== 'undefined') { try { carPaidNotify_(paid.p, paid.kwh, paid.n); paid.notified = true; } catch (en) { /* the payment is saved either way */ } }
@@ -293,7 +292,6 @@ function zappiUnpay(date) {
   var d = String(date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Bad date');
   var sh = sheet_('ZappiPaid'), last = sh.getLastRow();
   if (last >= 2) { var v = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = v.length - 1; i >= 0; i--) if (zappiDateKey_(v[i][0], sh) === d) sh.deleteRows(i + 2, 1); }
-  try { cacheDropBig_('cars'); } catch (e) { /* no cache */ }
   return getCars('');
 }
 

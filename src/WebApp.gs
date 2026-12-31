@@ -51,9 +51,17 @@ function ownerKeyOk_(key) {
 // Read-only pages that are slow to build and the same for everyone who may see them: kept ready for this many seconds. The access check
 // still runs on every request; only the building is skipped. noCache (pull to refresh) always builds afresh.
 var API_CACHE_S_ = { getBattery2: 300, getCars: 600, getSummerhouse: 150, getAppliances: 1500, getHelm: 300, getGasTariffs: 1500 };   // the two slowest pages last 25 min and are rebuilt by the warm-up only while someone is using the app; pull to refresh always builds fresh
-function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
+/* 31 Dec 2026 (Billy: "Mark as paid doesn't always work, I click it and they come back"): the payment was saved, but the page's ready copy was cleared under
+ * a name it isn't kept under, so for up to 10 minutes the app was handed the copy from before. Each ready copy now carries a change number, and every change
+ * made in the app moves it on, so a copy from before a change (or one still being built while it was made) is never handed out again. */
+var API_TOUCHES_ = { zappiMarkPaid: ['getCars'], zappiUnpay: ['getCars'], shCalAdd: ['getSummerhouse'], shCalRemove: ['getSummerhouse'], plugSwitch: ['getSummerhouse', 'getAppliances'] };
+/** The ready copies a call makes out of date: named above, none for reading, phone alerts, the to-do list and questions, otherwise (settings, tools, tariffs) all of them. */
+function apiTouches_(fn) { return API_TOUCHES_[fn] || (/^(get|push|action|ask|createView|removeView)/.test(fn) ? [] : ['all']); }
+function apiRev_(fn) { var p = PropertiesService.getScriptProperties(); return (p.getProperty('APIREV_all') || '0') + '.' + (p.getProperty('APIREV_' + fn) || '0'); }
+function apiBump_(fn) { var p = PropertiesService.getScriptProperties(); apiTouches_(fn).forEach(function (k) { p.setProperty('APIREV_' + k, String((Number(p.getProperty('APIREV_' + k)) || 0) + 1)); }); }
+function apiCacheKey_(fn, args) { return 'api_' + fn + '_' + apiRev_(fn) + '_' + (REQ_OWNER_ ? 'o' : 'v') + String(typeof BUILD_ID === 'undefined' ? '' : BUILD_ID).slice(0, 6) + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify((args || []).slice(1)))).slice(0, 16); }
 /** Build a cached page now (background warming). Same key as a request would use. */
-function apiWarm_(fn, args) { var r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(apiCacheKey_(fn, args), { r: r }, API_CACHE_S_[fn] || 300); return r; }
+function apiWarm_(fn, args) { var ck = apiCacheKey_(fn, args), r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, args); cachePutBig_(ck, { r: r }, API_CACHE_S_[fn] || 300); return r; }
 function apiCall_(fn, args, ownerKey, noCache) {
   var out, t0 = new Date().getTime(), hit = false;
   try {
@@ -67,7 +75,7 @@ function apiCall_(fn, args, ownerKey, noCache) {
       var ck = apiCacheKey_(fn, a), c = noCache ? null : cacheGetBig_(ck);
       if (c && c.r !== undefined) { r = c.r; hit = true; }
       else { r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a); try { cachePutBig_(ck, { r: r }, ttl); } catch (ec) { /* too big to keep: fine */ } }
-    } else r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a);
+    } else { try { r = (typeof globalThis !== 'undefined' ? globalThis : this)[fn].apply(null, a); } finally { apiBump_(fn); } }
     out = { ok: true, r: r };
   } catch (err) { out = { ok: false, e: String(err && err.message ? err.message : err).slice(0, 300) }; }
   REQ_OWNER_ = false;

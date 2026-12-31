@@ -214,8 +214,8 @@ function runSetupAction(name) {
     else if (name === 'washerTest') res = washerTest();
     else if (name === 'brightTick') { res = brightTick(); try { cacheDropBig_('dash'); } catch (ec) { /* no cache */ } }
     else if (name === 'axleTest') res = axleTest();
-    else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); try { cacheDropBig_('cars'); } catch (ec) { /* none */ } }
-    else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); try { cacheDropBig_('cars'); } catch (ec) { /* no cache to clear */ } }
+    else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); }
+    else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); }
     else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') res = restoreHistoryStart_();
     else if (name === 'swapStrings') res = swapRoofStrings_();
