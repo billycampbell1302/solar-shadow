@@ -31,6 +31,8 @@ function tariff(house, s) {
     const ax = (events || []).some(v => v.kind === 'export' && !v.off && t >= v.start && t < v.end) ? 100 : 0;
     return (base === null || base === undefined ? 0 : base) + ax;
   }
-  return { day, buyAt: t => day(dateOf(t)).p48[slot(t)], sellAt, isCheap: t => { const d = day(dateOf(t)); return d.p48[slot(t)] <= d.low + 0.01; } };
+  /** Is there an export tariff that day? */
+  const sells = date => { const e = on(deals.exp, date); return date >= house.exportFrom && !(e && e.kind === 'none'); };
+  return { day, sells, buyAt: t => day(dateOf(t)).p48[slot(t)], sellAt, isCheap: t => { const d = day(dateOf(t)); return d.p48[slot(t)] <= d.low + 0.01; } };
 }
 module.exports = { tariff };

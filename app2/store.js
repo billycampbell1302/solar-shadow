@@ -23,7 +23,9 @@ CREATE TABLE half_hour (t INTEGER PRIMARY KEY, date TEXT, ok INTEGER, soc REAL, 
 CREATE INDEX half_hour_date ON half_hour(date);
 CREATE TABLE day       (date TEXT PRIMARY KEY, v TEXT, made INTEGER) WITHOUT ROWID;`,
   // 2: what went wrong and when, so a fault can be found afterwards
-  `CREATE TABLE problem (id INTEGER PRIMARY KEY, first INTEGER, last INTEGER, times INTEGER, place TEXT, what TEXT, UNIQUE (place, what));`
+  `CREATE TABLE problem (id INTEGER PRIMARY KEY, first INTEGER, last INTEGER, times INTEGER, place TEXT, what TEXT, UNIQUE (place, what));`,
+  // 3: how each day's comparison with today's app went, so the clean days in a row can be counted
+  `CREATE TABLE compared (date TEXT PRIMARY KEY, figures INTEGER, differ INTEGER, what TEXT) WITHOUT ROWID;`
 ];
 function upgrade(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version; if (v > STEPS.length) throw new Error('This database is from a newer version of the app');

@@ -12,7 +12,7 @@ function dayMoney(hh, T, imp, exp, k, car) {
   else { const est = sum(r => r.imp * r.imp_p), e = sum(r => r.imp); powerP = e > 0 ? est / e * bought : bought * Math.max(...T.p48); }   // three rates or more: the meter's total at the day's own mix
   const sold = exp ? exp.kwh : sum(r => r.exp), soldP = exp && exp.p !== null ? exp.p : sum(r => r.exp * r.exp_p), c = car || { p: 0, battP: 0, sunP: 0 };
   // the meter sees the car, so all he owes comes off; the inverter doesn't, so only what came through the house does
-  const costP = powerP + T.standing - soldP - (imp ? c.p : c.battP + c.sunP);
-  return { src, bought, boughtCheap: cheap, powerP, standingP: T.standing, sold, soldP, carP: c.p, costP };
+  const creditP = imp ? c.p : c.battP + c.sunP, costP = powerP + T.standing - soldP - creditP;
+  return { src, bought, boughtCheap: cheap, powerP, standingP: T.standing, sold, soldP, carP: c.p, creditP, costP };
 }
 module.exports = { dayMoney };
