@@ -1,55 +1,20 @@
 {
- "at": "2026-12-31T21:43:56.799Z",
+ "at": "2026-12-31T21:58:59.307Z",
  "mode": "live",
- "build": "9a6cd0b ",
+ "build": "ddcf447 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 376,
+ "uptimeMin": 391,
  "load": [
-  0.17,
-  0.12,
-  0.1
+  0.05,
+  0.11,
+  0.09
  ],
- "memFreeMb": 10778,
+ "memFreeMb": 10781,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 50,
  "triggers": [
-  {
-   "fn": "helmReplan",
-   "next": "2026-12-31T21:48:35.688Z",
-   "last": "2026-12-31T21:43:35.688Z",
-   "ms": 1072,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2026-12-31T21:48:41.767Z",
-   "last": "2026-12-31T21:43:41.767Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-31T21:51:30.906Z",
-   "last": "2026-12-31T21:41:30.906Z",
-   "ms": 9443,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2026-12-31T21:54:25.725Z",
-   "last": "2026-12-31T20:54:25.725Z",
-   "ms": 1005,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2026-12-31T21:56:40.350Z",
-   "last": "2026-12-31T21:41:40.350Z",
-   "ms": 14,
-   "err": null
-  },
   {
    "fn": "scoreToday",
    "next": "2026-12-31T22:00:00.094Z",
@@ -58,10 +23,45 @@
    "err": null
   },
   {
+   "fn": "tick",
+   "next": "2026-12-31T22:01:34.995Z",
+   "last": "2026-12-31T21:51:34.995Z",
+   "ms": 14409,
+   "err": null
+  },
+  {
    "fn": "tariffPeriodic",
    "next": "2026-12-31T22:02:00.166Z",
    "last": "2026-12-31T21:02:00.166Z",
    "ms": 464,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2026-12-31T22:03:43.293Z",
+   "last": "2026-12-31T21:58:43.293Z",
+   "ms": 987,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2026-12-31T22:03:49.282Z",
+   "last": "2026-12-31T21:58:49.282Z",
+   "ms": 18,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2026-12-31T22:11:43.009Z",
+   "last": "2026-12-31T21:56:43.009Z",
+   "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2026-12-31T22:54:26.173Z",
+   "last": "2026-12-31T21:54:26.173Z",
+   "ms": 1243,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11089,
+   "n": 11082,
    "bad": 0,
    "avgMs": 38,
    "maxMs": 28727
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 557,
+   "n": 540,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 89
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1237,
+   "avgMs": 1226,
    "maxMs": 3306
   },
   {
@@ -144,7 +144,7 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 26,
+   "avgMs": 25,
    "maxMs": 832
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15042,
+   "avgMs": 14965,
    "maxMs": 76421
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 48,
+   "n": 47,
    "bad": 0,
-   "avgMs": 4348,
+   "avgMs": 4414,
    "maxMs": 58512
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 3379,
+   "avgMs": 3392,
    "maxMs": 23290
   },
   {
@@ -231,22 +231,22 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T21:41:30.913Z",
+  "2026-12-31T21:51:35.262Z",
   21,
   0,
   0,
-  0.895,
-  0.081,
-  -0.861,
+  0.595,
+  0.085,
+  -0.561,
   5.2,
   22.4,
   0.2,
-  22,
+  22.1,
   15.1,
-  11.4
+  11.5
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T21:41:30.913Z",
+  "time": "2026-12-31T21:51:35.262Z",
   "soc": 21
  },
  "appLog": [
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798753264860,
-  "ms": 239,
+  "at": 1798753865731,
+  "ms": 195,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 170976,
+   "rows": 171040,
    "short": []
   },
   "database": 4,
