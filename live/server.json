@@ -1,53 +1,46 @@
 {
- "at": "2026-12-31T12:19:27.402Z",
+ "at": "2026-12-31T12:34:28.272Z",
  "mode": "live",
- "build": "21f8124 ",
+ "build": "23ce9f7 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 75,
+ "uptimeMin": 90,
  "load": [
-  0.17,
-  0.15,
+  0.07,
+  0.13,
   0.1
  ],
- "memFreeMb": 10752,
+ "memFreeMb": 10772,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 49,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2026-12-31T12:37:44.943Z",
+   "last": "2026-12-31T12:27:44.943Z",
+   "ms": 15429,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2026-12-31T12:22:39.611Z",
-   "last": "2026-12-31T12:17:39.611Z",
-   "ms": 1006,
+   "next": "2026-12-31T12:37:47.973Z",
+   "last": "2026-12-31T12:32:47.973Z",
+   "ms": 6,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T12:23:07.076Z",
-   "last": "2026-12-31T12:18:07.076Z",
-   "ms": 18,
+   "next": "2026-12-31T12:38:18.005Z",
+   "last": "2026-12-31T12:33:18.005Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2026-12-31T12:23:48.871Z",
-   "last": "2026-12-31T12:08:48.871Z",
-   "ms": 13,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2026-12-31T12:27:40.618Z",
-   "last": "2026-12-31T12:17:40.618Z",
-   "ms": 16451,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2026-12-31T12:27:49.651Z",
-   "last": "2026-12-31T11:57:49.651Z",
-   "ms": 677,
+   "next": "2026-12-31T12:38:51.751Z",
+   "last": "2026-12-31T12:23:51.751Z",
+   "ms": 9,
    "err": null
   },
   {
@@ -55,6 +48,13 @@
    "next": "2026-12-31T12:53:57.055Z",
    "last": "2026-12-31T11:53:57.055Z",
    "ms": 976,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2026-12-31T12:58:00.372Z",
+   "last": "2026-12-31T12:28:00.372Z",
+   "ms": 5259,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1390,
+   "avgMs": 1386,
    "maxMs": 3438
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15191,
+   "avgMs": 15236,
    "maxMs": 76421
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 6072,
+   "avgMs": 5982,
    "maxMs": 58512
   },
   {
@@ -231,55 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T12:17:40.625Z",
+  "2026-12-31T12:27:45.284Z",
   62,
-  0.748,
-  0.747,
-  2.66,
-  0,
-  -1.996,
-  1.7,
-  21.7,
-  0,
-  12.6,
-  13.8,
-  4.1
+  2.327,
+  2.326,
+  0.939,
+  -0.781,
+  0.548,
+  1.9,
+  22,
+  0.1,
+  13,
+  13.9,
+  4.2
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T12:17:40.625Z",
+  "time": "2026-12-31T12:27:45.284Z",
   "soc": 62
  },
  "appLog": [
-  [
-   "2026-12-30T17:07:28.435Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-30T19:08:01.302Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
-  [
-   "2026-12-30T19:08:01.822Z",
-   "INFO",
-   "Octopus export days: added 1 (meter 1545)"
-  ],
-  [
-   "2026-12-30T19:14:51.674Z",
-   "INFO",
-   "Gateway heard Smart Life devices: the heater at 192.168.68.51, protocol 3.3; a device at 192.168.68.61, protocol 3.4"
-  ],
-  [
-   "2026-12-30T23:09:34.949Z",
-   "WARN",
-   "live read: Solis HTTP 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body bgcolor=\"white\">\r\n<center"
-  ],
-  [
-   "2026-12-31T00:20:23.179Z",
-   "INFO",
-   "Helm's real cost worked out: 2026-12-30 half"
-  ],
   [
    "2026-12-31T01:56:33.991Z",
    "INFO",
@@ -374,6 +344,36 @@
    "2026-12-31T12:17:41.550Z",
    "INFO",
    "Inverter control: Order taken: hold 0 W. Battery 62%, battery flow -2159 W, house 2665 W"
+  ],
+  [
+   "2026-12-31T12:19:41.772Z",
+   "INFO",
+   "Inverter control: Let go of the inverter: asked to"
+  ],
+  [
+   "2026-12-31T12:20:24.370Z",
+   "INFO",
+   "Inverter control: Order taken: charge 500 W. Battery 61%, battery flow -2620 W, house 2910 W"
+  ],
+  [
+   "2026-12-31T12:25:22.070Z",
+   "INFO",
+   "Inverter control: Test: no longer repeating the order. Waiting for the inverter to let go by itself"
+  ],
+  [
+   "2026-12-31T12:27:52.231Z",
+   "INFO",
+   "Inverter control: Test: the inverter let go by itself after 190 seconds. Battery now 806 W"
+  ],
+  [
+   "2026-12-31T12:28:31.304Z",
+   "INFO",
+   "Inverter control: Order taken: sell 500 W. Battery 62%, battery flow 357 W, house 982 W"
+  ],
+  [
+   "2026-12-31T12:30:32.041Z",
+   "INFO",
+   "Inverter control: TEST PASSED. Locked again"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798718978393,
-  "ms": 223,
+  "at": 1798719879680,
+  "ms": 199,
   "error": null,
   "days": 64,
   "compared": 492,
@@ -398,7 +398,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 166980,
+   "rows": 167079,
    "short": []
   },
   "database": 2,
