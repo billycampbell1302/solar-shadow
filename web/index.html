@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '337c739a46', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '502c0646cb', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -107,6 +107,7 @@
   .fig .v span { font-size: 14px; font-weight: 600; color: var(--ink2); margin-left: 2px; }
   .fig .s { font-size: 12.5px; color: var(--ink2); margin-top: 1px; }
   .fig.wide { grid-column: 1 / -1; }
+  details.more > summary .main .small { margin-top: 2px; }
 
   /* lists */
   .rows { display: flex; flex-direction: column; }
@@ -215,7 +216,7 @@
 
   /* devices */
   /* the phone's order: what is happening, then the figures, then what to do; on the iPad they sit in two columns */
-  @media (max-width: 759px) { #s-home.on { display: flex; flex-direction: column; } .a-money { order: 1; } .a-glance { order: 2; } .a-todo { order: 3; } .a-ahead { order: 4; } }
+  @media (max-width: 759px) { #s-home.on { display: flex; flex-direction: column; } .a-money { order: 1; } .a-todo { order: 2; } .a-glance { order: 3; } }
   .dev { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
   .devcard { background: var(--card); border-radius: var(--r-m); padding: 12px; border: 0; text-align: left; cursor: pointer; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; }
   .tick { flex: none; width: 44px; height: 44px; margin: -8px 0 -8px -9px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; }
@@ -261,6 +262,7 @@
     .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .grid2 .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #hmBody > .grid2 > .sect { margin-top: 4px; }
     /* 24 Dec 2026 (Billy: the next 24 hours sat too low on the iPad): each side is its own column, so a box follows straight on from the one above it */
     #s-home.on { display: flow-root; }
     #s-home .a-attn { float: left; width: 100%; }
@@ -302,10 +304,10 @@
     <section class="a-attn" id="attn" aria-label="Needs attention" aria-live="polite" hidden></section>
     <section class="flow a-flow" id="flow" aria-label="Where power is going now"><div id="flowSvg"></div></section>
     <div class="a-now"><p class="now" id="now" aria-live="polite"></p><div class="chips" id="nowChips"></div><div id="nextUp"></div></div>
+    <section class="sect a-ahead"><h2 id="hAheadH">The next 24 hours</h2><div class="panel"><div id="ahead"></div></div></section>
     <section class="sect a-today"><h2 id="hTodayH">Today so far</h2><div class="figs" id="todayFigs"></div></section>
     <section class="sect a-todo" id="todo" hidden></section>
     <section class="sect a-money" id="homeMoney" hidden></section>
-    <section class="sect a-ahead"><h2 id="hAheadH">The next 24 hours</h2><div class="panel"><div id="ahead"></div></div></section>
     <section class="sect a-glance"><h2 id="hGlanceH">Around the house</h2><div class="dev" id="glance"></div></section>
   </main>
 
@@ -331,7 +333,7 @@
   <main id="s-settings" class="screen" aria-label="Settings"><div id="stBody"></div></main>
 
   <!-- HELM -->
-  <main id="s-helm" class="screen" aria-label="Helm"><div class="bar" id="hmBar"></div><div id="hmBody"></div></main>
+  <main id="s-helm" class="screen" aria-label="Helm"><div id="hmBody"></div></main>
 </div>
 
 <div class="tip" id="tip"></div>
@@ -361,7 +363,7 @@
   function num(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
   function fmt(v, d) { if (!num(v)) return '–'; return Number(v).toLocaleString('en-GB', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
   function gbpR(p) { return '£' + fmt(Math.round(p / 1000) * 10); }   // an estimate, to the nearest £10
-  function plugName(n) { return String(n).replace(/^(\w+) Summerhouse Plugs$/, '$1\'s desk'); }   // one name for each plug everywhere
+  function plugName(n) { return String(n).replace(/^Dish Washer$/, 'Dishwasher').replace(/^Summerhouse Heater$/, 'Summerhouse heater').replace(/^(\w+) Summerhouse Plugs$/, '$1\'s desk'); }   // one name for each plug everywhere
   function gbp(p) { if (!num(p)) return '–'; var neg = p < 0, a = Math.abs(p); var s = Math.round(a) < 100 ? Math.round(a) + 'p' : '£' + (a / 100).toFixed(2); return (neg ? '−' : '') + s; }
   function kw(v) { return num(v) ? (Math.abs(v) < 10 ? fmt(Math.abs(v), 1) : fmt(Math.abs(v), 0)) + ' kW' : '–'; }
   var TZ = 'Europe/London';
@@ -530,12 +532,16 @@
     var z = S.cars && S.cars.zappiStatus && S.cars.zappiStatus.now;
     return z && num(z.chargeW) ? z.chargeW / 1000 : 0;
   }
-  function cheapNow(D) { return num(D.rateNowP) && D.rateNowP < 15; }
+  /** Pure: the price at or under which power counts as cheap, from the prices of the hours in view; null when there is no real gap between them (31 Dec 2026: it was
+   *  "under 15p", which no longer fits: EDF's variable tariff is one price all day). Works for any tariff. rows: prices in pence. */
+  function cheapMax(rows) { var v = (rows || []).filter(num).map(Number); if (!v.length) return null; var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v); return hi - lo < 5 ? null : lo + (hi - lo) * 0.25; }
+  function planCheap(P) { return cheapMax((P || []).map(function (p) { return p.impP; })); }
+  function cheapNow(D) { var c = planCheap(D.plan); return c !== null && num(D.rateNowP) && D.rateNowP <= c; }
   function cheapWindow(D) {
     // the next (or current) run of cheap half hours in the plan
-    var P = D.plan || [], start = null, end = null;
-    for (var i = 0; i < P.length; i++) { var c = P[i].impP < 15; if (c && start === null) start = P[i].t; if (start !== null && !c) { end = P[i].t; break; } }
-    return start === null ? null : { from: start, to: end || (P[P.length - 1].t + 1800e3) };
+    var P = D.plan || [], start = null, end = null, top = planCheap(P); if (top === null) return null;
+    for (var i = 0; i < P.length; i++) { var c = P[i].impP <= top; if (c && start === null) start = P[i].t; if (start !== null && !c) { end = P[i].t; break; } }
+    return start === null ? null : { from: start, to: end || (P[P.length - 1].t + 1800e3), p: P.filter(function (p) { return p.t === start; })[0].impP };
   }
   function renderHome() {
     // 24 Dec 2026 (Billy: Home and Energy were basically the same): Home is now and what comes next; Energy is the charts and looking back.
@@ -555,22 +561,21 @@
     if (car > 0.3) use.push('the car is charging');
     var lead = house + (use.length ? ', and ' + (use.length > 1 ? use.slice(0, -1).join(', ') + ' and ' + use[use.length - 1] : use[0]) : '') + '.';
     var cw = cheapWindow(D), sub = '';
-    if (cheapNow(D)) sub = 'Cheap rate now at ' + fmt(D.rateNowP, 1) + 'p' + (cw && cw.from <= Date.now() ? ' until ' + hhmm(cw.to) : '') + '. A good time for the washing machine or dishwasher.';
-    else if (cw) sub = 'Power costs ' + fmt(D.rateNowP, 1) + 'p now. Cheap rate (' + fmt((D.plan.filter(function (p) { return p.impP < 15; })[0] || {}).impP, 1) + 'p) from ' + hhmm(cw.from) + ' to ' + hhmm(cw.to) + '.';
+    var sells = num(D.expNowP) && D.expNowP > 0 ? ' Selling pays ' + fmt(D.expNowP, 1) + 'p.' : '';
+    if (cheapNow(D)) sub = 'Cheap rate now at ' + fmt(D.rateNowP, 1) + 'p' + (cw && cw.from <= Date.now() ? ' until ' + hhmm(cw.to) : '') + '. A good time for the washing machine or dishwasher.' + sells;
+    else if (cw) sub = 'Power costs ' + fmt(D.rateNowP, 1) + 'p now. Cheap rate (' + fmt(cw.p, 1) + 'p) from ' + hhmm(cw.from) + ' to ' + hhmm(cw.to) + '.' + sells;
+    else if (num(D.rateNowP)) sub = 'Power costs ' + fmt(D.rateNowP, 1) + 'p' + ((D.plan || []).length > 20 ? ', much the same all day.' : ' now.') + sells;
     var nowEl = clear($('now')); nowEl.appendChild(document.createTextNode(lead)); if (sub) nowEl.appendChild(el('small', null, sub));
     var ch = clear($('nowChips'));
-    ch.appendChild(el('span', { class: 'chip' }, el('i', { style: 'background:var(--grid)' }), 'Buying at ' + fmt(D.rateNowP, 1) + 'p'));
-    if (num(D.expNowP) && D.expNowP > 0) ch.appendChild(el('span', { class: 'chip' }, el('i', { style: 'background:var(--exp)' }), 'Selling at ' + fmt(D.expNowP, 1) + 'p'));
     if (D.axle && D.axle.next) ch.appendChild(el('span', { class: 'chip' }, el('i', { style: 'background:var(--car)' }), 'Grid event ' + hhmm(D.axle.next.startMs || D.axle.next.start || Date.now())));
     // today so far
     var day = S.day || {}, T = day.totals || {}, LV = day.live || {};
     var th = clear($('hTodayH')); th.appendChild(document.createTextNode('Today so far')); if (day.madeAt && day.date === localDate(Date.now())) th.appendChild(el('span', { class: 'small muted', style: 'font-weight:500;margin-left:8px' }, 'to ' + hhmm(day.madeAt)));   /* 31 Dec 2026: these are added up at each 10-minute reading, not live */
     var f = clear($('todayFigs'));
+    var costSoFar = num(LV.totalP) ? LV.totalP : null;   // totalP is already after export (it was taken off twice until 13 Dec 2026)
+    f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', (day.flat && num(LV.otherKwh) ? fmt(LV.otherKwh, 1) + ' kWh bought, all at one price, plus the standing charge' : num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh bought at the cheap rate and ' + fmt(LV.otherKwh, 1) + ' at the day rate, plus the standing charge' : 'Bought from the grid, plus the standing charge') + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : ''), true));
     f.appendChild(fig('Solar made', 'var(--sun)', fmt(num(T.pvKwh) ? T.pvKwh : L.pvTodayKwh, 1), 'kWh', pvExpect(day)));
     f.appendChild(fig('House used', 'var(--house)', fmt(num(T.loadKwh) ? T.loadKwh : L.loadTodayKwh, 1), 'kWh', loadExpect(day)));
-    var costSoFar = num(LV.totalP) ? LV.totalP : null;   // totalP is already after export (it was taken off twice until 13 Dec 2026)
-    f.appendChild(fig('Cost so far', 'var(--grid)', costSoFar === null ? '–' : gbp(costSoFar, true), '', num(LV.cheapKwh) ? fmt(LV.cheapKwh, 1) + ' kWh at the cheap rate, ' + fmt(LV.otherKwh, 1) + ' at the day rate' + (num(T.carKwh) && T.carKwh > 0.1 ? '. Not counting the car' : '') : 'Bought from the grid plus the standing charge'));
-    f.appendChild(fig('Battery', 'var(--batt)', num(soc) ? fmt(soc) : '–', '%', num(T.socStartPct) ? 'Started the day at ' + fmt(T.socStartPct) + '%' : null));
     renderAttn(D, soc);
     renderNext(D, soc);
     renderTodo();
@@ -600,10 +605,10 @@
   // 12% floor, 94% through the inverter and 40 W of standby are what Dad's battery really does (17 Dec 2026). Tried on 189 moments of 8-22 Dec 2026:
   // "should last" (margin over 0) was right 36 times of 38, "likely to run out" (under -2.5 kWh) 48 of 52, about an hour either way; between, it can't tell.
   function battLasts(plan, soc, cap, now) {
-    var FLOOR = 12, EFF = 0.94, STANDBY = 0.04, P = (plan || []).filter(function (p) { return p.t + 1800e3 > now; }); if (!P.length || !num(soc) || !(cap > 0) || P[0].impP < 15) return null;
+    var FLOOR = 12, EFF = 0.94, STANDBY = 0.04, P = (plan || []).filter(function (p) { return p.t + 1800e3 > now; }); if (!P.length || !num(soc) || !(cap > 0)) return null; var top = planCheap(plan); if (top === null || P[0].impP <= top) return null;
     var left = Math.max(0, (soc - FLOOR) / 100 * cap * EFF), empty = null, short = 0, cost = 0;
     for (var i = 0; i < P.length; i++) {
-      var p = P[i]; if (p.impP < 15) { var m = short > 0 ? -short : left; return { cheapAt: p.t, emptyAt: empty, marginKwh: m, costP: cost, say: soc <= FLOOR + 1 && P[0].pvKw < P[0].loadKw ? 'empty' : m > 0 ? 'lasts' : m < -2.5 ? 'out' : 'close' }; }
+      var p = P[i]; if (p.impP <= top) { var m = short > 0 ? -short : left; return { cheapAt: p.t, emptyAt: empty, marginKwh: m, costP: cost, say: soc <= FLOOR + 1 && P[0].pvKw < P[0].loadKw ? 'empty' : m > 0 ? 'lasts' : m < -2.5 ? 'out' : 'close' }; }
       var h = (p.t + 1800e3 - Math.max(now, p.t)) / 3600e3, need = (p.loadKw + STANDBY - p.pvKw) * h;
       if (need <= 0) { left = Math.min(cap * (100 - FLOOR) / 100 * EFF, left - need * 0.9); continue; }
       if (left >= need) { left -= need; continue; }
@@ -621,7 +626,7 @@
       add(W.doing, (W.axle ? 'An Axle event is on, so Axle is in charge.' : W.who || '') + (W.helm ? ' Helm would ' + (W.helm.same ? 'do the same' : W.helm.say) + (W.helm.why ? ': ' + W.helm.why : '') + '.' : ''));
       if (W.next) add('Next, ' + whenAt(W.next.at), 'Helm would ' + W.next.say + (W.next.why ? ': ' + W.next.why : '') + '.');
     }
-    if (B) add(W ? 'Will it last?' : 'Battery', B.say === 'lasts' ? 'Should last until the cheap rate at ' + hhmm(B.cheapAt)
+    if (B && !(W && B.say === 'empty')) add(W ? 'Will it last?' : 'Battery', B.say === 'lasts' ? 'Should last until the cheap rate at ' + hhmm(B.cheapAt)
       : B.say === 'out' ? 'Likely to run out at about ' + hhmm(Math.round(B.emptyAt / 1800e3) * 1800e3) + ', then about ' + gbp(Math.round(B.costP / 10) * 10) + ' at the day rate until ' + hhmm(B.cheapAt)
       : B.say === 'empty' ? 'At its lowest level, so the house is buying at ' + fmt(D.rateNowP, 1) + 'p until ' + hhmm(B.cheapAt)
       : 'Could be close: it may run out before the cheap rate at ' + hhmm(B.cheapAt));
@@ -657,15 +662,16 @@
   function dayPrices(host, P) {
     var imp = pad48(P.impP), exp = pad48(P.expP), i;
     if (!imp.some(num)) { host.appendChild(el('div', { class: 'muted small' }, 'No prices saved for this day.')); return; }
-    var rb = el('div', { class: 'ribbon', role: 'img', 'aria-label': 'Prices that day' });
-    for (i = 0; i < 48; i++) rb.appendChild(el('div', { class: num(imp[i]) && imp[i] < 15 ? 'cheap' : '', title: hhmm(P.startMs + i * 1800e3) + ': buy ' + fmt(imp[i], 1) + 'p, sell ' + fmt(exp[i], 1) + 'p' }));
+    var top = cheapMax(imp), rb = el('div', { class: 'ribbon', role: 'img', 'aria-label': 'Prices that day' });
+    for (i = 0; i < 48; i++) rb.appendChild(el('div', { class: top !== null && num(imp[i]) && imp[i] <= top ? 'cheap' : '', title: hhmm(P.startMs + i * 1800e3) + ': buy ' + fmt(imp[i], 1) + 'p, sell ' + fmt(exp[i], 1) + 'p' }));
     host.appendChild(rb);
     var tk = el('div', { class: 'ticks' }); [0, 12, 24, 36, 47].forEach(function (k) { tk.appendChild(el('span', null, hhmm(P.startMs + k * 1800e3))); }); host.appendChild(tk);
     host.appendChild(legend([{ name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 55%, var(--card))', box: true }, { name: 'Normal price', color: 'var(--sunk)', box: true }]));
     var best = -1; for (i = 0; i < 48; i++) if (num(exp[i]) && (best < 0 || exp[i] > exp[best])) best = i;
-    var cheap = imp.filter(function (v) { return num(v) && v < 15; }), lines = el('div', { class: 'rows', style: 'margin-top:8px' });
+    var cheap = imp.filter(function (v) { return top !== null && num(v) && v <= top; }), lines = el('div', { class: 'rows', style: 'margin-top:8px' });
     if (cheap.length) lines.appendChild(row('Cheap power', fmt(cheap.length / 2, 1) + ' hours', fmt(cheap[0], 1) + 'p', 'a kWh'));
-    if (best >= 0) lines.appendChild(row('Best price for selling', 'Around ' + hhmm(P.startMs + best * 1800e3), fmt(exp[best], 1) + 'p', 'a kWh'));
+    if (top === null) lines.appendChild(row('One price all day', null, fmt(imp.filter(num)[0], 1) + 'p', 'a kWh'));
+    if (best >= 0 && exp[best] > 0) lines.appendChild(row('Best price for selling', 'Around ' + hhmm(P.startMs + best * 1800e3), fmt(exp[best], 1) + 'p', 'a kWh'));
     host.appendChild(lines);
   }
   function fig(k, color, v, unit, s, wide) {
@@ -722,14 +728,13 @@
   function renderAhead(D) {
     var host = clear($('ahead')), P = (D.plan || []).slice(0, 48); if (!P.length) { host.appendChild(el('div', { class: 'muted small' }, 'Prices for tomorrow come in around 4pm.')); return; }
     var rb = el('div', { class: 'ribbon', role: 'img', 'aria-label': 'Prices for the next 24 hours' }), now = Date.now();
-    P.forEach(function (p) { var c = p.impP < 15 ? 'cheap' : p.impP > 30 ? '' : ''; var d = el('div', { class: c + (now >= p.t && now < p.t + 1800e3 ? ' nowc' : ''), title: hhmm(p.t) + ': buy ' + fmt(p.impP, 1) + 'p, sell ' + fmt(p.expP, 1) + 'p' }); rb.appendChild(d); });
+    var top = planCheap(P), bestSell = P.reduce(function (b, p) { return !b || p.expP > b.expP ? p : b; }, null); $('ahead').parentNode.parentNode.hidden = top === null && !(bestSell && bestSell.expP > 0); if (top === null && !(bestSell && bestSell.expP > 0)) return;   // one price and nobody buying: nothing to plan around
+    P.forEach(function (p) { var c = top !== null && p.impP <= top ? 'cheap' : ''; var d = el('div', { class: c + (now >= p.t && now < p.t + 1800e3 ? ' nowc' : ''), title: hhmm(p.t) + ': buy ' + fmt(p.impP, 1) + 'p, sell ' + fmt(p.expP, 1) + 'p' }); rb.appendChild(d); });
     for (var k = P.length; k < 48; k++) rb.appendChild(el('div'));
     host.appendChild(rb);
     var tk = el('div', { class: 'ticks' }); [0, 12, 24, 36, 47].forEach(function (i) { tk.appendChild(el('span', null, P[i] ? (i === 0 ? 'Now' : hhmm(P[i].t)) : '')); }); host.appendChild(tk);
     host.appendChild(legend([{ name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 55%, var(--card))', box: true }, { name: 'Normal price', color: 'var(--sunk)', box: true }, { name: 'Now', color: 'var(--ink)', box: true }]));
-    var cw = cheapWindow(D), lines = el('div', { class: 'rows', style: 'margin-top:8px' });
-    if (cw) lines.appendChild(row('Cheap power', hhmm(cw.from) + ' to ' + hhmm(cw.to), fmt(P.filter(function (p) { return p.impP < 15; })[0].impP, 1) + 'p', 'a kWh'));
-    var bestSell = P.reduce(function (b, p) { return !b || p.expP > b.expP ? p : b; }, null);
+    var lines = el('div', { class: 'rows', style: 'margin-top:8px' });   // when the cheap rate runs is in the sentence at the top
     if (bestSell && bestSell.expP > 0) lines.appendChild(row('Best price for selling', 'Around ' + hhmm(bestSell.t), fmt(bestSell.expP, 1) + 'p', 'a kWh'));
     host.appendChild(lines);
   }
@@ -744,7 +749,8 @@
     var A = S.appl, w = A && A.washer && A.washer.now, last = A && A.dish && A.dish.runs ? A.dish.runs.reduce(function (b, r) { return !b || (r.startMs || 0) > (b.startMs || 0) ? r : b; }, null) : null;
     g.appendChild(devCard('Appliances', w && w.running ? 'Washing' : 'Idle', w && w.running && w.leftMin ? w.leftMin + ' min left' : last ? 'Dishwasher ran ' + dayIn(last.date || localDate(last.startMs || Date.now())) : '', 'devices'));
     var D = S.dash || {}, tb = D.tariffBrief; if (tb && num(tb.save)) g.appendChild(devCard('Best tariff', tb.save >= TF_CLOSE ? (tb.sup || String(tb.best).split(' ')[0]) : 'His own', tb.save >= TF_CLOSE ? yearPounds(tb.save) + ' a year better' : 'Nothing beats it', 'tariffs'));
-    var r = logRows().filter(function (x) { return x.date === addDays(localDate(Date.now()), -1); })[0], hd = r && num(r.helm_save_p) ? r.helm_save_p : null;   /* the Helm tab's own figure (helmSaveP_) */ if (hd !== null) g.appendChild(devCard('Helm yesterday', Math.abs(hd) < 0.5 ? 'The same' : gbp(Math.abs(hd), true) + (hd > 0 ? ' cheaper' : ' dearer'), (Math.abs(hd) < 0.5 ? 'as' : 'than') + (r.date > '2026-12-30' ? ' what happened' : ' Solis AI') + ', had it run', 'helm'));
+    var r = logRows().filter(function (x) { return x.date === addDays(localDate(Date.now()), -1); })[0], hd = r && num(r.helm_save_p) ? r.helm_save_p : null, W = D.why;   /* the Helm tab's own figure (helmSaveP_) */
+    g.appendChild(devCard('Helm', W && /schedule Helm set/.test(W.who || '') ? 'In charge' : 'Practising', hd === null ? 'Its plan and record' : Math.abs(hd) < 0.5 ? 'Yesterday: no difference' : 'Yesterday it would have cost ' + gbp(Math.abs(hd), true) + (hd > 0 ? ' less' : ' more'), 'helm'));
     if (!S.health && !S.hlAsk && S.dash) { S.hlAsk = 1; gs('getHealth', [key()], function (x) { S.health = x; if (screen === 'home') { renderGlance(); if (S.dash) renderAttn(S.dash, (S.dash.live || {}).socPct); } }, function () { /* the System page says why */ }); }
     var H = S.health, bad = H && H.items ? H.items.filter(function (i) { return !i.ok; }) : null; g.appendChild(devCard('System', bad ? (bad.length ? bad.length + ' to check' : 'All working') : '…', bad && bad.length ? bad[0].name : 'Readings, prices, jobs', 'system'));
   }
@@ -753,10 +759,9 @@
   function homeAlerts(x) {
     var out = (x.trouble || []).slice(), has = function (k) { return out.some(function (o) { return o.k === k; }); }, B = x.batt, day = localDate(x.now);
     if (num(x.readAt) && x.now - x.readAt > 40 * 60e3 && !has('gateway')) out.push({ k: 'readings', bad: true, t: 'Readings have stopped', d: 'The last one was at ' + hhmm(x.readAt) + (localDate(x.readAt) === day ? '' : ', ' + dayName(localDate(x.readAt))) + ', so the figures below are old.', go: 'system' });
-    else if (B && B.say === 'empty') out.push({ k: 'battery', t: 'The battery is at its lowest', d: 'The house is buying at the day rate until ' + hhmm(B.cheapAt) + '.', go: 'energy' });
     else if (B && B.say === 'out' && B.emptyAt - x.now < 3 * 3600e3 && B.costP >= 30) out.push({ k: 'battery', t: 'The battery runs out at about ' + hhmm(Math.round(B.emptyAt / 1800e3) * 1800e3), d: 'Then about ' + gbp(Math.round(B.costP / 10) * 10) + ' at the day rate until ' + hhmm(B.cheapAt) + '.', go: 'energy' });
     if (x.cap && x.cap.set && x.cap.from) { var n = daysBetween(day, x.cap.from); if (n >= 0 && n <= 7) out.push({ k: 'cap', t: 'Electricity prices are due to ' + (x.cap.pct >= 0 ? 'rise' : 'fall') + (n === 0 ? ' today' : n === 1 ? ' tomorrow' : ' in ' + n + ' days'), d: 'The price cap ' + (x.cap.pct >= 0 ? 'goes up ' : 'comes down ') + fmt(Math.abs(x.cap.pct)) + '%.', go: 'tariffs' }); }
-    var bad = (x.health || []).filter(function (i) { return !i.ok && !/^GitHub/.test(i.name) && !(/inverter readings/i.test(i.name) && (has('readings') || has('gateway'))); });
+    var bad = (x.health || []).filter(function (i) { return !i.ok && !/^GitHub| on GitHub$/.test(i.name) && !(/inverter readings/i.test(i.name) && (has('readings') || has('gateway'))); });
     if (bad.length) out.push({ k: 'health', t: bad.length === 1 ? 'One thing to check: ' + bad[0].name : bad.length + ' things to check', d: bad.length === 1 ? bad[0].detail : bad.map(function (i) { return i.name; }).join(', '), go: 'system' });
     return out.sort(function (a, b) { return (b.bad ? 1 : 0) - (a.bad ? 1 : 0); });
   }
@@ -909,7 +914,7 @@
     var box = el('div', { class: 'chart' }); host.appendChild(box);
     var sbox = el('div', { class: 'chart', style: 'margin-top:4px' }); host.appendChild(sbox);
     var pbox = el('div', { class: 'chart', style: 'margin-top:6px' }); host.appendChild(pbox);
-    host.appendChild(el('div', { class: 'legend' }, el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--batt) 22%, transparent)' }), 'Cheap rate'),
+    host.appendChild(el('div', { class: 'legend' }, (P.cheap || []).some(Boolean) ? el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--batt) 22%, transparent)' }), 'Cheap rate') : null,
       (P.axle || []).length ? el('span', null, el('i', { class: 'box', style: 'background:color-mix(in srgb, var(--car) 25%, transparent)' }), 'Grid event (Axle)') : null,
       el('span', null, el('i', { style: 'background:var(--grid)' }), 'Buy price'), el('span', null, el('i', { style: 'background:var(--exp)' }), 'Sell price'), el('span', null, el('i', { style: 'background:var(--exp);height:5px' }), 'When we sold')));
     function draw() {
@@ -1066,25 +1071,26 @@
     figs.appendChild(fig('Solar made', 'var(--sun)', fmt(T.pvKwh, 1), 'kWh', pvExpect(P)));
     figs.appendChild(fig('House used', 'var(--house)', fmt(T.loadKwh, 1), 'kWh', loadExpect(P)));
     var B = dayBought(P, P.fullDay ? logRows().filter(function (r) { return r.date === P.date; })[0] : null);
-    figs.appendChild(fig('Bought', 'var(--grid)', fmt(B.kwh, 1), 'kWh', [num(B.cheapKwh) ? fmt(B.cheapKwh, 1) + ' kWh of it at the cheap rate' : '', B.carKwh > 0.1 ? (B.carIn ? 'including ' : 'plus ') + fmt(B.carKwh, 1) + ' kWh for the car' : ''].filter(Boolean).join(', ') || null));
+    figs.appendChild(fig('Bought', 'var(--grid)', fmt(B.kwh, 1), 'kWh', [P.flat ? 'All at one price' : num(B.cheapKwh) ? fmt(B.cheapKwh, 1) + ' kWh of it at the cheap rate' : '', B.carKwh > 0.1 ? (B.carIn ? 'including ' : 'plus ') + fmt(B.carKwh, 1) + ' kWh for the car' : ''].filter(Boolean).join(', ') || null));
     figs.appendChild(fig('Sold', 'var(--exp)', fmt(B.soldKwh, 1), 'kWh', num(B.soldP) && B.soldP > 0.5 ? 'Earned ' + gbp(B.soldP, true) : null));
     body.appendChild(figs);
     var pf = el('div', { class: 'panel', style: 'margin-top:10px' }); body.appendChild(pf); dayFlow(pf, P, {});
     // solar and house
     var F = pvLine(P), eng = !!F;   // the same prediction as the box above
-    var s1 = [{ name: 'Solar made', values: pad48(P.pvKw), color: css('--sun'), area: true, fmt: function (v) { return fmt(v, 2) + ' kW'; } }, { name: 'House used', values: pad48(P.loadKw), color: css('--house'), width: 1.8, fmt: function (v) { return fmt(v, 2) + ' kW'; } }];
+    var s1 = [{ name: 'Solar made', values: pad48(P.pvKw), color: css('--sun'), area: true, fmt: function (v) { return fmt(v, 2) + ' kW'; } }];   // the house has its own chart below
     var kwhOf = function (a) { return a.reduce(function (t, v) { return t + (num(v) ? Number(v) * 0.5 : 0); }, 0); };
     if (F) s1.push({ name: F.helm ? 'Helm predicted' : 'Forecast', values: F.all, color: css('--sun'), dash: '4 3', width: 1.8, fmt: function (v) { return fmt(v, 2) + ' kW'; } });
     else if (P.pvFcKw) s1.push({ name: 'Solar forecast', values: pad48(P.pvFcKw), color: css('--sun'), dash: '4 3', width: 1.6, fmt: function (v) { return fmt(v, 2) + ' kW'; } });
     var p1 = el('div', { class: 'panel', style: 'margin-top:10px' }, el('div', { class: 't', style: 'font-weight:700;margin-bottom:6px' }, 'Solar against the forecast'), el('div', { class: 'chart' })); body.appendChild(p1);
-    lineChart(p1.lastChild, { labels: labels, series: s1, h: 190, yMin: 0, yFmt: function (v) { return fmt(v, v % 1 ? 1 : 0); }, ticks: [0, 12, 24, 36, 47], band: pad48(P.cheap).map(Boolean), label: 'Solar made and house use, kW' });
-    p1.appendChild(legend([{ name: 'Solar made', color: css('--sun') }, { name: 'House used', color: css('--house') }].concat(eng || P.pvFcKw ? [{ name: F && F.helm ? 'Helm predicted' : 'Forecast', color: css('--sun'), dash: true }] : []).concat([{ name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 25%, transparent)', box: true }])));
+    lineChart(p1.lastChild, { labels: labels, series: s1, h: 190, yMin: 0, yFmt: function (v) { return fmt(v, v % 1 ? 1 : 0); }, ticks: [0, 12, 24, 36, 47], band: pad48(P.cheap).map(Boolean), label: 'Solar made and what was predicted, kW' });
+    var anyCheap = pad48(P.cheap).some(Boolean), cheapKey = anyCheap ? [{ name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 25%, transparent)', box: true }] : [];
+    p1.appendChild(legend([{ name: 'Solar made', color: css('--sun') }].concat(eng || P.pvFcKw ? [{ name: F && F.helm ? 'Helm predicted' : 'Forecast', color: css('--sun'), dash: true }] : []).concat(cheapKey)));
     if (F) p1.appendChild(el('div', { class: 'small muted', style: 'margin-top:6px' }, (F.helm ? 'Helm predicted ' : 'Forecast ') + fmt(kwhOf(F.all), 1) + ' kWh for the day' + (P.pvMorn ? ', fixed before the sun was up' : '') + ': east side ' + fmt(kwhOf(F.e), 1) + ', west side ' + fmt(kwhOf(F.w), 1) + '.'));
     if (P.loadMorn && P.loadMorn.kw) {   // 25 Dec 2026: the same for the house
       var LM = pad48(P.loadMorn.kw), hc = css('--house'), kwF = function (v) { return fmt(v, 2) + ' kW'; };
       var p2 = el('div', { class: 'panel', style: 'margin-top:10px' }, el('div', { class: 't', style: 'font-weight:700;margin-bottom:6px' }, 'House use against the forecast'), el('div', { class: 'chart' })); body.appendChild(p2);
       lineChart(p2.lastChild, { labels: labels, series: [{ name: 'House used', values: pad48(P.loadKw), color: hc, area: true, fmt: kwF }, { name: 'Helm predicted', values: LM, color: hc, dash: '4 3', width: 1.8, fmt: kwF }], h: 190, yMin: 0, yFmt: function (v) { return fmt(v, v % 1 ? 1 : 0); }, ticks: [0, 12, 24, 36, 47], band: pad48(P.cheap).map(Boolean), label: 'House use and what Helm predicted, kW' });
-      p2.appendChild(legend([{ name: 'House used', color: hc }, { name: 'Helm predicted', color: hc, dash: true }, { name: 'Cheap rate', color: 'color-mix(in srgb, var(--batt) 25%, transparent)', box: true }]));
+      p2.appendChild(legend([{ name: 'House used', color: hc }, { name: 'Helm predicted', color: hc, dash: true }].concat(cheapKey)));
       p2.appendChild(el('div', { class: 'small muted', style: 'margin-top:6px' }, 'Helm predicted ' + fmt(kwhOf(LM), 1) + ' kWh for the day, fixed before it began. The summerhouse heater is counted, the car isn\'t.'));
     }
     if (P.date) body.appendChild(fold('Minute by minute', function (b) { minuteCard(b, P.date, false); }));
@@ -1106,7 +1112,7 @@
     var figs = el('div', { class: 'figs' });
     figs.appendChild(fig('Solar made', 'var(--sun)', fmt(sum('pv_kwh'), 0), 'kWh', 'About ' + fmt(sum('pv_kwh') / rows.length, 1) + ' a day'));
     figs.appendChild(fig('House used', 'var(--house)', fmt(sum('load_kwh'), 0), 'kWh', 'About ' + fmt(sum('load_kwh') / rows.length, 1) + ' a day'));
-    figs.appendChild(fig('Bought', 'var(--grid)', fmt(sum('import_kwh'), 0), 'kWh', fmt(sum('import_cheap_kwh') / Math.max(0.1, sum('import_kwh')) * 100) + '% at the cheap rate'));
+    figs.appendChild(fig('Bought', 'var(--grid)', fmt(sum('import_kwh'), 0), 'kWh', sum('import_cheap_kwh') > 0 ? fmt(sum('import_cheap_kwh') / Math.max(0.1, sum('import_kwh')) * 100) + '% at the cheap rate' : null));
     figs.appendChild(fig('Sold', 'var(--exp)', fmt(sum('export_kwh'), 0), 'kWh', null));
     body.appendChild(figs);
     var labels = rows.map(function (r) { return new Date(r.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); });
@@ -1116,8 +1122,8 @@
     barChart(p1.lastChild, { labels: labels, series: [{ name: 'Solar made', values: rows.map(function (r) { return r.pv_kwh; }), color: css('--sun') }], neg: [{ name: 'House used', values: rows.map(function (r) { return r.load_kwh; }), color: css('--ink3') }], h: 190, tipLabel: function (i) { return dayName(rows[i].date); }, vFmt: function (v) { return fmt(v, 1) + ' kWh'; }, label: 'Solar made and house used per day, kWh' });
     p1.appendChild(legend([{ name: 'Solar made (kWh)', color: css('--sun'), box: true }, { name: 'House used', color: css('--ink3'), box: true }]));
     var p2 = el('div', { class: 'panel' }, el('div', { style: 'font-weight:700;margin-bottom:6px' }, 'Bought and sold, each day'), el('div', { class: 'chart' })); gr.appendChild(p2);
-    barChart(p2.lastChild, { labels: labels, series: [{ name: 'Cheap rate', values: rows.map(function (r) { return r.import_cheap_kwh; }), color: css('--grid') }, { name: 'Day rate', values: rows.map(function (r) { return Math.max(0, (r.import_kwh || 0) - (r.import_cheap_kwh || 0)); }), color: 'color-mix(in srgb, ' + css('--grid') + ' 45%, transparent)' }], neg: [{ name: 'Sold', values: rows.map(function (r) { return r.export_kwh; }), color: css('--exp') }], h: 170, tipLabel: function (i) { return dayName(rows[i].date); }, vFmt: function (v) { return fmt(v, 1) + ' kWh'; }, label: 'kWh bought and sold per day' });
-    p2.appendChild(legend([{ name: 'Bought, cheap rate', color: css('--grid'), box: true }, { name: 'Bought, day rate', color: 'color-mix(in srgb, ' + css('--grid') + ' 45%, transparent)', box: true }, { name: 'Sold', color: css('--exp'), box: true }]));
+    barChart(p2.lastChild, { labels: labels, series: [{ name: 'Cheap rate', values: rows.map(function (r) { return r.import_cheap_kwh; }), color: css('--grid') }, { name: 'Full price', values: rows.map(function (r) { return Math.max(0, (r.import_kwh || 0) - (r.import_cheap_kwh || 0)); }), color: 'color-mix(in srgb, ' + css('--grid') + ' 45%, transparent)' }], neg: [{ name: 'Sold', values: rows.map(function (r) { return r.export_kwh; }), color: css('--exp') }], h: 170, tipLabel: function (i) { return dayName(rows[i].date); }, vFmt: function (v) { return fmt(v, 1) + ' kWh'; }, label: 'kWh bought and sold per day' });
+    p2.appendChild(legend([{ name: 'Bought, cheap rate', color: css('--grid'), box: true }, { name: 'Bought, full price', color: 'color-mix(in srgb, ' + css('--grid') + ' 45%, transparent)', box: true }, { name: 'Sold', color: css('--exp'), box: true }]));
   }
 
   // ------------------------------------------------------------ MONEY
@@ -1142,7 +1148,7 @@
     hero.appendChild(chips);
     var top = el('div', { class: 'grid2' }); body.appendChild(top); top.appendChild(hero);
     // each day
-    var p = el('div', { class: 'panel' }, el('div', { style: 'font-weight:700;margin-bottom:6px' }, 'Each day'), el('div', { class: 'chart' })); top.appendChild(p);
+    var p = el('div', { class: 'panel' }, el('div', { style: 'font-weight:700;margin-bottom:6px' }, 'Each day, Dad and the car'), el('div', { class: 'chart' })); top.appendChild(p);
     var show = rows.slice(-31);
     barChart(p.lastChild, { labels: show.map(function (r) { return new Date(r.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }), series: [{ name: 'Dad', values: show.map(function (r) { return Math.max(0, dadP(r)) / 100; }), color: css('--grid') }, { name: 'Billy\'s car', values: show.map(function (r) { return r.car ? r.car.p / 100 : 0; }), color: css('--car') }], mark: show.map(function (r) { return !!r.why; }), h: 170, yFmt: function (v) { return '£' + fmt(v, v % 1 ? 1 : 0); }, vFmt: function (v) { return '£' + fmt(v, 2); }, tipLabel: function (i) { return dayName(show[i].date); }, label: 'Cost each day' });
     p.appendChild(legend([{ name: 'Dad', color: css('--grid'), box: true }, { name: 'Billy\'s car', color: css('--car'), box: true }, { name: 'Dearer than usual', color: css('--bad'), box: true }]));
@@ -1156,8 +1162,8 @@
       d.appendChild(s);
       var b = el('div', { class: 'body' }), P = r.parts || {};
       var lines = [];
-      if (num(P.nightP)) lines.push(['Bought at the cheap rate', fmt(P.nightKwh, 1) + ' kWh', gbp(P.nightP, true)]);
-      if (num(P.dayP)) lines.push(['Bought at the day rate', fmt(P.dayKwh, 1) + ' kWh', gbp(P.dayP, true)]);
+      if (num(P.nightP) && P.nightKwh > 0) lines.push(['Bought at the cheap rate', fmt(P.nightKwh, 1) + ' kWh', gbp(P.nightP, true)]);
+      if (num(P.dayP)) lines.push([P.nightKwh > 0 ? 'Bought at the day rate' : 'Bought', fmt(P.dayKwh, 1) + ' kWh', gbp(P.dayP, true)]);
       if (num(P.standingP)) lines.push(['Standing charge', '', gbp(P.standingP, true)]);
       if (num(P.exportP) && P.exportP > 0) lines.push(['Paid for selling', '', '−' + gbp(P.exportP, true)]);
       if (num(P.creditP) && P.creditP > 0) lines.push(['Billy paid for battery and solar power', '', '−' + gbp(P.creditP, true)]);
@@ -1174,10 +1180,11 @@
       d.appendChild(b); list.appendChild(d);
     });
     if (rows.length > 7) list.appendChild(el('button', { type: 'button', class: 'btn sm ghost', style: 'width:100%;margin:10px 0 12px', onclick: function () { S.mnAll = !S.mnAll; renderMoney(); } }, S.mnAll ? 'Show the last 7 days only' : 'Show all ' + rows.length + ' days'));
+    body.appendChild(carBill());   // the one thing on this page with something to press
     var low = el('div', { class: 'grid2' }); body.appendChild(low);
     low.appendChild(el('section', { class: 'sect' }, el('h2', null, 'Day by day'), el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' }, list)));
     low.firstChild.appendChild(monthsCard(D));
-    low.appendChild(el('div', null, carBill(), tariffCard(), paybackCard(D), battery2Card()));
+    low.appendChild(el('div', null, tariffCard(), paybackCard(D), battery2Card()));
   }
   // 23 Dec 2026 (Billy, after Generate & Store's quote): would a second battery pay? Each finished day is replayed by Helm with one battery and with two
   // (Battery2.gs, on Dad's server), on what really happened that day.
@@ -1230,7 +1237,7 @@
     p.appendChild(el('div', { style: 'font-size:22px;font-weight:800' }, gbp(B.savedP) + ' saved so far'));
     if (B.costP) {
       p.appendChild(el('div', { class: 'gauge', style: 'margin:10px 0 6px' }, el('div', { style: 'width:' + Math.max(1, Math.min(100, B.pct)) + '%' })));
-      p.appendChild(el('div', { class: 'small' }, fmt(B.pct, 1) + '% of the ' + gbp(B.costP) + ' it cost, in ' + B.days + ' days.'));
+      p.appendChild(el('div', { class: 'small' }, fmt(B.pct, 1) + '% of the £' + fmt(B.costP / 100) + ' it cost, in ' + B.days + ' days.'));
     } else p.appendChild(el('div', { class: 'small', style: 'margin-top:4px' }, owner() ? 'Add what the system cost in Settings to see how much of it that is.' : 'Over ' + B.days + ' days.'));
     p.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Against the same house on the same tariff without solar or a battery. These are mostly winter days, so it\'s too early to give a date.'));
     return sec;
@@ -1350,13 +1357,8 @@
     var mode = S.tfMode || 'now'; sc = tfView(sc, mode); var Y = yearDeals(sc), p = el('div', { class: 'panel' }), b = Y && Y.best; sec.appendChild(p);
     if (!Y) { p.appendChild(el('div', null, 'The full-year comparison hasn\'t run yet. It runs by itself within a few hours.')); return sec; }
     p.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, tfHead(sc, Y))); p.appendChild(el('div', { class: 'small muted', style: 'margin-top:4px' }, mode === 'helm' ? 'If Helm ran the battery' : 'With the battery run as it is now'));
-    var wh = tfWhose(sc.year, b); if (wh) p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, wh)); var rel = tfRelies(b); if (rel) p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, rel));
-    var rows = el('div', { class: 'rows', style: 'margin-top:8px' }); p.appendChild(rows);
-    rows.appendChild(row('Now: ' + (sc.current.name || 'Dad\'s tariff'), (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to ' + exShort((sc.year || {}).exName || 'Agile Outgoing'), yearV(Y.cur), 'over a year'));
-    var wn = tfWarnings(sc, Date.now())[0]; if (wn && wn.hot) rows.parentNode.insertBefore(el('div', { class: 'small', style: 'margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--sunk)' }, el('b', null, wn.t + '. '), 'It\'s already counted here.'), rows);
-    p.insertBefore(yearKey(), rows);
-    var show2 = Y.deals.slice(0, 2); if (b && show2.indexOf(b) < 0) show2.push(b); if (Y.fix && show2.indexOf(Y.fix) < 0) show2.push(Y.fix);
-    show2.forEach(function (x) { var rw = dealRow(x); if (x === b && x.save > 0) rw.querySelector('.t').appendChild(el('span', { class: 'badge good' }, 'best')); rows.appendChild(rw); });
+    var wh = tfWhose(sc.year, b); if (wh) p.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, wh));
+    var wn = tfWarnings(sc, Date.now())[0]; if (wn && wn.hot) p.appendChild(el('div', { class: 'small', style: 'margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--sunk)' }, el('b', null, wn.t + '. '), 'It\'s already counted here.'));   // the deals themselves are one tap away, on Tariffs
     p.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:10px', onclick: function () { show('tariffs'); } }, 'See every deal and the details'));
     return sec;
   }
@@ -1492,6 +1494,8 @@
     if (!needTariffs(function () { if (screen === 'tariffs') renderTariffs(); })) { body.appendChild(el('div', { class: 'msg' }, 'Loading…')); return; }
     var mode = S.tfMode || 'now', sc = tfView(T.scan, mode), Y0 = sc && sc.current && yearDeals(sc); if (!Y0) { body.appendChild(el('div', { class: 'msg' }, T.__err ? errText(T.__err) : 'The full-year comparison hasn\'t run yet. It runs by itself within a few hours.')); return; }
     var Y = sc.year, D = Y0, name = sc.current.name || 'Dad\'s tariff', b0 = Y0.best, sect = function (h) { var s = el('section', { class: 'sect' }, el('h2', null, h)), p = el('div', { class: 'panel' }); s.appendChild(p); body.appendChild(s); return p; };
+    /* the detail, folded (31 Dec 2026: the page was over five screens long). Opening one draws the page again, so its charts are the right width */
+    var sectF = function (h) { var d = el('details', { class: 'more panel', style: 'padding:0 16px;margin-top:10px' }), p = el('div', { class: 'body', style: 'color:var(--ink)' }), k = 'tfs' + h; d.appendChild(el('summary', null, el('div', { class: 'main', style: 'font-weight:700' }, h))); d.appendChild(p); if (S.open[k]) d.open = true; d.addEventListener('toggle', function () { if (!!S.open[k] === d.open) return; S.open[k] = d.open; if (d.open && d.querySelector('.chart')) { var y = window.scrollY; renderTariffs(); window.scrollTo(0, y); } }); if (!fh) { fh = el('section', { class: 'sect' }, el('h2', null, 'The detail')); } fh.appendChild(d); return p; }, fh = null;
     var seg = function (opts, on, pick) { var g = el('div', { class: 'seg', role: 'group', style: 'display:flex;margin:10px 0 2px' }); opts.forEach(function (o) { g.appendChild(el('button', { type: 'button', style: 'flex:1 1 0', class: o[0] === on ? 'on' : '', 'aria-pressed': o[0] === on ? 'true' : 'false', onclick: function () { pick(o[0]); var y = window.scrollY; renderTariffs(); window.scrollTo(0, y); } }, o[1])); }); return g; };
     var say = function (p, t, mut) { p.appendChild(el('div', { class: 'small' + (mut ? ' muted' : ''), style: 'margin-top:8px' }, t)); };
     switchList(body);
@@ -1499,7 +1503,7 @@
     var p = el('div', { class: 'panel' }); body.appendChild(p);
     p.appendChild(el('div', { class: 'small muted' }, 'How the battery is run (this changes every figure below)'));
     p.appendChild(seg([['now', 'As it is now'], ['helm', 'If Helm ran it']], mode, function (v) { S.tfMode = v; }));
-    say(p, mode === 'helm' ? (Y.helmBy && num(Y.helmShare) ? 'Helm isn\'t running the battery yet. Its planner has been run through a whole year of real days (last year\'s prices, this roof\'s solar), knowing only what it could have known. Over the year it gets about ' + Math.round(Y.helmShare * 100) + '% of what perfect selling could add.' : num(Y.helmShare) ? 'Helm isn\'t running the battery yet. On the same ' + Y.shareDays + ' real days it would have got about ' + Math.round(Y.helmShare * 100) + '% of what perfect selling could add.' : 'Helm isn\'t running the battery yet, and there aren\'t enough finished days to say how well it would do, so this is halfway to perfect.') : num(Y.share) ? (Y.share < 0.05 ? 'Solis AI runs it. Over ' + Y.shareDays + ' real days, all in winter, its selling has added next to nothing, so nearly all of what these count is spare solar. How it does in summer isn\'t known yet.' : 'Solis AI runs it. Over ' + Y.shareDays + ' real days it got about ' + Math.round(Y.share * 100) + '% of what perfect selling could add.') : 'Not enough finished days yet to say how well it is sold, so this is halfway between never and perfectly.', true);
+    say(p, mode === 'helm' ? (Y.helmBy && num(Y.helmShare) ? 'Helm isn\'t running the battery yet. Its planner has been run through a whole year of real days (last year\'s prices, this roof\'s solar), knowing only what it could have known. Over the year it gets about ' + Math.round(Y.helmShare * 100) + '% of what perfect selling could add.' : num(Y.helmShare) ? 'Helm isn\'t running the battery yet. On the same ' + Y.shareDays + ' real days it would have got about ' + Math.round(Y.helmShare * 100) + '% of what perfect selling could add.' : 'Helm isn\'t running the battery yet, and there aren\'t enough finished days to say how well it would do, so this is halfway to perfect.') : num(Y.share) ? (Y.share < 0.05 ? 'The inverter runs itself and sells only spare solar. Over ' + Y.shareDays + ' real days, all in winter, selling from the battery added next to nothing. How it does in summer isn\'t known yet.' : 'Over ' + Y.shareDays + ' real days the battery got about ' + Math.round(Y.share * 100) + '% of what perfect selling could add.') : 'Not enough finished days yet to say how well it is sold, so this is halfway between never and perfectly.', true);
     p.appendChild(el('div', { style: 'font-size:20px;font-weight:800;letter-spacing:-0.01em;line-height:1.3;margin-top:14px' }, tfHead(sc, Y0)));
     var wh = tfWhose(Y, b0); if (wh) say(p, wh);
     if (b0 && b0.save >= TF_CLOSE && num(Y.loP) && num(Y.hiP)) { var lo = Y.loP - b0.t.yr.hiP, hi = Y.hiP - b0.t.yr.loP; say(p, lo > 0 ? 'It comes out ahead in every case tried, by ' + yearPounds(lo) + ' to ' + yearPounds(hi) + '.' : 'In the worst case tried it would be ' + yearPounds(lo) + ' dearer; in the best, ' + yearPounds(hi) + ' cheaper.'); }
@@ -1511,7 +1515,7 @@
     if (Y0.staySame) say(p, 'Without switching at all, Helm on ' + name + ' would save about ' + yearPounds(Y0.stay.save) + ' a year.'); else if (Y0.stay && Y0.stay.save >= TF_CLOSE) say(p, 'Without switching supplier: staying on ' + name + ' and selling to ' + exShort(Y0.stay.ex.name) + ' instead of ' + (/agile/i.test(Y.exName || 'agile') ? 'Agile' : exShort(Y.exName)) + ' would save about ' + yearPounds(Y0.stay.save) + ' a year' + (mode === 'helm' ? '' : ', while the battery is hardly sold') + (Y0.stay.ex.ad ? ', if ' + exShort(Y0.stay.ex.name) + ' confirms it can take it.' : '.'));
     var WN = tfWarnings(sc, Date.now()); if (WN.length) { p = sect('Prices likely to change'); var wl = el('div', { class: 'rows' }); p.appendChild(wl); WN.forEach(function (x) { var r = row(x.t, x.d, null); if (x.hot) r.querySelector('.t').appendChild(el('span', { class: 'badge hot' }, 'soon')); wl.appendChild(r); }); }
     // 2. every deal
-    p = sect('Every deal over a year'); p.appendChild(yearKey()); say(p, '"Better off" is always against what Dad has now: ' + name + ', with Solis AI running the battery.', true);
+    p = sect('Every deal over a year'); p.appendChild(yearKey()); say(p, '"Better off" is always against what Dad has now: ' + name + ', with the battery run as it is now.', true);
     var rows = el('div', { class: 'rows', style: 'margin-top:6px' }); p.appendChild(rows);
     var det = function (title, d, v, vs, draw, best) { var de = el('details', { class: 'more' }), done = false; de.appendChild(el('summary', null, el('div', { class: 'main' }, el('div', { class: 't' }, title, best ? el('span', { class: 'badge good' }, 'best') : null), d ? el('div', { class: 'd' }, d) : null), el('div', { class: 'v' }, v, vs ? el('small', null, vs) : null))); de.addEventListener('toggle', function () { S.open['tf' + title] = de.open; if (de.open && !done) { done = true; de.appendChild(draw()); } }); if (S.open['tf' + title]) de.open = true; rows.appendChild(de); };
     det('Now: ' + name, (sc.current.variableDeal === false ? 'fixed' : 'variable') + ', sell to ' + exShort(Y.exName || 'Agile Outgoing'), yearV(D.cur), 'over a year', function () {
@@ -1524,13 +1528,13 @@
     if (D.all.length + (D.stay && D.stay.save >= 1000 ? 1 : 0) > list.length || S.tfAll) p.appendChild(el('button', { type: 'button', class: 'btn sm ghost', style: 'width:100%;margin-top:10px', onclick: function () { S.tfAll = !S.tfAll; renderTariffs(); } }, S.tfAll ? 'Show fewer' : 'Show all ' + D.all.length));
     // 3. month by month
     if (b0 && Y.m && b0.t.yr.m) {
-      p = sect('Month by month'); var ch = el('div', { class: 'chart' }), cN = css('--grid'), cB = css('--batt'), gb = function (v) { return (v <= -0.5 ? '−' : v >= 0.5 ? '+' : '') + '£' + fmt(Math.abs(v)); };
+      p = sectF('Month by month'); var ch = el('div', { class: 'chart' }), cN = css('--grid'), cB = css('--batt'), gb = function (v) { return (v <= -0.5 ? '−' : v >= 0.5 ? '+' : '') + '£' + fmt(Math.abs(v)); };
       p.appendChild(el('div', { class: 'small muted' }, 'The whole bill each month. Above zero the supplier pays Dad; below zero he pays.')); p.appendChild(ch); p.appendChild(legend([{ color: cN, name: 'Now' }, { color: cB, name: dealName(b0.t) }]));
       (function (h) { setTimeout(function () { lineChart(h, { label: 'Bill each month, now and on the best deal', labels: Y.yms.map(function (m) { return new Date(m + '-15T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }); }), ticks: [0, 3, 6, 9, 11], yFmt: gb, series: [{ name: 'Now', values: Y.m.map(function (v) { return -v / 100; }), color: cN, fmt: gb }, { name: dealName(b0.t), values: b0.t.yr.m.map(function (v) { return -v / 100; }), color: cB, fmt: gb }] }); }, 0); })(ch);
     }
     // 4. when he exports, and what it pays then
     if (Y.sum && Y.agSum) {
-      p = sect('When Dad exports, and what it pays'); var se = S.tfSe || 'sum', X = Y[se], A = se === 'sum' ? Y.agSum : Y.agWin, tot = X.reduce(function (a, v) { return a + v; }, 0), paid = X.reduce(function (a, v, i) { return a + v * A[i]; }, 0), top = A.slice().sort(function (a, c) { return c - a; })[5], from = A.findIndex(function (v) { return v >= top; }), lab = halfHourLabels(Date.UTC(2026, 0, 1), 48);
+      p = sectF('When Dad exports, and what it pays'); var se = S.tfSe || 'sum', X = Y[se], A = se === 'sum' ? Y.agSum : Y.agWin, tot = X.reduce(function (a, v) { return a + v; }, 0), paid = X.reduce(function (a, v, i) { return a + v * A[i]; }, 0), top = A.slice().sort(function (a, c) { return c - a; })[5], from = A.findIndex(function (v) { return v >= top; }), lab = halfHourLabels(Date.UTC(2026, 0, 1), 48);
       p.appendChild(seg([['sum', 'April to September'], ['win', 'October to March']], se, function (v) { S.tfSe = v; }));
       say(p, tot < 0.3 ? 'Almost nothing is left to sell on an average day.' : 'About ' + fmt(tot, tot < 10 ? 1 : 0) + ' kWh goes out on an average day. At the times it goes out, Agile paid ' + fmt(paid / tot, 1) + 'p last year.' + (b0 && b0.ex && num(b0.ex.exP) ? ' ' + exShort(b0.ex.name) + ' pays ' + p1(b0.ex.exP) + ' at any time.' : ''));
       var c1 = el('div', { class: 'chart' }), c2 = el('div', { class: 'chart' }), cE = css('--exp'), flatP = b0 && b0.ex && num(b0.ex.exP) ? b0.ex.exP : null;
@@ -1541,14 +1545,14 @@
       if (Y.sell && num(Y.sell.b)) say(p, 'Agile pays most from about ' + lab[from] + '. Selling the battery perfectly then would add up to ' + yearPounds(Y.sell.n - Y.sell.b) + ' a year on ' + name + '.', true);
     }
     // 5. what would change the answer
-    p = sect('What would change the answer'); var wr = el('div', { class: 'rows' }); p.appendChild(wr); var why = function (t, d) { wr.appendChild(row(t, d, null)); };
+    p = sectF('What would change the answer'); var wr = el('div', { class: 'rows' }); p.appendChild(wr); var why = function (t, d) { wr.appendChild(row(t, d, null)); };
     var B1 = yearDeals(T.scan, 'best'), b1 = B1.deals[0]; if (b1 && b0 && b1.t !== b0.t && num(b1.ex.bP) && b1.ex.nP > b1.ex.bP) { var need = (b1.ex.nP - b0.netP) / (b1.ex.nP - b1.ex.bP); why('How well the battery is sold', dealName(b1.t) + ' with ' + exShort(b1.ex.name) + ' overtakes once about ' + Math.round(need * 100) + '% of perfect selling is reached' + (b1.only ? ', and only without Axle' : '') + '.' + (num(Y.helmShare) ? ' Helm would have managed about ' + Math.round(Y.helmShare * 100) + '% over the last ' + Y.shareDays + ' scored days' + (/^(11|12|01|02)$/.test(localDate(Date.now()).slice(5, 7)) ? ', which are winter days.' : '.') : '')); }
     if (b0 && b0.save > 0 && num((b0.ex || {}).exP) && b0.t.yr.expKwh > 500) { var be = b0.ex.exP - (b0.save - D.helmP) / b0.t.yr.expKwh; why('The export price', exShort(b0.ex.name) + ' would have to drop below about ' + p1(Math.max(0, be)) + ' before staying put' + (Y.hv ? ', with Helm,' : '') + ' was better.'); }
     if (Y0.fix && Y0.risePct !== null) why(name + '\'s price', (Y.ownSteps ? 'Octopus has published the next one, and it is counted.' : 'Octopus hasn\'t published the next one yet.') + ' Fixing it pays once it rises by more than about ' + fmt(Math.max(1, Y0.risePct)) + '%.');
     if (b0 && b0.save > 0 && Y.cars && b0.t.yr.cars && Y.cars.d - b0.t.yr.cars.d > 1000) why('Dad\'s car', 'Without it, the saving would be about ' + yearPounds(b0.save - (Y.cars.d - b0.t.yr.cars.d)) + ' a year instead of ' + yearPounds(b0.save) + '. The more the two cars charge, the more the night rate matters.');
     if (Y.axle) why('Axle', (Y.axleSoFar ? 'About ' + gbp(Y.axleSoFar.earnedP) + ' so far from ' + Y.axleSoFar.events + ' event' + (Y.axleSoFar.events === 1 ? '' : 's') + ' since ' + dayName(localDate(Y.axleSoFar.since)) + '. ' : '') + 'It isn\'t in any figure here. A new supplier has to allow it too.');
     // 6. price changes
-    p = sect('Price changes'); var L = sc.changes || [];
+    p = sectF('Price changes'); var L = sc.changes || [];
     if (!L.length) p.appendChild(el('div', { class: 'small' }, 'None since the app began watching' + (sc.watchedSince ? ' ' + dayIn(localDate(sc.watchedSince)) : '') + '.'));
     else { var cr = el('div', { class: 'rows' }); p.appendChild(cr); L.slice(0, 8).forEach(function (c) { cr.appendChild(row(dealName({ name: c.n }) + ' ' + ({ night: 'night rate', day: 'day rate', standing: 'standing charge', export: 'export price' }[c.w] || c.w), dayName(localDate(c.at)) + ', was ' + p1(c.o), p1(c.v), c.v > c.o ? 'up' : 'down')); }); }
     var pg = sc.pages || {}, pn = function (id, n) { var x = pg[id]; return !x ? '' : x.err ? n + '\'s page couldn\'t be read' + (x.at ? '; its price is from ' + ago(x.at) : '') + '.' : ''; };
@@ -1556,7 +1560,7 @@
     // 7. gas
     var gp = sect('Gas'); if (!S.gas) { gp.appendChild(el('div', { class: 'small muted' }, 'Checking gas deals…')); if (!S.gasAsk) { S.gasAsk = 1; gs('getGasTariffs', [key()], function (r) { S.gasAsk = 0; S.gas = r || {}; if (screen === 'tariffs') gasCard(clear(gp)); }, function (m) { S.gasAsk = 0; S.gas = { error: m }; if (screen === 'tariffs') gasCard(clear(gp)); }); } } else gasCard(gp);
     // 8. how it is worked out
-    p = sect('What it\'s worked out from');
+    p = sectF('What it\'s worked out from');
     var billyCarKwh = Y.carB ? Y.carB.kwh : (num(Y.carKwh) ? Y.carKwh * 365 : 0);
     var yearRows = [['House use', fmt(Y.useKwh) + ' kWh a year'], ['Solar', fmt(Y.pvKwh) + ' kWh a year'], ['Grid import, house and battery', fmt(Y.impKwh) + ' kWh a year']];
     if (Y.carB) yearRows.push(['Billy\'s car', fmt(Y.carB.miles) + ' miles a year'], ['Billy\'s car charging', fmt(Y.carB.kwh) + ' kWh a year']);
@@ -1566,6 +1570,7 @@
     if (Y.carB) say(p, 'The EV estimate uses the annual mileage assumption, adjusted towards real Zappi charging as more charging history builds up (' + Y.carB.days + ' days used). Seasonal efficiency is included.', true);
     if (Y.chk && Y.chk.days) say(p, 'Check against real life: over the last ' + Y.chk.days + ' finished days the house really cost ' + gbp(Y.chk.realP, true) + ' a day before the car and standing charge. These sums say ' + gbp(Y.chk.modelP, true) + '.' + (Y.chk.realP > Y.chk.modelP * 1.05 ? ' So expect every deal to come out a little dearer than shown; the gaps between them hold.' : ''));
     say(p, 'Each month is played half hour by half hour on dull, normal and bright days, with his own two roofs, how the house uses power in warm and cold months, the battery\'s limits and last year\'s Agile prices. Variable deals follow the price-cap forecast, standing charge included; fixed ones stay put. VAT is added to all of them from July 2027. Treat gaps under about £50 as a tie. British Gas, Scottish Power, OVO and others don\'t publish prices the app can read, so they aren\'t here.', true);
+    body.appendChild(fh);
   }
 
   // ------------------------------------------------------------ DEVICES
@@ -1590,15 +1595,15 @@
       today.blocks.forEach(function (b, i) { var w = (b.to - b.from) / 24 * 100, c = b.frost ? 'var(--sunk)' : b.c >= 21 ? 'color-mix(in srgb, var(--car) 40%, var(--card))' : b.c >= 18 ? 'color-mix(in srgb, var(--sun) 40%, var(--card))' : 'color-mix(in srgb, var(--grid) 30%, var(--card))'; bl.appendChild(el('div', { style: 'width:' + w + '%;background:' + c + (i === PL.nowBlock ? ';box-shadow:inset 0 0 0 2px var(--ink)' : ''), title: hm(b.from) + '–' + hm(b.to) + ' ' + (b.frost ? 'frost cover' : b.c + '°') }, w >= 9 ? (b.frost ? 'Frost' : b.c + '°') : '')); });
       p.appendChild(bl);
       p.appendChild(el('div', { class: 'ticks' }, el('span', null, '00:00'), el('span', null, '06:00'), el('span', null, '12:00'), el('span', null, '18:00'), el('span', null, '24:00')));
-      p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, (today.workday === false ? 'Day off: frost cover only. ' : '') + 'Warmed overnight on cheap power, then held through the day.'));
+      p.appendChild(el('div', { class: 'small muted', style: 'margin-top:8px' }, (today.workday === false ? 'Day off: frost cover only. ' : '') + 'Warmed overnight, then held through the day.'));
     }
     sec.appendChild(shCalendar(PL));
     // last days
     var A = Array.isArray(H.actual) ? H.actual : (H.actual && H.actual.days) || [];
     if (A.length) {
-      var wk = A.filter(function (d) { return !d.today; }).slice(-7), tot = wk.reduce(function (a, d) { return a + (d.costP || 0); }, 0);
+      var wk = A.filter(function (d) { return !d.today; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(-7), tot = wk.reduce(function (a, d) { return a + (d.costP || 0); }, 0);
       var rows = el('div', { class: 'rows' });
-      A.slice().reverse().slice(0, 7).forEach(function (d) { rows.appendChild(row(dayName(d.date) + (d.workday === false ? '' : ''), fmt(d.measured ? d.nightKwh + d.dayKwh : d.estKwh, 1) + ' kWh' + (d.dayKwh > 0.2 ? ', ' + fmt(d.dayKwh, 1) + ' at the day rate' : ', all on the cheap rate'), gbp(d.costP, true), d.workday === false ? 'day off' : null)); });
+      wk.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (d) { rows.appendChild(row(dayName(d.date), fmt(d.measured ? d.nightKwh + d.dayKwh : d.estKwh, 1) + ' kWh' + (num(d.fullKwh) && d.measured && d.nightKwh + d.dayKwh > 0.05 ? (d.fullKwh > 0.2 ? ', ' + fmt(d.fullKwh, 1) + ' at the day rate' : ', all at the cheap rate') : ''), gbp(d.costP, true), d.workday === false ? 'day off' : null)); });
       sec.appendChild(el('div', { class: 'panel' }, el('div', { style: 'font-weight:700' }, 'Heating cost'), el('div', { class: 'small muted' }, 'Last 7 days ' + gbp(tot, true)), rows));
     }
     // desk plugs
@@ -1622,7 +1627,7 @@
     var nice = function (d) { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); };
     var again = function (m) { CAL.msg = m || ''; S.sh = null; render(); lazy('sh', 'getSummerhouse', [key()], true); };
     p.appendChild(el('div', { style: 'font-weight:700' }, 'Time off'));
-    p.appendChild(el('div', { class: 'small muted' }, 'Days off: no heating, desk plugs kept off. Days in: heated and powered like a working day, even at a weekend or on a bank holiday. Weekends and bank holidays are off already.'));
+    p.appendChild(el('div', { class: 'small muted' }, 'A day off: no heating, desk plugs off. A day in: heated like a working day. Weekends and bank holidays are off already.'));
     var rows = el('div', { class: 'rows' });
     list.forEach(function (w) {
       var r = row(nice(w.from) + (w.to !== w.from ? ' – ' + nice(w.to) : ''), w.kind === 'off' ? 'Day off' : 'Day in' + (w.until ? ', warm until ' + hm(w.until) : ''), null);
@@ -1699,11 +1704,11 @@
     }
     appl('Dishwasher', A.dish, false); appl('Washing machine', A.washer, true);
     // the plugs' use over the last 7 days
-    var days = (A.days || []).slice(-7), tot = {};
+    var days = (A.days || []).filter(function (d) { return d.date < localDate(Date.now()); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(-7), tot = {};   // the same seven as the heating cost above
     days.forEach(function (dd) { (dd.plugs || []).forEach(function (q) { var t = tot[q.name] = tot[q.name] || { kwh: 0, p: 0 }; t.kwh += q.kwh || 0; t.p += q.valueP || 0; }); });
     var names = Object.keys(tot).sort(function (a, b) { return tot[b].kwh - tot[a].kwh; });
     if (names.length) {
-      var mx = tot[names[0]].kwh || 1, box = el('div', { class: 'panel' }, el('div', { style: 'font-weight:700' }, 'Measured by the smart plugs'), el('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Last 7 days'));
+      var mx = tot[names[0]].kwh || 1, box = el('div', { class: 'panel' }, el('div', { style: 'font-weight:700' }, 'Measured by the smart plugs'), el('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Last 7 finished days'));
       names.forEach(function (n) { box.appendChild(el('div', { style: 'margin-top:10px' }, el('div', { style: 'display:flex;justify-content:space-between;font-size:14px' }, el('span', null, plugName(n)), el('b', null, fmt(tot[n].kwh, 1) + ' kWh · ' + gbp(tot[n].p, true))), el('div', { class: 'gauge', style: 'margin-top:5px;height:8px' }, el('div', { style: 'width:' + Math.max(2, tot[n].kwh / mx * 100) + '%;background:' + (/heater/i.test(n) ? 'var(--car)' : /dish/i.test(n) ? 'var(--grid)' : 'var(--ink3)') })))); });
       sec.appendChild(box);
     }
@@ -1718,21 +1723,12 @@
     var H = S.health, sec = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Is everything working?'));
     if (H.loading) sec.appendChild(el('div', { class: 'msg' }, 'Checking…'));
     else if (H.__err) sec.appendChild(el('div', { class: 'msg err' }, 'Could not check: ' + H.__err));
-    else { var bad = (H.items || []).filter(function (i) { return !i.ok; }), p = el('div', { class: 'panel' });
+    else { var bad = (H.items || []).filter(function (i) { return !i.ok; }), good = (H.items || []).filter(function (i) { return i.ok; }), p = el('div', { class: 'panel' });
       p.appendChild(el('div', { style: 'font-size:18px;font-weight:700;margin-bottom:4px' }, bad.length ? bad.length + ' thing' + (bad.length === 1 ? ' needs' : 's need') + ' a look' : 'Yes, all working.'));
-      (H.items || []).slice().sort(function (a, b) { return (a.ok ? 1 : 0) - (b.ok ? 1 : 0); }).forEach(function (i) { p.appendChild(status(i.ok ? 'ok' : 'warn', i.name, i.detail)); });
+      bad.forEach(function (i) { p.appendChild(status('warn', i.name, i.detail)); });
+      if (good.length) { p.appendChild(el('div', { class: 'small muted', style: 'margin:' + (bad.length ? 16 : 2) + 'px 0 2px' }, bad.length ? 'Working' : 'Checked just now')); good.forEach(function (i) { p.appendChild(status('ok', i.name, i.detail)); }); }
       sec.appendChild(p); }
-    var sg = el('div', { class: 'grid2' }); body.appendChild(sg); sg.appendChild(sec);
-    // Helm has its own tab now (13 Dec 2026)
-    var hs = el('section', { class: 'sect' }, el('h2', null, 'Helm, the battery planner'));
-    hs.appendChild(el('button', { type: 'button', class: 'row panel', style: 'width:100%;text-align:left;border:0;cursor:pointer;padding:14px 16px', onclick: function () { show('helm'); } }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Open the Helm tab'), el('div', { class: 'd' }, 'How it compares with Solis AI, its plan, and the checks before it may run the battery'))));
-    sg.appendChild(hs);
-    // the rest
-    var more = el('section', { class: 'sect' }, el('h2', null, 'More'));
-    var mp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' });
-    if (owner()) mp.appendChild(el('button', { type: 'button', class: 'row', style: 'width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;cursor:pointer', onclick: function () { show('settings'); } }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Settings'), el('div', { class: 'd' }, 'Keys, connections, plan assumptions, sharing'))));
-    more.appendChild(mp);
-    body.appendChild(more);
+    body.appendChild(sec);   // Helm has its own tab and Settings its own button at the top: they were linked here too until 31 Dec 2026
   }
   function status(state, t, d) { var s = state === 'ok' ? 'ok' : state === 'crit' ? 'crit' : state === 'warn' ? 'warn' : state === 'na' ? 'na' : 'wait'; return el('div', { class: 'status' }, el('span', { class: 'ic ' + s, 'aria-hidden': 'true' }, s === 'ok' ? '✓' : s === 'crit' ? '×' : s === 'warn' ? '!' : s === 'na' ? 'i' : '…'), el('div', null, el('div', { class: 't' }, t), d ? el('div', { class: 'd' }, d) : null)); }
 
@@ -1780,9 +1776,8 @@
     runs.forEach(function (r) { lines.appendChild(row(ACT[r.a] || r.a, hhmm(r.from) + '–' + hhmm(r.to), num(r.pctFrom) && num(r.pctTo) ? fmt(r.pctFrom) + '% → ' + fmt(r.pctTo) + '%' : '', '')); });
     host.appendChild(lines);
   }
-  function helmFolded(host, sections, skip) {
+  function helmFolded(host, sections) {
     (sections || []).forEach(function (s) {
-      if (skip.test(s.title || '')) return;
       var d = el('details', { class: 'more panel', style: 'padding:0 16px;margin-top:10px' }), b = el('div', { class: 'body' });
       d.appendChild(el('summary', null, el('div', { class: 'main', style: 'font-weight:700' }, s.title)));
       if (s.intro) b.appendChild(el('div', { style: 'margin-bottom:8px' }, s.intro));
@@ -1872,60 +1867,53 @@
     if (C.log && C.log.length) { var L = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Changes this week'))), lb = el('div', { class: 'body' }); C.log.forEach(function (x) { lb.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, new Date(x.at).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + hhmm(x.at) + ': ' + x.now + '. Worth ' + fmt(x.worthP, 0) + 'p a day' + (x.sent ? '.' : ' (practice, not sent).'))); }); L.appendChild(lb); p.appendChild(L); }
     if (C.owner && C.notes.length) { var N = el('div', { class: 'rows', style: 'margin-top:8px' }); C.notes.slice().reverse().forEach(function (n) { N.appendChild(el('div', { class: 'row', style: 'display:flex;gap:12px' }, el('div', { class: 'small muted', style: 'white-space:nowrap' }, hhmm(n[0])), el('div', { class: 'small', style: /^PROBLEM/.test(n[1]) ? 'color:var(--bad);font-weight:700' : /PASSED/.test(n[1]) ? 'color:var(--good);font-weight:700' : '' }, n[1]))); }); p.appendChild(N); }
   }
+  /** 31 Dec 2026 (Billy: "it's got a bit messy"): the page is now, then one day, then two folded groups. Solis AI last ran the battery on 30 December, so its record is kept, folded, and no longer leads. */
   function renderHelm() {
-    dateBar($('hmBar'));
     var body = clear($('hmBody')), ds = selDate(), today = localDate(Date.now()), isToday = ds === today;
     // 18 Dec 2026: Helm re-plans every 5 minutes on the server, so the page refreshes itself when its copy is over 2 minutes old
     if (!S.helm || (!S.helm.loading && !S.helmBusy && Date.now() - (S.helmAt || 0) > 120e3)) { if (!S.helm) S.helm = { loading: true }; S.helmBusy = true; gs('getHelm', [key()], function (r) { S.helmBusy = false; S.helm = r; S.helmAt = Date.now(); if (screen === 'helm') renderHelm(); }, function (m) { S.helmBusy = false; if (!S.helm || S.helm.loading) S.helm = { __err: m }; S.helmAt = Date.now(); if (screen === 'helm') renderHelm(); }); }
-    var M = S.helm, P = dayFor(ds), wide = el('div', { class: 'grid2' });
-    // 1. is it beating Solis AI?
-    var v = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Did Helm beat Solis AI?')), vp = el('div', { class: 'panel' }); v.appendChild(vp);
-    if (M.loading) vp.appendChild(el('div', { class: 'msg' }, 'Loading…'));
-    else if (M.__err) vp.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + M.__err));
+    var M = S.helm, P = dayFor(ds), ready = M && !M.loading && !M.__err, wide = el('div', { class: 'grid2' }), first = function () { var f = body.querySelector('.sect'); if (f) f.style.marginTop = '4px'; }, group = function (t) { var g = el('section', { class: 'sect' }, el('h2', null, t)); body.appendChild(g); return g; };
+    // 1. now: what is on the inverter, and what Helm plans
+    if (owner()) wide.appendChild(ctlPanel());
+    var tp = el('section', { class: 'sect' }, el('h2', null, 'Helm\'s plan')), pp = el('div', { class: 'panel' }); tp.appendChild(pp); wide.appendChild(tp); body.appendChild(wide); first();
+    if (M.loading) pp.appendChild(el('div', { class: 'msg' }, 'Loading…'));
+    else if (M.__err) pp.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + M.__err));
     else {
-      var days = (M.days || []).filter(function (d) { return !d.today && num(d.saveP); });
-      var sS = 0, sH = 0, sB = 0, hB = 0, won = 0, lost = 0; days.forEach(function (d) { sS += d.solisP; sH += d.oursP; if (num(d.houseP)) { sB += d.houseP; hB++; } if (d.oursP < d.solisP - 0.5) won++; else if (d.oursP > d.solisP + 0.5) lost++; });
-      vp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days yet' : (Math.abs(sS - sH) < 1 ? 'Helm would have cost the same' : sS - sH > 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over ' + (M.solisAiLast ? 'Solis AI\'s last ' : 'the last ') + days.length + ' days'));
-      if (days.length) vp.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, (hB === days.length ? 'The house cost ' + gbp(sB) + ' with the standing charge; with Helm ' + gbp(sB + sH - sS) + '. ' : 'Without the standing charge: Solis AI ' + gbp(sS) + ', Helm ' + gbp(sH) + '. ') + 'Helm was cheaper on ' + won + ' days, dearer on ' + lost + ' and the same on ' + (days.length - won - lost) + '.'));
-      vp.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'Helm plans every 5 minutes. Apart from the summerhouse heater it changes only the inverter\'s charging schedule, and only while you have that switched on below.'));
-      vp.appendChild(el('div', { class: 'gauge', style: 'margin:10px 0 4px' }, el('div', { style: 'width:' + (M.total ? M.passed / M.total * 100 : 0) + '%' })));
-      var gd = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main' }, (M.headline || 'Checks') + ': ' + (M.passed || 0) + ' of ' + (M.total || 0) + ' checks passed'))), gb = el('div', { class: 'body' });
-      gb.appendChild(el('div', { class: 'tiny', style: 'margin-bottom:6px' }, 'Every check must pass before Helm may run the battery.'));
-      (M.gates || []).forEach(function (x) { gb.appendChild(status(x.state, x.head, x.text)); }); gd.appendChild(gb); vp.appendChild(gd);
+      var W = ((M.todayPlan && M.todayPlan.windows) || []).concat((M.todayPlan && M.todayPlan.next) || []).filter(function (w) { return w.to > Date.now(); }), day0 = '';
+      if (!W.length) pp.appendChild(el('div', null, 'Nothing special: the battery simply runs the house.'));
+      W.forEach(function (w) { var wd = localDate(w.from); if (wd !== day0 && wd !== today) pp.appendChild(el('div', { class: 'small muted', style: 'margin-top:12px' }, dayName(wd))); day0 = wd; pp.appendChild(row(w.kind === 'charge' ? 'Charge from the grid' : w.kind === 'hold' ? 'Hold the battery' : 'Sell to the grid', hhmm(w.from) + '–' + hhmm(w.to) + (num(w.kw) ? ' at ' + kw(w.kw) : ''), num(w.socToPct) ? 'to ' + fmt(w.socToPct) + '%' : '', '')); });
+      pp.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Worked out again every 5 minutes. Holding and selling are practice only' + (owner() ? ': charging is the only part it may set, and only while that is switched on above.' : '.')));
     }
-    wide.appendChild(v);
-    if (owner() && isToday) wide.appendChild(ctlPanel());
-    // 2. the selected day
-    var dsec = el('section', { class: 'sect' }, el('h2', null, isToday ? 'Today' : dayName(ds, true))), dp = el('div', { class: 'panel' }); dsec.appendChild(dp);
+    // 2. ask
+    if (owner() && M && M.askReady) {
+      var as = el('section', { class: 'sect' }, el('h2', null, 'Ask Helm')), ap = el('div', { class: 'panel' }); as.appendChild(ap);
+      var ta = el('textarea', { rows: '2', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line, rgba(127,127,127,.3));background:var(--card);color:var(--ink)', placeholder: 'e.g. Why would Helm sell at 4pm today?' });
+      var ans = el('div', { style: 'white-space:pre-wrap;margin-top:10px' }, S.askAns || '');
+      var btn = el('button', { type: 'button', class: 'btn', style: 'margin-top:8px', onclick: function () {
+        var q = ta.value.trim(); if (!q) return; btn.disabled = true; ans.textContent = 'Thinking…';
+        gs('askHelm', [key(), q], function (r) { btn.disabled = false; S.askAns = r.answer + '\n\n(' + r.usedToday + ' of ' + r.max + ' questions today)'; ans.textContent = S.askAns; }, function (m) { btn.disabled = false; ans.textContent = m; }, { fresh: true });
+      } }, 'Ask');
+      ap.appendChild(el('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Questions about the app\'s own data, answered by AI. Advice only: it cannot change anything.'));
+      ap.appendChild(ta); ap.appendChild(btn); ap.appendChild(ans); body.appendChild(as);
+    }
+    // 3. one day: what happened against Helm
+    var odd = ready && M.checks && M.checks.odd || []; if (odd.length) { var og = group('Odd this week'), op = el('div', { class: 'panel' }); og.appendChild(op); odd.forEach(function (x) { op.appendChild(status('warn', x.head, x.text)); }); }
+    var dsec = group('A day with Helm'), db = el('div', { class: 'bar' }), dp = el('div', { class: 'panel' }); dsec.id = 'hmDay'; dsec.appendChild(db); dateBar(db); dsec.appendChild(dp);
     if (!P) dp.appendChild(el('div', { class: 'msg' }, 'Loading ' + dayName(ds).toLowerCase() + '…'));
     else if (P.error) dp.appendChild(el('div', { class: 'msg' }, P.error));
     else helmDay(dp, P, isToday, M);
-    wide.appendChild(dsec); body.appendChild(wide);
-    var FOLD = [fold('Inverter against Helm', function (b) { invDayCard(b, ds); })];   // 24 Dec 2026: the page was over five screens long
-    // 3. today: the plan for the rest of the day (what Helm would put on the inverter)
-    if (isToday && M && M.todayPlan && M.todayPlan.windows) {
-      var tp = el('section', { class: 'sect' }, el('h2', null, 'Helm\'s plan for the rest of today')), pp = el('div', { class: 'panel' }); tp.appendChild(pp);
-      var W = M.todayPlan.windows.filter(function (w) { return w.to > Date.now(); });
-      if (!W.length) pp.appendChild(el('div', { class: 'small' }, 'Nothing to send: the battery would simply run the house.'));
-      W.forEach(function (w) { pp.appendChild(row(w.kind === 'charge' ? 'Charge from the grid' : w.kind === 'hold' ? 'Hold the battery' : 'Sell to the grid', hhmm(w.from) + '–' + hhmm(w.to) + (num(w.kw) ? ' at ' + kw(w.kw) : ''), num(w.socToPct) ? 'to ' + fmt(w.socToPct) + '%' : '', '')); });
-      pp.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Helm\'s full plan, with holding and selling: practice only. What it may really set is under Inverter schedule.'));
-      body.appendChild(tp);
-    }
-    // 3b. today: the evening selling check and the summerhouse heater (15 Dec 2026)
-    if (M && M.checks) {   // 24 Dec 2026: nights Solis AI stopped charging early, and anything odd this week (DataCheck.gs)
-      var K = M.checks, ks = el('section', { class: 'sect' }, el('h2', null, 'Nights Solis AI stopped early')), kp = el('div', { class: 'panel' }); ks.appendChild(kp);
-      if (!K.n) ks.style.display = 'none';
-      kp.appendChild(el('div', { class: 'small' }, !K.early.length ? 'Solis AI filled the battery, or charged to the end of the cheap rate, on each of the last ' + K.n + ' nights.'
-        : 'On ' + K.early.length + ' of the last ' + K.n + ' nights Solis AI stopped with cheap rate left. ' + (K.lostP >= 1 ? 'The house then bought about ' + gbp(K.lostP) + ' more at the day rate than it needed to.' : 'It made no difference to the cost.')));
-      var nightRow = function (x) { return row(dayName(x.date), num(x.stopH) ? 'Stopped at ' + ('0' + Math.floor(x.stopH)).slice(-2) + ':' + ('0' + Math.floor(x.stopH % 1 * 60)).slice(-2) : '', fmt(x.top) + '%', x.lostP >= 1 ? 'cost ' + gbp(x.lostP) : 'no cost'); };
-      K.early.slice(0, 3).forEach(function (x) { kp.appendChild(nightRow(x)); });
-      if (K.early.length > 3) { var ke = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main', style: 'font-weight:600' }, 'Earlier nights (' + (K.early.length - 3) + ')'))), kb = el('div', { class: 'body' }); K.early.slice(3).forEach(function (x) { kb.appendChild(nightRow(x)); }); ke.appendChild(kb); kp.appendChild(ke); }
-      if (K.odd.length) { kp.appendChild(el('div', { style: 'font-weight:700;margin:12px 0 4px' }, 'Odd this week')); K.odd.forEach(function (x) { kp.appendChild(status('warn', x.head, x.text)); }); }
-      body.appendChild(ks);
-    }
-    if (isToday && M && M.conf) body.appendChild(confSection(M.conf));   // 25 Dec 2026
-    if (isToday && M && M.evening) {
-      var E = M.evening, es = el('section', { class: 'sect' }, el('h2', null, 'Selling check before the cheap rate')), ep = el('div', { class: 'panel' }); es.appendChild(ep);
+    dsec.appendChild(fold('Every 5 minutes: the battery and Helm', function (b) { invDayCard(b, ds); }));
+    if (!ready) return;
+    // 4. its record
+    var rec = group('How well does it do?'), SEC = M.sections || [], pick = function (re) { return SEC.filter(function (x) { return re.test(x.title || ''); }); };
+    rec.appendChild(fold('Against Solis AI, to 30 December', function (b) { helmRecord(b, M, ds); }));
+    if (M.conf) rec.appendChild(fold('How sure is the solar forecast?', function (b) { b.appendChild(confSection(M.conf).lastChild); }));
+    helmFolded(rec, pick(/^(Helm 2\.0|Forecasts against|Where Helm loses)/));
+    // 5. how it works
+    var wk = group('How it works'), E = M.evening;
+    wk.appendChild(fold('Checks before it runs everything: ' + (M.passed || 0) + ' of ' + (M.total || 0), function (b) { (M.gates || []).forEach(function (x) { b.appendChild(status(x.state, x.head, x.text)); }); }));
+    if (E && ((E.sells || []).length || (E.best || []).some(function (x) { return x.exp > 0; }))) wk.appendChild(fold('What could be sold before the cheap rate', function (b) {
+      var ep = el('div'); b.appendChild(ep);
       var hm2 = function (m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }, k1 = function (v) { return fmt(v, 1) + ' kWh'; };
       ep.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, E.spareKwh > 0.2 ? k1(E.spareKwh) + ' spare to sell' : 'Nothing spare: the house needs what is in the battery'));
       ep.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, 'Updated ' + hhmm(E.statusAt || E.at) + ' and every half hour' + (E.cheapAt ? ', looking ahead to the cheap rate at ' + hhmm(E.cheapAt) : '') + '.'));
@@ -1939,67 +1927,52 @@
       else er.appendChild(row('Selling', 'Helm would not sell before the cheap rate', '–'));
       if (E.best && E.best.length) er.appendChild(row('Best export prices ahead', E.best.map(function (b) { return hhmm(b.t) + ' ' + fmt(b.exp, 1) + 'p'; }).join(' · '), null));
       ep.appendChild(er);
-      if (E.heater) {
-        var H = E.heater, runs = (H.runs || []).map(function (r) { return hm2(r.from) + '–' + hm2(r.to); }).join(', ');
-        var hr = el('div', { class: 'rows', style: 'margin-top:10px' });
-        hr.appendChild(el('div', { style: 'font-weight:700' }, 'Summerhouse heater today'));
-        hr.appendChild(row('Ran', runs || 'Not yet', null));
-        hr.appendChild(row('Cheap rate, from the grid', null, k1(H.nightKwh)));
-        hr.appendChild(row('From the battery by day', fmt(H.battPct) + '% of the usable battery', k1(H.battKwh)));
-        if (H.gridDayKwh > 0.05) hr.appendChild(row('From the grid by day', 'Battery at its floor', k1(H.gridDayKwh)));
-        if (H.unknownKwh > 0.05) hr.appendChild(row('Not yet matched to the battery', 'Waits for the next day picture', k1(H.unknownKwh)));
-        ep.appendChild(hr);
-      }
-      ep.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'A dry run: Solis AI still decides what is really sold. The last 7 days of the heater are under More about Helm.'));
-      FOLD.push(fold('Selling check before the cheap rate', function (b) { b.appendChild(ep); }));
-    }
-    // 4. day by day: tap a day to see it above
-    if (M && M.days && M.days.length) {
-      var ts = el('section', { class: 'sect' }, el('h2', null, M.solisAiLast ? 'Solis AI\'s last days' : 'Day by day')), tpn = el('div', { class: 'panel' }); ts.appendChild(tpn);
+    }));
+    helmFolded(wk, SEC.filter(function (x) { return !/^(Helm 2\.0|Forecasts against|Where Helm loses)/.test(x.title || ''); }));
+  }
+  /** Helm against Solis AI's last days (it ran the battery until 30 December 2026): finished, so it no longer changes. */
+  function helmRecord(host, M, ds) {
+    var days = (M.days || []).filter(function (d) { return !d.today && num(d.saveP); }), sS = 0, sH = 0, sB = 0, hB = 0, won = 0, lost = 0;
+    days.forEach(function (d) { sS += d.solisP; sH += d.oursP; if (num(d.houseP)) { sB += d.houseP; hB++; } if (d.oursP < d.solisP - 0.5) won++; else if (d.oursP > d.solisP + 0.5) lost++; });
+    host.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days' : (Math.abs(sS - sH) < 1 ? 'Helm would have cost the same' : sS - sH > 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over ' + days.length + ' days'));
+    if (!days.length) return;
+    host.appendChild(el('div', { class: 'small muted', style: 'margin:2px 0 10px' }, (hB === days.length ? 'The house cost ' + gbp(sB) + ' with the standing charge; with Helm ' + gbp(sB + sH - sS) + '. ' : 'Without the standing charge: Solis AI ' + gbp(sS) + ', Helm ' + gbp(sH) + '. ') + 'Cheaper on ' + won + ' days, dearer on ' + lost + ' and the same on ' + (days.length - won - lost) + '.'));
+    var tpn = host, K = M.checks, kp = host;
       var t = el('table', { class: 'daytbl' }), tb = el('tbody');
       t.appendChild(el('thead', null, el('tr', null, ['Day', 'House share', 'With Helm', 'Helm', 'Octopus bill', 'Battery wear (Helm)'].map(function (h) { return el('th', null, h); }))));
       M.days.forEach(function (d) {
         if (d.today) return;
         var sv = num(d.saveP) ? d.saveP : null;
-        tb.appendChild(el('tr', { class: d.date === ds ? 'sel' : '', onclick: function () { setSel(d.date); window.scrollTo(0, 0); } }, el('td', { style: 'white-space:nowrap' }, dayName(d.date)), el('td', null, num(d.houseP) ? (d.octEst ? el('span', { class: 'muted' }, gbp(d.houseP) + ' est') : gbp(d.houseP)) : '–'), el('td', null, num(d.houseP) && sv !== null ? gbp(d.houseP - sv) : '–'), el('td', { style: sv === null || Math.abs(sv) < 0.5 ? '' : sv > 0 ? 'color:var(--good)' : 'color:var(--bad)' }, sv === null ? '–' : Math.abs(sv) < 0.5 ? 'same' : gbp(Math.abs(sv)) + (sv > 0 ? ' less' : ' more')),
+        tb.appendChild(el('tr', { class: d.date === ds ? 'sel' : '', onclick: function () { setSel(d.date); var hd = $('hmDay'); if (hd) hd.scrollIntoView(); } }, el('td', { style: 'white-space:nowrap' }, dayName(d.date)), el('td', null, num(d.houseP) ? (d.octEst ? el('span', { class: 'muted' }, gbp(d.houseP) + ' est') : gbp(d.houseP)) : '–'), el('td', null, num(d.houseP) && sv !== null ? gbp(d.houseP - sv) : '–'), el('td', { style: sv === null || Math.abs(sv) < 0.5 ? '' : sv > 0 ? 'color:var(--good)' : 'color:var(--bad)' }, sv === null ? '–' : Math.abs(sv) < 0.5 ? 'same' : gbp(Math.abs(sv)) + (sv > 0 ? ' less' : ' more')),
           el('td', null, num(d.octP) ? (d.octEst ? el('span', { class: 'muted' }, gbp(d.octP) + ' est') : gbp(d.octP)) : '–'),
           /* 21 Dec 2026: battery wear saved, apart from the money (+ = Helm would have worn the battery less) */
           (function () { var wv = num(d.wearSaveP) ? d.wearSaveP : null; return el('td', { style: wv === null || Math.abs(wv) < 0.5 ? '' : wv > 0 ? 'color:var(--good)' : 'color:var(--bad)' }, wv === null ? '–' : Math.abs(wv) < 0.5 ? 'same' : gbp(Math.abs(wv)) + (wv > 0 ? ' less wear' : ' more wear')); })()));
       });
       t.appendChild(tb); tpn.appendChild(el('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table, swipe sideways for more' }, t));
       tpn.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Octopus bill: what Dad paid that day, with the standing charge and after export. Until Octopus sends the meter reading (usually a day or two), it shows our own estimate from the inverter and the car charger, marked est, and is replaced by the meter\'s figure when it arrives. House share: the bill without Billy\'s car. Battery wear (Helm): how much less (or more) the battery would have been worn with Helm, valued at ' + (M.wearPerKwhP || 3) + 'p for every kWh it gives out. It is completely separate from the money: not paid to anyone, never in the bill, and not part of Helm\'s saving. Tap a day to see it above.'));
-      FOLD.push(fold('Day by day', function (b) { b.appendChild(tpn); }));
-    }
-    // 5. the detail, folded
-    if (M && M.sections) { var fs = el('section', { class: 'sect' }, el('h2', null, 'More about Helm')); FOLD.forEach(function (d) { fs.appendChild(d); }); helmFolded(fs, M.sections, /^Day by day/); body.appendChild(fs); }
-    // 6. Ask Helm (owner only; advice only)
-    if (owner() && M && M.askReady) {
-      var as = el('section', { class: 'sect' }, el('h2', null, 'Ask Helm')), ap = el('div', { class: 'panel' }); as.appendChild(ap);
-      var ta = el('textarea', { rows: '2', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line, rgba(127,127,127,.3));background:var(--card);color:var(--ink)', placeholder: 'e.g. Why would Helm sell at 4pm today?' });
-      var ans = el('div', { style: 'white-space:pre-wrap;margin-top:10px' }, S.askAns || '');
-      var btn = el('button', { type: 'button', class: 'btn', style: 'margin-top:8px', onclick: function () {
-        var q = ta.value.trim(); if (!q) return; btn.disabled = true; ans.textContent = 'Thinking…';
-        gs('askHelm', [key(), q], function (r) { btn.disabled = false; S.askAns = r.answer + '\n\n(' + r.usedToday + ' of ' + r.max + ' questions today)'; ans.textContent = S.askAns; }, function (m) { btn.disabled = false; ans.textContent = m; }, { fresh: true });
-      } }, 'Ask');
-      ap.appendChild(el('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Questions about the app\'s own data, answered by AI. Advice only: it cannot change anything.'));
-      ap.appendChild(ta); ap.appendChild(btn); ap.appendChild(ans); body.appendChild(as);
+    if (K && K.n) {
+      host.appendChild(el('div', { style: 'font-weight:700;margin:16px 0 4px' }, 'Nights it stopped charging early'));
+      kp.appendChild(el('div', { class: 'small' }, !K.early.length ? 'Solis AI filled the battery, or charged to the end of the cheap rate, on each of the last ' + K.n + ' nights.'
+        : 'On ' + K.early.length + ' of the last ' + K.n + ' nights Solis AI stopped with cheap rate left. ' + (K.lostP >= 1 ? 'The house then bought about ' + gbp(K.lostP) + ' more at the day rate than it needed to.' : 'It made no difference to the cost.')));
+      var nightRow = function (x) { return row(dayName(x.date), num(x.stopH) ? 'Stopped at ' + ('0' + Math.floor(x.stopH)).slice(-2) + ':' + ('0' + Math.floor(x.stopH % 1 * 60)).slice(-2) : '', fmt(x.top) + '%', x.lostP >= 1 ? 'cost ' + gbp(x.lostP) : 'no cost'); };
+      K.early.slice(0, 3).forEach(function (x) { kp.appendChild(nightRow(x)); });
+      if (K.early.length > 3) { var ke = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main', style: 'font-weight:600' }, 'Earlier nights (' + (K.early.length - 3) + ')'))), kb = el('div', { class: 'body' }); K.early.slice(3).forEach(function (x) { kb.appendChild(nightRow(x)); }); ke.appendChild(kb); kp.appendChild(ke); }
     }
   }
 
   // ------------------------------------------------------------ SETTINGS (owner only, 13 Dec 2026)
   // One clean page for every setting, grouped by what it is for; each service's tools sit with its settings.
   // Secrets are write-only: the server never sends them back, the page only shows "Saved".
-  var SET_CATS = [
-    { t: 'Connections', d: 'The services the app reads from. All of them are read only.', re: /^(Solis|Octopus|Bright|Live readings|Tessie|Zappi|Axle|Solcast|Tapo|Washing)/ },
-    { t: 'Ask Helm (AI)', d: 'Questions about the app\'s data, answered by AI. Advice only: it cannot change anything. Hidden on the Helm tab until a key is saved.', re: /^Ask Helm/ },
-    { t: 'Helm and the plan', d: 'What the plan and the scores assume. None of this changes the inverter.', re: /^(Plan assumptions|Solar forecast engine|GitHub jobs|Daily log|Tariff)/ },
-    { t: 'Cars', d: 'The charging advisor. It never talks to a car or the charger.', re: /^Electric cars/ },
+  var SET_CATS = [   // 31 Dec 2026: what is changed now and then first; keys and technical settings, set once, folded at the end
     { t: 'Summerhouse', d: 'The heater and the desk and TV plugs.', re: /^Summerhouse/ },
-    { t: 'Alerts and extras', d: '', re: /./ }
+    { t: 'Car', d: 'What the charging advice assumes. It never talks to a car or the charger.', re: /^Electric cars/ },
+    { t: 'What the plan assumes', d: 'None of this changes the inverter.', re: /^(Plan assumptions|Money comparison|Tariff)/, adv: 1 },
+    { t: 'Connections', d: 'The services the app reads from, and their keys.', re: /^(Solis|Octopus|Bright|Live readings|Tessie|Zappi|Axle|Solcast|Tapo|Washing|Ask Helm|Solar forecast engine|GitHub|Phone site)/, adv: 1, con: 1 },
+    { t: 'Other', d: '', re: /./, adv: 1 }
   ];
   var SET_TOOLS = [[/^Solis/, ['testSolis', 'tick', 'solisFields', 'solisHistoryLoad']], [/^Octopus/, ['octopusDaysLoad', 'octopusExportLoad', 'checkRates']], [/^Axle/, ['axleTest']], [/^Tessie/, ['tessieNow']], [/^Zappi/, ['zappiNow']],
     [/^Solcast/, ['solcastFetch']], [/^GitHub jobs/, ['runnerStatus']], [/^Tapo/, ['tapoTest']], [/^Washing/, ['washerTest']], [/^Bright/, ['brightTick']], [/^Summerhouse heater/, ['tuyaLoginStart', 'tuyaLoginFinish', 'tuyaListDevices', 'summerhouseTest', 'summerhouseCapabilities', 'summerhouseRefresh']],
-    [/^Summerhouse desk/, ['plugPresenceLink']], [/^Predbat/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverConnect', 'serverStatus', 'serverHandover', 'serverHandback']]];
+    [/^Summerhouse desk/, ['plugPresenceLink']], [/^GitHub link/, ['pushPredbatInputs', 'pullPredbat']], [/^Plan assumptions/, ['swapStrings']], [/^Live readings/, ['gatewayConnect', 'gatewayStatus', 'serverStatus']]];
   var SET_MAINT = ['installTriggers', 'scoreToday', 'restoreHistory', 'weatherActual'];
   function setGroupName(g) { return g.replace(/ \(.*\)$/, ''); }
   // ---- phone notifications (18 Dec 2026): Dad's server sends them to this phone's Home Screen app (Web Push); nothing else to install
@@ -2110,24 +2083,36 @@
     var search = el('input', { class: 'setsearch', type: 'search', placeholder: 'Find a setting', 'aria-label': 'Find a setting', autocomplete: 'off' }); search.value = S.setQ || '';
     search.addEventListener('input', function () { S.setQ = search.value; var pos = search.selectionStart; renderSettings(); var s2 = $('stBody').querySelector('.setsearch'); if (s2) { s2.focus(); try { s2.setSelectionRange(pos, pos); } catch (e) {} } });
     body.appendChild(search);
-    body.appendChild(el('div', { class: 'tiny muted', style: 'margin:8px 2px 0' }, 'Nothing on this page can change the battery, its reserve or its limits. What Helm may set is on the Helm page, under Inverter schedule.'));
+    body.appendChild(el('div', { class: 'tiny muted', style: 'margin:8px 2px 0' }, 'Nothing here can change the battery. What Helm may set is on the Helm tab.'));
     if (!q) dealPanel(body);
     var groups = {}, order = [];
     st.items.forEach(function (i) { if (!groups[i.group]) { groups[i.group] = []; order.push(i.group); } groups[i.group].push(i); });
     var actBy = {}; (st.actions || []).forEach(function (a) { actBy[a.name] = a; });
     var match = function (i) { return !q || (i.label + ' ' + (i.help || '') + ' ' + i.group).toLowerCase().indexOf(q) >= 0; };
     var catOf = function (g) { for (var c = 0; c < SET_CATS.length; c++) if (SET_CATS[c].re.test(g)) return c; return SET_CATS.length - 1; };
-    var found = 0;
+    var found = 0, advAt = 0, tech = q ? body : el('div', { class: 'body', style: 'padding-bottom:4px' });
+    var after = function () {
+      var nt = el('section', { class: 'sect' }, el('h2', null, 'Phone notifications')), np = el('div', { class: 'panel' }); nt.appendChild(np); body.appendChild(nt); pushPanel(np);
+      // sharing: Dad's view-only link
+      var sh = el('section', { class: 'sect' }, el('h2', null, 'Sharing')), sp = el('div', { class: 'panel' }); sh.appendChild(sp);
+      var lo = el('div', { class: 'small', style: 'margin-top:8px' });
+      sp.appendChild(el('div', { class: 'row', style: 'border:0;padding-top:0' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Dad\'s view-only link'), el('div', { class: 'd' }, st.viewLinkSet ? 'A link exists. Anyone with it can see every tab except Settings. Making a new one stops the old one.' : 'No link yet. It lets Dad see the app without Settings.'))));
+      sp.appendChild(el('div', { class: 'tools', style: 'padding-top:0' },
+        el('button', { type: 'button', class: 'btn sm', onclick: function () { lo.textContent = 'Making…'; gs('createViewLink', [], function (r) { S.setup.viewLinkSet = true; clear(lo); lo.appendChild(copyBox(r.url)); }, function (m) { lo.textContent = 'Could not make it: ' + m; }, { fresh: true }); } }, st.viewLinkSet ? 'Make a new link' : 'Make the link'),
+        st.viewLinkSet ? el('button', { type: 'button', class: 'btn sm ghost', onclick: function () { gs('removeViewLink', [], function () { S.setup.viewLinkSet = false; lo.textContent = 'Link removed. Nobody else can open the app now.'; }, function (m) { lo.textContent = 'Could not remove it: ' + m; }, { fresh: true }); } }, 'Remove the link') : null));
+      sp.appendChild(lo); body.appendChild(sh);
+    };
     SET_CATS.forEach(function (cat, ci) {
+      if (cat.adv && !advAt) { advAt = 1; if (!q) after(); }
       var gs2 = order.filter(function (g) { return catOf(g) === ci && groups[g].some(match); }); if (!gs2.length) return;
       var sec = el('section', { class: 'sect' }, el('h2', null, cat.t)); if (cat.d) sec.appendChild(el('div', { class: 'small muted', style: 'margin:-4px 2px 10px' }, cat.d));
       var p = el('div', { class: 'panel', style: 'padding-top:2px;padding-bottom:2px' }); sec.appendChild(p);
       gs2.forEach(function (g) {
         var items = groups[g].filter(match); found += items.length;
         var all = groups[g], nOn = all.filter(function (i) { return i.toggle ? i.value === 'true' : i.isSet; }).length;
-        var stTxt = nOn === 0 ? (ci === 0 ? 'Not set up' : 'Defaults') : nOn === all.length ? (ci === 0 ? 'Connected' : 'All set') : nOn + ' of ' + all.length + ' set';
-        if (ci === 1) { var aiOn = all.some(function (i) { return /_API_KEY$/.test(i.name) && i.isSet; }); stTxt = aiOn ? 'On' : 'Off (no key yet)'; nOn = aiOn ? all.length : 0; }
-        var det = el('details', { class: 'sg' }), sm = el('summary', null, el('span', null, setGroupName(g)), el('span', { class: 'st' + (nOn === all.length || (ci === 0 && nOn > 0 && nOn >= Math.min(2, all.length)) ? ' on' : '') }, stTxt));
+        var stTxt = nOn === 0 ? (cat.con ? 'Not set up' : 'Defaults') : cat.con ? 'Set up' : nOn + ' changed';
+        if (/^Ask Helm/.test(g)) { var aiOn = all.some(function (i) { return /_API_KEY$/.test(i.name) && i.isSet; }); stTxt = aiOn ? 'On' : 'Off (no key yet)'; nOn = aiOn ? all.length : 0; }
+        var det = el('details', { class: 'sg' }), sm = el('summary', null, el('span', null, setGroupName(g)), el('span', { class: 'st' + (cat.con && nOn > 0 ? ' on' : '') }, stTxt));
         det.appendChild(sm); if (open[g] || q) det.open = true;
         det.addEventListener('toggle', function () { open[g] = det.open; });
         items.forEach(function (i) { det.appendChild(setField(i)); });
@@ -2135,33 +2120,25 @@
         if (tl && !q) { var acts = tl.map(function (n) { return actBy[n]; }).filter(Boolean); if (acts.length) det.appendChild(setTools(acts, g)); }
         p.appendChild(det);
       });
-      body.appendChild(sec);
+      (cat.adv ? tech : body).appendChild(sec);
     });
     if (q && !found) body.appendChild(el('div', { class: 'panel', style: 'margin-top:14px' }, 'No setting matches "' + S.setQ + '".'));
     if (q) return;
-    var nt = el('section', { class: 'sect' }, el('h2', null, 'Phone notifications')), np = el('div', { class: 'panel' }); nt.appendChild(np); body.appendChild(nt); pushPanel(np);
-    // sharing: Dad's view-only link
-    var sh = el('section', { class: 'sect' }, el('h2', null, 'Sharing')), sp = el('div', { class: 'panel' }); sh.appendChild(sp);
-    var lo = el('div', { class: 'small', style: 'margin-top:8px' });
-    sp.appendChild(el('div', { class: 'row', style: 'border:0;padding-top:0' }, el('div', { class: 'main' }, el('div', { class: 't' }, 'Dad\'s view-only link'), el('div', { class: 'd' }, st.viewLinkSet ? 'A link exists. Anyone with it can see every tab except Settings. Making a new one stops the old one.' : 'No link yet. It lets Dad see the app without Settings.'))));
-    sp.appendChild(el('div', { class: 'tools', style: 'padding-top:0' },
-      el('button', { type: 'button', class: 'btn sm', onclick: function () { lo.textContent = 'Making…'; gs('createViewLink', [], function (r) { S.setup.viewLinkSet = true; clear(lo); lo.appendChild(copyBox(r.url)); }, function (m) { lo.textContent = 'Could not make it: ' + m; }, { fresh: true }); } }, st.viewLinkSet ? 'Make a new link' : 'Make the link'),
-      st.viewLinkSet ? el('button', { type: 'button', class: 'btn sm ghost', onclick: function () { gs('removeViewLink', [], function () { S.setup.viewLinkSet = false; lo.textContent = 'Link removed. Nobody else can open the app now.'; }, function (m) { lo.textContent = 'Could not remove it: ' + m; }, { fresh: true }); } }, 'Remove the link') : null));
-    sp.appendChild(lo); body.appendChild(sh);
     // maintenance: the schedule, recent problems, tools that are not about one service
-    var mt = el('section', { class: 'sect' }, el('h2', null, 'Maintenance')), mp = el('div', { class: 'panel' }); mt.appendChild(mp);
+    var mt = el('section', { class: 'sect' }, el('h2', null, 'Repairs')), mp = el('div', { class: 'panel' }); mt.appendChild(mp);
     var trOk = st.triggers >= st.triggersExpected;
-    mp.appendChild(status(trOk ? 'ok' : 'warn', 'Schedule', trOk ? st.triggers + ' timers running' : st.triggers + ' of ' + st.triggersExpected + ' timers running: press Start the schedule'));
+    mp.appendChild(status(trOk ? 'ok' : 'warn', 'Timers', trOk ? st.triggers + ' running' : st.triggers + ' of ' + st.triggersExpected + ' running: press Start the timers'));
     mp.appendChild(status(st.lastReadingMs && Date.now() - st.lastReadingMs < 30 * 60e3 ? 'ok' : 'warn', 'Last reading', st.lastReadingMs ? ago(st.lastReadingMs) : 'none yet'));
-    (st.recent || []).forEach(function (r) { mp.appendChild(status(r.recovered ? 'na' : r.level === 'ERROR' ? 'crit' : 'warn', hhmm(r.time) + (r.recovered ? ' (fixed since)' : ''), r.msg)); });
-    var ma = SET_MAINT.map(function (n) { return actBy[n]; }).filter(Boolean); if (ma.length) mp.appendChild(setTools(ma, '_maint'));
-    body.appendChild(mt);
+    (st.recent || []).slice(0, 3).forEach(function (r) { mp.appendChild(status(r.recovered ? 'na' : r.level === 'ERROR' ? 'crit' : 'warn', hhmm(r.time) + (r.recovered ? ' (fixed since)' : ''), r.msg)); });
+    var ma = SET_MAINT.filter(function (n) { return n !== 'installTriggers' || !trOk; }).map(function (n) { return actBy[n]; }).filter(Boolean); if (ma.length) mp.appendChild(setTools(ma, '_maint'));
+    tech.appendChild(mt);
     // the fixed facts the app assumes
     var C = st.config || {}, fx = el('section', { class: 'sect' }, el('h2', null, 'The system as the app knows it')), fp = el('div', { class: 'panel', style: 'padding-top:4px;padding-bottom:4px' }); fx.appendChild(fp);
     [['Battery', num(C.capKwh) ? fmt(C.capKwh, 1) + ' kWh, of which about ' + fmt(C.capKwh * (1 - (C.reserveFrac || 0.11)), 1) + ' kWh is used and the rest is always kept back. Charges at up to ' + fmt(C.maxChargeKw, 1) + ' kW' : null], ['Export limit', num(C.exportLimitKw) ? fmt(C.exportLimitKw, 1) + ' kW' : null], ['Panels', (C.arrays || []).join(' · ')]]
       .forEach(function (r) { if (r[1]) fp.appendChild(el('div', { class: 'row' }, el('div', { class: 'main' }, el('div', { class: 't' }, r[0]), el('div', { class: 'd' }, r[1])))); });
-    fp.appendChild(el('div', { class: 'tiny muted', style: 'padding:8px 0' }, 'These are set in the code (Config), not here.'));
-    body.appendChild(fx);
+    fp.appendChild(el('div', { class: 'tiny muted', style: 'padding:8px 0' }, 'Fixed facts about the house. They can\'t be changed here.'));
+    tech.appendChild(fx);
+    var tw = el('details', { class: 'more', style: 'margin-top:26px' }, el('summary', null, el('div', { class: 'main', style: 'font-size:17px;font-weight:700' }, 'Technical', el('div', { class: 'small muted', style: 'font-weight:500' }, 'Keys, what the plan assumes, repairs. Rarely needed'))), tech); if (S.setTech) tw.open = true; tw.addEventListener('toggle', function () { S.setTech = tw.open; }); body.appendChild(tw);
   }
   function copyBox(text) {
     var w = el('div', { style: 'margin-top:8px' }), inp = el('input', { type: 'text', readonly: 'readonly', class: 'setsearch', 'aria-label': 'Link' }); inp.value = text;

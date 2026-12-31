@@ -5,7 +5,7 @@
 /**
  * Access: deploy as "Execute as me" and "Anyone with a Google account".
  *  - The owner (Billy, recognised by his Google sign-in) sees everything, including the Setup tab.
- *  - Anyone else needs the private view link (?k=...), which the owner creates in Setup. It shows the dashboard only: no keys, no buttons.
+ *  - Anyone else needs the private view link (?k=...), which the owner creates in Settings. It shows the dashboard only: no keys, no buttons.
  *  - Everyone else gets a blank "not available" page.
  */
 var REQ_OWNER_ = false; // true only for the current request when the phone-site owner key was supplied
@@ -316,6 +316,7 @@ function dashHistBuild_(now) {
     st = standingAt_(o.date);
     var om = oct[o.date], src = om ? 'meter' : 'inverter';
     var imp = om ? Number(om[1]) : round_(Number(o.import_kwh) * mk, 2), ch = om ? Number(om[2]) : round_(Number(o.import_cheap_kwh) * mk, 2), load = Number(o.load_kwh);
+    if (!isNaN(ch) && flatDay_(o.date)) ch = 0;   // one price all day: none of it was the cheap rate
     var bill = isNaN(imp) || isNaN(ch) ? null : ch * t.night + (imp - ch) * t.day + st;
     var ns = Number(o.nosolar_cost_p);
     return { date: o.date, status: o.status, nosolar_bill_p: o.nosolar_cost_p === '' || o.nosolar_cost_p === undefined || isNaN(ns) ? null : ns + st,

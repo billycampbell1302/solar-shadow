@@ -4,13 +4,13 @@
  * It only lists and remembers: ticking something never changes anything else. This file is public, so nothing private goes in the wording.
  */
 var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (a screen in the app) or url, auto (a check that ticks it by itself)
-  { id: 'oracle-limit', t: 'Check the server limit at Oracle', d: 'Governance, then Limits, Quotas and Usage. Service: Compute, search for A1. It should allow 4 cores and 24 GB.', due: '2026-12-28', url: 'https://cloud.oracle.com/limits' },
-  { id: 'octopus-export', t: 'Ask Octopus what happens to the export on 1 January', d: 'Agile Outgoing needs Octopus to supply the house. Ask if anything is paid after that, and if taking its 4.1p deal means a £100 fee for moving the export to EDF within a year.', due: '2026-12-31' },
-  { id: 'edf-export-13', t: 'Apply for EDF\'s 13p export', d: 'Email EDF and name the deal: Export 12m V2. It wants the MCS certificate, the DNO letter and a photo of the export reading. Ask if solar is still paid when the battery also charges from the grid, and if Axle\'s standard events are all right.', due: '2027-01-01', go: 'tariffs' },
-  { id: 'solis-flat', t: 'Set the battery for the full-price days', d: 'From 1 January, until EDF\'s cheap rate starts: no charging from the grid and no selling, just run the house. Stop the car\'s and the charger\'s night timers too.', due: '2027-01-01' },
-  { id: 'edf-cheap', t: 'Tell the app when EDF\'s cheap rate starts', d: 'Settings, Dad\'s tariffs: pick EDF Go Electric and the day it started. EDF usually takes a few days. Then set the car to the new cheap hours, 11pm to 6am.', due: '2027-01-08', go: 'settings', auto: 'dealOn' },
+  { id: 'export-pick', t: 'Pick who buys the export', d: 'Fuse first, if it will take the meter. If there\'s no clear yes by the 8th, email EDF and name the deal: Export 12m V2. Then pick it in Settings, Dad\'s tariffs.', due: '2027-01-08', go: 'settings', auto: 'exportOn' },
+  { id: 'edf-cheap', t: 'Tell the app when EDF\'s cheap rate starts', d: 'Settings, Dad\'s tariffs: pick EDF Go Electric and the day it started. Then set the car and the charger to 11pm to 6am.', due: '2027-01-08', go: 'settings', auto: 'dealOn' },
+  { id: 'helm-night', t: 'Try Helm for one night', d: 'On the first cheap-rate day, before 10:30pm: Helm, Inverter schedule, Let Helm set the schedule. The next morning, check the battery filled in the cheap hours only and held until 6am.', due: '2027-01-09', go: 'helm' },
+  { id: 'new-app-14', t: 'Check the new app: 14 days', d: 'Settings, The new app, Preview, then its Check tab. It should say 14 clean days in a row, with nothing different from this app. Then the next part can be signed off.', due: '2027-01-15', go: 'settings' },
   { id: 'mcs-dno', t: 'Find the MCS certificate and the network (DNO) letter', d: 'Any 13p export deal will want both.', due: '2026-12-31' },
-  { id: 'bright', t: 'Connect Bright', d: 'Settings, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
+  { id: 'oracle-limit', t: 'Check the server limit at Oracle', d: 'Governance, then Limits, Quotas and Usage. Service: Compute, search for A1. It should allow 4 cores and 24 GB.', due: '2026-12-28', url: 'https://cloud.oracle.com/limits' },
+  { id: 'bright', t: 'Connect Bright', d: 'Settings, Technical, Bright smart meter: the email and password from the Bright app.', go: 'settings', auto: 'bright' },
   { id: 'optimisers', t: 'Find the make and model of the optimisers', d: 'On the label or the installer\'s paperwork. It decides whether the gateway can read each panel.' }
 ];
 /** Pure: the list to show. st: {done: {id: ms}, mine: [{id, t, due, at}]}, auto: {check: true/false}. Open ones first, soonest due first; then the done ones, newest first. */
@@ -26,6 +26,7 @@ function actionsSave_(s) { PropertiesService.getScriptProperties().setProperty('
 function getActions(key) {
   requireView_(key); if (!isOwner_()) return { list: [] };
   var auto = { bright: !!prop_('BRIGHT_OK_AT') && !prop_('BRIGHT_ERR'), dealOn: deals_().imp.some(function (e) { return e.sid === 'edf' && !e.then && !/standard variable/i.test(e.name) && e.from <= localDate_(new Date().getTime()); }) };
+  auto.exportOn = deals_().exp.some(function (e) { return e.kind !== 'none' && e.kind !== 'agile'; });
   return { list: actionsList_(ACTIONS_, actionsState_(), auto, localDate_(new Date().getTime())) };
 }
 function actionSet(key, id, done) {

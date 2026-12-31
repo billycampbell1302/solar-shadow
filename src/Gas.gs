@@ -15,7 +15,7 @@ var GAS_M3_TO_KWH = 11.22;                                                      
 function gasMeter_(now) {
   var props = PropertiesService.getScriptProperties(), c = parseJson_(props.getProperty('GAS_METER'), null);
   if (c && now - c.at < 12 * 3600e3) return c;
-  var key = prop_('OCTOPUS_API_KEY'); if (!key) throw new Error('Needs the Octopus API key in Setup.');
+  var key = prop_('OCTOPUS_API_KEY'); if (!key) throw new Error('Needs the Octopus API key in Settings.');
   var acct = tariffAccountNumber_(key);
   var r = UrlFetchApp.fetch(TARIFF_API + '/accounts/' + encodeURIComponent(acct) + '/', { muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(key + ':') } });
   if (r.getResponseCode() !== 200) throw new Error('Octopus account HTTP ' + r.getResponseCode());

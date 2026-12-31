@@ -103,7 +103,7 @@ eq(typeof ctx.notify_('a', 'b'), 'number', 'no ServerPush (Apps Script): quietly
 const t0 = Date.UTC(2026, 11, 18, 12, 0);
 const rows = [[t0, 60, 'self-use', 0, 'self-use', 'selfUse', 11, 0, 0.1], [t0 + 3e5, 60, 'charge', 3, 'charge', 'selfUse', 11, 0.05, 3.2], [t0 + 6e5, 61, 'charge', 3, 'charge', 'selfUse', 11, 0.0, 3.1], [t0 + 9e5, 61, 'charge', 3, 'charge', 'selfUse', 11, 2.9, 3.1]];
 const hv = ctx.helmVsInverter_(rows, { at: t0 + 9e5 });
-ok(/4 checks today: the same 50%/.test(hv.intro), hv.intro); eq(hv.items.length, 1, 'the two differences in a row are one stretch'); ok(/12:05–12:10/.test(hv.items[0].head) && /Helm: battery charging\. Solis AI: battery idle/.test(hv.items[0].text), JSON.stringify(hv.items[0]));
+ok(/4 checks today: the same 50%/.test(hv.intro), hv.intro); eq(hv.items.length, 1, 'the two differences in a row are one stretch'); ok(/12:05–12:10/.test(hv.items[0].head) && /Helm: battery charging\. Really: idle/.test(hv.items[0].text), JSON.stringify(hv.items[0]));
 eq(ctx.helmVsInverter_([], null), null);
 
 // minute pack

@@ -48,7 +48,7 @@ function candyWeb_(jar, url, post) {
 /** Signs in with the simply-Fi email and password and keeps the long-lived refresh token. */
 function candyLogin_() {
   var email = prop_('CANDY_EMAIL'), pw = prop_('CANDY_PASSWORD');
-  if (!email || !pw) throw new Error('Save the simply-Fi app email and password in Setup first');
+  if (!email || !pw) throw new Error('Save the simply-Fi app email and password in Settings first');
   var jar = {};
   var authorize = CANDY_AUTH + '/services/oauth2/authorize/expid_mobileCandy?display=touch&response_type=hybrid_token&client_id=' + CANDY_CLIENT +
     '&scope=api%20id%20openid%20refresh_token%20web&redirect_uri=' + CANDY_REDIRECT + '&device_id=solarshadow';

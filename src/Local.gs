@@ -5,7 +5,7 @@
  * Reading only. The one thing that can go back to the inverter is Helm's order (Control.gs), which is switched off and locked.
  * The decoding lives only here (one source for every figure); the gateway sends raw numbers.
  *
- * Joining: the gateway makes its own key. Its first post waits until Billy presses "Connect the gateway" in Setup, which accepts the
+ * Joining: the gateway makes its own key. Its first post waits until Billy presses "Connect the gateway" in Settings, which accepts the
  * waiting key (or the next one within 15 minutes) and shows its 6-letter code to match the one the gateway printed.
  */
 var LOCAL_FRESH_MS_ = 150e3;      // a local reading older than this is not used for the live figures
@@ -113,7 +113,7 @@ function gwGapCause_(rows, gapMin) {
   return parts.length ? parts.join('; ') + '.' : '';
 }
 
-/** The 6-letter code shown on the gateway and in Setup, so Billy can see they match. */
+/** The 6-letter code shown on the gateway and in Settings, so Billy can see they match. */
 function localKeyHash_(key) {
   var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key)), s = '';
   for (var i = 0; i < b.length; i++) s += ((b[i] & 255) + 256).toString(16).slice(1);
@@ -157,7 +157,7 @@ function gatewayPost_(b) {
   var hash = localKeyHash_(key), want = props.getProperty('GW_KEY_HASH');
   if (!want) {
     if (now < Number(props.getProperty('GW_OPEN_UNTIL') || 0)) { props.setProperty('GW_KEY_HASH', hash); props.deleteProperty('GW_OPEN_UNTIL'); props.deleteProperty('GW_PENDING'); want = hash; log_('INFO', 'Gateway connected, code ' + localCode_(hash)); }
-    else { props.setProperty('GW_PENDING', JSON.stringify({ h: hash, at: now })); return { ok: false, e: 'Waiting: press Connect the gateway in Setup', code: localCode_(hash) }; }
+    else { props.setProperty('GW_PENDING', JSON.stringify({ h: hash, at: now })); return { ok: false, e: 'Waiting: press Connect the gateway in Settings', code: localCode_(hash) }; }
   }
   if (hash !== want) return { ok: false, e: 'Not allowed' };
   if (b.gw === 3) return gatewayQuick_(b, props, now);

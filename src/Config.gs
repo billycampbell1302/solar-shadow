@@ -277,6 +277,8 @@ function standingAt_(dateStr) {
 }
 
 /** Import price (p/kWh) for the slot starting at a Date. */
+/** Is there one price all day? Then nothing that day was bought "at the cheap rate" (31 Dec 2026: EDF's variable tariff). */
+function flatDay_(dateStr) { var t = tariffAt_(dateStr); return t.night === null || t.night === undefined || Math.abs(Number(t.day) - Number(t.night)) < 0.05; }
 function importRate_(d) {
   var t = tariffAt_(Utilities.formatDate(d, CONFIG.tz, 'yyyy-MM-dd')), h = hourOf_(d);
   if (t.p48) return t.p48[Math.floor(h * 2 + 1e-6) % 48];   // any number of rates

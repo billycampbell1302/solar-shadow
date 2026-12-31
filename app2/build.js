@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { dateOf, dayStart, addDays, halves } = require('./time');
 const { tariff } = require('./rules/tariff'), { halfHours } = require('./rules/energy'), car = require('./rules/car'), { dayMoney } = require('./rules/money');
 const r = (v, d) => (v === null || v === undefined || !isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
-const VERSION = 3;   // raise it when a rule changes: every day is then worked out again
+const VERSION = 4;   // raise it when a rule changes: every day is then worked out again
 /** The meter against the inverter over the last 14 days both were read. */
 function meterScale(list) {
   let m = 0, i = 0, n = 0; for (const x of list.slice(-14)) if (x.meter > 1 && x.inverter > 1 && Math.abs(x.meter / x.inverter - 1) < 0.2) { m += x.meter; i += x.inverter; n++; }

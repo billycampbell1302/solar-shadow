@@ -32,7 +32,7 @@ function tariffRegion_() {
   if (saved && saved.pc === pc) return { region: saved.region, label: 'postcode ' + pc + ' (region ' + saved.region.slice(1) + ')', source: 'postcode' };
   var j = tariffGet_(TARIFF_API + '/industry/grid-supply-points/?postcode=' + encodeURIComponent(pc));
   var g = j && j.results && j.results[0] && j.results[0].group_id;
-  if (!g) throw new Error('Could not find the region for postcode ' + pc + '. Check it in Setup, or clear it to use the default region.');
+  if (!g) throw new Error('Could not find the region for postcode ' + pc + '. Check it in Settings, or clear it to use the default region.');
   PropertiesService.getScriptProperties().setProperty('TARIFF_REGION', JSON.stringify({ pc: pc, region: g }));
   return { region: g, label: 'postcode ' + pc + ' (region ' + g.slice(1) + ')', source: 'postcode' };
 }
@@ -136,14 +136,14 @@ function tariffLiveParse_(agreement, product, unitRates, standing, now, tz) {
       return py ? Number(py.exit_fees_inc_vat) || 0 : 0; })(), at: now };
 }
 
-/** Account number: typed in Setup (OCTOPUS_ACCOUNT) or asked of Octopus with the API key (GraphQL viewer). */
+/** Account number: typed in Settings (OCTOPUS_ACCOUNT) or asked of Octopus with the API key (GraphQL viewer). */
 function tariffAccountNumber_(key) {
   var typed = String(prop_('OCTOPUS_ACCOUNT') || '').trim(); if (typed) return typed;
   var saved = prop_('OCTOPUS_ACCOUNT_FOUND'); if (saved) return saved;
   var gq = 'https://api.oegb-kraken.energy/v1/graphql/', post = function (body, hdr) { return UrlFetchApp.fetch(gq, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: hdr || {}, payload: JSON.stringify(body) }); };
   var r = post({ query: 'mutation($k:String!){obtainKrakenToken(input:{APIKey:$k}){token}}', variables: { k: key } });
   var tok = (parseJson_(r.getContentText(), {}).data || {}).obtainKrakenToken; tok = tok && tok.token;
-  if (!tok) throw new Error('Octopus would not give a login token for the API key (HTTP ' + r.getResponseCode() + '). Check the key in Setup.');
+  if (!tok) throw new Error('Octopus would not give a login token for the API key (HTTP ' + r.getResponseCode() + '). Check the key in Settings.');
   var r2 = post({ query: '{viewer{accounts{number}}}' }, { Authorization: tok });
   var acc = (((parseJson_(r2.getContentText(), {}).data || {}).viewer || {}).accounts || [])[0];
   if (!acc || !acc.number) throw new Error('Could not read the account number from Octopus. Type it into Setup as OCTOPUS_ACCOUNT (looks like A-1234ABCD).');
@@ -585,7 +585,7 @@ function tariffScanRun_(now) {
   try { outlook = outlookRefresh_(now); } catch (eO) { log_('WARN', 'Cap outlook not refreshed: ' + eO.message); outlook = parseJson_(prop_('OUTLOOK_AUTO'), null); }
   lap('Cap forecast');
   var t0 = new Date().getTime(), reg = tariffRegion_(), days = tariffUsage_(now); lap('Your readings');
-  if (!days.length) throw new Error('Needs at least one full day of readings (80% covered). Press "Load past days from Solis" in Setup if the days exist in SolisCloud.');
+  if (!days.length) throw new Error('Needs at least one full day of readings (80% covered). Press "Load past days from Solis" in Settings if the days exist in SolisCloud.');
   var from = days[0].startMs, to = nextDayStartMs_(days[days.length - 1].startMs), nDays = days.length;
   var ghInfo = { used: false, note: '' }; try { ghInfo = tcSeedGithub_(now, reg.region); tariffAskGithub_(ghInfo, now, reg.region, from, to + 160 * 86400e3); } catch (eG) { ghInfo.note = 'GitHub copy failed: ' + String(eG.message).slice(0, 80); }
   lap(ghInfo.used ? 'GitHub price copy (' + ghInfo.entries + ' prices)' : 'GitHub price copy (' + ghInfo.note + ')');
@@ -651,7 +651,7 @@ function tariffScanRun_(now) {
     out.push({ slotI: tyFlat_(u), name: sup + ' ' + r.tariff, code: String(r.product_code || ''), kind: (r.kind === 'fixed' ? 'One rate, fixed' : 'One rate, can change') + ' (' + sup + ')', costP: round_(c, 0), dayP: round_(c / nDays, 1), diffDayP: round_((c - cur) / nDays, 1), lowP: u, highP: u, standingP: st, term: Number(r.term_months) || 0, exitFeeP: r.exit_fee_gbp ? Number(r.exit_fee_gbp) * 100 : 0, variable: r.kind !== 'fixed', ev: false, other: true });
   });
   var fx = Number(prop_('FIXED_UNIT_P')), fs = Number(prop_('FIXED_STANDING_P'));
-  if (fx && !isNaN(fs)) { var fc = kwhTotal * fx + fs * nDays; out.push({ slotI: tyFlat_(fx), name: prop_('FIXED_LABEL') || 'Rate you entered in Setup', code: '', kind: 'One rate (entered by hand)', costP: round_(fc, 0), dayP: round_(fc / nDays, 1), diffDayP: round_((fc - cur) / nDays, 1), lowP: fx, highP: fx, standingP: fs, term: 0, exitFeeP: 0, ev: false, manual: true }); }
+  if (fx && !isNaN(fs)) { var fc = kwhTotal * fx + fs * nDays; out.push({ slotI: tyFlat_(fx), name: prop_('FIXED_LABEL') || 'Rate you entered in Settings', code: '', kind: 'One rate (entered by hand)', costP: round_(fc, 0), dayP: round_(fc / nDays, 1), diffDayP: round_((fc - cur) / nDays, 1), lowP: fx, highP: fx, standingP: fs, term: 0, exitFeeP: 0, ev: false, manual: true }); }
   // pair each import deal with the best export deal that goes with it
   function bestExport(row) {
     var sid = row.sid || 'other', best = null;

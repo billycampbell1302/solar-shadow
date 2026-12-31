@@ -87,7 +87,7 @@ function octopusDaySums_(rows) {
 }
 
 function octopusDaysLoad() {
-  if (!prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) throw new Error('Save the Octopus key, MPAN and meter serial in Setup first');
+  if (!prop_('OCTOPUS_API_KEY') || !prop_('OCTOPUS_MPAN') || !prop_('OCTOPUS_METER_SERIAL')) throw new Error('Save the Octopus key, MPAN and meter serial in Settings first');
   var have = {}, sh = sheet_('OctopusDays'), first = CONFIG.tariffs[0].from, todayStart = dayStartMs_(localDate_(new Date().getTime()));
   lastRows_('OctopusDays', OCT_HEAD.length, 0).forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = 1; });
   var fromMs = dayStartMs_(first), d = first, any = false;
@@ -204,7 +204,7 @@ function octopusExportSums_(rows, priceAt) {
 }
 
 function octopusExportLoad() {
-  if (!prop_('OCTOPUS_API_KEY')) throw new Error('Save the Octopus key in Setup first');
+  if (!prop_('OCTOPUS_API_KEY')) throw new Error('Save the Octopus key in Settings first');
   var pt = octopusExportPoint_(); if (!pt) return 'No export meter found on the Octopus account. Type the export MPAN and serial into Setup.';
   var have = {}, sh = sheet_('OctopusExport'), todayStart = dayStartMs_(localDate_(new Date().getTime()));
   lastRows_('OctopusExport', OCTX_HEAD.length, 0).forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10)] = 1; });

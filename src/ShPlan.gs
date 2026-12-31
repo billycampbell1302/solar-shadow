@@ -154,13 +154,15 @@ function shHeaterDay_(hk, pw, onW) {
 /** Pure: a day's heater kWh split at the cheap window from its 24 hourly kWh (no 5-minute readings). */
 function shSplitHours_(hk) { var d = shHeaterDay_(hk, null); return { night: d.nightKwh, day: d.dayKwh }; }
 
-/** The heater's measured days from its plug (hourly kWh and 5-minute power), from a date to another: { 'YYYY-MM-DD': {kwh, nightKwh, dayKwh, unsplitKwh, heatH, exact} }. */
+/** The heater's measured days from its plug (hourly kWh and 5-minute power), from a date to another: { 'YYYY-MM-DD': {kwh, nightKwh, dayKwh, unsplitKwh, heatH, exact, p, cheapKwh, flat} }.
+ *  nightKwh is the overnight warm-up (00:30 to 05:30, what the heating plan learns from). p is what it cost, at the price in force each half hour on whatever tariff that was, and the only
+ *  place the heater is priced: Summerhouse, the plugs' list and Money all show it (31 Dec 2026: there were three sums, two of them tied to Go's hours). */
 function shPlugExactDays_(from, to) {
-  var H = plugHoursRange_(from, to), Pw = plugPowerRange_(from, to), out = {};
+  var H = plugHoursRange_(from, to), Pw = plugPowerRange_(from, to), out = {}, rc = {}, rateAt = function (ms) { var k = Math.floor(ms / 1800e3); if (!(k in rc)) rc[k] = importRate_(new Date(k * 1800e3)); return rc[k]; };
   Object.keys(H).forEach(function (ds) {
     var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
-    var d = shHeaterDay_(H[ds][name], Pw[ds] ? Pw[ds][name] || null : null);
-    out[ds] = { kwh: d.kwh, nightKwh: d.nightKwh, dayKwh: d.dayKwh, unsplitKwh: 0, heatH: d.heatH, exact: d.exact, n: 24 };
+    var pw = Pw[ds] ? Pw[ds][name] || null : null, d = shHeaterDay_(H[ds][name], pw), flat = flatDay_(ds), v = plugValue_(H[ds][name], dayStartMs_(ds), rateAt, tariffAt_(ds).night, pw);
+    out[ds] = { kwh: d.kwh, nightKwh: d.nightKwh, dayKwh: d.dayKwh, unsplitKwh: 0, heatH: d.heatH, exact: d.exact, n: 24, p: v.valueP, cheapKwh: flat ? 0 : v.cheapKwh, flat: flat };
   });
   return out;
 }
@@ -194,14 +196,15 @@ function shHeaterRuns_(five, pw, onW) {
 
 /**
  * Pure: a day's heater use against the battery (15 Dec 2026, Billy). five: 288 heater kWh; socPct: the battery % at each half-hour boundary (up to 49,
- * nulls allowed); floorPct: the battery's floor. Heat in the cheap window (00:30-05:30) is bought from the grid. Other heat comes from the battery
+ * nulls allowed); floorPct: the battery's floor. cheap(minute): is it the cheap rate then? Heat at the cheap rate is bought from the grid. Other heat comes from the battery
  * while it stays above the floor, else from the grid; where the battery level is not known it is counted as unknown.
  */
-function shHeaterBattery_(five, socPct, floorPct, usableKwh) {
+function shHeaterBattery_(five, socPct, floorPct, usableKwh, cheap) {
+  cheap = cheap || function (m) { return m >= 30 && m < 330; };
   var o = { nightKwh: 0, battKwh: 0, gridDayKwh: 0, unknownKwh: 0 };
   for (var i = 0; i < 288; i++) {
     var e = five[i] || 0; if (!e) continue; var m = i * 5;
-    if (m >= 30 && m < 330) { o.nightKwh += e; continue; }
+    if (cheap(m)) { o.nightKwh += e; continue; }
     var k = Math.floor(i / 6), a = socPct ? socPct[k] : null, b = socPct ? socPct[k + 1] : null;
     if (a === null || a === undefined || b === null || b === undefined || isNaN(Number(a)) || isNaN(Number(b))) o.unknownKwh += e;
     else if (Math.min(Number(a), Number(b)) > floorPct + 1) o.battKwh += e; else o.gridDayKwh += e;
@@ -218,7 +221,7 @@ function shHeaterBatteryDays_(from, to, packs) {
   Object.keys(H).sort().forEach(function (ds) {
     var name = Object.keys(H[ds]).filter(function (n) { return PLUG_HEATER.test(n); })[0]; if (!name) return;
     var pw = Pw[ds] ? Pw[ds][name] || null : null, five = shHeater5_(H[ds][name], pw), pk = packs && packs[ds], soc = pk && pk.paths && pk.paths.actual ? pk.paths.actual : null;
-    var b = shHeaterBattery_(five, soc, floor, usable); b.date = ds; b.runs = shHeaterRuns_(five, pw); b.usableKwh = usable;
+    var t0 = dayStartMs_(ds), fl = flatDay_(ds), ck = carCheapFn_(), b = shHeaterBattery_(five, soc, floor, usable, function (m) { return !fl && ck(t0 + m * 60e3); }); b.flat = fl; b.date = ds; b.runs = shHeaterRuns_(five, pw); b.usableKwh = usable;
     out.push(b);
   });
   return out;
@@ -392,7 +395,7 @@ function shPlanTargetNow_(nowMs) {
 /**
  * Every reading (10 minutes), when the plan is running: check the heater is at the plan's temperature for this part of the day and, if not,
  * set it. (The wake-up nudge before each reading already sends the plan's temperature; this checks it took.) A change made by hand in
- * Smart Life is put back at the next reading: change the plan's temperatures in Setup instead. After 3 failed tries in a row it waits
+ * Smart Life is put back at the next reading: change the plan's temperatures in Settings instead. After 3 failed tries in a row it waits
  * 30 minutes before trying again. Never throws.
  */
 function shControlTick_() {
@@ -597,7 +600,7 @@ function shActualDays_(rows, nowMs, days, opts) {
       measured = true;
     }
     return { date: ds, measured: measured, estKwh: Math.round(estKwh * 10) / 10, today: ds === localDate_(nowMs), workday: shWorkday_(ds, wd, o.daysOff || ''), nightKwh: Math.round(d.nightKwh * 10) / 10, dayKwh: Math.round(d.dayKwh * 10) / 10,
-      costP: Math.round(d.nightKwh * nightP + d.dayKwh * dayP), battPct: Math.round(d.dayKwh / usable * 100), heatH: Math.round(d.heatH * 10) / 10,
+      costP: measured && pg.p !== undefined ? pg.p : Math.round(d.nightKwh * nightP + d.dayKwh * dayP), flat: !!(pg && pg.flat), fullKwh: measured && pg.p !== undefined && !pg.flat ? Math.round(Math.max(0, pg.kwh - pg.cheapKwh) * 10) / 10 : null, battPct: Math.round(d.dayKwh / usable * 100), heatH: Math.round(d.heatH * 10) / 10,
       t8: d.t8, avgWork: d.nW ? Math.round(d.sumW / d.nW * 10) / 10 : null, coverage: Math.round(Math.min(1, d.n / 144) * 100), known: d.n ? Math.round(d.known / d.n * 100) : 0 };
   }).slice(0, days);
 }

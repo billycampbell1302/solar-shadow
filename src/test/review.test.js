@@ -354,10 +354,11 @@ no('Next Battery Boost Fixed 12m v6', '', /Battery Boost/);
     A.strictEqual(c.pvMorningKeep_(T(8)).east[1], 2, 'fixed after 07:00'); c.pvMorningKeep_(T(12)); A.strictEqual(tab.length, 1, 'kept once'); A.strictEqual(c.pvMorningFor_('2026-12-24', T(40)).east[1], 2, 'a past day shows the prediction it showed'); A.strictEqual(c.pvMorningFor_('2026-12-20', T(40)), null);
     A.strictEqual(c.pvTomorrow_(T(8)), 9); }
   const app = fx.readFileSync(Px.join(__dirname, '..', 'App.html'), 'utf8'), k = app.indexOf('  function battLasts('), e = app.indexOf('\n  }\n', k) + 5, w = { Math, num: v => v !== null && v !== undefined && v !== '' && isFinite(Number(v)) };
-  vmx.createContext(w); vmx.runInContext(app.slice(k, e), w); const plan = (n, load, pv) => Array.from({ length: n }, (_, i) => ({ t: i * 1800e3, impP: i < n - 1 ? 34.7 : 9.4, loadKw: load, pvKw: pv || 0 }));
+  vmx.createContext(w); const c0 = app.indexOf('  function cheapMax('); vmx.runInContext(app.slice(c0, app.indexOf('  function cheapNow(', c0)) + app.slice(k, e), w); const plan = (n, load, pv) => Array.from({ length: n }, (_, i) => ({ t: i * 1800e3, impP: i < n - 1 ? 34.7 : 9.4, loadKw: load, pvKw: pv || 0 }));
   let b = w.battLasts(plan(21, 1), 100, 16, 0); A(b.say === 'lasts' && b.emptyAt === null && Math.abs(b.marginKwh - (0.88 * 16 * 0.94 - 10.4)) < 0.01, 'spare after 10 hours at 1 kW'); b = w.battLasts(plan(21, 1), 42, 16, 0);
   A.strictEqual(b.say, 'out'); A(Math.abs(b.emptyAt / 3600e3 - 4.512 / 1.04) < 0.01); A(Math.abs(b.costP - (10.4 - 4.512) * 34.7) < 1); A.strictEqual(w.battLasts(plan(21, 1), 75, 16, 0).say, 'close', 'a kWh short is too close to call');
-  A.strictEqual(w.battLasts(plan(21, 1), 12, 16, 0).say, 'empty'); A.strictEqual(w.battLasts(plan(1, 1), 50, 16, 0), null, 'nothing to say in the cheap rate'); A.strictEqual(w.battLasts(plan(21, 1, 2), 12, 16, 0).say, 'lasts', 'solar carries it');
+  A.strictEqual(w.battLasts(plan(21, 1), 12, 16, 0).say, 'empty'); A.strictEqual(w.battLasts(plan(1, 1), 50, 16, 0), null, 'nothing to say in the cheap rate'); const flat = plan(21, 1).map(p => Object.assign({}, p, { impP: 33.05 })); A.strictEqual(w.battLasts(flat, 12, 16, 0), null, 'one price all day: no cheap rate to last until');
+  A.strictEqual(w.cheapMax([33.05, 33.05]), null, 'one price'); A.strictEqual(w.cheapMax([34.7, 33.05]), null, 'the night one price gives way to another'); { const t = w.cheapMax([6.66, 35.92, 35.92]); A(t > 6.66 && t < 35.92, 'EDF\'s night'); } A(w.cheapMax([18, 40]) >= 18, 'a dear night rate still counts, where "under 15p" missed it'); A.strictEqual(w.battLasts(plan(21, 1, 2), 12, 16, 0).say, 'lasts', 'solar carries it');
 }
 console.log('review tests passed');
 { // 24 Dec 2026: Home and the Helm tab show one saving for a day (Home said 16p cheaper, the Helm tab "same")
@@ -394,7 +395,8 @@ console.log('review tests passed');
   assert.strictEqual(w.homeAlerts(good).length, 0, 'eight days before a price change, all is well'); assert.ok(/rise in 7 days/.test(w.homeAlerts(Object.assign({}, good, { now: now + 864e5, readAt: now + 864e5 }))[0].t));
   assert.strictEqual(w.homeAlerts(Object.assign({}, good, { batt: { say: 'out', emptyAt: now + 5 * 36e5, cheapAt: now + 9 * 36e5, costP: 150 } })).length, 0, 'five hours off is not news'); assert.ok(/runs out at about 17:00/.test(w.homeAlerts(Object.assign({}, good, { batt: { say: 'out', emptyAt: now + 2 * 36e5, cheapAt: now + 9 * 36e5, costP: 150 } }))[0].t));
   const st = w.homeAlerts(Object.assign({}, good, { readAt: now - 2 * 36e5, health: [{ name: 'Solis inverter readings', ok: false, detail: 'x' }, { name: 'Weather forecast', ok: false, detail: 'Updated 8 h ago' }] })); assert.strictEqual(st.map(x => x.k).join(), 'readings,health', 'stopped readings are said once'); assert.ok(/Weather forecast/.test(st[1].t));
-  assert.strictEqual(w.homeAlerts(Object.assign({}, good, { health: [{ name: 'GitHub weather copy', ok: false, detail: 'x' }] })).length, 0, 'a late back-up copy is not news');
+  assert.strictEqual(w.homeAlerts(Object.assign({}, good, { health: [{ name: 'Weather copy on GitHub', ok: false, detail: 'x' }] })).length, 0, 'a late back-up copy is not news');
+  assert.strictEqual(w.homeAlerts(Object.assign({}, good, { batt: { say: 'empty', cheapAt: now + 9 * 36e5 } })).length, 0, 'a battery at its lowest on a winter evening is ordinary: Home says so below, not as a warning');
 }
 { // 24 Dec 2026: the to-do list on Home
   const w = { Object, Number, String }; vm.createContext(w); vm.runInContext(read('Actions.gs'), w);

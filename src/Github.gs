@@ -165,7 +165,7 @@ var BUILD_TIME = '__BUILD_TIME__';
 function getAppVersion() {
   requireOwner_();
   var out = { live: BUILD_ID, liveNo: BUILD_NO, liveTime: BUILD_TIME, latest: '', state: 'unknown', note: '' };
-  if (!ghConfigured_()) { out.note = 'GitHub is not connected yet (needs the GitHub token and repo in Setup).'; return out; }
+  if (!ghConfigured_()) { out.note = 'GitHub is not connected yet (needs the GitHub token and repo in Settings).'; return out; }
   try {
     // build_no.json holds the newest build's stamp. (Until 23 Dec 2026 this read Code.gs itself, which then passed 1 MB: GitHub sends no contents above that.)
     var r = ghFetch_('get', 'build_no.json');

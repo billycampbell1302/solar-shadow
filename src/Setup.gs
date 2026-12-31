@@ -7,7 +7,7 @@ var SETTINGS = [
   { name: 'SOLIS_KEY_ID', label: 'Solis API KeyID', group: 'Solis (the inverter readings)', secret: true, help: 'From SolisCloud, API Management, after the API request is approved.' },
   { name: 'SOLIS_KEY_SECRET', label: 'Solis API KeySecret', group: 'Solis (the inverter readings)', secret: true, help: 'Same place. Treat it like a password.' },
   { name: 'SOLIS_INVERTER_SN', label: 'Inverter serial number', group: 'Solis (the inverter readings)', help: 'Use "Test Solis" below: it finds this for you.' },
-  { name: 'OCTOPUS_API_KEY', label: 'Octopus API key', group: 'Octopus meter check (optional)', secret: true, help: 'A NEW key from Dad\'s Octopus account (the earlier one was exposed and must be replaced).' },
+  { name: 'OCTOPUS_API_KEY', label: 'Octopus API key', group: 'Octopus meter check (optional)', secret: true, help: 'A NEW key from Dad\'s Octopus account .' },
   { name: 'OCTOPUS_ACCOUNT', label: 'Octopus account number (optional)', group: 'Octopus meter check (optional)', pattern: '^A-[A-Za-z0-9]{6,10}$', help: 'Looks like A-1234ABCD. Only needed if the app cannot find it itself from the API key.' },
   { name: 'OCTOPUS_MPAN', label: 'Electricity MPAN', group: 'Octopus meter check (optional)', pattern: '^\\d{13}$', help: '13 digits, on the Octopus account page.' },
   { name: 'GAS_UNIT', label: 'Gas meter units (optional)', group: 'Octopus meter check (optional)', pattern: '^(m3|kwh)$', help: 'm3 or kwh. Leave empty and the app guesses from the size of the readings; set it if the gas use looks wrong.' },
@@ -31,8 +31,8 @@ var SETTINGS = [
   { name: 'CAR_DAD_VIN', label: 'Dad\'s car VIN', group: 'Tessie (car battery and odometer, optional)', secret: true, help: 'Same, for Dad\'s car. Leave empty until it is on Tessie.' },
   { name: 'SOLCAST_API_KEY', label: 'Solcast API key', group: 'Solcast forecast (optional, free)', secret: true, help: 'From your Solcast hobbyist account.' },
   { name: 'SOLCAST_SITE_IDS', label: 'Solcast site IDs', group: 'Solcast forecast (optional, free)', pattern: '^[\\w-]+(\\s*,\\s*[\\w-]+)*$', help: 'One per roof, comma separated (east then west).' },
-  { name: 'GITHUB_TOKEN', label: 'GitHub token', group: 'Predbat replay (optional, free)', secret: true, help: 'Fine-grained token for ONE private repo, Contents read and write.' },
-  { name: 'GITHUB_REPO', label: 'GitHub repo', group: 'Predbat replay (optional, free)', pattern: '^[\\w.-]+/[\\w.-]+$', help: 'owner/name, for example billy/solar-shadow.' },
+  { name: 'GITHUB_TOKEN', label: 'GitHub token', group: 'GitHub link', secret: true, help: 'Keeps the app up to date and saves its copies. A fine-grained token for this app\'s repo only, Contents read and write.' },
+  { name: 'GITHUB_REPO', label: 'GitHub repo', group: 'GitHub link', pattern: '^[\\w.-]+/[\\w.-]+$', help: 'owner/name, for example billy/solar-shadow.' },
   { name: 'APP_URL', label: 'Phone site address', group: 'Phone site (optional)', pattern: '^https://[A-Za-z0-9./_-]+$', help: 'The GitHub Pages address of the phone site, e.g. https://yourname.github.io/solar-shadow-web/ . Used when making the view link for Dad.' },
   { name: 'TARIFF_POSTCODE', label: 'Postcode for the tariff search', group: 'Tariff comparison (optional)', pattern: '^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$', help: 'The postcode of the house whose tariffs to search (it only picks the region). Leave empty to use region A, Eastern England.' },
   { name: 'CAR_ADVISOR', label: 'Car charging advisor', group: 'Electric cars (advisor only)', pattern: '^(on|off|ON|OFF|On|Off)$', help: 'on or off. On by default. It only gives advice (Intelligent Go does the charging) and never talks to a car or a charger.' },
@@ -45,10 +45,10 @@ var SETTINGS = [
   { name: 'CAR_BILLY_WEEK_MILES', label: 'Billy\'s car: miles a week (estimate)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,4}$', help: 'Used until odometer readings are logged. Leave empty for 154, which is 8,000 miles a year.' },
   { name: 'CAR_MIN_PCT', label: 'Never let a car drop below (%)', group: 'Electric cars (advisor only)', pattern: '^\\d{1,2}$', help: 'The advisor plans charging so neither car falls below this. Leave empty for 20.' },
   { name: 'CAR_TARGET_PCT', label: 'Normal charge level (%)', group: 'Electric cars (advisor only)', pattern: '^\\d{2,3}$', help: 'How high a normal charge goes. Leave empty for 90.' },
-  { name: 'SYSTEM_COST', label: 'What the solar system cost (£)', group: 'Daily log comparison (optional)', pattern: '^\\d{3,6}(\\.\\d{1,2})?$', help: 'Everything Dad paid for the panels, inverter and battery, e.g. 12500. Money then shows how much of it has been saved so far.' },
-  { name: 'FIXED_UNIT_P', label: 'Best fixed rate: unit rate (p/kWh)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'The unit rate of the best fixed tariff Dad could have taken instead, for the "best fixed" comparison. Pence, for example 24.5.' },
-  { name: 'FIXED_STANDING_P', label: 'Best fixed rate: standing charge (p/day)', group: 'Daily log comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'Its standing charge in pence a day, for example 52.' },
-  { name: 'FIXED_LABEL', label: 'Best fixed rate: name and date', group: 'Daily log comparison (optional)', help: 'For example "Octopus 12M fixed, 24 Nov 2026".' },
+  { name: 'SYSTEM_COST', label: 'What the solar system cost (£)', group: 'Money comparison (optional)', pattern: '^\\d{3,6}(\\.\\d{1,2})?$', help: 'Everything Dad paid for the panels, inverter and battery, e.g. 12500. Money then shows how much of it has been saved so far.' },
+  { name: 'FIXED_UNIT_P', label: 'Best fixed rate: unit rate (p/kWh)', group: 'Money comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'The unit rate of the best fixed tariff Dad could have taken instead, for the "best fixed" comparison. Pence, for example 24.5.' },
+  { name: 'FIXED_STANDING_P', label: 'Best fixed rate: standing charge (p/day)', group: 'Money comparison (optional)', pattern: '^\\d{1,3}(\\.\\d{1,3})?$', help: 'Its standing charge in pence a day, for example 52.' },
+  { name: 'FIXED_LABEL', label: 'Best fixed rate: name and date', group: 'Money comparison (optional)', help: 'For example "Octopus 12M fixed, 24 Nov 2026".' },
   { name: 'TUYA_USER_CODE', label: 'Smart Life User Code', group: 'Summerhouse heater (optional)', secret: true, pattern: '^[A-Za-z0-9]{6,24}$', help: 'In the Smart Life app: Me, Settings, Account and Security, User Code. Save it, then press "Start Smart Life sign-in" below, scan the QR code in the app, and press "Finish Smart Life sign-in".' },
   { name: 'TUYA_DEVICE_ID', label: 'Heater device ID', group: 'Summerhouse heater (optional)', pattern: '^[A-Za-z0-9]{10,40}$', help: 'Press "Show my Smart Life devices" below and copy the ID of the heater from the list. Only this device is ever read.' },
   { name: 'TAPO_CODE', label: 'Tapo verification code', group: 'Tapo plugs (optional)', secret: true, pattern: '^[0-9 ]{4,10}$', help: 'Only if Read the Tapo plugs says TP-Link has emailed a code: type it here, save, and press Read the Tapo plugs again. It is passed to GitHub once and then forgotten.' },
@@ -91,17 +91,14 @@ var SETTINGS = [
   { name: 'SELL_RESERVE_KWH', label: 'Keep back when selling (kWh)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d(\\.\\d)?$', help: 'Helm sells spare battery energy at the best export prices before the next cheap window. It keeps this much back in case the house uses more than forecast. 0 sells right down to the forecast. Empty = 0 (sell down to the forecast; a replay of 4-12 Dec found keeping 1 kWh back cost about 8p a day and never paid).' },
   { name: 'CAR_YIELDS', label: 'Car gives way to the battery', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^(on|off|ON|OFF)$', help: 'on (default): under the grid import limit the battery charges at full power and the car takes what is left; the zappi\'s own grid limit must be set for this. The car catches up later in the cheap window. off: the car keeps its full rate and the battery fits around it.' },
   { name: 'LOCAL_LIVE', label: 'Live figures from the gateway', group: 'Live readings from campbell-gateway (port 502, read only)', toggle: true, help: 'When on, the app\'s live figures come from campbell-gateway\'s once-a-minute local reading, and SolisCloud is used only when the gateway has not sent one for over 2.5 minutes. Off: SolisCloud only.' },
-  { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only once Agile Outgoing is approved.' },
+  { name: 'EXPORT_ENABLED', label: 'Export approved', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'For Agile Outgoing. A deal picked under Dad\'s tariffs goes by its own rule.' },
   { name: 'EXPORT_LIVE_FROM', label: 'Export paid from (date)', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', pattern: '^\\d{4}-\\d{2}-\\d{2}$', help: 'The first day Agile Outgoing paid for exports, as YYYY-MM-DD (empty = 2026-11-28). Days before it count exports as earning nothing, so past costs match the real bills.' },
-  { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'Turn on only after Octopus confirms in writing that grid-charged battery export is paid.' }
+  { name: 'BROWN_EXPORT_OK', label: 'Grid-charged export paid', group: 'Plan assumptions (these change what the plan assumes, not the inverter)', toggle: true, help: 'For Agile Outgoing. A deal picked under Dad\'s tariffs goes by its own rule.' }
 ];
 
 var SETUP_ACTIONS = {
   plugPresenceLink: { label: 'Show the Alexa presence link', help: 'The link to paste into URL Switch, so the summerhouse door (via an Alexa routine) tells the app someone came in. Keep it private.' },
   gatewayConnect: { label: 'Connect the gateway', help: 'Accepts campbell-gateway\'s key (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the gateway. Reads only.' },
-  serverConnect: { label: 'Connect the server', help: 'Accepts Dad\'s new Oracle server (the one waiting, or the next one in 15 minutes) and shows its 6-letter code to check against the server\'s own page. The server then copies the app\'s data.' },
-  serverHandover: { label: 'Hand over to the server', help: 'Stops Apps Script\'s timed jobs and lets Dad\'s Oracle server run the app. The app switches to it by itself within 5 minutes.' },
-  serverHandback: { label: 'Hand back to Apps Script', help: 'The way back: restarts Apps Script\'s timed jobs and puts Dad\'s server back to watch-only.' },
   serverStatus: { label: 'Server status', help: 'Whether Dad\'s Oracle server is waiting, connected or not seen yet. Reads only.' },
   gatewayStatus: { label: 'Gateway status', help: 'What campbell-gateway last read from the inverter. Reads only.' },
   testSolis:   { label: 'Test Solis', help: 'Finds the inverter and shows one mapped reading. Reads only.' },
@@ -131,7 +128,7 @@ var SETUP_ACTIONS = {
   summerhouseCapabilities: { label: 'Show what the heater can report', help: 'Lists every value the heater can report and be told, and how old its last report is. Reads only; sends nothing.' },
   summerhouseRefresh: { label: 'Ask heater to report now', help: 'Re-sends the heater\'s own current target temperature, unchanged, which makes it report its real room temperature. This now also happens automatically before every reading (turn that off with the "Refresh the heater reading automatically" setting). Check once that the heater still shows its schedule.' },
   summerhouseTest: { label: 'Test Smart Life heater', help: 'Reads the heater once and shows everything it reports. Reads only; it switches nothing.' },
-  installTriggers: { label: 'Start the schedule', help: 'Creates the timers (read every 10 min, scoring, learning). Safe to run again.' }
+  installTriggers: { label: 'Start the timers', help: 'Creates the timers (read every 10 min, scoring, learning). Safe to run again.' }
 };
 
 function setting_(name) { for (var i = 0; i < SETTINGS.length; i++) if (SETTINGS[i].name === name) return SETTINGS[i]; return null; }
@@ -195,15 +192,12 @@ function runSetupAction(name) {
     if (name === 'testSolis') { if (!prop_('SOLIS_KEY_ID') || !prop_('SOLIS_KEY_SECRET')) throw new Error('Save the Solis KeyID and KeySecret first'); res = solisTestReport_(); }
     else if (name === 'tick') { if (!prop_('SOLIS_INVERTER_SN')) throw new Error('Save the inverter serial first (use Test Solis)'); var f0 = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0); tick();
       var f1 = Number(PropertiesService.getScriptProperties().getProperty('FAILS') || 0);
-      if (f1 > f0) { var lg = sheet_('Log'), ln = lg.getLastRow(), why = 'unknown, see the Log tab in the Google Sheet'; for (var q = ln; q > 1 && q > ln - 8; q--) { var rr = lg.getRange(q, 1, 1, 3).getValues()[0]; if (rr[1] === 'ERROR') { why = String(rr[2]); break; } } throw new Error('The reading did not complete. ' + why); }
+      if (f1 > f0) { var lg = sheet_('Log'), ln = lg.getLastRow(), why = 'unknown'; for (var q = ln; q > 1 && q > ln - 8; q--) { var rr = lg.getRange(q, 1, 1, 3).getValues()[0]; if (rr[1] === 'ERROR') { why = String(rr[2]); break; } } throw new Error('The reading did not complete. ' + why); }
       res = 'Reading taken and saved. Latest battery level: ' + ((parseJson_(PropertiesService.getScriptProperties().getProperty('LAST_READING'), {}).m || {}).socPct) + '%.'; }
     else if (name === 'solisFields') { var rf = readSolis_().raw, ks = Object.keys(rf).filter(function (k) { return /energy|today|load|batt|power|psum|grid|pac/i.test(k) && !/Str$/.test(k) && rf[k] !== '' && rf[k] !== null; }).sort(); res = ks.map(function (k) { return k + '=' + rf[k]; }).join(', ').slice(0, 1800); }
     else if (name === 'gatewayConnect') res = gatewayConnect_();
     else if (name === 'gatewayStatus') res = gatewayStatus_();
     else if (name === 'serverStatus') res = serverStatus_();
-    else if (name === 'serverConnect') res = serverConnect_();
-    else if (name === 'serverHandover') res = serverHandover_();
-    else if (name === 'serverHandback') res = serverHandback_();
     else if (name === 'scoreToday') { scoreToday(); res = 'Scoreboard refreshed.'; }
     else if (name === 'checkRates') { checkRates(); var rc = parseJson_(PropertiesService.getScriptProperties().getProperty('RATES_CHECK'), null); res = rc ? rc.text : 'Checked.'; }
     else if (name === 'solcastFetch') res = solcastFetch();
@@ -216,7 +210,7 @@ function runSetupAction(name) {
     else if (name === 'axleTest') res = axleTest();
     else if (name === 'zappiNow') { res = zappiCapture_(new Date(), 7); }
     else if (name === 'tessieNow') { res = tessieCaptureCars_(new Date(), true).join(' '); }
-    else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. Reload the Weather and sunlight tab.' : 'Nothing new to save: the last days are already there.'; }
+    else if (name === 'weatherActual') { var nw = captureWeatherActual_(); res = nw ? 'Saved the real weather for ' + nw + ' day' + (nw === 1 ? '' : 's') + '. It shows on Energy.' : 'Nothing new to save: the last days are already there.'; }
     else if (name === 'restoreHistory') res = restoreHistoryStart_();
     else if (name === 'swapStrings') res = swapRoofStrings_();
     else if (name === 'octopusDaysLoad') res = octopusDaysLoad();

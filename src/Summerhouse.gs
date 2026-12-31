@@ -93,7 +93,7 @@ function aesGcmDecrypt_(key, nonce, data) {
   if (data.length < 16) throw new Error('Smart Life reply was too short to decrypt');
   var w = aesKeys_(key), h = aesBlock_(w, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ct = data.slice(0, data.length - 16), tag = data.slice(data.length - 16), t2 = gcmTag_(w, h, nonce, ct), bad = 0;
   for (var i = 0; i < 16; i++) bad |= tag[i] ^ t2[i];
-  if (bad) throw new Error('Smart Life reply could not be decrypted (login out of date? sign in again in Setup)');
+  if (bad) throw new Error('Smart Life reply could not be decrypted (login out of date? sign in again in Settings)');
   return gcmCtr_(w, nonce, ct);
 }
 function bytesOf_(str) { return Utilities.newBlob(str).getBytes().map(function (b) { return b & 255; }); }
@@ -189,7 +189,7 @@ function tuyaCall_(path, params, sess, body) {
   headers['X-sign'] = tuyaSign_(ks.hashKey, headers, enc, benc);
   var res = UrlFetchApp.fetch(url, opts);
   var j; try { j = JSON.parse(res.getContentText()); } catch (e) { throw new Error('Smart Life HTTP ' + res.getResponseCode() + ' (not understood)'); }
-  if (j.success !== true) throw new Error('Smart Life said: ' + (j.msg || 'error') + ' (code ' + j.code + ')' + (/1010|1011|2017|token/i.test(j.code + ' ' + j.msg) ? '. The login has expired: sign in again in Setup (Start, then Finish Smart Life sign-in).' : ''));
+  if (j.success !== true) throw new Error('Smart Life said: ' + (j.msg || 'error') + ' (code ' + j.code + ')' + (/1010|1011|2017|token/i.test(j.code + ' ' + j.msg) ? '. The login has expired: sign in again in Settings (Start, then Finish Smart Life sign-in).' : ''));
   if (!j.result) return { result: j.result, t: j.t };
   var txt = tuyaDecrypt_(j.result, ks.secret);
   try { return { result: JSON.parse(txt), t: j.t }; } catch (e) { return { result: txt, t: j.t }; }
@@ -200,7 +200,7 @@ function tuyaFresh_() {
   var s = tuyaSession_();
   if (s.exp - 120000 > new Date().getTime()) return s;
   var r = tuyaCall_('/v1.0/m/token/' + s.refresh, null, s);
-  if (!r || !r.result || !r.result.accessToken) throw new Error('Smart Life would not renew the login. Sign in again in Setup (Start, then Finish Smart Life sign-in).');
+  if (!r || !r.result || !r.result.accessToken) throw new Error('Smart Life would not renew the login. Sign in again in Settings (Start, then Finish Smart Life sign-in).');
   var n = { code: s.code, endpoint: s.endpoint, access: r.result.accessToken, refresh: r.result.refreshToken, exp: Number(r.t) + Number(r.result.expireTime) * 1000 };
   PropertiesService.getScriptProperties().setProperty('TUYA_SESSION', JSON.stringify(n));
   return n;
@@ -221,7 +221,7 @@ function tuyaStatus_() { return tuyaDetail_().status || []; }
  * The lock allows exactly one command: temp_set, to the configured heater, and the value is read from the heater a moment before.
  */
 function summerhouseRefresh() {
-  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
+  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Settings first');
   var before = summerhouseMap_(tuyaDetail_().status || [], summerhouseOverrides_());
   var cur = summerhouseResend_();
   Utilities.sleep(6000);
@@ -256,7 +256,7 @@ function summerhouseAutoNudge_() {
 
 /** Read-only: what the heater says it can report and be told to do. Nothing is sent to it. */
 function summerhouseCapabilities() {
-  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
+  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Settings first');
   var d = tuyaDetail_(), sp = tuyaGet_('/v1.1/m/life/' + prop_('TUYA_DEVICE_ID') + '/specifications', null) || {};
   function line(x) { return x.code + ' (' + x.type + (x.values ? ' ' + String(x.values).slice(0, 90) : '') + ')'; }
   return 'Heater: ' + (d.name || '?') + ', ' + (d.product_name || d.category || '?') + '. Online.\n' +
@@ -279,7 +279,7 @@ function shModeLines_() {
   return out;
 }
 
-/** Pure: turn the heater's list of {code, value} into temperature, heating state and power. Codes and scaling can be overridden in Setup. */
+/** Pure: turn the heater's list of {code, value} into temperature, heating state and power. Codes and scaling can be overridden in Settings. */
 function summerhouseMap_(list, overrides) {
   var o = overrides || {}, m = {}, seen = [];
   (list || []).forEach(function (x) { m[x.code] = x.value; seen.push(x.code + '=' + x.value); });
@@ -378,9 +378,9 @@ function tuyaListDevices() {
 }
 
 function summerhouseTest() {
-  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Setup first');
+  if (!summerhouseConfigured_()) throw new Error('Sign in to Smart Life and save the heater device ID in Settings first');
   var d = tuyaDetail_(), mp = summerhouseMap_(d.status || [], summerhouseOverrides_()), st = mp.seen;
-  return 'The heater reports ' + st.length + ' values. Room temperature: ' + (mp.temp === null ? 'NOT FOUND (set the temperature code in Setup)' : mp.temp.toFixed(1) + '°C') +
+  return 'The heater reports ' + st.length + ' values. Room temperature: ' + (mp.temp === null ? 'NOT FOUND (set the temperature code in Settings)' : mp.temp.toFixed(1) + '°C') +
     '. Switch: ' + (mp.on === null ? 'not found' : mp.on ? 'on' : 'off') + '. Power: ' + (mp.powerW === null ? 'not reported (heating is worked out afterwards from how the room temperature moves compared with the weather)' : Math.round(mp.powerW) + ' W') +
     '. Everything it sends: ' + mp.seen.join(', ');
 }

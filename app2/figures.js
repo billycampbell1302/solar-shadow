@@ -7,7 +7,7 @@ const FIGURES = {
   battIn:      { label: 'Into the battery', unit: 'kWh', dp: 1, colour: 'batt', means: 'From the sun and the grid' },
   battOut:     { label: 'Out of the battery', unit: 'kWh', dp: 1, colour: 'batt', means: 'To the house, the car and the grid' },
   bought:      { label: 'Bought', unit: 'kWh', dp: 1, colour: 'grid', means: 'From the smart meter once it is in, car included; before that from the inverter' },
-  boughtCheap: { label: 'Bought at the cheap rate', unit: 'kWh', dp: 1, colour: 'grid', means: 'The part of what was bought at the day\'s lowest price' },
+  boughtCheap: { label: 'Bought at the cheap rate', unit: 'kWh', dp: 1, colour: 'grid', means: 'The part of what was bought at the day\'s lowest price. None on a day with one price' },
   sold:        { label: 'Sold', unit: 'kWh', dp: 1, colour: 'exp', means: 'What left the house past the meter' },
   powerP:      { label: 'Power bought', unit: 'p', colour: 'grid', means: 'What was bought, at the price it cost' },
   standingP:   { label: 'Standing charge', unit: 'p', colour: 'house', means: 'The same every day, whatever is used' },

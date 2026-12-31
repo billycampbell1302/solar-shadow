@@ -629,7 +629,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
         const Hm = run('getHelm("")'); const hj = JSON.stringify(Hm);
         assert.ok(!/undefined|NaN|\[object/.test(hj), 'no broken text on Helm: ' + (hj.match(/.{40}(undefined|NaN|\[object).{40}/) || [''])[0]);
         assert.strictEqual(Hm.gates.length, 8); assert.ok(Hm.gates.some(g => g.key === 'safety'), 'safety gate'); assert.ok(Hm.gates.find(g => g.key === 'control').state === 'warn', 'the schedule is not tested yet');
-        assert.ok(Hm.sections.some(x => /against Solis AI/.test(x.title)) && Hm.sections.some(x => /Forecasts/.test(x.title)) && Hm.sections.some(x => /calibrated/.test(x.title)), 'sections');
+        assert.ok(!Hm.sections.some(x => /Day by day against Solis AI|dry run/.test(x.title)) && Hm.sections.some(x => /Forecasts/.test(x.title)) && Hm.sections.some(x => /calibrated/.test(x.title)), 'sections');
         const sc2 = run("helmScore_([{status:'ok',solis_cost_p:200,ours_cost_p:150,perfect_cost_p:100,plain_cost_p:220},{status:'ok',solis_cost_p:100,ours_cost_p:120,perfect_cost_p:80,plain_cost_p:130},{status:'partial',solis_cost_p:1,ours_cost_p:999}])");
         assert.strictEqual(sc2.n, 2); assert.strictEqual(sc2.wins, 1); assert.strictEqual(sc2.losses, 1); assert.ok(Math.abs(sc2.savePct - 10) < 1e-9);
         { // 20 Dec 2026: the verdict allows for the battery each left at midnight; the money figures are untouched
@@ -856,7 +856,7 @@ console.log('    first plan rows:', sheets.PlanLatest.rows.slice(1, 5).map(r => 
 // ---- connection check runs ----
 (function () {
   const r = ctx.getHealth(''); assert.ok(r.items.length >= 5, 'items'); const names = r.items.map(x => x.name).join('|');
-  assert.ok(/Weather forecast/.test(names) && /Solis inverter readings/.test(names) && /Tariff comparison/.test(names) && /Scheduled jobs/.test(names), names);
+  assert.ok(/Weather forecast/.test(names) && /Inverter readings/.test(names) && /Tariff comparison/.test(names) && /Timed jobs/.test(names), names);
   r.items.forEach(x => assert.ok(typeof x.ok === 'boolean' && x.detail));
   console.log('ok  connection check lists ' + r.items.length + ' sources');
 })();
@@ -1407,6 +1407,13 @@ if (process.env.PERF) (function () {
       const H = run("plugHoursRange_('2026-11-29', '2026-12-01')"); assert.ok(H['2026-11-30'] && H['2026-11-30']['Summerhouse Heater'], 'heater hours stored: ' + JSON.stringify(Object.keys(H)));
       { const hb = JSON.parse(JSON.stringify(run("shHeaterBatteryDays_('2026-11-29', '2026-12-01', {})"))), d = hb.filter(x => x.date === '2026-11-30')[0], ex = run("shPlugExactDays_('2026-11-29', '2026-12-01')")['2026-11-30'];
         assert.ok(d && d.runs.length && Math.abs(d.kwh - ex.kwh) < 0.01 && Math.abs(d.nightKwh - ex.nightKwh) < 0.05, 'heater against the battery from the real plug copy: ' + JSON.stringify(d && { kwh: d.kwh, night: d.nightKwh, ex: ex.kwh, exNight: ex.nightKwh, runs: d.runs.length }));
+        { // 31 Dec 2026: the heater is priced in one place, on any tariff, and a day with one price has no cheap part
+          const same = () => { const e = JSON.parse(JSON.stringify(run("shPlugExactDays_('2026-11-29', '2026-12-01')")))['2026-11-30'], v = JSON.parse(JSON.stringify(run("plugValue_(plugHoursRange_('2026-11-30','2026-11-30')['2026-11-30']['Summerhouse Heater'], dayStartMs_('2026-11-30'), function (ms) { return importRate_(new Date(ms)); }, tariffAt_('2026-11-30').night, (plugPowerRange_('2026-11-30','2026-11-30')['2026-11-30'] || {})['Summerhouse Heater'] || null)"))), h = JSON.parse(JSON.stringify(run("heaterByDay_('2026-11-29','2026-12-01')")))['2026-11-30'], s = JSON.parse(JSON.stringify(run("shActualDays_([], Date.UTC(2026,11,1,13,0), 3, { plug: shPlugExactDays_('2026-11-29','2026-12-01') })"))).find(x => x.date === '2026-11-30');
+            assert.deepStrictEqual([e.p, h.p, s.costP], [v.valueP, v.valueP, v.valueP], 'the plugs, Money and Summerhouse agree'); return [e, s]; };
+          const was = store.DEAL_SWITCHES, [e1, s1] = same(); assert.ok(e1.cheapKwh > 0 && !e1.flat && Math.abs(s1.fullKwh - (e1.kwh - e1.cheapKwh)) < 0.06);
+          store.DEAL_SWITCHES = JSON.stringify({ imp: [{ from: '2026-11-30', saved: '2026-11-29', name: 'One price', sid: 'edf', p48: Array(48).fill(33.052), standing: 60, term: 0, variable: true }], exp: [] });
+          run('DEALS_CACHE_ = null'); const [e2, s2] = same(); assert.ok(e2.flat && e2.cheapKwh === 0 && s2.fullKwh === null && Math.abs(e2.p - e2.kwh * 33.052) < 0.2, 'one price: ' + JSON.stringify(e2)); assert.strictEqual(run("flatDay_('2026-11-30')"), true); assert.strictEqual(run("flatDay_('2026-11-29')"), false);
+          if (was === undefined) delete store.DEAL_SWITCHES; else store.DEAL_SWITCHES = was; run('DEALS_CACHE_ = null'); }
         console.log('ok  heater runs from the real plug copy: ' + d.runs.map(r => r.from + '-' + r.to).join(', ')); }
       console.log('ok  plugs: the real hourly copy is taken in');
       { const st = JSON.parse(JSON.stringify(run("zappiStatusParse_({ zappi: [{ sno: 1, zmo: 2, sta: 3, pst: 'C2', div: 1440, grd: 9900, tbk: 0 }] })")));

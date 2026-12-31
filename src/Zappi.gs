@@ -577,7 +577,7 @@ function logSplit_(rows, car, heater, tariffOf) {
     var P = r.parts, drivers = [], ctx = [];
     function drv(label, p, detail) { if (p !== null && p > 5) drivers.push({ label: label, p: Math.round(p), detail: detail }); }
     var aD = avg('dayP'), aN = avg('nightP'), aE = avg('exportP'), aC = avg('creditP'), aDk = avg('dayKwh'), aNk = avg('nightKwh');
-    if (aD !== null && P.dayP !== null) drv('Bought at the day rate', P.dayP - aD, round_(P.dayKwh, 1) + ' kWh, usually ' + round_(aDk, 1));
+    if (aD !== null && P.dayP !== null) drv(tariffOf(r.date).day - tariffOf(r.date).night > 0.05 ? 'Bought at the day rate' : 'Bought, at one price all day', P.dayP - aD, round_(P.dayKwh, 1) + ' kWh, usually ' + round_(aDk, 1));
     if (aN !== null && P.nightP !== null) drv('Bought at the night rate', P.nightP - aN, round_(P.nightKwh, 1) + ' kWh, usually ' + round_(aNk, 1));
     if (aE !== null) drv('Less paid for export', aE - P.exportP, Math.round(P.exportP) + 'p, usually ' + Math.round(aE) + 'p');
     if (aC !== null) drv('Less paid by Billy for battery and solar power', aC - P.creditP, Math.round(P.creditP) + 'p, usually ' + Math.round(aC) + 'p');
@@ -596,8 +596,8 @@ function logSplit_(rows, car, heater, tariffOf) {
 /** The summerhouse heater's use and cost by day, from its plug: { date: { kwh, p } }. */
 function heaterByDay_(from, to) {
   // 13 Dec 2026: the same measured days the summerhouse uses (hourly kWh split by the 5-minute power), so the Results tab and the Summerhouse
-  // card can never disagree. Priced at that day's night and day rates.
+  // card can never disagree. Priced there too (31 Dec 2026).
   var X = shPlugExactDays_(from, to), out = {};
-  Object.keys(X).forEach(function (d) { var t = tariffAt_(d), x = X[d]; out[d] = { kwh: round_(x.kwh, 2), p: round_(x.nightKwh * t.night + x.dayKwh * t.day, 1) }; });
+  Object.keys(X).forEach(function (d) { out[d] = { kwh: round_(X[d].kwh, 2), p: X[d].p }; });
   return out;
 }

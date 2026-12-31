@@ -39,8 +39,8 @@ function dayPackBuild_(dateStr, now) {
   out.coverage = round_(act.coverage, 3);
   out.histReadings = histReadings_(start).filter(function (r) { return new Date(r[0]).getTime() < full; }).length;
   out.canFill = act.coverage < 0.95 && !out.filled;
-  if (act.coverage === 0) { out.error = 'No readings for this day' + (out.canFill ? '. Press "Load past days from Solis" in Setup to fill it in.' : '.'); return out; }
-  if (res.error) { out.error = res.error + (out.canFill ? '. Press "Load past days from Solis" in Setup to fill it in.' : ''); return out; }
+  if (act.coverage === 0) { out.error = 'No readings for this day' + (out.canFill ? '. Press "Load past days from Solis" in Settings to fill it in.' : '.'); return out; }
+  if (res.error) { out.error = res.error + (out.canFill ? '. Press "Load past days from Solis" in Settings to fill it in.' : ''); return out; }
   out.forecastCoverage = round_(forecastCoverage_(fc, act.slots), 3);
   out.oursReliable = out.forecastCoverage >= CONFIG.shadow.minForecastCoverage;
   var s = act.slots, minImp = 1e9; s.forEach(function (x) { if (x.imp < minImp) minImp = x.imp; });
@@ -55,7 +55,8 @@ function dayPackBuild_(dateStr, now) {
   out.dischargeKwh = dayArr_(s.map(function (x) { return x.dischargeKwh; }), 3, have);
   out.impP = dayArr_(s.map(function (x) { return x.imp; }), 2);
   out.expP = dayArr_(s.map(function (x) { return x.exp; }), 2);
-  out.cheap = s.map(function (x) { return x.imp <= minImp + 1e-9 ? 1 : 0; });
+  out.flat = flatDay_(dateStr);   // one price all day: no cheap hours to shade or count
+  out.cheap = s.map(function (x) { return !out.flat && x.imp <= minImp + 1e-9 ? 1 : 0; });
   var pvF = [], ldF = [];
   s.forEach(function (x) {
     var sn = fc.pick(x.t), off = sn ? Math.round((x.t - sn.t) / SLOT_MS) : -1;
@@ -91,6 +92,7 @@ function dayPackBuild_(dateStr, now) {
       out.totals.importCheapKwh = round_(Number(dr.import_cheap_kwh), 2); out.totals.exportKwh = round_(Number(dr.export_kwh), 2); if (dr.export_income_p !== '' && dr.export_income_p !== undefined) out.totals.exportP = round_(Number(dr.export_income_p), 1); out.fromDaily = true;
     }
   }
+  if (out.flat) out.totals.importCheapKwh = 0;
   // The car: the zappi is outside the inverter's grid sensor, so the inverter's import leaves it out. Octopus's meter sees house and car together.
   var carK = 0, toCarK = 0; s.forEach(function (x) { if (x.ok) { carK += (x.car || 0) * 0.5; toCarK += x.toCarKwh || 0; } });
   if (carK > 0.05) { out.totals.carKwh = round_(carK, 2); out.totals.carFromBatteryKwh = round_(Math.min(carK, toCarK), 2); out.totals.meterImportKwh = round_((out.totals.importKwh || 0) + Math.max(0, carK - toCarK), 2); }
@@ -135,7 +137,7 @@ function dayLive_(out, s, start, full, now) {
   // same figure until the meter's own day arrives. (Until 13 Dec 2026 the classic app scaled it on the phone and the new app did not.)
   var K = 1; if (!out.fullDay) { try { K = meterScale_().k || 1; } catch (emk) { K = 1; } }
   var imp = 0, exp = 0, band = { cheap: 0, other: 0, cheapP: 0, otherP: 0 }, minP = Math.min.apply(null, s.map(function (y) { return y.imp; }));
-  var expKwhSum = 0, carP = 0, cost = s.map(function (x) { if (!x.ok) return null; var ik = x.importKwh * K, cr = (x.toCarKwh || 0) * x.imp, c = ik * x.imp - cr, e = x.exportKwh * x.exp; carP += cr; imp += c; exp += e; expKwhSum += x.exportKwh; if (x.imp <= minP + 1e-9) { band.cheap += ik; band.cheapP += c; } else { band.other += ik; band.otherP += c; } return c - e; });
+  var expKwhSum = 0, carP = 0, cost = s.map(function (x) { if (!x.ok) return null; var ik = x.importKwh * K, cr = (x.toCarKwh || 0) * x.imp, c = ik * x.imp - cr, e = x.exportKwh * x.exp; carP += cr; imp += c; exp += e; expKwhSum += x.exportKwh; if (!out.flat && x.imp <= minP + 1e-9) { band.cheap += ik; band.cheapP += c; } else { band.other += ik; band.otherP += c; } return c - e; });
   var live = { standingP: round_(st, 1), toCarP: round_(carP, 1), importP: round_(imp, 1), exportP: round_(exp, 1), exportKwh: round_(expKwhSum, 2), netP: round_(imp - exp, 1), totalP: round_(imp - exp + st, 1), slotP: dayArr_(cost, 2), cheapKwh: round_(band.cheap, 2), otherKwh: round_(band.other, 2), cheapP: round_(band.cheapP, 1), otherP: round_(band.otherP, 1), meterK: K, proj: null };
   if (!out.fullDay) {
     var packs = [], k;
@@ -331,8 +333,8 @@ function getPreSolarBase(key) {
   requireView_(key);
   var props = PropertiesService.getScriptProperties(), c = parseJson_(props.getProperty('PRESOLAR_BASE'), null), now = new Date().getTime();
   if (c && now - c.at < 6 * 3600e3) return c.r;
-  if (!(prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL'))) return { nights: 0, note: 'Needs the Octopus meter details in Setup.' };
-  // the day the solar was fitted: typed in Setup (SOLAR_INSTALL_DATE) or the first day the panels made anything in our records
+  if (!(prop_('OCTOPUS_API_KEY') && prop_('OCTOPUS_MPAN') && prop_('OCTOPUS_METER_SERIAL'))) return { nights: 0, note: 'Needs the Octopus meter details in Settings.' };
+  // the day the solar was fitted: typed in Settings (SOLAR_INSTALL_DATE) or the first day the panels made anything in our records
   var inst = prop_('SOLAR_INSTALL_DATE') || '', first = '';
   if (!inst) {
     [['SolisHistory', HIST_HEAD.length, 1], ['Daily', DAILY_HEAD.length, DAILY_HEAD.indexOf('pv_kwh')]].forEach(function (x) {
@@ -472,20 +474,20 @@ function getHealth(key) {
   var src = String(props.getProperty('OM_SRC') || '').split('|'), cache = parseJson_(props.getProperty('OM_CACHE'), null), failAt = Number(props.getProperty('OM_FAIL_AT') || 0);
   if (!cache) add('Weather forecast', false, 'No forecast held yet');
   else {
-    var age = now - cache.time, how = src[0] === 'direct' ? 'straight from Open-Meteo' : src[0] === 'github' ? 'from the copy GitHub fetched (Open-Meteo refused Google)' : 'source not recorded yet';
+    var age = now - cache.time, how = src[0] === 'direct' ? 'straight from Open-Meteo' : src[0] === 'github' ? 'from the copy GitHub keeps' : 'source not recorded yet';
     add('Weather forecast', age < 3 * 3600e3, 'Updated ' + ago(cache.time) + ', ' + how + (failAt && now - failAt < 6 * 3600e3 ? '. Open-Meteo refused us ' + ago(failAt) : ''));
   }
   // GitHub copies
-  if (!ghConfigured_()) add('GitHub link', false, 'Not set up (needs the GitHub token and repository in Setup)');
+  if (!ghConfigured_()) add('GitHub link', false, 'Not set up (needs the GitHub token and repository in Settings)');
   else {
     var wj = null; try { wj = ghReadJson_('live/weather.json'); } catch (e) { /* shown below */ }
-    add('GitHub weather copy', !!wj && now - wj.made < 5 * 3600e3, wj ? 'Saved ' + ago(wj.made) + (now - wj.made < 5 * 3600e3 ? '' : ' (too old to be used)') : 'Could not read it');
+    add('Weather copy on GitHub', !!wj && now - wj.made < 5 * 3600e3, wj ? 'Saved ' + ago(wj.made) + (now - wj.made < 5 * 3600e3 ? '' : ' (too old to be used)') : 'Could not read it');
     var th = tariffHead_();
-    add('GitHub tariff prices', !!th && now - th.made < 6 * 3600e3, th ? 'Saved ' + ago(th.made) + ', region ' + th.region.replace('_', '') + (now - th.made < 6 * 3600e3 ? '' : ' (too old to be used)') : 'No copy yet: it is asked for when a scan runs');
+    add('Tariff prices on GitHub', !!th && now - th.made < 6 * 3600e3, th ? 'Saved ' + ago(th.made) + ', region ' + th.region.replace('_', '') + (now - th.made < 6 * 3600e3 ? '' : ' (too old to be used)') : 'No copy yet: it is asked for when a scan runs');
   }
   // inverter
   var st = parseJson_(props.getProperty('STATUS'), null), tm = st && st.time ? new Date(st.time).getTime() : 0;
-  add('Solis inverter readings', !!tm && now - tm < 30 * 60e3, tm ? 'Last reading ' + ago(tm) : 'No reading yet');
+  add('Inverter readings', !!tm && now - tm < 30 * 60e3, tm ? 'Last reading ' + ago(tm) : 'No reading yet');
   // tariff scan
   var ss = tariffScanState_(), sh = sheet_('TariffScan'), made = 0; if (sh.getLastRow() >= 2) made = Number(sh.getRange(2, 1, 1, 1).getValues()[0][0]) || 0;
   add('Tariff comparison', !!made && now - made < 4 * 3600e3 && !(ss && ss.state === 'error'), (made ? 'Result from ' + ago(made) : 'No result yet') + (ss && ss.state === 'running' ? ', a scan is running now' : ss && ss.state === 'error' ? '. Last scan failed: ' + String(ss.msg || '').slice(0, 100) : ''));
@@ -496,7 +498,7 @@ function getHealth(key) {
   // schedule
   var names = {}; ScriptApp.getProjectTriggers().forEach(function (tr) { names[tr.getHandlerFunction()] = 1; });
   var need = ['tick', 'closeDay', 'tariffPeriodic'], miss = need.filter(function (n) { return !names[n]; });
-  add('Scheduled jobs', !miss.length, miss.length ? 'Missing: ' + miss.join(', ') : Object.keys(names).length + ' jobs set up (readings, day close, tariff check and more)');
+  add('Timed jobs', !miss.length, miss.length ? 'Missing: ' + miss.join(', ') : Object.keys(names).length + ' running: readings, closing the day, tariff checks and more');
   return { items: items, at: now };
 }
 
