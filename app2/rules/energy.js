@@ -5,10 +5,13 @@ const has = v => v !== null && v !== undefined && v !== '' && isFinite(Number(v)
 const MAX_KW = 30, MAX_GAP = 25 * 60e3;
 /** A counter that dips a little was rounded, not restarted (Christmas night: solar 4.4 became 4.0, and was counted again). */
 const dipped = (before, now) => now < before && now > 0.3 && now >= before / 2;
+const BOUNCE = 20 * 60e3;
+/** One bad reading: the counter drops, then is straight back where it was (1 and 13 November 2026). A real restart can't catch up again that fast. Not just after midnight, when it restarts anyway. */
+const bounced = (rows, i, last, start) => { if (rows[i].t - start < 36e5 || Number(rows[i].v) >= last.v) return false; for (let j = i + 1; j < rows.length && rows[j].t - last.t <= BOUNCE + 60e3; j++) if (has(rows[j].v) && Number(rows[j].v) >= last.v) return true; return false; };
 /** rows: [{t, v}] in time order. Returns { kwh, seen }: energy in each half hour, and how much of it lies between readings close enough together to trust. */
 function spread(rows, start, n) {
   const kwh = Array(n).fill(0), seen = Array(n).fill(0), end = start + n * HALF, pts = [];
-  for (const r of rows) { if (!has(r.v)) continue; const v = Number(r.v), last = pts[pts.length - 1]; if (last && r.t > start && dipped(last.v, v)) continue; pts.push({ t: r.t, v }); }
+  rows.forEach((r, i) => { if (!has(r.v)) return; const v = Number(r.v), last = pts[pts.length - 1]; if (last && r.t > start && (dipped(last.v, v) || bounced(rows, i, last, start))) return; pts.push({ t: r.t, v }); });
   if (!pts.length || pts[0].t > start) pts.unshift({ t: start, v: 0 });
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], dt = b.t - a.t; if (dt <= 0) continue;
