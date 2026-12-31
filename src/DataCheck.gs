@@ -49,7 +49,7 @@ function dataOdd_(days, zappi) {
   var med = function (a) { a = a.filter(function (v) { return v !== null && v !== undefined && isFinite(v); }).sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : null; };
   if (wk.length < 5) return out;
   var from = wk[0].date, z = (zappi || []).filter(function (x) { return x.date >= from; });
-  var early = wk.filter(function (d) { return d.s.early; }), lost = early.reduce(function (t, d) { return t + d.s.lostP; }, 0);
+  var early = wk.filter(function (d) { return d.s.early && !(d.date > '2026-12-31'); }), lost = early.reduce(function (t, d) { return t + d.s.lostP; }, 0);
   if (early.length >= 3) out.push({ key: 'early', head: 'Solis AI stopped charging early on ' + early.length + ' of the last ' + wk.length + ' nights', text: 'It stopped at ' + Math.min.apply(null, early.map(function (d) { return d.s.top; })) + ' to ' + Math.max.apply(null, early.map(function (d) { return d.s.top; })) + '% with cheap rate left.' + (lost >= 1 ? ' The house then bought about ' + Math.round(lost) + 'p more than it needed to.' : ' It made no difference to the cost this time.') });
   if (z.length) out.push({ key: 'zappi', head: 'The car charger logged ' + z.length + ' tiny amount' + (z.length === 1 ? '' : 's'), text: z.slice(-6).map(function (x) { return zapWhen_(x) + ' (' + x.kwh.toFixed(1) + ' kWh)'; }).join(', ') + '. Too small to be a car, so it looks like the charger miscounting. Nobody is billed for it. The myenergi app can show more.' });
   if (pre.length >= 14) {
@@ -107,7 +107,7 @@ function dataDays_(nowMs) {
 /** For the Helm page. null until there are days. */
 function dataView_(nowMs) {
   var D = dataDays_(nowMs); if (!D.days.length) return null;
-  var last = D.days.slice(-14);
+  var last = D.days.filter(function (d) { return d.date <= '2026-12-31'; }).slice(-14);   // the nights Solis AI ran: its last was the 31st's. Later nights are watched by schedWatch_ (Control.gs)
   return { odd: dataOdd_(D.days, D.zappi).filter(function (x) { return x.key !== 'early'; }), n: last.length, lostP: Math.round(last.reduce(function (t, d) { return t + (d.s.early ? d.s.lostP : 0); }, 0)),
     early: last.filter(function (d) { return d.s.early; }).reverse().map(function (d) { return { date: d.date, top: d.s.top, stopH: d.s.stopH, lostP: d.s.lostP }; }) };
 }

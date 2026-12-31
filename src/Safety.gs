@@ -260,7 +260,8 @@ function helmSafetyRun_(nowMs, m, plan) {
     if (dec.send) { ch.n++; p.setProperty('HELM_SENT', JSON.stringify({ at: nowMs, windows: wins.map(function (w) { return { kind: w.kind, from: w.from, to: w.to, kw: w.kw, amps: w.amps, socToPct: w.socToPct }; }) })); }
     ch.pendingFrom = dec.send ? null : dec.diffAt; ch.lastSend = dec.send ? nowMs : (ch.lastSend || null);
     p.setProperty('HELM_CHANGES', JSON.stringify(ch));
-    p.setProperty('CTL_NET', JSON.stringify({ at: nowMs, net: rows.length ? Math.round(((rows[0].load || 0) - (rows[0].pv || 0)) * 100) / 100 : 0, pv: rows.length ? Math.round((rows[0].pv || 0) * 100) / 100 : 0, lo: L.socMinPct }));   // for the order sender (Control.gs): what the house is expected to take now
+    p.setProperty('CTL_NET', JSON.stringify({ at: nowMs, net: rows.length ? Math.round(((rows[0].load || 0) - (rows[0].pv || 0)) * 100) / 100 : 0, pv: rows.length ? Math.round((rows[0].pv || 0) * 100) / 100 : 0, lo: L.socMinPct }));   // for Home (Why.gs): what the house is expected to take now
+    schedReview_(nowMs, rows, wins, L, plannerParams_(po), socK !== undefined ? socK : battKwhAtPct_(plannerParams_(po), m.socPct));   // 31 Dec 2026: is the schedule on the inverter still the best one? (Control.gs)
     // the live system
     var lv = helmLiveState_(p, nowMs), fails = lv.fails, age = lv.age;
     var zs = null; try { zs = parseJson_(p.getProperty('ZAPPI_STATUS'), null); } catch (ez) { zs = null; }

@@ -160,7 +160,7 @@ function notifyDecide_(st, x) {
   });
   if (x.monthText && out.month !== x.monthYm) { out.month = x.monthYm; msgs.push({ title: 'Last month at Dad\'s', body: x.monthText, tag: 'month', to: 'all' }); }
   if (x.gwAgeMin !== null && x.gwAgeMin !== undefined) {
-    if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; out.gwSince = x.nowMs ? x.nowMs - x.gwAgeMin * 60e3 : null; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.', tag: 'gateway', to: 'billy' }); }
+    if (x.gwAgeMin >= 15 && !out.gwDown) { out.gwDown = true; out.gwSince = x.nowMs ? x.nowMs - x.gwAgeMin * 60e3 : null; msgs.push({ title: 'Gateway has gone quiet', body: 'No readings from the gateway at Dad\'s for ' + Math.round(x.gwAgeMin) + ' minutes. The broadband or the gateway\'s power may be off.' + (x.schedSay || ''), tag: 'gateway', to: 'billy' }); }
     // back once the minutes it queued while quiet have arrived too (recAgeMin), so the message can say why it went quiet (23 Dec 2026)
     else if (x.gwAgeMin < 3 && out.gwDown) {
       out.backAt = out.backAt || x.nowMs || 0;
@@ -180,7 +180,7 @@ function notifyDecide_(st, x) {
     else if (out.rec.told && x.recAgeMin < 5) { out.rec.told = false; msgs.push({ title: 'Gateway records are back', body: 'The gateway\'s full minute records are coming in again.', tag: 'gateway', to: 'billy' }); }
   } else if (out.rec) out.rec.at = x.nowMs || out.rec.at;   // the gateway itself is quiet: that has its own message
   if (!out.gwDown && x.loggerDownMin !== null && x.loggerDownMin !== undefined) {
-    if (x.loggerDownMin >= 15 && !out.logDown) { out.logDown = true; msgs.push({ title: 'Inverter logger not answering', body: 'The inverter\'s Wi-Fi logger hasn\'t answered for ' + Math.round(x.loggerDownMin) + ' minutes. SolisCloud will be missing readings too.', tag: 'logger', to: 'billy' }); }
+    if (x.loggerDownMin >= 15 && !out.logDown) { out.logDown = true; msgs.push({ title: 'Inverter logger not answering', body: 'The inverter\'s Wi-Fi logger hasn\'t answered for ' + Math.round(x.loggerDownMin) + ' minutes. SolisCloud will be missing readings too.' + (x.schedSay || ''), tag: 'logger', to: 'billy' }); }
     else if (x.loggerDownMin === 0 && out.logDown) { out.logDown = false; msgs.push({ title: 'Inverter logger is back', body: 'The logger is answering again.', tag: 'logger', to: 'billy' }); }
   }
   if (x.socPct !== null && x.socPct !== undefined && x.reservePct !== null && x.reservePct !== undefined && x.rateP !== null && x.rateP !== undefined
@@ -222,7 +222,7 @@ function notifyTick() {
   var x = { gwAgeMin: gwAge, loggerDownMin: net ? net.loggerDownNowMin : null, socPct: lr && lr.m && gwAge !== null && gwAge < 15 ? lr.m.socPct : null,
     reservePct: set && set.s && set.s.reserveSoc !== null && set.s.reserveSoc !== undefined ? Number(set.s.reserveSoc) : 11, rateP: rate,
     date: localDate_(now), hhmm: Utilities.formatDate(new Date(now), CONFIG.tz, 'HH:mm'), carState: zs && now - zs.t < 60 * 60e3 ? zs.state : null, carT: zs ? zs.t : null };
-  x.nowMs = now;
+  x.nowMs = now; try { x.schedSay = schedDownSay_(p, now); } catch (esd) { x.schedSay = ''; }
   var lt = Number(p.getProperty('LOCAL_LAST_T') || 0); x.recAgeMin = lt ? (now - lt) / 60e3 : null; x.recHm = lt ? Utilities.formatDate(new Date(lt), CONFIG.tz, 'HH:mm') : null;
   x.gapCause = function (from, to) { if (!from) return ''; var rows = []; try { rows = lastRows_('GatewayNet', 4, from).filter(function (r) { var t = new Date(r[0]).getTime(); return t >= from && t <= to; }); } catch (e) { rows = []; } return gwGapCause_(rows, (to - from) / 60e3); };
   x.fault = lr && lr.extra ? invFault_(lr.extra.status) : undefined;

@@ -171,7 +171,7 @@ function h2View_(days) {
   var rows = h2Rows_(), S = h2Stand_(rows, CONFIG.planner.wearPencePerKwh), flat = h2Rows_(true).filter(function (r) { return r.note === 'flat'; }).length; if (!rows.length) return null;
   var gbp = function (p) { p = Math.round(p); return (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); }, pp = function (v) { v = Math.round(v); return v === 0 ? 'same' : (Math.abs(v) >= 100 ? gbp(Math.abs(v)) : Math.abs(v) + 'p') + (v > 0 ? ' less' : ' more'); };
   var real = {}; (days || []).forEach(function (o) { if (o.status === 'ok' && o.solis_cost_p !== '' && o.solis_cost_p !== null && o.solis_cost_p !== undefined) real[o.date] = Number(o.solis_cost_p); });
-  var D = h2Days_(rows, helmRealMap_(), real), so = 0, h2 = 0; D.forEach(function (x) { so += x.solis; h2 += x.h2; });
+  var D = h2Days_(rows.filter(function (r) { return typeof SOLIS_AI_LAST === 'undefined' || r.date <= SOLIS_AI_LAST; }), helmRealMap_(), real), so = 0, h2 = 0; D.forEach(function (x) { so += x.solis; h2 += x.h2; });
   var kw = Math.round(S.outKwh * 10) / 10, sv = Math.round(so - h2), many = function (n) { return n + ' day' + (n === 1 ? '' : 's'); };
   return { title: 'Helm 2.0 day by day', intro: 'Helm 2.0 is a challenger to Helm, and controls nothing. Each finished day is played again from that day\'s forecasts and priced like the table above. ' +
       (D.length ? 'Over ' + many(D.length) + ', Solis AI cost ' + gbp(so) + ' and Helm 2.0 ' + gbp(h2) + ': ' + (sv === 0 ? 'no difference' : gbp(Math.abs(sv)) + (sv > 0 ? ' saved' : ' dearer') + ' against Solis AI') + ' (under 10p a day counts as the same). ' : '') +

@@ -66,9 +66,22 @@ function localSettings_(h) {
     exportLimitW: g(43074) === null ? null : g(43074) * 100, mode: mode,
     modeBits: mode === null ? null : { selfUse: !!(mode & 1), timed: !!(mode & 2), offGrid: !!(mode & 4), batteryWake: !!(mode & 8), reserve: !!(mode & 16), gridCharge: !!(mode & 32), feedInFirst: !!(mode & 64) },
     slots: slots,
+    // 31 Dec 2026: the newer time slots (43707 on), which this inverter uses if 33289 is 43605, in minutes on its own clock, and how far that clock is ahead of UTC ("99001" is the gateway's own figure)
+    sched: localSched_(g), clockOffS: h[99001] === undefined || h[99001] === null || !isFinite(Number(h[99001])) ? null : Number(h[99001]),
     // 27 Dec 2026: what the inverter offers for control (read only, nothing is set): taking orders from a local box, how long an order lasts, and its aim at the meter in watts
     ctl: g(34502) === null && g(43195) === null && g(43282) === null ? null : { dispatch: g(34502) === null ? null : g(34502) === 0xAA55, dispatchVer: g(34503), dispatchRun: g(34504), timeoutMin: g(43282), meterAimW: g(43195) === null ? null : g(43195) > 32767 ? g(43195) - 65536 : g(43195) }
   };
+}
+
+/** Pure: the newer slots that are switched on: { charge: [{ s, e, a, soc }], sells: how many }. Null if they weren't read, or this inverter doesn't use them. */
+function localSched_(g) {
+  var on = g(43707); if (on === null || g(33289) !== 0xAA55 || g(43750) === null) return null;
+  var out = { charge: [], sells: 0 };
+  for (var i = 0; i < 12; i++) {
+    var b = i < 6 ? 43708 + 7 * i : 43750 + 7 * (i - 6), s = g(b + 3) * 60 + g(b + 4), e = g(b + 5) * 60 + g(b + 6);
+    if (!(on >> i & 1) || s === e) continue; if (i < 6) out.charge.push({ s: s, e: e, a: localTenth_(g(b + 1)), soc: g(b) }); else out.sells++;
+  }
+  return out;
 }
 
 /** Broadband and logger over the last day, from the gateway's minute checks (GatewayNet). Times in minutes. */
@@ -181,7 +194,7 @@ function gatewayPost_(b) {
     // once Dad's server is in charge only it writes the copy (20 Dec 2026: both were writing it after the hand-over)
     if (now - Number(props.getProperty('LOCAL_SHARED') || 0) >= LOCAL_SHARE_MS_ && !(props.getProperty('HANDED_OVER') && !onServer_())) {
       props.setProperty('LOCAL_SHARED', String(now));
-      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length, ctl: ((parseJson_(props.getProperty('LOCAL_SETTINGS'), null) || {}).s || {}).ctl || null }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
+      try { ghWriteJson_('live/local.json', { at: latest.time, local: latest, raw: latestRaw, cloud: parseJson_(props.getProperty('LAST_READING'), null), stored: rows.length, queued: recs.length, ctl: ((parseJson_(props.getProperty('LOCAL_SETTINGS'), null) || {}).s || {}).ctl || null, slots: localSlotRaw_(parseJson_(props.getProperty('LOCAL_SETTINGS'), null)) }, 'Local reading ' + localDate_(now), true); props.setProperty('LOCAL_SHARE_ERR', ''); }
       catch (eg) { props.setProperty('LOCAL_SHARE_ERR', String(eg && eg.message ? eg.message : eg).slice(0, 200)); }
     }
   }
@@ -191,6 +204,9 @@ function gatewayPost_(b) {
   if (th) out.tp = th;
   return out;
 }
+
+/** The slot registers as read, for the comparison copy: which are on, the first charge and sell slot, the storage mode, who is steering, the clock. */
+function localSlotRaw_(st) { if (!st || !st.raw) return null; var o = { at: st.time }; [43110, 43132, 43135, 33289, 34504, 99001, 43707, 43708, 43709, 43710, 43711, 43712, 43713, 43714, 43750, 43751, 43752, 43753, 43754, 43755, 43756].forEach(function (k) { if (st.raw[k] !== undefined) o[k] = st.raw[k]; }); return o; }
 
 /** PLUG_IPS ("Name=192.168.68.57, ...") -> {ip: name}. */
 function localPlugIps_() {
@@ -289,8 +305,8 @@ function gatewayPlugReply_(out, b, props, now) {
     else if (props.getProperty('GW_PLUG_SW')) plugGwCheck_(null);
     var c = plugGwCmd_(parseJson_(props.getProperty('GW_PLUG_SW'), null), now); if (c) out.sw = c;
   } catch (e) { /* the reading still counts */ }
-  try { var ct = ctlTick_(props, now, b); if (ct) out.ct = ct; } catch (ec) { /* no order: the inverter runs the house */ }   // 27 Dec 2026: Helm's order for now (Control.gs), sent only when both locks are open
-  try { var cq = ctlAskWire_(parseJson_(props.getProperty('CTL_ASK'), null), now); if (cq) out.cq = cq; } catch (eq) { /* nothing asked */ }   // 31 Dec 2026: the test, stop, self-use or back, asked for in the app
+  try { var ct = ctlTick_(props, now, b); if (ct) out.sc = ct; } catch (ec) { /* the inverter keeps the schedule it has */ }   // 31 Dec 2026: a new schedule (Control.gs), only while Billy has Helm switched on
+  try { var cq = ctlAskWire_(parseJson_(props.getProperty('CTL_ASK'), null), now); if (cq) out.cq = cq; } catch (eq) { /* nothing asked */ }   // 31 Dec 2026: what Billy has just asked for in the app
   return out;
 }
 
@@ -328,7 +344,7 @@ function gatewayStatus_() {
   var ns = localNetSummary_(now);
   if (ns) s += 'Last 24 h: broadband down ' + ns.internetDownMin + ' min, logger not answering ' + ns.loggerDownMin + ' min' + (ns.loggerDownNowMin ? ' (now, for ' + ns.loggerDownNowMin + ' min)' : '') + (ns.wifiDbm !== null ? ', gateway Wi-Fi ' + ns.wifiDbm + ' dBm' : '') + '. ';
   var st = parseJson_(props.getProperty('LOCAL_SETTINGS'), null);
-  if (st && st.s) s += 'Inverter set to: reserve ' + st.s.reserveSoc + '%, charge up to ' + st.s.maxChargeSoc + '%' + (st.s.modeBits ? ', ' + [st.s.modeBits.selfUse ? 'self-use' : '', st.s.modeBits.timed ? 'timed charging' : '', st.s.modeBits.gridCharge ? 'grid charging allowed' : '', st.s.modeBits.feedInFirst ? 'feed-in first' : ''].filter(function (x) { return x; }).join(', ') : '') + (st.s.slots.length ? '; slots ' + st.s.slots.map(function (x) { return (x.charge ? 'charge ' + x.charge : '') + (x.charge && x.discharge ? ', ' : '') + (x.discharge ? 'discharge ' + x.discharge : ''); }).join('; ') : '') + ' (read ' + Math.round((now - msOf_(st.time)) / 60000) + ' min ago). ';
+  if (st && st.s) s += 'Inverter set to: reserve ' + st.s.reserveSoc + '%, charge up to ' + st.s.maxChargeSoc + '%' + (st.s.modeBits ? ', ' + [st.s.modeBits.selfUse ? 'self-use' : '', st.s.modeBits.timed ? 'timed charging' : '', st.s.modeBits.gridCharge ? 'grid charging allowed' : '', st.s.modeBits.feedInFirst ? 'feed-in first' : ''].filter(function (x) { return x; }).join(', ') : '') + (st.s.sched ? '; ' + schedSay_(st.s.sched.charge, schedOnInverter_(props, now).offS, now) : '') + (!st.s.sched && st.s.slots.length ? '; slots ' + st.s.slots.map(function (x) { return (x.charge ? 'charge ' + x.charge : '') + (x.charge && x.discharge ? ', ' : '') + (x.discharge ? 'discharge ' + x.discharge : ''); }).join('; ') : '') + ' (read ' + Math.round((now - msOf_(st.time)) / 60000) + ' min ago). ';
   var lp = parseJson_(props.getProperty('LOCAL_PLUGS'), null);
   if (lp && lp.plugs) s += 'Plugs read at home (' + Math.round((now - msOf_(lp.time)) / 60000) + ' min ago): ' + lp.plugs.map(function (x) { return x.name + ' ' + (x.e ? '(' + x.e + ')' : (x.on ? 'on' : 'off') + (x.w !== null ? ', ' + x.w + ' W' : '') + (x.wh !== null ? ', ' + (x.wh / 1000).toFixed(2) + ' kWh today' : '')); }).join('; ') + '. ';
   else s += Object.keys(localPlugIps_()).length ? (localTapoHash_() ? 'Plugs: waiting for the gateway\'s first read (it needs the latest install). ' : 'Plugs: add the Tapo app email and password in Settings → Tapo plugs to read them at home. ') : '';

@@ -1,8 +1,8 @@
 #!/bin/sh
 # campbell-solar: reads the Solis inverter through its logger on Modbus TCP port 502 and sends the raw numbers to Solar Shadow,
 # which decodes them (src/Local.gs is the only decoder).
-# It only READS the inverter, with one exception that is locked: ctl_put (27 Dec 2026), which can send Helm's orders once someone on Dad's home
-# network opens the lock on this box (campbell-solar -c). Locked, it writes nothing.
+# It only READS the inverter, with one exception: ctl_w (31 Dec 2026) sets the inverter's own charging times and its storage mode, for something Billy taps in
+# the app, or for Helm once he has switched that on. It can never set a selling time.
 #
 # Runs as a service (/etc/init.d/campbell-solar). Each minute it takes a full read at :00 and quick power reads every 10 seconds
 # (about 13 small reads a minute). Each quick read goes straight to Dad's Oracle server for the app's live figures (LIVE_URL, from
@@ -12,7 +12,7 @@
 #   campbell-solar -v     one full read and send now, showing the reply
 #   campbell-solar -p     read the Tapo plugs once and show the result
 #   campbell-solar -u     check for a newer copy of this script now
-#   campbell-solar -c     the lock on orders to the inverter: -c (state), -c test, -c on 2, -c off
+#   campbell-solar -c     the inverter's schedule: -c (may Helm change it), -c clear (empty it and switch Helm off)
 #   campbell-solar -t     listen for Smart Life (Tuya) devices on the home Wi-Fi and show what they announce (sends nothing)
 # Since 21 Dec 2026 (Billy asked for the install command to be automatic) it keeps itself up to date: four times a day it fetches the published
 # copy of this script from Billy's phone site, and only if it is different, is this script (marker campbell-solar-script) and passes a syntax
@@ -47,9 +47,11 @@ full() {
   done
 }
 # the inverter's own settings (holding registers, READ ONLY: mbpoll -t4 only reads), every 10 minutes: battery limits and reserve 43007-43030,
-# export limits 43070-43081, storage mode 43110-43118, timed charge/discharge slots 43128-43190, newer time-of-use 43707-43754, flexible export 43291/2.
+# export limits 43070-43081, storage mode 43110-43118, timed charge/discharge slots 43128-43190, newer charge and sell slots 43707-43791, flexible export 43291/2.
 # From 27 Dec 2026 also its aim at the meter in watts 43195, how long a remote order lasts 43282, and whether it takes orders from a local box 34502-34504 (input registers)
-settings() { H=""; for B in 43007:24 43070:12 43110:9 43128:63 43195:1 43282:1 43291:2 43707:48; do H=$(join "$H" "$(mbpoll -a1 -0 -t4 -r"${B%:*}" -c"${B#*:}" -1 -o3 "$LOGGER" 2>&1 | awk '/^\[[0-9]+\]:/ { r=$1; gsub(/[^0-9]/, "", r); v=$2; if (v ~ /^-?[0-9]+$/) printf "%s\"%s\":%s", (n++ ? "," : ""), r, v }')"); sleep 1; done; H=$(join "$H" "$(rd 34502 3)"); sleep 1; }
+settings() { H=""; for B in 43007:24 43070:12 43110:9 43128:63 43195:1 43282:1 43291:2 43707:43 43750:42; do H=$(join "$H" "$(mbpoll -a1 -0 -t4 -r"${B%:*}" -c"${B#*:}" -1 -o3 "$LOGGER" 2>&1 | awk '/^\[[0-9]+\]:/ { r=$1; gsub(/[^0-9]/, "", r); v=$2; if (v ~ /^-?[0-9]+$/) printf "%s\"%s\":%s", (n++ ? "," : ""), r, v }')"); sleep 1; done; H=$(join "$H" "$(rd 34502 3)"); sleep 1; H=$(join "$H" "$(rd 33289 1)"); sleep 1; H=$(join "$H" "$(clock_off)"); sleep 1; }
+# how far the inverter's clock is ahead of UTC, in seconds ("99001": this script's own number, not a register). Its slots go by its clock
+clock_off() { set -- $(rh_in 33022 6); [ $# = 6 ] && echo "$4 $5 $6 $(date +%s)" | awk '{ d = ($1 * 3600 + $2 * 60 + $3 - $4 % 86400 + 129600) % 86400 - 43200; printf "\"99001\":%d", d }'; }
 # Dad's broadband, the logger and the gateway's own Wi-Fi, once a minute: ping times in ms (null = no answer) and signal in dBm
 ms() { ping -c1 -W2 "$1" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -1; }
 net() {
@@ -186,184 +188,190 @@ tuya_bg() {
 }
 tuya_take() { [ -s /tmp/campbell-solar.tuya ] && cat /tmp/campbell-solar.tuya && rm -f /tmp/campbell-solar.tuya; }
 
-# ---- Orders to the inverter (27 Dec 2026, Billy: "Yes" to building the sender, switched off). LOCKED unless someone on Dad's home network opens it:
-#   campbell-solar -c           is it locked, and what is it doing
-#   campbell-solar -c test      the supervised test (about 15 minutes, then it locks itself again)
-#   campbell-solar -c on 2      open for 2 hours (24 at most)
-#   campbell-solar -c off       lock, and let go of the inverter at once
-# The lock is a file on this box with an end time in it. While it is locked nothing here touches the inverter, not even an extra read. Any problem locks it again.
-# From the app (31 Dec 2026, Billy: "it should be done all by the app so we can test it works") only four fixed things can be asked for, and no power, time
-# or setting comes with them: the test, stop, plain self-use, and the mode it had before (ctl_ask, ctl_do). Opening it for Helm's own orders still can't be done from there.
-# It uses only Solis's Remote Dispatch (registers 44100-44110): held in memory, wiped at power-off, and dropped by the inverter itself CT_FS minutes
-# after the last order, so if this box, the server or the internet dies the inverter goes back to running the house. ctl_put is the only place that sends
-# an order. The one setting that can be changed for good is the storage mode (43110, ctl_setmode), and only to self-use or back to what it was. Design and sources: project doc claude/helm-control-design.md.
-CT_FS=3                     # minutes until the inverter lets go by itself
-CT_KEEP=60                  # seconds between repeats of the same order
-CT_STALE=90                 # an order from the server older than this is not followed
-CT_CHARGE=7500; CT_SELL=6000; CT_IN=11000   # watts: most into the battery; most out at the meter (Dad's export limit); most in with the car charging (80 A fuse less the car)
-CT_LOCK="$CONF/control"; CT=/tmp/campbell-solar.ct
-ct_say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$1" >> "$CT.log"; printf '%s' "$1" | tr -cd 'A-Za-z0-9 .,:%-' | cut -c1-90 > "$CT.note"; logger -t campbell-solar "Control: $1"; }
-ct_open() { U=$(cat "$CT_LOCK" 2>/dev/null); case "$U" in ''|*[!0-9]*) return 1 ;; esac; [ "$U" -gt "$1" ] && [ "$U" -le $(($1 + 86400)) ]; }
+# ---- The inverter's schedule (31 Dec 2026, Billy: "I don't like the short commands ... do it as the schedule as planned originally and just notify if down").
+# It replaces the orders repeated every minute (27 to 31 Dec). Helm's charging times go into the inverter's own time slots, which it keeps and follows by itself,
+# so if this box, the server or the internet dies the battery still fills in the cheap hours. Nothing is changed unless Billy has switched it on in the app ($SC_ON).
+#   campbell-solar -c           is Helm allowed to change the schedule, and what was said last
+#   campbell-solar -c clear     empty the schedule and switch Helm off
+# What the app can ask for (ctl_ask): the test, on, leave, clear, plain self-use, and the mode it had before. A schedule (ctl_take) is CHARGING ONLY: up to
+# 3 slots, checked here again with this box's own limits. It can never set a sell slot: ctl_w, the only place that writes, refuses anything but nothing for those.
+# Slots are kept in the inverter's flash memory, so only what differs is written, and at most $SC_MAX changes are made in a day.
+# Registers (newer slots, input 33289 = 43605): 43707 which slots are on (bits 0-5 charge, 6-11 sell); charge slot n from 43708 + 7(n-1): up to %, 0.1 A, volts,
+# start h, m, end h, m; sell slots the same from 43750. Sources: project doc claude/helm-schedule.md.
+SC_ON="$CONF/schedule"; SC_MAX=6; CT=/tmp/campbell-solar.ct
+ct_say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$1" >> "$CT.log"; printf '%s' "$1" | tr -cd 'A-Za-z0-9 .,:%-' | cut -c1-110 > "$CT.note"; logger -t campbell-solar "Schedule: $1"; }
 ct_set() { printf '%s' "$2" > "$CT.$1.new" && mv "$CT.$1.new" "$CT.$1"; }
 ct_get() { cat "$CT.$1" 2>/dev/null; }
 rh() { mbpoll -a1 -0 -t4 -r"$1" -c"$2" -1 -o3 "$LOGGER" 2>&1 | awk '/^\[[0-9]+\]:/ { v=$2; if (v ~ /^-?[0-9]+$/) { if (v < 0) v += 65536; printf "%s%s", (n++ ? " " : ""), v } }'; }
+rh_in() { rd "$1" "$2" | tr ',' '\n' | sed 's/.*://' | awk '{ v = $1; if (v < 0) v += 65536; printf "%s%s", (n++ ? " " : ""), v }'; }
 ct_reg() { printf '%s' "$1" | sed -n "s/.*\"$2\":\(-\{0,1\}[0-9]*\).*/\1/p"; }   # one register out of a read
 ct_s32() { [ -n "$1" ] && [ -n "$2" ] && awk -v h="$1" -v l="$2" 'BEGIN { if (h < 0) h += 65536; if (l < 0) l += 65536; v = h * 65536 + l; if (v >= 2147483648) v -= 4294967296; printf "%d", v }'; }
-# THE ONLY WRITE. Always starts at 44100; $@ = the values, whole numbers 0-65535, 6 (let go) or 11 (an order) of them
-ctl_put() {
-  [ $# = 6 ] || [ $# = 11 ] || return 1
-  for V in "$@"; do case "$V" in ''|*[!0-9]*) return 1 ;; esac; [ "$V" -le 65535 ] || return 1; done
-  mbpoll -a1 -0 -t4 -r44100 -1 -o3 "$LOGGER" "$@" 2>&1 | grep -q '^Written'
+# THE ONLY WRITE in this script. $1 = the register, then the values. Anything not in this list is refused
+ctl_w() {
+  R7=$1; shift; [ $# -ge 1 ] || return 1
+  for V in "$@"; do case "$V" in ''|*[!0-9]*|??????*) return 1 ;; esac; done
+  case "$R7:$#" in
+    43110:1) [ "$1" -ge 1 ] && [ "$1" -le 255 ] && [ $(($1 & 4)) = 0 ] || return 1 ;;                  # the storage mode, never off-grid
+    43707:1) [ "$1" -le 7 ] || return 1 ;;                                                             # charge slots 1 to 3 on or off; every sell slot off
+    43708:1|43715:1|43722:1) [ "$1" -ge 11 ] && [ "$1" -le 100 ] || return 1 ;;                        # charge up to, %
+    43709:1|43716:1|43723:1) [ "$1" -ge 10 ] && [ "$1" -le 1460 ] || return 1 ;;                       # current in 0.1 A: 146 A is 7.5 kW
+    43711:4|43718:4|43725:4) [ "$1" -le 23 ] && [ "$2" -le 59 ] && [ "$3" -le 23 ] && [ "$4" -le 59 ] || return 1 ;;   # start and end
+    43732:4|43739:4|43746:4|43753:4|43760:4|43767:4|43774:4|43781:4|43788:4) [ "$*" = '0 0 0 0' ] || return 1 ;;       # the slots Helm doesn't use: emptied only
+    *) return 1 ;;
+  esac
+  mbpoll -a1 -0 -t4 -r"$R7" -1 -o3 "$LOGGER" "$@" 2>&1 | grep -q '^Written'
 }
-# THE ONLY SETTING IT CAN CHANGE: the storage mode. $1 = 1 to 255, never with the off-grid bit (4)
-ctl_setmode() {
-  case "$1" in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 255 ] && [ $(($1 & 4)) = 0 ] || return 1
-  mbpoll -a1 -0 -t4 -r43110 -1 -o3 "$LOGGER" "$1" 2>&1 | grep -q '^Written'
+# is anyone else steering? Solis AI and Axle use the older remote control (43132, 43135) or dispatch of their own (34504). Prints who, or nothing.
+ctl_other() {
+  set -- $(rh 43128 9); [ $# = 9 ] || { echo 'the inverter did not answer'; return; }
+  [ "$5" = 0 ] && [ "$8" = 0 ] || { echo 'something else is steering the inverter (Solis AI or Axle)'; return; }
+  RS=$(rh_in 34504 1); [ $((${RS:-0} % 256)) = 0 ] || echo 'someone else has an order on the inverter'
 }
-# let go: switch Remote Dispatch off and check. If the inverter can't be reached, its own timer does it.
-ctl_stop() {   # $1 why
-  N3=0; while [ $N3 -lt 3 ]; do
-    ctl_put 0 5 0 65535 65535 1; sleep 1; [ "$(rh 44100 1)" = 0 ] && { rm -f "$CT.act" "$CT.bad"; ct_say "Let go of the inverter: $1"; return 0; }
-    N3=$((N3 + 1)); sleep 1
+# may the schedule be written now? Prints why not, or nothing
+sc_can() {
+  WHO=$(ctl_other); [ -z "$WHO" ] || { echo "$WHO"; return; }
+  [ "$(rh_in 33289 1)" = 43605 ] || { echo 'this inverter does not have the newer time slots'; return; }
+  M7=$(rh 43110 1); case "$M7" in ''|*[!0-9]*) echo 'could not read the mode'; return ;; esac
+  [ $((M7 & 33)) = 33 ] && [ $((M7 & 70)) = 0 ] || echo "the inverter is not on plain self-use with grid charging allowed (mode $M7)"
+}
+# read all twelve slots into SCR (43707 to 43791); sc_v REG gives one of them
+sc_read() { SCR="$(rh 43707 43) $(sleep 1; rh 43750 42)"; set -- $SCR; [ $# = 85 ]; }
+sc_v() { echo "$SCR" | awk -v n=$(($1 - 43706)) -v c="${2:-1}" '{ for (i = n; i < n + c; i++) printf "%s%s", (i > n ? " " : ""), $i }'; }
+# a schedule as "%, 0.1 A, start h, m, end h, m" for each slot: 0 to 3 slots, 5 minutes to 10 hours each, not overlapping
+sc_fine() {
+  [ $(($# % 6)) = 0 ] && [ $# -le 18 ] || return 1
+  for V in "$@"; do case "$V" in ''|*[!0-9]*|?????*) return 1 ;; esac; done
+  echo "$@" | awk '{ for (i = 1; i <= NF; i += 6) { if ($i < 11 || $i > 100 || $(i+1) < 10 || $(i+1) > 1460 || $(i+2) > 23 || $(i+3) > 59 || $(i+4) > 23 || $(i+5) > 59) exit 1
+    s = $(i+2) * 60 + $(i+3); e = $(i+4) * 60 + $(i+5); l = (e - s + 1440) % 1440; if (l < 5 || l > 600) exit 1; for (m = 0; m < l; m++) if (u[(s + m) % 1440]++) exit 1 } }'
+}
+# is this schedule, and nothing else, on the inverter?
+sc_is() {
+  sc_read || return 1; N8=$(($# / 6)); [ "$(sc_v 43707)" = $(((1 << N8) - 1)) ] || return 1
+  B8=43708; while [ $# -ge 6 ]; do [ "$(sc_v $B8 2)" = "$1 $2" ] && [ "$(sc_v $((B8 + 3)) 4)" = "$3 $4 $5 $6" ] || return 1; B8=$((B8 + 7)); shift 6; done
+}
+# put this schedule on the inverter: only what differs is written. Prints what went wrong, or nothing
+sc_put() {
+  sc_read || { echo 'the inverter did not answer'; return; }
+  N8=$(($# / 6)); M8=$(((1 << N8) - 1)); M9=$(sc_v 43707)
+  [ $((M9 & ~M8)) = 0 ] || { ctl_w 43707 $((M9 & M8)) || { echo 'the inverter refused a change'; return; }; M9=$((M9 & M8)); sleep 1; }
+  # empty every slot Helm doesn't use: the inverter refuses times that overlap another slot's, even one that is switched off
+  for B8 in 43711 43718 43725 43732 43739 43746 43753 43760 43767 43774 43781 43788; do
+    [ "$B8" -lt $((43711 + 7 * N8)) ] && continue
+    [ "$(sc_v $B8 4)" = '0 0 0 0' ] || { ctl_w $B8 0 0 0 0 || { echo 'the inverter refused a change'; return; }; sleep 1; }
   done
-  rm -f "$CT.act" "$CT.bad"; ct_say "Could not confirm letting go ($1). The inverter drops the order by itself within $CT_FS minutes"; return 1
+  # with more than one slot, those that move are emptied first for the same reason
+  if [ $N8 -gt 1 ]; then B8=43711; for K8 in 1 2 3; do [ $K8 -le $N8 ] || break; W8=$(echo "$@" | awk -v k=$(((K8 - 1) * 6 + 3)) '{ print $k, $(k+1), $(k+2), $(k+3) }'); V8=$(sc_v $B8 4); [ "$V8" = "$W8" ] || [ "$V8" = '0 0 0 0' ] || { ctl_w $B8 0 0 0 0; sleep 1; }; B8=$((B8 + 7)); done; sc_read; fi
+  B8=43708; while [ $# -ge 6 ]; do
+    [ "$(sc_v $B8)" = "$1" ] || { ctl_w $B8 "$1" || { echo 'the inverter refused a change'; return; }; sleep 1; }
+    [ "$(sc_v $((B8 + 1)))" = "$2" ] || { ctl_w $((B8 + 1)) "$2" || { echo 'the inverter refused a change'; return; }; sleep 1; }
+    [ "$(sc_v $((B8 + 3)) 4)" = "$3 $4 $5 $6" ] || { ctl_w $((B8 + 3)) "$3" "$4" "$5" "$6" || { echo 'the inverter refused a change'; return; }; sleep 1; }
+    B8=$((B8 + 7)); shift 6
+  done
+  [ "$M9" = $M8 ] || ctl_w 43707 $M8 || echo 'the inverter refused a change'
 }
-ctl_fault() { rm -f "$CT_LOCK" "$CT.test" "$CT.ord"; ct_say "PROBLEM: $1. Locked"; ctl_stop "$1"; }
-# is anyone else steering? Solis AI and Axle use the older remote control (43132, 43135) or dispatch of their own. Prints who, or nothing.
-ctl_other() {   # $1 = 1 when our own order is on
-  O3=$(rh 43128 9); set -- "$1" $O3; [ $# = 10 ] || { echo 'the inverter did not answer'; return; }
-  [ "$6" = 0 ] && [ "$9" = 0 ] || { echo 'something else is steering the inverter (Solis AI or Axle)'; return; }
-  RS=$(rh_in 34502 3); set -- "$1" $RS; [ $# = 4 ] && [ "$2" = 43605 ] || { echo 'the inverter does not offer control'; return; }
-  [ "$1" = 1 ] || [ $(($4 % 256)) = 0 ] || echo 'someone else has an order on the inverter'
+# put it on, and check it at once. It is checked again 50 seconds later (ctl_step): the inverter can put its old times back after about 30
+sc_set() {   # $1 now, $2... the schedule. Prints what went wrong, or nothing
+  T8=$1; shift; E8=$(sc_put "$@"); touch "$CT.mode"
+  [ -z "$E8" ] || { echo "$E8"; return; }
+  sleep 2; sc_is "$@" || { echo 'the inverter did not take it'; return; }
+  ct_set sc "$*"; ct_set sck $((T8 + 60))
 }
-rh_in() { rd "$1" "$2" | tr ',' '\n' | sed 's/.*://' | awk '{ v = $1; if (v < 0) v += 65536; printf "%s%s", (n++ ? " " : ""), v }'; }
-# what is wanted now: prints "id kind watts floor% ceiling%" or nothing. The test's own steps come first; otherwise the server's last order.
-ctl_want() {   # $1 now
-  if [ -f "$CT.test" ]; then
-    E3=$(($1 - $(ct_get test))); L3=$(ct_get lapse)
-    if [ $E3 -lt 20 ]; then echo '0 wait 0 12 100'
-    elif [ $E3 -lt 140 ]; then echo '1 hold 0 12 100'
-    elif [ $E3 -lt 170 ]; then echo '2 stop 0 12 100'
-    elif [ $E3 -lt 470 ]; then echo '3 charge 500 12 100'
-    elif [ "$L3" != done ]; then echo '4 lapse 0 12 100'
-    else [ -n "$(ct_get sell)" ] || ct_set sell "$1"; S3=$(($1 - $(ct_get sell)))
-      if [ $S3 -lt 30 ]; then echo '5 wait 0 12 100'; elif [ $S3 -lt 150 ]; then echo '6 sell 500 12 100'; else echo '7 end 0 12 100'; fi
-    fi
-    return
-  fi
-  [ -s "$CT.ord" ] || return 0
-  set -- "$1" $(cat "$CT.ord"); [ $# = 7 ] || return 0      # now, when it came, id, kind, watts, floor, ceiling
-  [ $(($1 - $2)) -le "$CT_STALE" ] && echo "$3 $4 $5 $6 $7"
+sc_clear() {   # $1 now, $2 why
+  rm -f "$SC_ON" "$CT.st" "$CT.new"; E9=$(sc_set "$1"); if [ -z "$E9" ]; then ct_say "Schedule cleared: $2"; else ct_say "PROBLEM: could not clear the schedule: $E9"; fi
 }
-ctl_take() {   # $1 the server's reply (a file): keep its order, if this box is open and the order is well formed and fresh
-  C3=$(jsonfilter -i "$1" -e '@.ct' 2>/dev/null); [ -n "$C3" ] || return 0
-  NW=$(date +%s); ct_open "$NW" || return 0
-  case "$C3" in *[!0-9a-z\ ]*) return 0 ;; esac
-  set -- $C3; [ $# = 5 ] || return 0
-  case "$1$3$4$5" in *[!0-9]*) return 0 ;; esac
-  [ ${#1} = 13 ] && [ ${#3} -le 5 ] && [ ${#4} -le 3 ] && [ ${#5} -le 3 ] || return 0
-  A3=$((NW - $1 / 1000)); [ $A3 -ge -30 ] && [ $A3 -le 60 ] || return 0
-  ct_set ord "$NW $1 $2 $3 $4 $5"
-}
-# what the app asked for: "<time in ms> <word>". Kept only if it is one of the four words, under 90 seconds old, and not done already
+# what the app asked for: "<time in ms> <word>". Kept only if it is one of these words, under 90 seconds old, and not done already
 ctl_ask() {
   C5=$(jsonfilter -i "$1" -e '@.cq' 2>/dev/null); [ -n "$C5" ] || return 0
   case "$C5" in *[!0-9a-z\ ]*) return 0 ;; esac
-  set -- $C5; [ $# = 2 ] && [ ${#1} = 13 ] || return 0
-  case "$1" in *[!0-9]*) return 0 ;; esac; case "$2" in test|off|selfuse|back) ;; *) return 0 ;; esac
-  A5=$(($(date +%s) - $1 / 1000)); [ $A5 -ge -30 ] && [ $A5 -le 90 ] || return 0
+  set -- $C5; [ $# = 2 ] && ct_fresh "$1" || return 0
+  case "$2" in stest|on|leave|clear|selfuse|back) ;; *) return 0 ;; esac
   [ "$1" = "$(ct_get asked)" ] || ct_set ask "$1 $2"
 }
-ctl_do() {   # $1 now. In the main loop, so it never talks to the inverter at the same time as a read
-  [ -s "$CT.ask" ] || return 0
-  set -- "$1" $(cat "$CT.ask"); rm -f "$CT.ask"; [ $# = 3 ] && [ "$2" != "$(ct_get asked)" ] && [ $(($1 - $2 / 1000)) -le 120 ] || return 0
-  ct_set asked "$2"
-  case "$3" in
-    off) rm -f "$CT_LOCK" "$CT.test" "$CT.ord"; ct_say 'Stopped from the app. Locked' ;;
-    test) if ct_open "$1" || [ -f "$CT.act" ]; then ct_say 'Not started: a test or an order is already on'; return; fi
-      rm -f "$CT.log" "$CT.lapse" "$CT.sell" "$CT.ord" "$CT.bad" "$CT.blind"; echo "$1" > "$CT.test"; echo $(($1 + 1800)) > "$CT_LOCK"; ct_say 'Test started from the app' ;;
-    selfuse|back) ctl_mode "$3" "$1" ;;
-  esac
+ct_fresh() { case "$1" in ?????????????) ;; *) return 1 ;; esac; case "$1" in *[!0-9]*) return 1 ;; esac; A5=$(($(date +%s) - $1 / 1000)); [ $A5 -ge -30 ] && [ $A5 -le 90 ]; }
+# a new schedule from Helm: "<time in ms> none", or the time and 6 numbers a slot. Only while Billy has it switched on
+ctl_take() {
+  [ -f "$SC_ON" ] || return 0
+  C3=$(jsonfilter -i "$1" -e '@.sc' 2>/dev/null); [ -n "$C3" ] || return 0
+  case "$C3" in *[!0-9a-z\ ]*) return 0 ;; esac
+  set -- $C3; [ $# -ge 2 ] && ct_fresh "$1" && [ "$1" != "$(ct_get taken)" ] || return 0
+  I6=$1; shift; [ "$*" = none ] && shift; sc_fine "$@" || return 0
+  ct_set new "$I6 $*"
 }
-ctl_mode() {   # $1 selfuse or back, $2 now
-  if ct_open "$2" || [ -f "$CT.act" ]; then ct_say 'Mode not changed: a test or an order is on'; return; fi
-  WHO=$(ctl_other ''); [ -z "$WHO" ] || { ct_say "Mode not changed: $WHO"; return; }
+ctl_do() {   # $1 now. In the main loop, so it never talks to the inverter at the same time as a read
+  if [ -s "$CT.ask" ]; then
+    set -- "$1" $(cat "$CT.ask"); rm -f "$CT.ask"; [ $# = 3 ] && [ "$2" != "$(ct_get asked)" ] && [ $(($1 - $2 / 1000)) -le 120 ] || return 0
+    ct_set asked "$2"
+    case "$3" in
+      clear) sc_clear "$1" 'asked to in the app' ;;
+      leave) rm -f "$SC_ON" "$CT.new"; ct_say 'Helm will not change the schedule. It stays as it is on the inverter' ;;
+      on) WHO=$(sc_can); [ -z "$WHO" ] || { ct_say "Not switched on: $WHO"; return; }; [ ! -f "$CT.st" ] || { ct_say 'Not switched on: the test is running'; return; }
+        : > "$SC_ON"; ct_say 'Helm may now change the schedule' ;;
+      stest) [ ! -f "$CT.st" ] || { ct_say 'Not started: the test is already running'; return; }; [ ! -f "$SC_ON" ] || { ct_say 'Not started: Helm is setting the schedule'; return; }
+        rm -f "$CT.log"; ct_set st "1 $1"; ct_set stt "$1"; ct_say 'Schedule test started' ;;
+      selfuse|back) ctl_mode "$3" ;;
+    esac
+    return
+  fi
+  [ -s "$CT.new" ] && [ ! -f "$CT.st" ] || return 0
+  T6=$1; set -- $(cat "$CT.new"); rm -f "$CT.new"; [ -f "$SC_ON" ] || return 0; ct_set taken "$1"; shift
+  D6=$((T6 / 86400)); L6=$(cat "$SC_ON.n" 2>/dev/null); [ "${L6% *}" = $D6 ] && C6=${L6#* } || C6=0
+  [ "$C6" -lt $SC_MAX ] || { ct_say "Schedule not changed: it has already been changed $C6 times today"; return; }
+  WHO=$(sc_can); [ -z "$WHO" ] || { ct_say "Schedule not changed: $WHO"; return; }
+  echo "$D6 $((C6 + 1))" > "$SC_ON.n"; E6=$(sc_set "$T6" "$@"); [ -z "$E6" ] || { ct_say "PROBLEM: schedule not set: $E6"; return; }
+  [ $# = 0 ] && ct_say 'Schedule set: no charging from the grid' || ct_say "Schedule set: $(($# / 6)) charging slot$([ $# -gt 6 ] && echo s)"
+}
+ctl_mode() {   # $1 selfuse or back
+  [ ! -f "$CT.st" ] || { ct_say 'Mode not changed: the test is running'; return; }
+  WHO=$(ctl_other); [ -z "$WHO" ] || { ct_say "Mode not changed: $WHO"; return; }
   M0=$(rh 43110 1); case "$M0" in ''|0|*[!0-9]*) ct_say 'Mode not changed: could not read the mode it has now'; return ;; esac
   if [ "$1" = selfuse ]; then M1=$(((M0 | 1) & ~70)); else M1=$(cat "$CONF/mode.was" 2>/dev/null); [ -n "$M1" ] || { ct_say 'Mode not changed: nothing to go back to'; return; }; fi   # self-use on; timed slots, off-grid and feed-in first off; the rest (grid charging allowed, reserve) left as it is
   [ "$M1" = "$M0" ] && { ct_say "Already set that way. Mode $M0"; touch "$CT.mode"; return; }
   [ "$1" = back ] || echo "$M0" > "$CONF/mode.was"
   N6=0; while [ $N6 -lt 2 ]; do
-    ctl_setmode "$M1"; sleep 2
+    ctl_w 43110 "$M1"; sleep 2
     [ "$(rh 43110 1)" = "$M1" ] && { [ "$1" = back ] && { rm -f "$CONF/mode.was"; ct_say "Mode put back: $M0 to $M1"; } || ct_say "Set to self-use: mode $M0 to $M1"; touch "$CT.mode"; return; }
     N6=$((N6 + 1)); sleep 1
   done
   ct_say "PROBLEM: the inverter did not take the mode. It is $(rh 43110 1), wanted $M1"; touch "$CT.mode"
 }
-# once after each quick read. $1 now, $2 the quick read's registers
+st_bad() { rm -f "$CT.st"; E9=$(sc_put); sc_is && X9='The slots are empty again' || X9="Could not empty the slots: ${E9:-they are still there}"; touch "$CT.mode"; rm -f "$CT.sck"; ct_say "PROBLEM: $1. $X9"; }
+# minute and second of the inverter's own clock, which its slots go by
+sc_clock() { set -- $(rh_in 33022 6); [ $# = 6 ] && [ "$4" -le 23 ] && [ "$5" -le 59 ] && [ "$6" -le 59 ] && echo "$(($4 * 60 + $5)) $6"; }
+sc_hm() { echo "$(($1 % 1440 / 60)) $(($1 % 60))"; }
+# once after each quick read. $1 now, $2 the quick read's registers. The test (about 10 minutes): a slot an hour ahead, moved to 2 minutes ahead while it is on,
+# does the battery charge at the set 10 A in it, does it stop at the end, and then every slot is emptied
 ctl_step() {
-  OPEN=; ct_open "$1" && OPEN=1
-  [ -n "$OPEN" ] || [ -f "$CT.act" ] || return 0             # locked and nothing on: no reads, no writes
-  T3=$1; ACT=$(ct_get act)                                   # kind watts since lastwrite
-  [ -n "$OPEN" ] || { rm -f "$CT.test" "$CT.ord"; ctl_stop 'the time ran out or it was locked'; return; }
-  SOC=$(ct_reg "$2" 33139); LOAD=$(ct_reg "$2" 33147); DIR=$(ct_reg "$2" 33135); BW=$(ct_s32 "$(ct_reg "$2" 33149)" "$(ct_reg "$2" 33150)"); MW=$(ct_s32 "$(ct_reg "$2" 33263)" "$(ct_reg "$2" 33264)")
-  if [ -z "$SOC$LOAD" ] || [ -z "$BW" ] || [ -z "$MW" ] || [ "${SOC:-0}" -lt 5 ] || [ "$SOC" -gt 100 ] || [ -z "$LOAD" ]; then
-    # no answer, or the logger's all-zero answer after it reconnects: never steer blind
-    B3=$(($(ct_get blind || echo 0) + 1)); ct_set blind "$B3"; [ $B3 -ge 3 ] && { [ -n "$ACT" ] || [ -f "$CT.test" ]; } && ctl_fault 'three readings in a row were missing or made no sense'; return
-  fi
-  rm -f "$CT.blind"; [ "$LOAD" -lt 0 ] && LOAD=$((LOAD + 65536)); BW=${BW#-}; [ "$DIR" = 1 ] && BW=-$BW    # battery: + charging. Meter MW: + selling
-  WANT=$(ctl_want "$T3"); set -- $WANT; KIND=${2:-stop}; W=${3:-0}; LO=${4:-12}; HI=${5:-100}
-  [ "$KIND" = wait ] && { [ -z "$ACT" ] || ctl_stop 'pause between steps'; return; }
-  [ "$KIND" = stop ] && { if [ -n "$ACT" ]; then [ -n "$WANT" ] && WHY='asked to' || WHY='no fresh order'; ctl_stop "$WHY"; fi; return; }
-  [ "$KIND" = end ] && { rm -f "$CT_LOCK" "$CT.test" "$CT.sell" "$CT.lapse"; ctl_stop 'test finished'; ct_say 'TEST PASSED. Locked again'; return; }
-  if [ "$KIND" = lapse ]; then
-    [ -n "$(ct_get lapse)" ] || { ct_set lapse "$T3"; ct_say 'Test: no longer repeating the order. Waiting for the inverter to let go by itself'; }
-    set -- $ACT; ST=$(rh_in 34504 1); LG=$((T3 - ${4:-$T3}))
-    if [ "$ST" = 0 ]; then rm -f "$CT.act"; ct_say "Test: the inverter let go by itself after $LG seconds. Battery now $BW W"; ct_set lapse done
-    elif [ $LG -gt $((CT_FS * 60 + 180)) ]; then ctl_fault 'the inverter did NOT let go by itself'; fi
-    return
-  fi
-  # the order itself must be one this box knows, within its own limits
-  [ "$LO" -ge 11 ] && [ "$LO" -lt "$HI" ] && [ "$HI" -le 100 ] || { ctl_fault 'an order with a wrong battery range'; return; }
-  MODE=; RAW=0; FN=1041                                      # 1041: leave the solar on, allow charging from the grid, allow discharging
-  case "$KIND" in
-    hold) MODE=1; W=0 ;;
-    save) MODE=5; W=0; FN=2065 ;;                            # run the house, but no discharging
-    cover) MODE=6; W=0 ;;
-    charge) MODE=2; [ "$W" -le $CT_CHARGE ] || W=$CT_CHARGE; R3=$((CT_IN - LOAD)); [ "$W" -le "$R3" ] || W=$R3; W=$((W / 100 * 100)); [ "$W" -ge 100 ] || { [ -z "$ACT" ] || ctl_stop 'the house needs the whole supply'; return; }; RAW=$((W / 10)) ;;
-    sell) MODE=3; [ "$W" -le $CT_SELL ] || W=$CT_SELL; W=$((W / 100 * 100)); [ "$W" -ge 100 ] || { [ -z "$ACT" ] || ctl_stop 'nothing to sell'; return; }; [ "$SOC" -gt "$LO" ] || { [ -z "$ACT" ] || ctl_stop 'the battery is at its floor'; return; }; RAW=$((W / 10)) ;;
-    *) ctl_fault 'an order this box does not know'; return ;;
+  T3=$1; K3=$(ct_get sck)
+  if [ -n "$K3" ] && [ "$T3" -ge "$K3" ]; then sc_read || { ct_set sck $((T3 + 60)); return; }; rm -f "$CT.sck"; sc_is $(ct_get sc) || { sleep 2; sc_is $(ct_get sc); } || { X3='the inverter put its old schedule back'; [ -f "$CT.st" ] && st_bad "$X3" || ct_say "PROBLEM: $X3"; return; }; touch "$CT.mode"; [ ! -f "$CT.st" ] || ct_set stok 1; fi
+  [ -f "$CT.st" ] || return 0
+  SOC=$(ct_reg "$2" 33139); DIR=$(ct_reg "$2" 33135); BW=$(ct_s32 "$(ct_reg "$2" 33149)" "$(ct_reg "$2" 33150)"); [ -n "$BW" ] && [ -n "$SOC" ] && [ "$SOC" -ge 5 ] || BW=
+  [ -z "$BW" ] || { BW=${BW#-}; [ "$DIR" = 1 ] && BW=-$BW; }    # battery: + charging
+  [ $((T3 - $(ct_get stt))) -lt 1500 ] || { st_bad 'the test did not finish in 25 minutes'; return; }
+  set -- $(ct_get st); P3=$1
+  case "$P3" in
+    1) [ -n "$BW" ] || { [ $((T3 - $2)) -lt 60 ] || st_bad 'no reading of the battery'; return; }
+      WHO=$(sc_can); [ -z "$WHO" ] || { rm -f "$CT.st"; ct_say "PROBLEM: test not started: $WHO"; return; }
+      { [ "$SOC" -ge 20 ] && [ "$SOC" -le 95 ]; } || { rm -f "$CT.st"; ct_say "PROBLEM: the test needs the battery between 20% and 95%. It is $SOC%"; return; }
+      C3=$(sc_clock); [ -n "$C3" ] || { st_bad 'could not read the inverter clock'; return; }
+      rm -f "$CT.stok"; E3=$(sc_set "$T3" 100 100 $(sc_hm $((${C3% *} + 60))) $(sc_hm $((${C3% *} + 66)))); [ -z "$E3" ] || { st_bad "$E3"; return; }
+      ct_set st "2 $T3"; ct_say 'Test: a slot an hour from now is on the inverter' ;;
+    2) [ -f "$CT.stok" ] || return 0
+      C3=$(sc_clock); [ -n "$C3" ] || { st_bad 'could not read the inverter clock'; return; }
+      A3=2; [ "${C3#* }" -le 30 ] || A3=3; S3=$((T3 + A3 * 60 - ${C3#* }))
+      rm -f "$CT.stok"; E3=$(sc_set "$T3" 100 100 $(sc_hm $((${C3% *} + A3))) $(sc_hm $((${C3% *} + A3 + 6)))); [ -z "$E3" ] || { st_bad "$E3"; return; }
+      ct_set st "3 $S3 $((S3 + 360)) 0 0"; ct_say "Test: slot moved to start in $A3 minutes, at 10 A. Battery now ${BW:-not read} W" ;;
+    3) [ "$T3" -ge $(($2 + 60)) ] && [ -n "$BW" ] || return 0
+      G3=$4; J3=$5; if [ "$BW" -ge 250 ] && [ "$BW" -le 1000 ]; then G3=$((G3 + 1)); [ $G3 != 3 ] || ct_say "Test: the slot has started. Battery taking in $BW W, asked for about 500"; else J3=$((J3 + 1)); fi
+      ct_set st "3 $2 $3 $G3 $J3"
+      [ $J3 -lt 12 ] || { st_bad "in the slot, but the battery is at $BW W and not about 500"; return; }
+      [ $G3 -lt 15 ] || [ ! -f "$CT.stok" ] || ct_set st "4 $3" ;;
+    4) [ "$T3" -ge $(($2 + 60)) ] && [ -n "$BW" ] || return 0
+      ct_say "Test: the slot has ended. Battery now $BW W"; rm -f "$CT.st"; E3=$(sc_set "$T3"); [ -z "$E3" ] || { ct_say "PROBLEM: could not empty the slots: $E3"; return; }
+      ct_say 'SCHEDULE TEST PASSED. The slots are empty again' ;;
+    *) rm -f "$CT.st" ;;
   esac
-  if [ -f "$CT.test" ] && [ -z "$ACT" ] && { [ "$SOC" -lt 20 ] || [ "$SOC" -gt 95 ]; }; then ctl_fault "the test needs the battery between 20% and 95% (it is $SOC%)"; return; fi
-  set -- $ACT; K0=$1; W0=$2; S0=${3:-$T3}; L0=${4:-0}
-  # is it doing as asked? Three readings in a row the wrong way, from 40 s after the order began, and it lets go and locks
-  if [ "$K0" = "$KIND" ] && [ $((T3 - S0)) -ge 40 ]; then
-    BAD=
-    case "$KIND" in hold) [ "$BW" -gt 300 ] || [ "$BW" -lt -300 ] && BAD="told to hold, but the battery is at $BW W" ;; save) [ "$BW" -lt -300 ] && BAD="told not to discharge, but the battery is at $BW W" ;;
-      charge) [ "$BW" -lt -300 ] && BAD="told to charge, but the battery is at $BW W"; [ "$BW" -gt $((W + 1000)) ] && BAD="told to charge at $W W, but it is at $BW W" ;;
-      sell) [ "$MW" -lt -500 ] && [ "$SOC" -gt $((LO + 2)) ] && BAD="told to sell, but buying $((0 - MW)) W" ;; esac
-    # the test also checks the size: Solis's two documents differ on whether power goes in 10 W steps or watts
-    [ -f "$CT.test" ] && case "$KIND" in charge) [ "$BW" -lt $((W / 2)) ] && BAD="asked to charge at $W W, but the battery is at $BW W" ;; sell) { [ "$MW" -lt $((W / 2)) ] || [ "$MW" -gt $((W + 1000)) ]; } && BAD="asked to sell $W W, but the meter shows $MW W" ;; esac
-    [ "$MW" -gt 6600 ] && BAD="selling $MW W, over the export limit"; [ "$MW" -lt -13800 ] && BAD="buying $((0 - MW)) W, over the inverter's 60 A"
-    if [ -n "$BAD" ]; then B3=$(($(ct_get bad || echo 0) + 1)); ct_set bad "$B3"; [ $B3 -ge 3 ] && { ctl_fault "$BAD"; return; }; else rm -f "$CT.bad"; fi
-  fi
-  # send when the order is new, needs to come down for the fuse, or is due to be repeated
-  if [ "$K0" = "$KIND" ] && [ $((T3 - L0)) -lt $CT_KEEP ] && { [ "$W0" = "$W" ] || { [ "$KIND" = charge ] && [ "$W" -gt "$W0" ]; }; }; then return; fi
-  WHO=$(ctl_other "${K0:+1}"); [ -z "$WHO" ] || { ctl_fault "$WHO"; return; }
-  sleep 1
-  [ "$K0" = "$KIND" ] || { S0=$T3; rm -f "$CT.bad"; }
-  ct_set act "$KIND $W $S0 $T3"                              # noted before it is sent, so a crash in between still lets go
-  OKW=; N4=0; while [ $N4 -lt 2 ]; do
-    ctl_put 1 $CT_FS 0 65535 65535 $MODE 0 $RAW $FN "$LO" "$HI"; sleep 1
-    set -- $(rh 44100 11); [ $# = 11 ] && [ "$1" = 1 ] && [ "$6" = $MODE ] && [ "$7" = 0 ] && [ "$8" = $RAW ] && [ "${10}" = "$LO" ] && [ "${11}" = "$HI" ] && { OKW=1; break; }
-    N4=$((N4 + 1)); sleep 1
-  done
-  [ -n "$OKW" ] || { ctl_fault 'the inverter did not take the order'; return; }
-  [ "$K0 $W0" = "$KIND $W" ] || ct_say "Order taken: $KIND${RAW:+ $W W}. Battery $SOC%, battery flow $BW W, house $LOAD W"
 }
-ctl_state() {   # one line for the app: open or locked, what is on, the last thing said
-  ct_open "$(date +%s)" && L4=open || L4=locked; set -- $(ct_get act); [ "$L4" = locked ] && [ -z "$1" ] && [ ! -s "$CT.note" ] && return 0
-  printf '%s %s %s %s' "$L4" "${1:-none}" "${2:-0}" "$(ct_get note)"
-}
+ctl_state() { [ -f "$CT.st" ] && L4='test' || { [ -f "$SC_ON" ] && L4=on || L4=off; }; printf '%s %s' "$L4" "$(ct_get note)"; }   # one line for the app: is Helm setting the schedule, and the last thing said
 
 # ---- keeping itself up to date (21 Dec 2026, Billy). Only this script is replaced; nothing else on the box changes.
 selfupdate() {
@@ -392,7 +400,7 @@ quick() { join "$(rd 33057 94)" "$(rd 33263 2)"; }
 # (23 Dec 2026) it carries any plug-switch result back, and the server's reply may ask for a plug switch (sw_take)
 live() { [ -n "${LIVE_URL:-}" ] && [ -n "$2" ] || return 0
   ( PS=""; CS=$(ctl_state); [ -s /tmp/campbell-solar.swres ] && PS=$(cat /tmp/campbell-solar.swres); LR=/tmp/campbell-solar.lr.$1
-    printf '{"gw":3,"k":"%s","t":%s,"cv":1,"r":{%s}%s%s}' "$KEY" "$1" "$2" "${PS:+,\"ps\":\"$PS\"}" "${CS:+,\"cs\":\"$CS\"}" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o "$LR" "$LIVE_URL"
+    printf '{"gw":3,"k":"%s","t":%s,"cv":2,"r":{%s}%s%s}' "$KEY" "$1" "$2" "${PS:+,\"ps\":\"$PS\"}" "${CS:+,\"cs\":\"$CS\"}" | curl -s -m 8 -H 'Content-Type: text/plain' --data-binary @- -o "$LR" "$LIVE_URL"
     if [ -s "$LR" ]; then
       G=$(jsonfilter -i "$LR" -e '@.psgot' 2>/dev/null); [ -n "$PS" ] && [ "$G" = "${PS%% *}" ] && rm -f /tmp/campbell-solar.swres
       sw_take "$LR"; ctl_take "$LR"; ctl_ask "$LR"
@@ -450,16 +458,9 @@ record() {   # $1 minute start (unix s), $2 full registers, $3 quick samples "[t
 if [ "$1" = "-p" ]; then plugs; echo; exit 0; fi
 if [ "$1" = "-t" ]; then echo "Listening 40 s for Smart Life devices (nothing is sent)..."; tuya_listen; echo; exit 0; fi
 if [ "$1" = "-c" ]; then
-  NW=$(date +%s)
   case "$2" in
-    off) rm -f "$CT_LOCK" "$CT.test" "$CT.ord"; echo 'Locked. If an order was on, the service lets go of the inverter within about 10 seconds.' ;;
-    on) H3=${3:-2}; case "$H3" in *[!0-9]*) H3=2 ;; esac; [ "$H3" -ge 1 ] && [ "$H3" -le 24 ] || H3=2; echo $((NW + H3 * 3600)) > "$CT_LOCK"; echo "Open for $H3 hours. It follows orders only if the app is switched on to send them. To lock: campbell-solar -c off" ;;
-    test) echo 'The supervised test: hold 2 minutes, charge at 500 W for 5, let the order lapse, then sell 500 W for 2.'
-      echo 'Before you go on: Solis AI must be OFF in SolisCloud, no Axle event today, battery between 20% and 95%.'
-      printf 'Type yes to start: '; read -r AN; case "$AN" in yes|Yes|YES) ;; *) echo 'Not started.'; exit 0 ;; esac
-      rm -f "$CT.log" "$CT.lapse" "$CT.sell" "$CT.ord"; echo "$NW" > "$CT.test"; echo $((NW + 1800)) > "$CT_LOCK"; ct_say 'Test started. To stop at any time: campbell-solar -c off'
-      N5=0; while [ $N5 -lt 1800 ]; do [ "$N5" = 0 ] && LN=0; CN=$(wc -l < "$CT.log" 2>/dev/null || echo 0); [ "$CN" -gt "$LN" ] && { tail -n +$((LN + 1)) "$CT.log"; LN=$CN; }; [ -f "$CT.test" ] || { sleep 8; tail -n +$((LN + 1)) "$CT.log"; break; }; sleep 2; N5=$((N5 + 2)); done ;;
-    *) ct_open "$NW" && echo "OPEN until $(date -d "@$(cat "$CT_LOCK")" +%H:%M 2>/dev/null)" || echo 'LOCKED: nothing can be sent to the inverter.'; [ -s "$CT.act" ] && echo "Order on: $(cat "$CT.act")"; tail -5 "$CT.log" 2>/dev/null ;;
+    clear) ct_set ask "$(date +%s)000 clear"; echo 'Asked. The service empties the schedule and switches Helm off within about 10 seconds.' ;;
+    *) [ -f "$SC_ON" ] && echo 'Helm may change the schedule.' || echo 'Helm may not change anything on the inverter.'; tail -8 "$CT.log" 2>/dev/null ;;
   esac
   exit 0
 fi
@@ -472,13 +473,13 @@ if [ "$1" = "-v" ]; then
 fi
 
 # the service: wait for a sensible clock (NTP), then one minute at a time
-rmdir "$SL" "$Q.lk" 2>/dev/null
+rmdir "$SL" "$Q.lk" 2>/dev/null; rm -f "$CONF/control" "$CT.act" "$CT.ord" "$CT.test" "$CT.st"   # the first three: from the orders this script used to send
 while [ "$(date +%s)" -lt 1767225600 ]; do sleep 10; done
 while true; do
   NOW=$(date +%s); M=$((NOW - NOW % 60 + 60))
   sleep $((M - NOW))
   rollback_check
-  [ $((M % 21600)) = 3900 ] && [ ! -f "$MARK" ] && ! ct_open "$NOW" && [ ! -f "$CT.act" ] && selfupdate   # 01:05, 07:05, 13:05 and 19:05 UTC; never while an update is still on trial, or while the control lock is open
+  [ $((M % 21600)) = 3900 ] && [ ! -f "$MARK" ] && [ ! -f "$CT.st" ] && selfupdate   # 01:05, 07:05, 13:05 and 19:05 UTC; never while an update is still on trial, or during the schedule test
   full; S=""; live "$M" "$F"; H=""; { [ $((M % 600)) = 0 ] || [ -f "$CT.mode" ]; } && { rm -f "$CT.mode"; settings; }; N=$(net); PL=$(plugs_take); plugs_bg; TU=$(tuya_take); tuya_bg
   for OFF in 10 20 30 40 50; do
     W=$((M + OFF - $(date +%s))); [ "$W" -gt 0 ] && sleep "$W"

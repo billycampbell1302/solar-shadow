@@ -5,7 +5,7 @@
 <script>
 (function () {
   try {
-    var id = '6a35d9ed0e', u = new URL(location.href); window.__PAGE_ID__ = id;
+    var id = '6b72395edb', u = new URL(location.href); window.__PAGE_ID__ = id;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.id || j.id === id || u.searchParams.get('_v') === j.id) return;
       u.searchParams.set('_v', j.id); location.replace(u.toString());
@@ -616,9 +616,9 @@
   function renderNext(D, soc) {
     var host = clear($('nextUp')), rows = el('div', { class: 'rows' }), n = 0, L = D.live || {}, selling = (L.gridKw || 0) < -0.3 && (L.battKw || 0) < -0.3, B = selling ? null : battLasts(D.plan, soc, D.capKwh, Date.now());
     var add = function (t, d) { n++; rows.appendChild(row(t, d, null, null)); };
-    // 30 Dec 2026: what the battery is doing and why, and the next change (Why.gs). Solis AI runs it, so its reasons aren't known; Helm's are.
+    // 30 Dec 2026: what the battery is doing and why, and the next change (Why.gs). W.who: who is steering, from the inverter's own settings.
     var W = D.why; if (W) {
-      add(W.doing, (W.axle ? 'An Axle event is on, so Axle is in charge.' : 'Solis AI is in charge.') + (W.helm ? ' Helm would ' + (W.helm.same ? 'do the same' : W.helm.say) + (W.helm.why ? ': ' + W.helm.why : '') + '.' : ''));
+      add(W.doing, (W.axle ? 'An Axle event is on, so Axle is in charge.' : W.who || '') + (W.helm ? ' Helm would ' + (W.helm.same ? 'do the same' : W.helm.say) + (W.helm.why ? ': ' + W.helm.why : '') + '.' : ''));
       if (W.next) add('Next, ' + whenAt(W.next.at), 'Helm would ' + W.next.say + (W.next.why ? ': ' + W.next.why : '') + '.');
     }
     if (B) add(W ? 'Will it last?' : 'Battery', B.say === 'lasts' ? 'Should last until the cheap rate at ' + hhmm(B.cheapAt)
@@ -744,7 +744,7 @@
     var A = S.appl, w = A && A.washer && A.washer.now, last = A && A.dish && A.dish.runs ? A.dish.runs.reduce(function (b, r) { return !b || (r.startMs || 0) > (b.startMs || 0) ? r : b; }, null) : null;
     g.appendChild(devCard('Appliances', w && w.running ? 'Washing' : 'Idle', w && w.running && w.leftMin ? w.leftMin + ' min left' : last ? 'Dishwasher ran ' + dayIn(last.date || localDate(last.startMs || Date.now())) : '', 'devices'));
     var D = S.dash || {}, tb = D.tariffBrief; if (tb && num(tb.save)) g.appendChild(devCard('Best tariff', tb.save >= TF_CLOSE ? (tb.sup || String(tb.best).split(' ')[0]) : 'His own', tb.save >= TF_CLOSE ? yearPounds(tb.save) + ' a year better' : 'Nothing beats it', 'tariffs'));
-    var r = logRows().filter(function (x) { return x.date === addDays(localDate(Date.now()), -1); })[0], hd = r && num(r.helm_save_p) ? r.helm_save_p : null;   /* the Helm tab's own figure (helmSaveP_) */ if (hd !== null) g.appendChild(devCard('Helm yesterday', Math.abs(hd) < 0.5 ? 'The same' : gbp(Math.abs(hd), true) + (hd > 0 ? ' cheaper' : ' dearer'), (Math.abs(hd) < 0.5 ? 'as' : 'than') + ' Solis AI, had it run', 'helm'));
+    var r = logRows().filter(function (x) { return x.date === addDays(localDate(Date.now()), -1); })[0], hd = r && num(r.helm_save_p) ? r.helm_save_p : null;   /* the Helm tab's own figure (helmSaveP_) */ if (hd !== null) g.appendChild(devCard('Helm yesterday', Math.abs(hd) < 0.5 ? 'The same' : gbp(Math.abs(hd), true) + (hd > 0 ? ' cheaper' : ' dearer'), (Math.abs(hd) < 0.5 ? 'as' : 'than') + (r.date > '2026-12-30' ? ' what happened' : ' Solis AI') + ', had it run', 'helm'));
     if (!S.health && !S.hlAsk && S.dash) { S.hlAsk = 1; gs('getHealth', [key()], function (x) { S.health = x; if (screen === 'home') { renderGlance(); if (S.dash) renderAttn(S.dash, (S.dash.live || {}).socPct); } }, function () { /* the System page says why */ }); }
     var H = S.health, bad = H && H.items ? H.items.filter(function (i) { return !i.ok; }) : null; g.appendChild(devCard('System', bad ? (bad.length ? bad.length + ' to check' : 'All working') : '…', bad && bad.length ? bad[0].name : 'Readings, prices, jobs', 'system'));
   }
@@ -1753,13 +1753,15 @@
     }
     return out;
   }
+  /* Solis AI ran the battery up to 30 Dec 2026: from then on, what really happened is just that */
+  function realName(ds) { return ds > '2026-12-30' ? 'What happened' : 'Solis AI (real)'; }
   function helmDay(host, P, isToday, M) {
-    var C = P.costP || {}, tag = isToday ? ' so far' : '';
+    var ds0 = localDate(P.startMs + 12 * 3600e3), C = P.costP || {}, tag = isToday ? ' so far' : '';
     var tiles = el('div', { class: 'tiles3' });
-    [['Solis AI (real)', C.solis], ['Helm', P.helmWait ? null : C.ours], ['Hindsight', P.helmWait ? null : C.perfect]].forEach(function (x) { tiles.appendChild(el('div', { class: 'tile3' }, el('div', { class: 'k' }, x[0] + tag), el('div', { class: 'v' }, gbp(x[1])))); });
+    [[realName(ds0), C.solis], ['Helm', P.helmWait ? null : C.ours], ['Hindsight', P.helmWait ? null : C.perfect]].forEach(function (x) { tiles.appendChild(el('div', { class: 'tile3' }, el('div', { class: 'k' }, x[0] + tag), el('div', { class: 'v' }, gbp(x[1])))); });
     host.appendChild(tiles);
     if (P.helmWait) host.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'What Helm would have cost on this day is still being worked out.'));
-    else if (num(C.solis) && num(C.ours)) host.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, Math.abs(C.solis - C.ours) < 0.5 ? 'Helm and Solis AI came out the same.' : C.ours < C.solis ? 'Helm would have saved ' + gbp(C.solis - C.ours) + (isToday ? ' so far today.' : ' on this day.') : 'Helm would have cost ' + gbp(C.ours - C.solis) + ' more' + (isToday ? ' so far today.' : ' on this day.')));
+    else if (num(C.solis) && num(C.ours)) host.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, Math.abs(C.solis - C.ours) < 0.5 ? (ds0 > '2026-12-30' ? 'Helm would have cost the same.' : 'Helm and Solis AI came out the same.') : C.ours < C.solis ? 'Helm would have saved ' + gbp(C.solis - C.ours) + (isToday ? ' so far today.' : ' on this day.') : 'Helm would have cost ' + gbp(C.ours - C.solis) + ' more' + (isToday ? ' so far today.' : ' on this day.')));
     host.appendChild(el('div', { class: 'tiny muted' }, 'Electricity bought less sold, without the standing charge. Helm is re-run on what really happened, so the same actions cost the same; differences too small to be sure of count as the same. Hindsight knew the whole day in advance.'));
     // battery level: what Solis AI did, what Helm would have done, and hindsight (today: carried on to midnight from each one's plan)
     var n = 49, lab = halfHourLabels(P.startMs, n), A = (P.paths && P.paths.actual) || [], O = (P.paths && P.paths.ours) || [], H = (P.paths && P.paths.perfect) || [], R = P.todayRest;
@@ -1769,9 +1771,9 @@
     var cp = el('div', { class: 'chart', style: 'margin-top:12px' }); host.appendChild(el('div', { style: 'font-weight:700;margin-top:12px' }, 'Battery level'));
     host.appendChild(cp);
     var pctF = function (v) { return fmt(v) + '%'; };
-    lineChart(cp, { labels: lab, series: [{ name: 'Solis AI (real)', values: arr(function (i) { return A[i]; }), color: css('--batt'), width: 2.4, fmt: pctF }, { name: 'Helm', values: helm, color: css('--ink'), dash: '5 3', width: 1.8, fmt: pctF }, { name: 'Hindsight', values: hind, color: css('--exp'), dash: '1.5 3', width: 1.8, fmt: pctF }],
+    lineChart(cp, { labels: lab, series: [{ name: realName(ds0), values: arr(function (i) { return A[i]; }), color: css('--batt'), width: 2.4, fmt: pctF }, { name: 'Helm', values: helm, color: css('--ink'), dash: '5 3', width: 1.8, fmt: pctF }, { name: 'Hindsight', values: hind, color: css('--exp'), dash: '1.5 3', width: 1.8, fmt: pctF }],
       h: 180, yMin: 0, yMax: 100, ticks: [0, 12, 24, 36, 48], band: pad48(P.cheap).map(Boolean).concat([false]), label: 'Battery level, %', yFmt: function (v) { return fmt(v) + '%'; } });
-    host.appendChild(legend([{ name: 'Solis AI (real)', color: css('--batt') }, { name: 'Helm', color: css('--ink'), dash: true }, { name: 'Hindsight', color: css('--exp'), dash: true, dot: true }].concat(isToday ? [] : [])));
+    host.appendChild(legend([{ name: realName(ds0), color: css('--batt') }, { name: 'Helm', color: css('--ink'), dash: true }, { name: 'Hindsight', color: css('--exp'), dash: true, dot: true }].concat(isToday ? [] : [])));
     // what Helm would have done
     var runs = helmRuns(P), lines = el('div', { class: 'rows', style: 'margin-top:10px' });
     host.appendChild(el('div', { style: 'font-weight:700;margin-top:12px' }, isToday ? 'What Helm would have done so far' : 'What Helm would have done'));
@@ -1806,7 +1808,7 @@
     var names = D.names || {}, cells = D.cells || [], n = cells.length;
     if (!n || !cells.some(function (c) { return c.a; })) { host.appendChild(el('div', { class: 'muted small' }, 'No readings from the gateway for this day.')); return; }
     host.appendChild(el('div', { class: 'small', style: 'margin-bottom:8px' }, D.agreePct === null || D.agreePct === undefined ? (D.note || 'Nothing to compare yet.')
-      : 'Helm and Solis AI did the same with the battery ' + D.agreePct + '% of the time' + (D.n ? ' (' + Math.round(D.n * 5 / 60 * 10) / 10 + ' hours compared)' : '') + '. Nothing is sent to the inverter.'));
+      : 'Helm\'s full plan and ' + (ds > '2026-12-30' ? 'the inverter' : 'Solis AI') + ' did the same with the battery ' + D.agreePct + '% of the time' + (D.n ? ' (' + Math.round(D.n * 5 / 60 * 10) / 10 + ' hours compared)' : '') + '.'));
     // two bands, one 5-minute cell per step, the same colours for the same state
     var W = 300, L = 46, H = 18, gap = 6, top = 4, svg = sv('svg', { viewBox: '0 0 ' + (L + W) + ' ' + (top + 2 * H + gap + 22), width: '100%', role: 'img', 'aria-label': 'What the battery did, and what Helm would have done, through the day' });
     var cw = W / n, band = function (y, key, label) {
@@ -1814,7 +1816,7 @@
       cells.forEach(function (c, i) { var st = c[key]; if (!st) return;
         var r = sv('rect', { x: L + i * cw, y: y, width: cw + 0.3, height: H, fill: css(INV_COL[st] || '--line') }); r.appendChild(sv('title', null, [hhmm(D.startMs + i * 300e3) + ' ' + label + ': ' + (names[st] || st)])); svg.appendChild(r); });
     };
-    band(top, 'a', 'Solis AI'); band(top + H + gap, 'h', 'Helm');
+    band(top, 'a', ds > '2026-12-30' ? 'Inverter' : 'Solis AI'); band(top + H + gap, 'h', 'Helm');
     (D.changes || []).forEach(function (x) { var i = (x.t - D.startMs) / 300e3; svg.appendChild(sv('path', { d: 'M' + (L + i * cw) + ' ' + (top - 3) + 'l-3 -1v2z', fill: css('--ink') })); svg.appendChild(sv('line', { x1: L + i * cw, x2: L + i * cw, y1: top, y2: top + H, stroke: css('--ink'), 'stroke-width': 0.8 })); });
     var ty = top + 2 * H + gap + 13;
     [0, 6, 12, 18, 24].forEach(function (hr) { var x = L + Math.min(W, hr * 12 * cw); svg.appendChild(sv('text', { x: x, y: ty, 'font-size': 9, fill: css('--ink3'), 'text-anchor': hr === 0 ? 'start' : hr === 24 ? 'end' : 'middle' }, [('0' + (hr % 24)).slice(-2) + ':00'])); });
@@ -1822,39 +1824,54 @@
     var used = {}; cells.forEach(function (c) { if (c.a) used[c.a] = 1; if (c.h) used[c.h] = 1; });
     host.appendChild(el('div', { class: 'tiny', style: 'display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 2px' }, Object.keys(INV_COL).filter(function (k) { return used[k]; }).map(function (k) {
       return el('span', null, el('span', { style: 'display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;background:' + css(INV_COL[k]) }), names[k] || k); })));
-    if (D.money && num(D.money.solisP) && num(D.money.helmP)) host.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'The day\'s money: Solis AI ' + gbp(D.money.solisP) + ', Helm ' + gbp(D.money.helmP) + ' (' + (D.money.helmP <= D.money.solisP ? gbp(D.money.solisP - D.money.helmP) + ' less' : gbp(D.money.helmP - D.money.solisP) + ' more') + ').'));
+    if (D.money && num(D.money.solisP) && num(D.money.helmP)) host.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, 'The day\'s money: ' + (ds > '2026-12-30' ? 'really ' : 'Solis AI ') + gbp(D.money.solisP) + ', Helm ' + gbp(D.money.helmP) + ' (' + (D.money.helmP <= D.money.solisP ? gbp(D.money.solisP - D.money.helmP) + ' less' : gbp(D.money.helmP - D.money.solisP) + ' more') + ').'));
     var dd = (D.diffs || []).filter(function (x) { return x.to - x.from >= 15 * 60e3; });
     if (dd.length) {
       var dl = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Where they differed (' + dd.length + ')'))), db = el('div', { class: 'body' });
-      dd.slice().reverse().forEach(function (x) { db.appendChild(row(hhmm(x.from) + '–' + hhmm(x.to), 'Solis AI: ' + (names[x.a] || x.a).toLowerCase() + '. Helm: ' + (names[x.h] || x.h).toLowerCase() + '.', null)); });
+      dd.slice().reverse().forEach(function (x) { db.appendChild(row(hhmm(x.from) + '–' + hhmm(x.to), (ds > '2026-12-30' ? 'Inverter: ' : 'Solis AI: ') + (names[x.a] || x.a).toLowerCase() + '. Helm: ' + (names[x.h] || x.h).toLowerCase() + '.', null)); });
       dl.appendChild(db); host.appendChild(dl);
     }
     if (D.changes && D.changes.length) {
       var cl = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Solis AI\'s commands (' + D.changes.length + ')'))), cb = el('div', { class: 'body' });
       D.changes.slice().reverse().forEach(function (x) { cb.appendChild(row(hhmm(x.t), x.what, null)); });
       cl.appendChild(cb); host.appendChild(cl);
-    } else host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'No commands from Solis AI recorded for this day.'));
+    } else if (ds <= '2026-12-30') host.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'No commands from Solis AI recorded for this day.'));
   }
-  /* 31 Dec 2026 (Billy: "it should be done all by the app so we can test it works"): the inverter's mode and the control test, from anywhere. Four fixed requests; Control.gs says why one can't be made. */
+  /* 31 Dec 2026 (Billy: do it as the schedule, keep reviewing it, change it only when that is better): what is on the inverter, what Helm would set, and the switch. Control.gs says why something can't be asked for. */
   function ctlLoad() { S.ctlAt = Date.now(); gs('getControl', [key()], function (r) { S.ctl = r; ctlDraw(); }, function (m) { S.ctl = S.ctl || { __err: m }; ctlDraw(); }, { fresh: true }); }
   function ctlAskFor(what) {
-    if (S.ctlBusy) return; if (what !== 'off' && S.ctlArm !== what) { S.ctlArm = what; ctlDraw(); setTimeout(function () { if (S.ctlArm === what) { S.ctlArm = null; ctlDraw(); } }, 6000); return; }
+    if (S.ctlBusy) return; if (S.ctlArm !== what) { S.ctlArm = what; ctlDraw(); setTimeout(function () { if (S.ctlArm === what) { S.ctlArm = null; ctlDraw(); } }, 8000); return; }
     S.ctlArm = null; S.ctlBusy = true; S.ctlSaid = 'Asking the gateway…'; ctlDraw();
     gs('ctlAsk', [what], function (r) { S.ctlBusy = false; S.ctlSaid = ''; S.ctl = r; ctlDraw(); }, function (m) { S.ctlBusy = false; S.ctlSaid = 'Not done: ' + m; ctlDraw(); });
   }
-  function ctlPanel() { var s = el('section', { class: 'sect' }, el('h2', null, 'Inverter control')), p = el('div', { class: 'panel', id: 'ctlP' }); s.appendChild(p); ctlDraw(p); if (Date.now() - (S.ctlAt || 0) > 4500) ctlLoad(); return s; }
-  setInterval(function () { if (screen === 'helm' && document.getElementById('ctlP') && !document.hidden && Date.now() - (S.ctlAt || 0) > (S.ctl && (S.ctl.busy || S.ctl.waiting) ? 4500 : 28000)) ctlLoad(); }, 2500);
+  function ctlPanel() { var s = el('section', { class: 'sect' }, el('h2', null, 'Inverter schedule')), p = el('div', { class: 'panel', id: 'ctlP' }); s.appendChild(p); ctlDraw(p); if (Date.now() - (S.ctlAt || 0) > 4500) ctlLoad(); return s; }
+  setInterval(function () { if (screen === 'helm' && document.getElementById('ctlP') && !document.hidden && Date.now() - (S.ctlAt || 0) > (S.ctl && (S.ctl.state === 'test' || S.ctl.waiting) ? 4500 : 28000)) ctlLoad(); }, 2500);
   function ctlDraw(p) {
     p = p || document.getElementById('ctlP'); if (!p) return; clear(p); var C = S.ctl; if (!C) { p.appendChild(el('div', { class: 'msg' }, 'Loading…')); return; } if (C.__err) { p.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + C.__err)); return; }
-    var btn = function (what, text, sure, ghost) { var no = C.no[what], b = el('button', { type: 'button', class: 'btn sm' + (ghost ? ' ghost' : ''), disabled: no || S.ctlBusy || C.waiting ? 'disabled' : null, onclick: function () { ctlAskFor(what); } }, S.ctlArm === what ? sure : text); return b; };
-    p.appendChild(el('div', { style: 'font-weight:700' }, C.busy ? 'The test is running' : C.mode ? 'The inverter is set to ' + C.mode.words : 'The inverter\'s mode hasn\'t been read yet'));
-    p.appendChild(el('div', { class: 'small', style: 'margin-top:2px' }, C.busy ? (C.order ? 'On the inverter now: ' + C.order.charAt(0).toLowerCase() + C.order.slice(1) + '. ' : '') + 'Battery ' + (num(C.battKw) ? (C.battKw > 0.05 ? 'taking in ' : C.battKw < -0.05 ? 'giving out ' : 'at ') + fmt(Math.abs(C.battKw), 2) + ' kW' : 'not read') + '.'
-      : (C.steered ? 'Solis AI, or Axle, is steering it. Turn Solis AI off in the Solis app first: it runs from Solis\'s cloud and can\'t be turned off from here. ' : C.steered === false ? 'Nothing else is steering it. ' : '') + (C.mode && C.mode.at ? 'Read at ' + hhmm(C.mode.at) + '.' : '')));
-    var t = el('div', { class: 'tools', style: 'padding-top:12px' }); p.appendChild(t);
-    if (C.busy) t.appendChild(btn('off', 'Stop now'));
-    else { if (!(C.mode && C.mode.selfUse)) t.appendChild(btn('selfuse', 'Set to self-use', 'Tap again to set it')); t.appendChild(btn('test', 'Test the control', 'Tap again to start')); if (C.mode && C.mode.selfUse && !C.no.back && C.notes.some(function (n) { return /^Set to self-use/.test(n[1]); })) t.appendChild(btn('back', 'Put the mode back', 'Tap again', true)); }
-    var why = C.busy ? '' : C.no.test; p.appendChild(el('div', { class: 'small', style: 'margin-top:8px', role: 'status' }, S.ctlSaid || (C.waiting ? 'Asked. The gateway picks it up within about 10 seconds.' : why ? 'Not possible now: ' + why + '.' : C.busy ? 'About 15 minutes in all. It stops and locks itself if anything looks wrong.' : 'The test takes about 15 minutes: hold the battery, charge at 0.5 kW, let the order run out, then sell 0.5 kW. It costs a penny or two.')));
-    if (C.notes.length) { var L = el('div', { class: 'rows', style: 'margin-top:8px' }); C.notes.slice().reverse().forEach(function (n) { L.appendChild(el('div', { class: 'row', style: 'display:flex;gap:12px' }, el('div', { class: 'small muted', style: 'white-space:nowrap' }, hhmm(n[0])), el('div', { class: 'small', style: /^PROBLEM/.test(n[1]) ? 'color:var(--bad);font-weight:700' : /^TEST PASSED/.test(n[1]) ? 'color:var(--good);font-weight:700' : '' }, n[1]))); }); p.appendChild(L); }
+    var on = C.state === 'on', test = C.state === 'test', cap = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
+    var btn = function (what, text, sure, ghost) { return el('button', { type: 'button', class: 'btn sm' + (ghost ? ' ghost' : ''), disabled: C.no[what] || S.ctlBusy || C.waiting ? 'disabled' : null, onclick: function () { ctlAskFor(what); } }, S.ctlArm === what ? sure : text); };
+    p.appendChild(el('div', { style: 'font-weight:700' }, test ? 'The schedule test is running' : on ? 'Helm is setting the schedule' : 'Helm is only practising'));
+    if (test) p.appendChild(el('div', { class: 'small', style: 'margin-top:2px' }, 'Battery ' + (num(C.battKw) ? (C.battKw > 0.05 ? 'taking in ' : C.battKw < -0.05 ? 'giving out ' : 'at ') + fmt(Math.abs(C.battKw), 2) + ' kW' : 'not read') + '. About 11 minutes in all. It empties the slots at the end, or if anything looks wrong.'));
+    var R = el('div', { class: 'rows', style: 'margin-top:8px' }), line = function (k, v, x) { R.appendChild(el('div', { class: 'row', style: 'display:block' }, el('div', { class: 'small muted' }, k), el('div', null, v), x ? el('div', { class: 'small muted', style: 'margin-top:2px' }, x) : null)); };
+    line('On the inverter', C.onInv ? cap(C.onInv) : 'Not read yet', (C.mode ? 'Set to ' + C.mode.words + '. ' : '') + (C.steered ? 'Solis AI, or Axle, is steering it. Turn Solis AI off in the Solis app. ' : '') + (C.sells ? 'It also has ' + C.sells + ' selling slot' + (C.sells === 1 ? '' : 's') + ' that Helm didn\'t set. ' : '') + (C.mode && C.mode.at ? 'Read at ' + hhmm(C.mode.at) + '.' : ''));
+    if (C.want) line(on ? 'Helm\'s best plan now' : 'What Helm would set', cap(C.want), (C.why ? cap(C.why) + '. ' : '') + (C.reviewed ? 'Reviewed at ' + hhmm(C.reviewed) + ', every 5 minutes.' : ''));
+    p.appendChild(R);
+    if (C.owner) {
+      var t = el('div', { class: 'tools', style: 'padding-top:12px' }); p.appendChild(t);
+      if (test) t.appendChild(btn('clear', 'Stop the test', 'Tap again to stop'));
+      else if (on) { t.appendChild(btn('leave', 'Stop Helm changing it', 'Tap again to stop')); t.appendChild(btn('clear', 'Clear the schedule', 'Tap again to clear', true)); }
+      else {
+        if (C.mode && !C.mode.selfUse) t.appendChild(btn('selfuse', 'Set to self-use', 'Tap again to set it'));
+        if (!C.tested) t.appendChild(btn('stest', 'Test the schedule', 'Tap again to start')); else { t.appendChild(btn('on', 'Let Helm set the schedule', 'Tap again to switch on')); t.appendChild(btn('stest', 'Test again', 'Tap again to start', true)); }
+        if (C.onInv && C.onInv !== 'no charging from the grid') t.appendChild(btn('clear', 'Clear the schedule', 'Tap again to clear', true));
+        if (C.mode && C.mode.selfUse && !C.no.back && C.notes.some(function (n) { return /^Set to self-use/.test(n[1]); })) t.appendChild(btn('back', 'Put the mode back', 'Tap again', true));
+      }
+      var open = ((S.helm && S.helm.gates) || []).filter(function (g) { return g.state !== 'ok'; }).map(function (g) { return g.head; }), why = test || on ? '' : C.no[C.tested ? 'on' : 'stest'];
+      p.appendChild(el('div', { class: 'small', style: 'margin-top:8px', role: 'status' }, S.ctlSaid || (C.waiting ? 'Asked. The gateway picks it up within about 10 seconds.' : S.ctlArm === 'on' && open.length ? 'Checks not passed yet: ' + open.join('; ') + '. Tap again only if you\'re happy with that.' : why ? 'Not possible now: ' + why + '.'
+        : on ? 'It sets charging in the cheap hours only, never selling. If the link goes down the inverter carries on with this schedule, and you get a notification.' : test ? '' : C.tested ? 'Tested ' + new Date(C.tested).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '. Switched on, Helm sets charging in the cheap hours only, never selling.' : 'The test puts a 6 minute slot on the inverter, checks the battery charges at 0.5 kW in it and stops at the end, then empties it. It costs a penny or two.')));
+    }
+    if (C.log && C.log.length) { var L = el('details', { class: 'more', style: 'margin-top:8px' }, el('summary', null, el('div', { class: 'main' }, 'Changes this week'))), lb = el('div', { class: 'body' }); C.log.forEach(function (x) { lb.appendChild(el('div', { class: 'small', style: 'margin-top:6px' }, new Date(x.at).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + hhmm(x.at) + ': ' + x.now + '. Worth ' + fmt(x.worthP, 0) + 'p a day' + (x.sent ? '.' : ' (practice, not sent).'))); }); L.appendChild(lb); p.appendChild(L); }
+    if (C.owner && C.notes.length) { var N = el('div', { class: 'rows', style: 'margin-top:8px' }); C.notes.slice().reverse().forEach(function (n) { N.appendChild(el('div', { class: 'row', style: 'display:flex;gap:12px' }, el('div', { class: 'small muted', style: 'white-space:nowrap' }, hhmm(n[0])), el('div', { class: 'small', style: /^PROBLEM/.test(n[1]) ? 'color:var(--bad);font-weight:700' : /PASSED/.test(n[1]) ? 'color:var(--good);font-weight:700' : '' }, n[1]))); }); p.appendChild(N); }
   }
   function renderHelm() {
     dateBar($('hmBar'));
@@ -1863,15 +1880,15 @@
     if (!S.helm || (!S.helm.loading && !S.helmBusy && Date.now() - (S.helmAt || 0) > 120e3)) { if (!S.helm) S.helm = { loading: true }; S.helmBusy = true; gs('getHelm', [key()], function (r) { S.helmBusy = false; S.helm = r; S.helmAt = Date.now(); if (screen === 'helm') renderHelm(); }, function (m) { S.helmBusy = false; if (!S.helm || S.helm.loading) S.helm = { __err: m }; S.helmAt = Date.now(); if (screen === 'helm') renderHelm(); }); }
     var M = S.helm, P = dayFor(ds), wide = el('div', { class: 'grid2' });
     // 1. is it beating Solis AI?
-    var v = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Is Helm beating Solis AI?')), vp = el('div', { class: 'panel' }); v.appendChild(vp);
+    var v = el('section', { class: 'sect', style: 'margin-top:4px' }, el('h2', null, 'Did Helm beat Solis AI?')), vp = el('div', { class: 'panel' }); v.appendChild(vp);
     if (M.loading) vp.appendChild(el('div', { class: 'msg' }, 'Loading…'));
     else if (M.__err) vp.appendChild(el('div', { class: 'msg err' }, 'Could not load: ' + M.__err));
     else {
       var days = (M.days || []).filter(function (d) { return !d.today && num(d.saveP); });
       var sS = 0, sH = 0, sB = 0, hB = 0, won = 0, lost = 0; days.forEach(function (d) { sS += d.solisP; sH += d.oursP; if (num(d.houseP)) { sB += d.houseP; hB++; } if (d.oursP < d.solisP - 0.5) won++; else if (d.oursP > d.solisP + 0.5) lost++; });
-      vp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days yet' : (Math.abs(sS - sH) < 1 ? 'Helm would have cost the same' : sS - sH > 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over the last ' + days.length + ' days'));
+      vp.appendChild(el('div', { style: 'font-size:18px;font-weight:700' }, !days.length ? 'No scored days yet' : (Math.abs(sS - sH) < 1 ? 'Helm would have cost the same' : sS - sH > 0 ? 'Helm would have saved ' + gbp(sS - sH) : 'Helm would have cost ' + gbp(sH - sS) + ' more') + ' over ' + (M.solisAiLast ? 'Solis AI\'s last ' : 'the last ') + days.length + ' days'));
       if (days.length) vp.appendChild(el('div', { class: 'small muted', style: 'margin-top:2px' }, (hB === days.length ? 'The house cost ' + gbp(sB) + ' with the standing charge; with Helm ' + gbp(sB + sH - sS) + '. ' : 'Without the standing charge: Solis AI ' + gbp(sS) + ', Helm ' + gbp(sH) + '. ') + 'Helm was cheaper on ' + won + ' days, dearer on ' + lost + ' and the same on ' + (days.length - won - lost) + '.'));
-      vp.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'Solis AI runs the battery. Helm plans alongside it every half hour and controls nothing except the summerhouse heater.'));
+      vp.appendChild(el('div', { class: 'small', style: 'margin-top:8px' }, 'Helm plans every 5 minutes. Apart from the summerhouse heater it changes only the inverter\'s charging schedule, and only while you have that switched on below.'));
       vp.appendChild(el('div', { class: 'gauge', style: 'margin:10px 0 4px' }, el('div', { style: 'width:' + (M.total ? M.passed / M.total * 100 : 0) + '%' })));
       var gd = el('details', { class: 'more' }, el('summary', null, el('div', { class: 'main' }, (M.headline || 'Checks') + ': ' + (M.passed || 0) + ' of ' + (M.total || 0) + ' checks passed'))), gb = el('div', { class: 'body' });
       gb.appendChild(el('div', { class: 'tiny', style: 'margin-bottom:6px' }, 'Every check must pass before Helm may run the battery.'));
@@ -1892,12 +1909,13 @@
       var W = M.todayPlan.windows.filter(function (w) { return w.to > Date.now(); });
       if (!W.length) pp.appendChild(el('div', { class: 'small' }, 'Nothing to send: the battery would simply run the house.'));
       W.forEach(function (w) { pp.appendChild(row(w.kind === 'charge' ? 'Charge from the grid' : w.kind === 'hold' ? 'Hold the battery' : 'Sell to the grid', hhmm(w.from) + '–' + hhmm(w.to) + (num(w.kw) ? ' at ' + kw(w.kw) : ''), num(w.socToPct) ? 'to ' + fmt(w.socToPct) + '%' : '', '')); });
-      pp.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'A dry run: what Helm would put on the inverter if it were in control. Nothing is sent.'));
+      pp.appendChild(el('div', { class: 'tiny muted', style: 'margin-top:6px' }, 'Helm\'s full plan, with holding and selling: practice only. What it may really set is under Inverter schedule.'));
       body.appendChild(tp);
     }
     // 3b. today: the evening selling check and the summerhouse heater (15 Dec 2026)
     if (M && M.checks) {   // 24 Dec 2026: nights Solis AI stopped charging early, and anything odd this week (DataCheck.gs)
-      var K = M.checks, ks = el('section', { class: 'sect' }, el('h2', null, 'Stopped charging early')), kp = el('div', { class: 'panel' }); ks.appendChild(kp);
+      var K = M.checks, ks = el('section', { class: 'sect' }, el('h2', null, 'Nights Solis AI stopped early')), kp = el('div', { class: 'panel' }); ks.appendChild(kp);
+      if (!K.n) ks.style.display = 'none';
       kp.appendChild(el('div', { class: 'small' }, !K.early.length ? 'Solis AI filled the battery, or charged to the end of the cheap rate, on each of the last ' + K.n + ' nights.'
         : 'On ' + K.early.length + ' of the last ' + K.n + ' nights Solis AI stopped with cheap rate left. ' + (K.lostP >= 1 ? 'The house then bought about ' + gbp(K.lostP) + ' more at the day rate than it needed to.' : 'It made no difference to the cost.')));
       var nightRow = function (x) { return row(dayName(x.date), num(x.stopH) ? 'Stopped at ' + ('0' + Math.floor(x.stopH)).slice(-2) + ':' + ('0' + Math.floor(x.stopH % 1 * 60)).slice(-2) : '', fmt(x.top) + '%', x.lostP >= 1 ? 'cost ' + gbp(x.lostP) : 'no cost'); };
@@ -1938,7 +1956,7 @@
     }
     // 4. day by day: tap a day to see it above
     if (M && M.days && M.days.length) {
-      var ts = el('section', { class: 'sect' }, el('h2', null, 'Day by day')), tpn = el('div', { class: 'panel' }); ts.appendChild(tpn);
+      var ts = el('section', { class: 'sect' }, el('h2', null, M.solisAiLast ? 'Solis AI\'s last days' : 'Day by day')), tpn = el('div', { class: 'panel' }); ts.appendChild(tpn);
       var t = el('table', { class: 'daytbl' }), tb = el('tbody');
       t.appendChild(el('thead', null, el('tr', null, ['Day', 'House share', 'With Helm', 'Helm', 'Octopus bill', 'Battery wear (Helm)'].map(function (h) { return el('th', null, h); }))));
       M.days.forEach(function (d) {

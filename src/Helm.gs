@@ -5,6 +5,7 @@
  */
 
 var HELM_GATE_ = { minDays: 21, minSavePct: 5, minWinShare: 0.6, solarErrPct: 30, loadErrPct: 15 };
+var SOLIS_AI_LAST = '2026-12-30';   // the last whole day Solis AI ran the battery (Billy switched it off on 31 Dec 2026 at 12:09): only days up to here count as Helm against Solis AI
 var HELM_MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** Pure: "2026-11-30" -> "30 Nov". */
 function helmDay_(ds) { var p = String(ds).split('-'); return Number(p[2]) + ' ' + HELM_MON_[Number(p[1]) - 1]; }
@@ -70,9 +71,9 @@ function helmGates_(sc, acc, eta, car, G) {
     text: eta ? 'Learned from ' + eta.days + ' finished days: ' + Math.round(eta.eta * 100) + '% each way, ' + (Math.round(eta.capKwh * 10) / 10) + ' kWh usable. Needs 7 days.' : 'Needs 5 clean finished days to learn the losses, then 7 to pass.' });
   g.push({ key: 'car', state: car.ok ? 'ok' : car.na ? 'warn' : 'wait', head: 'Knows about the car', text: car.text });
   if (car && car.safety) g.push(car.safety);
-  var tested = 0, off = null; try { var pc = PropertiesService.getScriptProperties(); tested = Number(pc.getProperty('CTL_TESTED') || 0); off = ((parseJson_(pc.getProperty('LOCAL_SETTINGS'), null) || {}).s || {}).ctl || null; } catch (eca) { tested = 0; }
-  g.push({ key: 'control', state: tested ? 'ok' : off && off.dispatch ? 'warn' : 'crit', head: 'Can set the inverter', text: tested ? 'Passed in the supervised test.' : (off && off.dispatch ? 'Dad\'s inverter says it takes orders from the gateway. ' : 'Not known yet whether the inverter takes orders from the gateway. ') + 'The sender is built and locked. Next is the supervised test.' });
-  g.push({ key: 'fallback', state: tested ? 'ok' : 'warn', head: 'Lets go if anything goes wrong', text: tested ? 'Passed in the supervised test: the inverter dropped the order by itself.' : 'Each order lapses after 3 minutes unless repeated, and the inverter then runs the house by itself. Tried against a pretend inverter, not yet on the real one. Solis AI has to be switched back on by hand.' });
+  var tested = 0; try { tested = Number(PropertiesService.getScriptProperties().getProperty('SCHED_TESTED') || 0); } catch (eca) { tested = 0; }
+  g.push({ key: 'control', state: tested ? 'ok' : 'warn', head: 'Can set the inverter\'s schedule', text: tested ? 'Passed in the schedule test: the battery charged in the slot it was given, and stopped at the end.' : 'Built and switched off. On 31 December the inverter did as the gateway told it, but its time slots haven\'t been tested yet: see Inverter schedule on this page.' });
+  g.push({ key: 'fallback', state: tested ? 'ok' : 'warn', head: 'Carries on if anything goes wrong', text: 'The schedule is kept in the inverter, so the battery still fills in the cheap hours if the gateway, the server or the broadband is down. You are told when that happens and can change it in the Solis app. Only charging is ever scheduled, so an old schedule can never sell the battery.' });
   return g;
 }
 
@@ -93,22 +94,24 @@ function getHelm(key) {
   var props = PropertiesService.getScriptProperties(), now = new Date().getTime(), gbp = function (p) { return p === null || p === undefined || isNaN(p) ? '' : (p < 0 ? '-£' : '£') + (Math.abs(p) / 100).toFixed(2); };
   // Daily rows (last 28)
   var rows = [], sh = sheet_('Daily'), last = sh.getLastRow();
-  if (last > 1) sh.getRange(Math.max(2, last - 59), 1, Math.min(60, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) { var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); rows.push(o); });
-  var seen = {}; rows = rows.reverse().filter(function (r) { if (seen[r.date]) return false; seen[r.date] = 1; return true; }).reverse().filter(function (r) { return r.date >= localDate_(now - 28 * 86400e3); });
+  if (last > 1) sh.getRange(Math.max(2, last - 119), 1, Math.min(120, last - 1), DAILY_HEAD.length).getValues().forEach(function (r) { var o = {}; DAILY_HEAD.forEach(function (h, i) { o[h] = r[i]; }); o.date = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10); rows.push(o); });
+  var seen = {}; rows = rows.reverse().filter(function (r) { if (seen[r.date]) return false; seen[r.date] = 1; return true; }).reverse();
+  var aiFrom = localDate_(Math.min(now, msOf_(SOLIS_AI_LAST + 'T12:00:00Z') + 86400e3) - 28 * 86400e3), aiRows = helmRealApply_(rows.filter(function (r) { return r.date >= aiFrom && r.date <= SOLIS_AI_LAST; }));   // Solis AI's last four weeks
+  rows = rows.filter(function (r) { return r.date >= localDate_(now - 28 * 86400e3); });
   rows = helmRealApply_(rows);   // 21 Dec 2026: what Helm would really have cost (HelmReal.gs)
   // day packs (last 28 days; 21 Dec 2026: read from the last 150 rows, as packs are rewritten out of date order and 41 rows missed most of them)
   var packs = [], dp = sheet_('DayPacks'), dl = dp.getLastRow(), ps = {};
   if (dl >= 2) dp.getRange(Math.max(2, dl - 150), 1, Math.min(151, dl - 1), 3).getValues().forEach(function (r) { var ds = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).replace(/^'/, '').slice(0, 10), p = parseJson_(r[2], null); if (p && ds >= localDate_(now - 28 * 86400e3)) { p.date = ds; ps[ds] = p; } });
   Object.keys(ps).sort().forEach(function (k) { packs.push(ps[k]); });
   var lf0 = null; try { lf0 = lossFit_(); } catch (el) { lf0 = null; }
-  var sc = helmScore_(rows, packs, (function () { try { return plannerParams_(plannerOverrides_()).etaCharge; } catch (e) { return null; } })()), acc = helmAccuracy_(packs), eta = lf0, car = helmCar_(props, now);
+  var sc = helmScore_(aiRows, packs, (function () { try { return plannerParams_(plannerOverrides_()).etaCharge; } catch (e) { return null; } })()), acc = helmAccuracy_(packs), eta = lf0, car = helmCar_(props, now);
   var sv = null; try { sv = helmSafetyView_(now); } catch (esv) { sv = null; }
   if (sv) {
     var dk = Object.keys(sv.days), nRef = dk.reduce(function (t, d) { return t + sv.days[d].refused; }, 0), nWd = dk.reduce(function (t, d) { return t + sv.days[d].watchdog; }, 0), fresh = sv.latest && now - sv.latest.at < 90 * 60e3;
     car.safety = { key: 'safety', state: !fresh ? 'wait' : nRef || nWd ? 'warn' : 'ok', head: 'Safety checks pass', text: !sv.latest ? 'The read-only safety check starts with the next plan.' : (nRef || nWd ? 'In the last 7 days: ' + nRef + ' plan' + (nRef === 1 ? '' : 's') + ' had a command that would be refused and ' + nWd + ' would have handed back to Solis AI (see Safety below).' : 'Every plan in the last 7 days passed: no command would have been refused and nothing would have handed back.') + ' Needs 14 clean days before control.' };
   }
   // control is judged only on days re-run minute by minute; older days are a rougher estimate
-  var scMin = helmScore_(rows.filter(function (r) { return r.fair === 'min'; }), packs, null); scMin.minute = true;
+  var scMin = helmScore_(aiRows.filter(function (r) { return r.fair === 'min'; }), packs, null); scMin.minute = true;
   var gates = helmGates_(scMin, acc, eta, car), passed = gates.filter(function (x) { return x.state === 'ok'; }).length;
   var sections = [];
   // scoreboard
@@ -178,7 +181,6 @@ function getHelm(key) {
     sections.push({ title: 'What Helm would send to the inverter now (dry run)', intro: 'The time slots that would be on the inverter now. Helm replans ' + (onServer_() ? 'every 5 minutes from the gateway\'s live reading' : 'every half hour') + ', but only rewrites the inverter at the point where the new plan differs, and only when that point is about to start, so later slots keep adapting until then.' + (sentR && sentR.at ? ' Last rewritten at ' + hm(sentR.at) + (chR.n !== undefined ? ' (' + chR.n + ' time' + (chR.n === 1 ? '' : 's') + ' today)' : '') + '.' : '') + (chR.pendingFrom ? ' The latest plan changes things from ' + hm(chR.pendingFrom) + ': that will be sent then if it still stands.' : '') + ' Nothing is sent: this is to check the plans make sense before Helm is ever allowed to control anything.' + (prows.length ? '' : ' No plan saved yet.'),
       items: wins.length ? wins.map(function (w) { return { state: 'na', head: (w.kind === 'charge' ? 'Charge from the grid ' : w.kind === 'hold' ? 'Hold the battery ' : 'Sell to the grid ') + hm(w.from) + '–' + hm(w.to), text: w.kind === 'hold' ? 'A charge slot at 1 A, so the battery neither charges nor runs the house; the grid carries the house at this price.' : (w.kind === 'charge' ? 'Charge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)' : 'Discharge slot at ' + w.amps + ' A (about ' + w.kw + ' kW)') + (w.socToPct !== null ? ', battery at about ' + w.socToPct + '% by the end.' : '.') }; }) : [{ state: 'ok', head: 'No slots needed', text: 'Helm would leave the inverter on plain self-use for the next 24 hours.' }] });
   } catch (ew) { /* optional */ }
-  try { sections.push(controlView_(now)); } catch (ecv) { /* optional */ }
   try { var hv = helmVsInverter_(lastRows_('HelmVsInverter', 9, dayStartMs_(localDate_(now))), parseJson_(props.getProperty('HELM_REPLAN'), null)); if (hv) sections.push(hv); } catch (ehv) { /* optional */ }
   if (sv) {
     var L0 = sv.latest, it = [];
@@ -219,7 +221,7 @@ function getHelm(key) {
   var dayList = sc.rows.slice(-14).reverse().map(function (r) { return { date: r.date, label: helmDay_(r.date), solisP: Number(r.solis_cost_p), oursP: Number(r.ours_cost_p), perfectP: Number(r.perfect_cost_p), saveP: helmSaveP_(r), fair: r.fair || null, octP: bills[r.date] ? bills[r.date].octP : null, octEst: bills[r.date] ? bills[r.date].est : null, houseP: bills[r.date] ? bills[r.date].houseP : null,
     wearSaveP: hrm[r.date] && hrm[r.date].method === 'min' && hrm[r.date].wear !== null ? Math.round(-hrm[r.date].wear * wpk * 10) / 10 : null }; });
   if (todayPlan && todayPlan.slots.length) dayList.unshift({ date: todayPlan.date, label: 'Today', today: true });
-  return { askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
+  return { solisAiLast: SOLIS_AI_LAST, askReady: !!askProvider_(), generated: now, name: 'Helm', passed: passed, total: gates.length, gates: gates, sections: sections, days: dayList, todayPlan: todayPlan, evening: evening,
     conf: (function () { try { return confView_(now); } catch (e) { return null; } })(),   // 25 Dec 2026: Confidence.gs
     checks: (function () { try { return dataView_(now); } catch (e) { return null; } })(),   // 24 Dec 2026: DataCheck.gs
     headline: passed === gates.length ? 'Ready to take over' : 'Not ready to take over yet', sub: passed + ' of ' + gates.length + ' checks passed. Helm plans every half hour in the background and controls nothing.' };

@@ -1,6 +1,6 @@
 /**
  * Why.gs - "What the battery is doing, and why" on Home (30 Dec 2026, Billy, after a look at Tesla's System Status and Sigenergy's AI Insight).
- * Two sides are kept apart, because Solis AI runs the battery: what it IS doing is seen on the inverter (its reasons aren't known, so none are given);
+ * Two sides are kept apart: what it IS doing is seen on the inverter (with who is steering, from its own settings: whyWho_);
  * what Helm WOULD do, and the next change, come from Helm's own slots, with the reason read from the prices it planned on. Nothing is guessed.
  */
 /** Pure: Helm's slot (or none = run the house) for a moment. */
@@ -48,6 +48,11 @@ function whyBattery_(o) {
   }
   return out;
 }
+/** Pure: who is steering, from the inverter's settings (read every 10 minutes) and the gateway: a sentence, or '' if not known. */
+function whyWho_(raw, on) {
+  if (raw && (Number(raw[43132] || 0) !== 0 || Number(raw[43135] || 0) !== 0)) return 'Solis AI is in charge.';
+  return on ? 'The inverter is following the schedule Helm set.' : raw ? 'The inverter is on its own: sun to the house and battery first, then the battery, then the grid.' : '';
+}
 /** For Home and each live update: from the newest reading, Helm's slots and its latest plan. Null rather than an error. */
 function whyNow_(nowMs, live) {
   try {
@@ -55,6 +60,7 @@ function whyNow_(nowMs, live) {
     var p = PropertiesService.getScriptProperties(), sent = parseJson_(p.getProperty('HELM_SENT'), null), net = parseJson_(p.getProperty('CTL_NET'), null), ps = sheet_('PlanLatest'), n = Math.min(Math.max(ps.getLastRow() - 1, 0), 48), rows = [];
     if (n > 0) rows = ps.getRange(2, 1, n, 9).getValues().map(function (r) { return { t: msOf_(r[0]), load: Number(r[5]) || 0, pv: Number(r[6]) || 0, imp: Number(r[7]) || 0, exp: Number(r[8]) || 0 }; }).filter(function (r) { return r.t + 1800e3 > nowMs; });
     var fresh = net && nowMs - net.at < 40 * 60e3 && sent && sent.windows, pp = CONFIG.planner;
-    return whyBattery_({ axle: axleActiveAt_(nowMs), now: nowMs, m: live, floorPct: net && net.lo ? net.lo : 12, rows: rows, wins: fresh ? sent.windows : null, hm: function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); }, eff: (pp.etaCharge || 0.92) * (pp.etaDischarge || 0.92) });
+    var ls = parseJson_(p.getProperty('LOCAL_SETTINGS'), null), res = whyBattery_({ axle: axleActiveAt_(nowMs), now: nowMs, m: live, floorPct: net && net.lo ? net.lo : 12, rows: rows, wins: fresh ? sent.windows : null, hm: function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.tz, 'HH:mm'); }, eff: (pp.etaCharge || 0.92) * (pp.etaDischarge || 0.92) });
+    if (res) res.who = whyWho_(ls && nowMs - msOf_(ls.time) < 45 * 60e3 ? ls.raw : null, helmOn_(p)); return res;
   } catch (e) { return null; }
 }

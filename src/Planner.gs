@@ -109,6 +109,13 @@ function slotCostP_(slot, g, p) {
   return ((m > 0 ? m * slot.imp : m * slot.exp) - c * slot.imp) * p.dt;
 }
 
+/** What a kWh left in the battery at the end is worth (pence): what it would cost to put back, i.e. the cheapest import ahead, grossed up for losses, plus wear; never more than the dearest import can save. */
+function leftoverP_(slots, p) {
+  if (!p.terminalAuto || !slots.length) return p.terminalPencePerKwh * p.etaDischarge;
+  var mnI = 1e9, mxI = 0; for (var k = 0; k < slots.length; k++) { if (slots[k].imp < mnI) mnI = slots[k].imp; if (slots[k].imp > mxI) mxI = slots[k].imp; }
+  return Math.max(1, Math.min(mnI / (p.etaCharge * p.etaDischarge) + p.wearPencePerKwh, mxI * p.etaDischarge - p.wearPencePerKwh));
+}
+
 /** Battery AC power for moving the battery by dE kWh (terminals) in one slot. */
 function powerFor_(dE, p) {
   return dE >= 0 ? dE / (p.etaCharge * p.dt) : dE * p.etaDischarge / p.dt;
@@ -122,11 +129,7 @@ function plan(slots, soc0, over, constraint) {
   var p = plannerParams_(over), K = slots.length, N = p.levels;
   var W = N + 1, V = new Float64Array((K + 1) * W), C = new Int16Array(K * W);
   var i, j, k, E_i;
-  var termP = p.terminalPencePerKwh * p.etaDischarge;
-  if (p.terminalAuto && K) {   // a kWh left over is worth what it would cost to put back: the cheapest import ahead, grossed up for losses, plus wear; never more than the dearest import can save
-    var mnI = 1e9, mxI = 0; for (k = 0; k < K; k++) { if (slots[k].imp < mnI) mnI = slots[k].imp; if (slots[k].imp > mxI) mxI = slots[k].imp; }
-    termP = Math.max(1, Math.min(mnI / (p.etaCharge * p.etaDischarge) + p.wearPencePerKwh, mxI * p.etaDischarge - p.wearPencePerKwh));
-  }
+  var termP = leftoverP_(slots, p);
   for (i = 0; i <= N; i++) V[K * W + i] = i < p.minLevel ? 1e9 : -termP * i * p.step;
   // optional constraint: at least constraint.kwh of charge at the START of slot constraint.idx
   // exact: the level must equal constraint.kwh, so every solar scenario shares the same overnight charge
@@ -500,7 +503,7 @@ function endValueP(socKwh, over) {
 if (typeof module !== 'undefined') {
   module.exports = { planSell: planSell, PLANNER_DEFAULTS: PLANNER_DEFAULTS, plannerParams_: plannerParams_, plan: plan, planRobust: planRobust, ROBUST_DEFAULTS: ROBUST_DEFAULTS, cheapWindowEnd_: cheapWindowEnd_, classify: classify,
     applySlot: applySlot, planReserve_: planReserve_, battKwhAtPct_: battKwhAtPct_, battPctAtKwh_: battPctAtKwh_, nextCheapStart_: nextCheapStart_, simulateSelfUse: simulateSelfUse, replayMPC: replayMPC, hindsightCeiling: hindsightCeiling, planWithWear_: planWithWear_,
-    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_, robustLean_: robustLean_ };
+    gridFor_: gridFor_, slotCostP_: slotCostP_, powerFor_: powerFor_, leftoverP_: leftoverP_, endValueP: endValueP, adaptiveCorrect: adaptiveCorrect, robustRangeScen_: robustRangeScen_, robustLean_: robustLean_ };
 }
 
 /**

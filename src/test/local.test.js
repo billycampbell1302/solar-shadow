@@ -109,6 +109,10 @@ const st = ctx.localSettings_({ 43010: 100, 43011: 11, 43012: 1500, 43110: 35, 4
 assert(st.reserveSoc === 11 && st.maxChargeSoc === 100 && st.maxChargeA === 150, 'battery limits');
 assert(st.modeBits.selfUse && st.modeBits.timed && st.modeBits.gridCharge && !st.modeBits.offGrid, 'mode bits (35 = self-use, timed, grid charge)');
 assert(st.slots.length === 1 && st.slots[0].charge === '00:30-05:30' && st.slots[0].discharge === null, 'charge slot 1');
+// the newer time slots, only on an inverter that uses them
+const v2 = { 33289: 43605, 43707: 65, 43708: 100, 43709: 590, 43711: 23, 43712: 2, 43713: 6, 43714: 1, 43715: 0, 43750: 20, 43751: 1000, 43753: 17, 43754: 0, 43755: 18, 43756: 0, 99001: -76 }; for (let k = 43707; k < 43792; k++) if (v2[k] === undefined) v2[k] = 0;
+const s2 = ctx.localSettings_(v2); assert.deepStrictEqual(JSON.parse(JSON.stringify(s2.sched)), { charge: [{ s: 1382, e: 361, a: 59, soc: 100 }], sells: 1 }); assert.strictEqual(s2.clockOffS, -76);
+assert.strictEqual(ctx.localSettings_(Object.assign({}, v2, { 33289: 0 })).sched, null); assert.strictEqual(st.sched, null); assert.strictEqual(st.clockOffS, null); assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.localSettings_(Object.assign({}, v2, { 43707: 0 })).sched)), { charge: [], sells: 0 });
 delete props.LOCAL_LAST_T; sheets.GatewayNet = undefined; delete sheets.GatewayNet;
 res = ctx.gatewayPost_({ gw: 2, k: other, recs: [Object.assign(rec(0), { net: { i: 12.5, l: null, s: -61 }, h: { 43011: 11 } }), Object.assign(rec(1), { net: { i: null, l: null, s: -62 } })] });
 assert(res.ok && sheets.GatewayNet.length === 3, 'two network rows plus the header');
