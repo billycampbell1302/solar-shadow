@@ -1,60 +1,39 @@
 {
- "at": "2027-01-01T06:30:50.370Z",
+ "at": "2027-01-01T06:45:55.714Z",
  "mode": "live",
- "build": "57468ef ",
+ "build": "1b350ca ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 903,
+ "uptimeMin": 918,
  "load": [
-  0.07,
-  0.11,
-  0.14
+  0.15,
+  0.12,
+  0.12
  ],
- "memFreeMb": 10741,
+ "memFreeMb": 10748,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 51,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2027-01-01T06:30:52.757Z",
-   "last": "2027-01-01T06:00:52.757Z",
-   "ms": 869,
+   "fn": "tick",
+   "next": "2027-01-01T06:45:53.937Z",
+   "last": "2027-01-01T06:35:53.937Z",
+   "ms": 8156,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2027-01-01T06:33:22.507Z",
-   "last": "2027-01-01T06:28:22.507Z",
-   "ms": 1521,
+   "next": "2027-01-01T06:48:28.682Z",
+   "last": "2027-01-01T06:43:28.682Z",
+   "ms": 1277,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T06:34:24.275Z",
-   "last": "2027-01-01T06:29:24.275Z",
-   "ms": 19,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2027-01-01T06:35:47.480Z",
-   "last": "2027-01-01T06:25:47.480Z",
-   "ms": 9697,
-   "err": null
-  },
-  {
-   "fn": "dailyChecks",
-   "next": "2027-01-01T06:40:00.000Z",
-   "last": "2026-12-31T06:40:01.735Z",
-   "ms": 7378,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2027-01-01T06:44:04.244Z",
-   "last": "2027-01-01T06:29:04.244Z",
-   "ms": 10,
+   "next": "2027-01-01T06:49:30.026Z",
+   "last": "2027-01-01T06:44:30.026Z",
+   "ms": 16,
    "err": null
   },
   {
@@ -62,6 +41,20 @@
    "next": "2027-01-01T06:54:38.581Z",
    "last": "2027-01-01T05:54:38.581Z",
    "ms": 637,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2027-01-01T06:59:04.989Z",
+   "last": "2027-01-01T06:44:04.989Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2027-01-01T07:00:56.681Z",
+   "last": "2027-01-01T06:30:56.681Z",
+   "ms": 701,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "dailyChecks",
+   "next": "2027-01-02T06:40:00.000Z",
+   "last": "2027-01-01T06:40:03.663Z",
+   "ms": 7213,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1110,
+   "avgMs": 1107,
    "maxMs": 3271
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 142,
    "bad": 0,
-   "avgMs": 14950,
+   "avgMs": 14909,
    "maxMs": 86242
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 2934,
+   "avgMs": 2888,
    "maxMs": 27006
   },
   {
@@ -224,57 +224,32 @@
    "fn": "dailyChecks",
    "n": 1,
    "bad": 0,
-   "avgMs": 7378,
-   "maxMs": 7378
+   "avgMs": 7213,
+   "maxMs": 7213
   }
  ],
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T06:25:47.800Z",
+  "2027-01-01T06:35:53.945Z",
   12,
   0,
   0,
-  2.308,
-  2.38,
+  0.507,
+  0.592,
   0,
   0,
-  4.1,
+  4.2,
   0,
-  5,
+  5.1,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T06:25:47.800Z",
+  "time": "2027-01-01T06:35:53.945Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-31T12:27:52.231Z",
-   "INFO",
-   "Inverter control: Test: the inverter let go by itself after 190 seconds. Battery now 806 W"
-  ],
-  [
-   "2026-12-31T12:28:31.304Z",
-   "INFO",
-   "Inverter control: Order taken: sell 500 W. Battery 62%, battery flow 357 W, house 982 W"
-  ],
-  [
-   "2026-12-31T12:30:32.041Z",
-   "INFO",
-   "Inverter control: TEST PASSED. Locked again"
-  ],
-  [
-   "2026-12-31T12:38:07.236Z",
-   "INFO",
-   "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (16 s)"
-  ],
-  [
-   "2026-12-31T13:08:01.806Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-31T13:08:02.253Z",
    "INFO",
@@ -374,6 +349,31 @@
    "2027-01-01T05:02:37.303Z",
    "WARN",
    "live tariff: No current agreement on the meter point"
+  ],
+  [
+   "2027-01-01T06:40:04.733Z",
+   "INFO",
+   "Christmas: 1 day kept for next year."
+  ],
+  [
+   "2027-01-01T06:40:04.735Z",
+   "INFO",
+   "Evening house-use correction x0.91 (last 3 evenings: 23.7 kWh used, 21.5 forecast)."
+  ],
+  [
+   "2027-01-01T06:40:06.192Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-01T06:40:06.622Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2027-01-01T06:40:10.850Z",
+   "INFO",
+   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (kept 1), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, r"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798784511925,
-  "ms": 238,
+  "at": 1798785713732,
+  "ms": 197,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 174682,
+   "rows": 174841,
    "short": []
   },
   "database": 4,
