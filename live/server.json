@@ -1,53 +1,46 @@
 {
- "at": "2027-01-01T14:02:19.511Z",
+ "at": "2027-01-01T14:17:21.600Z",
  "mode": "live",
- "build": "cf1ecb6 ",
+ "build": "3e43f79 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1354,
+ "uptimeMin": 1369,
  "load": [
   0.06,
-  0.11,
-  0.09
+  0.12,
+  0.12
  ],
- "memFreeMb": 10719,
+ "memFreeMb": 10708,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
- "dbMb": 51,
+ "dbMb": 52,
  "triggers": [
   {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T14:03:03.392Z",
-   "last": "2027-01-01T13:03:03.392Z",
-   "ms": 1640,
-   "err": null
-  },
-  {
    "fn": "notifyTick",
-   "next": "2027-01-01T14:03:09.418Z",
-   "last": "2027-01-01T13:58:09.418Z",
-   "ms": 20,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2027-01-01T14:07:04.271Z",
-   "last": "2027-01-01T14:02:04.271Z",
-   "ms": 5,
+   "next": "2027-01-01T14:19:18.758Z",
+   "last": "2027-01-01T14:14:18.758Z",
+   "ms": 17,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-01T14:09:24.509Z",
-   "last": "2027-01-01T13:59:24.509Z",
-   "ms": 6857,
+   "next": "2027-01-01T14:19:26.419Z",
+   "last": "2027-01-01T14:09:26.419Z",
+   "ms": 10353,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2027-01-01T14:22:15.581Z",
+   "last": "2027-01-01T14:17:15.581Z",
+   "ms": 1015,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T14:15:27.494Z",
-   "last": "2027-01-01T14:00:27.494Z",
-   "ms": 12,
+   "next": "2027-01-01T14:30:35.312Z",
+   "last": "2027-01-01T14:15:35.312Z",
+   "ms": 11,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2027-01-01T14:54:55.699Z",
    "last": "2027-01-01T13:54:55.699Z",
    "ms": 7747,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T15:03:05.929Z",
+   "last": "2027-01-01T14:03:05.929Z",
+   "ms": 751,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10451,
+   "n": 10515,
    "bad": 0,
-   "avgMs": 28,
-   "maxMs": 1855
+   "avgMs": 29,
+   "maxMs": 1826
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 323,
+   "n": 347,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 89
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1104,
+   "avgMs": 1110,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 12412,
+   "avgMs": 12284,
    "maxMs": 86242
   },
   {
@@ -182,17 +182,17 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 23,
+   "n": 24,
    "bad": 0,
-   "avgMs": 998,
+   "avgMs": 988,
    "maxMs": 2314
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 13,
    "bad": 0,
-   "avgMs": 62779,
+   "avgMs": 62918,
    "maxMs": 67296
   },
   {
@@ -231,70 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T13:59:24.517Z",
+  "2027-01-01T14:09:26.703Z",
   12,
-  0.362,
-  0.362,
-  1.035,
-  0.718,
+  0.219,
+  0.218,
+  1.234,
+  1.012,
   0,
-  1.3,
-  14,
+  1.4,
+  14.2,
   0,
-  15.7,
+  15.9,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T13:59:24.517Z",
+  "time": "2027-01-01T14:09:26.703Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2027-01-01T06:40:06.192Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2027-01-01T06:40:06.622Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2027-01-01T06:40:10.850Z",
-   "INFO",
-   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (kept 1), evening correction 0s, reconcile 1s, octopus days 0s, octopus export 0s, r"
-  ],
-  [
-   "2027-01-01T07:02:41.305Z",
-   "WARN",
-   "live tariff: No current agreement on the meter point"
-  ],
-  [
-   "2027-01-01T07:06:16.756Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2027-01-01T07:06:17.191Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2027-01-01T08:02:46.424Z",
-   "WARN",
-   "live tariff: No current agreement on the meter point"
-  ],
-  [
-   "2027-01-01T09:07:23.988Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2027-01-01T09:07:24.436Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
   [
    "2027-01-01T09:31:11.920Z",
    "INFO",
@@ -374,6 +329,51 @@
    "2027-01-01T13:09:20.634Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2027-01-01T14:03:13.165Z",
+   "INFO",
+   "Octopus Intelligent Octopus Go Max: standing charge by Direct Debit 51.5838p (its page says 51.94p)."
+  ],
+  [
+   "2027-01-01T14:03:13.166Z",
+   "INFO",
+   "Octopus Flexible Octopus: standing charge by Direct Debit 50.4288p (its page says 50.5464p)."
+  ],
+  [
+   "2027-01-01T14:03:14.812Z",
+   "INFO",
+   "EDF Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T14:03:15.412Z",
+   "INFO",
+   "E.ON Next Next Flex: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T14:03:15.412Z",
+   "INFO",
+   "E.ON Next Next Pledge Tracker 12m v12: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T14:03:15.413Z",
+   "INFO",
+   "E.ON Next Sainsbury's Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.621p)."
+  ],
+  [
+   "2027-01-01T14:03:15.413Z",
+   "INFO",
+   "E.ON Next Sainsburys Track and Reward 12m v1: standing charge by Direct Debit 51.756p (its page says 60.621p)."
+  ],
+  [
+   "2027-01-01T14:06:38.388Z",
+   "INFO",
+   "Deal change saved: {\"exp\":{\"name\":\"Agile Outgoing Octopus\",\"from\":\"2026-12-31\",\"battery\":\"yes\"}}"
+  ],
+  [
+   "2027-01-01T14:06:38.390Z",
+   "INFO",
+   "Tariff picked in Settings: selling to Agile Outgoing Octopus from 2026-12-31"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798811545833,
-  "ms": 237,
+  "at": 1798812747739,
+  "ms": 202,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 177849,
+   "rows": 177998,
    "short": []
   },
   "database": 4,
