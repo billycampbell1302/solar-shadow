@@ -80,7 +80,7 @@ var CONFIG = {
   helmYear: { made: '2026-12-24', at: [{ nightP: 8.2, share: [0.9, 0.77, 0.73, 0.65, 0.68, 0.66, 0.61, 0.57, 0.66, 0.69, 0.77, 0.5] }, { nightP: 11.7, share: [0.83, 0.28, 0.57, 0.48, 0.45, 0.49, 0.4, 0.53, 0.69, 0.75, 0.69, 0.77] }] },
   vatBackFrom: '2027-07-01',
   // EDF's Standard Variable in Dad's area from 1 January 2027 (its own price list, read 30 Dec 2026): what a new customer pays until EDF can read the meter
-  edfStandard: { code: 'EDF_STANDARD_VARIABLE', p: 33.052, standing: 60.621 },
+  edfStandard: { code: 'EDF_STANDARD_VARIABLE', p: 33.052, standing: 51.756 },   // standing: EDF's letter to Dad, 1 Jan 2027
   // The April standing charge, p/day on top of January's: Cornwall Insight forecasts 64p against 54.77p (prices to 23 Nov 2026). Deals that aren't fixed follow it.
   // Set to null once the April cap is in priceCap.
   standForecast: { from: '2027-04-01', addP: 9.2 },
@@ -423,9 +423,9 @@ function dealPut_(list, e) { return (list || []).filter(function (x) { return x.
 /** Pure: today's listed price against the one saved, for the deal in force (a variable deal moving, or VAT). Returns the new entry, or null. A changed price starts on the day it is seen. */
 function dealMoved_(e, listed, today, vatFrom) {
   if (!e || !listed || !e.code || listed.code !== e.code || !deal48_(listed.slotI) || e.from >= today) return null;
-  var k = dealVat_(e, today, vatFrom), far = listed.slotI.some(function (v, i) { return Math.abs(v - e.p48[i] * k) > 0.05; }), st = typeof listed.standingP === 'number' && Math.abs(listed.standingP - e.standing * k) > 0.11;
+  var k = dealVat_(e, today, vatFrom), far = listed.slotI.some(function (v, i) { return Math.abs(v - e.p48[i] * k) > 0.05; }), st = typeof listed.standingP === 'number' && Math.abs(listed.standingP - e.standing * k) > 0.11 && (far || !e.letter);   // letter: the standing charge is from the supplier's own letter to Dad, so a list alone can't change it, only a new price
   if (!far && !st) return null;
-  return Object.assign({}, e, { from: today, saved: today, first: e.first || e.from, p48: listed.slotI.map(function (v) { return Math.round(v * 1000) / 1000; }), standing: st ? listed.standingP : Math.round(e.standing * k * 1000) / 1000 });
+  return Object.assign({}, e, { letter: st ? undefined : e.letter, from: today, saved: today, first: e.first || e.from, p48: listed.slotI.map(function (v) { return Math.round(v * 1000) / 1000; }), standing: st ? listed.standingP : Math.round(e.standing * k * 1000) / 1000 });
 }
 function dealsSave_(v) { PropertiesService.getScriptProperties().setProperty('DEAL_SWITCHES', JSON.stringify(v)); DEALS_CACHE_ = null; }
 /** After each price scan: a deal Dad is on whose listed price has moved gets a new entry from today, and Billy is told. Fixed deals only move for VAT, which is already allowed for. */
@@ -3272,6 +3272,11 @@ function settingsOnce_() {
     if (ejE) { dealsSave_({ imp: dealPut_(ejV.imp, Object.assign({}, ejE, { p48: tyFlat_(CONFIG.edfStandard.p), standing: CONFIG.edfStandard.standing, saved: '2026-12-31' })), exp: ejV.exp }); log_('INFO', 'EDF Standard Variable from 1 January corrected to ' + CONFIG.edfStandard.p + 'p.'); }
     p.setProperty('ONCE_EDF_JAN', '1');
   }
+  if (p.getProperty('ONCE_EDF_STAND') !== '1') {   // 1 Jan 2027: EDF's letter to Dad: 33.052p and 51.756p a day. The saved standing charge (60.621p) was for another way to pay
+    var esV = deals_(), esN = 0, esI = esV.imp.map(function (e) { if (e.code !== CONFIG.edfStandard.code || e.from < '2027-01-01' || e.from > '2027-03-31') return e; esN++; return Object.assign({}, e, { standing: CONFIG.edfStandard.standing, letter: true }); });
+    if (esN) { dealsSave_({ imp: esI, exp: esV.exp }); log_('INFO', 'EDF Standard Variable: standing charge corrected to ' + CONFIG.edfStandard.standing + 'p a day, from EDF\'s letter.'); }
+    p.setProperty('ONCE_EDF_STAND', '1');
+  }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 
@@ -5331,9 +5336,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '660';
-var BUILD_ID = 'a952487ea5';
-var BUILD_TIME = '2026-12-31 17:59 UTC';
+var BUILD_NO = '661';
+var BUILD_ID = 'f00adf7b04';
+var BUILD_TIME = '2027-01-01 10:40 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -9015,8 +9020,9 @@ function tariffHistKeep_(rates, standing, live, now) {
 
 /** Overwrite the typed current-tariff entry in memory with what Octopus says (name, rates, window, standing charge). */
 function tariffApplyLive_(now) {
-  var live = null;
-  try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', String(e.message).slice(0, 200)); live = parseJson_(prop_('TARIFF_LIVE'), null); }
+  var live = null, dl = dealOn_(deals_().imp, localDate_(now)), left = dl && dl.sid && dl.sid !== 'octopus';   // with another supplier: Octopus has nothing current to give, which is not a fault
+  if (left) { live = parseJson_(prop_('TARIFF_LIVE'), null); if (prop_('TARIFF_LIVE_ERR')) PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
+  else try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', String(e.message).slice(0, 200)); live = parseJson_(prop_('TARIFF_LIVE'), null); }
   if (!live) return null;
   var today = Utilities.formatDate(new Date(now), CONFIG.tz || 'Europe/London', 'yyyy-MM-dd'), cur = null;
   cur = tariffRaw_(today);
@@ -9124,10 +9130,17 @@ function tariffCands_(src, regionCode, prods, now, diag, t0) {
     batch.forEach(function (p, i) {
       var d = got[i]; if (!d) return;   // not fetched this time: leave it out rather than remember a failure
       var reg1 = d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode], pay = reg1 && (reg1.direct_debit_monthly || reg1[Object.keys(reg1)[0]]);
-      var e = pay && pay.code ? { p: tcSlim_(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat) } : { none: true };
+      var e = pay && pay.code ? { p: tcSlim_(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat), dd: !!reg1.direct_debit_monthly } : { none: true };
       ent[p.code] = e; tcPut_('cand|' + src.id + '|' + regionCode + '|' + p.code, e, now);
     });
     tcSave_(now);
+  }
+  // 1 Jan 2027: the product page can give the standing charge for another way to pay (EDF's Standard Variable: 60.5p there, 51.756p on Dad's letter). So for prices that can
+  // change, and wherever the page has no Direct Debit entry, it is read from the standing-charge list, which says how each one is paid. Not read: the page's figure stays.
+  var ask = prods.filter(function (p) { var e = ent[p.code]; if (!e || e.none || !(e.p.is_variable || e.dd === false)) return false; var k = tcGet_('stand|' + src.id + '|' + e.code, tcTtl_('cand'), now); if (k) { e.standing = k.p; return false; } return true; });
+  if (ask.length && !(t0 && new Date().getTime() - t0 > TARIFF_BUDGET_MS)) for (var z = 0; z < ask.length; z += 10) {
+    var sb = ask.slice(z, z + 10), sr = tariffFetchMany_(sb.map(function (p) { return src.base + '/products/' + p.code + '/electricity-tariffs/' + ent[p.code].code + '/standing-charges/?page_size=100'; }));
+    sb.forEach(function (p, i) { var v = sr[i] ? ddNow_(sr[i].results, now) : null; if (v === null) return; var e = ent[p.code]; if (Math.abs(v - e.standing) > 0.11) log_('INFO', src.label + ' ' + (e.p.display_name || p.code) + ': standing charge by Direct Debit ' + v + 'p (its page says ' + e.standing + 'p).'); e.standing = v; tcPut_('stand|' + src.id + '|' + e.code, { p: v }, now); });
   }
   var out = [];
   prods.forEach(function (p) { var e = ent[p.code]; if (!e) return; if (e.none) { if (diag) diag.skippedMeter++; return; } out.push(e); });
@@ -9218,6 +9231,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
  * equipment in CONFIG.equipment (smart meter, electric car, heat pump, solar, battery).
  */
 /** Pure: the Direct Debit prices only. Many flat deals list a dearer price for other ways to pay over the same dates (24 Dec 2026); the lower one is Direct Debit. */
+function ddNow_(results, now) { var v = null; ddRates_(results).forEach(function (r) { var x = Number(r.value_inc_vat); if (new Date(r.valid_from).getTime() <= now && (!r.valid_to || new Date(r.valid_to).getTime() > now) && isFinite(x) && (v === null || x < v)) v = x; }); return v; }
 function ddRates_(results) {
   var by = {}, out = [];
   (results || []).forEach(function (r) { if (r.payment_method === 'NON_DIRECT_DEBIT') return; var k = r.valid_from + '|' + (r.valid_to || ''); if (by[k] === undefined) { by[k] = out.length; out.push(r); } else if (Number(r.value_inc_vat) < Number(out[by[k]].value_inc_vat)) out[by[k]] = r; });

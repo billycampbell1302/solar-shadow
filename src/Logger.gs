@@ -135,6 +135,11 @@ function settingsOnce_() {
     if (ejE) { dealsSave_({ imp: dealPut_(ejV.imp, Object.assign({}, ejE, { p48: tyFlat_(CONFIG.edfStandard.p), standing: CONFIG.edfStandard.standing, saved: '2026-12-31' })), exp: ejV.exp }); log_('INFO', 'EDF Standard Variable from 1 January corrected to ' + CONFIG.edfStandard.p + 'p.'); }
     p.setProperty('ONCE_EDF_JAN', '1');
   }
+  if (p.getProperty('ONCE_EDF_STAND') !== '1') {   // 1 Jan 2027: EDF's letter to Dad: 33.052p and 51.756p a day. The saved standing charge (60.621p) was for another way to pay
+    var esV = deals_(), esN = 0, esI = esV.imp.map(function (e) { if (e.code !== CONFIG.edfStandard.code || e.from < '2027-01-01' || e.from > '2027-03-31') return e; esN++; return Object.assign({}, e, { standing: CONFIG.edfStandard.standing, letter: true }); });
+    if (esN) { dealsSave_({ imp: esI, exp: esV.exp }); log_('INFO', 'EDF Standard Variable: standing charge corrected to ' + CONFIG.edfStandard.standing + 'p a day, from EDF\'s letter.'); }
+    p.setProperty('ONCE_EDF_STAND', '1');
+  }
   if (p.getProperty('ONCE_BROWN_EXPORT') !== '1') { p.setProperty('BROWN_EXPORT_OK', 'true'); p.setProperty('ONCE_BROWN_EXPORT', '1'); log_('INFO', 'Grid-charged export paid: turned on (Octopus pays for it on this tariff).'); }
 }
 

@@ -226,8 +226,9 @@ function tariffHistKeep_(rates, standing, live, now) {
 
 /** Overwrite the typed current-tariff entry in memory with what Octopus says (name, rates, window, standing charge). */
 function tariffApplyLive_(now) {
-  var live = null;
-  try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', String(e.message).slice(0, 200)); live = parseJson_(prop_('TARIFF_LIVE'), null); }
+  var live = null, dl = dealOn_(deals_().imp, localDate_(now)), left = dl && dl.sid && dl.sid !== 'octopus';   // with another supplier: Octopus has nothing current to give, which is not a fault
+  if (left) { live = parseJson_(prop_('TARIFF_LIVE'), null); if (prop_('TARIFF_LIVE_ERR')) PropertiesService.getScriptProperties().deleteProperty('TARIFF_LIVE_ERR'); }
+  else try { live = tariffLiveRefresh_(now); } catch (e) { log_('WARN', 'live tariff: ' + e.message); PropertiesService.getScriptProperties().setProperty('TARIFF_LIVE_ERR', String(e.message).slice(0, 200)); live = parseJson_(prop_('TARIFF_LIVE'), null); }
   if (!live) return null;
   var today = Utilities.formatDate(new Date(now), CONFIG.tz || 'Europe/London', 'yyyy-MM-dd'), cur = null;
   cur = tariffRaw_(today);
@@ -335,10 +336,17 @@ function tariffCands_(src, regionCode, prods, now, diag, t0) {
     batch.forEach(function (p, i) {
       var d = got[i]; if (!d) return;   // not fetched this time: leave it out rather than remember a failure
       var reg1 = d.single_register_electricity_tariffs && d.single_register_electricity_tariffs[regionCode], pay = reg1 && (reg1.direct_debit_monthly || reg1[Object.keys(reg1)[0]]);
-      var e = pay && pay.code ? { p: tcSlim_(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat) } : { none: true };
+      var e = pay && pay.code ? { p: tcSlim_(d), code: pay.code, standing: Number(pay.standing_charge_inc_vat), dd: !!reg1.direct_debit_monthly } : { none: true };
       ent[p.code] = e; tcPut_('cand|' + src.id + '|' + regionCode + '|' + p.code, e, now);
     });
     tcSave_(now);
+  }
+  // 1 Jan 2027: the product page can give the standing charge for another way to pay (EDF's Standard Variable: 60.5p there, 51.756p on Dad's letter). So for prices that can
+  // change, and wherever the page has no Direct Debit entry, it is read from the standing-charge list, which says how each one is paid. Not read: the page's figure stays.
+  var ask = prods.filter(function (p) { var e = ent[p.code]; if (!e || e.none || !(e.p.is_variable || e.dd === false)) return false; var k = tcGet_('stand|' + src.id + '|' + e.code, tcTtl_('cand'), now); if (k) { e.standing = k.p; return false; } return true; });
+  if (ask.length && !(t0 && new Date().getTime() - t0 > TARIFF_BUDGET_MS)) for (var z = 0; z < ask.length; z += 10) {
+    var sb = ask.slice(z, z + 10), sr = tariffFetchMany_(sb.map(function (p) { return src.base + '/products/' + p.code + '/electricity-tariffs/' + ent[p.code].code + '/standing-charges/?page_size=100'; }));
+    sb.forEach(function (p, i) { var v = sr[i] ? ddNow_(sr[i].results, now) : null; if (v === null) return; var e = ent[p.code]; if (Math.abs(v - e.standing) > 0.11) log_('INFO', src.label + ' ' + (e.p.display_name || p.code) + ': standing charge by Direct Debit ' + v + 'p (its page says ' + e.standing + 'p).'); e.standing = v; tcPut_('stand|' + src.id + '|' + e.code, { p: v }, now); });
   }
   var out = [];
   prods.forEach(function (p) { var e = ent[p.code]; if (!e) return; if (e.none) { if (diag) diag.skippedMeter++; return; } out.push(e); });
@@ -429,6 +437,7 @@ function tariffKraken_(src, regionCode, days, from, to, cur, nDays, t0, now) {
  * equipment in CONFIG.equipment (smart meter, electric car, heat pump, solar, battery).
  */
 /** Pure: the Direct Debit prices only. Many flat deals list a dearer price for other ways to pay over the same dates (24 Dec 2026); the lower one is Direct Debit. */
+function ddNow_(results, now) { var v = null; ddRates_(results).forEach(function (r) { var x = Number(r.value_inc_vat); if (new Date(r.valid_from).getTime() <= now && (!r.valid_to || new Date(r.valid_to).getTime() > now) && isFinite(x) && (v === null || x < v)) v = x; }); return v; }
 function ddRates_(results) {
   var by = {}, out = [];
   (results || []).forEach(function (r) { if (r.payment_method === 'NON_DIRECT_DEBIT') return; var k = r.valid_from + '|' + (r.valid_to || ''); if (by[k] === undefined) { by[k] = out.length; out.push(r); } else if (Number(r.value_inc_vat) < Number(out[by[k]].value_inc_vat)) out[by[k]] = r; });

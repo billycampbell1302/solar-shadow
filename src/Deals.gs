@@ -128,9 +128,9 @@ function dealPut_(list, e) { return (list || []).filter(function (x) { return x.
 /** Pure: today's listed price against the one saved, for the deal in force (a variable deal moving, or VAT). Returns the new entry, or null. A changed price starts on the day it is seen. */
 function dealMoved_(e, listed, today, vatFrom) {
   if (!e || !listed || !e.code || listed.code !== e.code || !deal48_(listed.slotI) || e.from >= today) return null;
-  var k = dealVat_(e, today, vatFrom), far = listed.slotI.some(function (v, i) { return Math.abs(v - e.p48[i] * k) > 0.05; }), st = typeof listed.standingP === 'number' && Math.abs(listed.standingP - e.standing * k) > 0.11;
+  var k = dealVat_(e, today, vatFrom), far = listed.slotI.some(function (v, i) { return Math.abs(v - e.p48[i] * k) > 0.05; }), st = typeof listed.standingP === 'number' && Math.abs(listed.standingP - e.standing * k) > 0.11 && (far || !e.letter);   // letter: the standing charge is from the supplier's own letter to Dad, so a list alone can't change it, only a new price
   if (!far && !st) return null;
-  return Object.assign({}, e, { from: today, saved: today, first: e.first || e.from, p48: listed.slotI.map(function (v) { return Math.round(v * 1000) / 1000; }), standing: st ? listed.standingP : Math.round(e.standing * k * 1000) / 1000 });
+  return Object.assign({}, e, { letter: st ? undefined : e.letter, from: today, saved: today, first: e.first || e.from, p48: listed.slotI.map(function (v) { return Math.round(v * 1000) / 1000; }), standing: st ? listed.standingP : Math.round(e.standing * k * 1000) / 1000 });
 }
 function dealsSave_(v) { PropertiesService.getScriptProperties().setProperty('DEAL_SWITCHES', JSON.stringify(v)); DEALS_CACHE_ = null; }
 /** After each price scan: a deal Dad is on whose listed price has moved gets a new entry from today, and Billy is told. Fixed deals only move for VAT, which is already allowed for. */
