@@ -1,67 +1,67 @@
 {
- "at": "2027-01-01T21:49:56.412Z",
+ "at": "2027-01-01T22:04:59.617Z",
  "mode": "live",
- "build": "9559219 ",
+ "build": "3c19b30 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1822,
+ "uptimeMin": 1837,
  "load": [
-  0.06,
-  0.08,
-  0.09
+  0.62,
+  0.31,
+  0.17
  ],
- "memFreeMb": 10765,
+ "memFreeMb": 10771,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 52,
  "triggers": [
   {
-   "fn": "tick",
-   "next": "2027-01-01T21:51:23.450Z",
-   "last": "2027-01-01T21:41:23.450Z",
-   "ms": 4015,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2027-01-01T21:52:25.056Z",
-   "last": "2027-01-01T21:47:25.056Z",
-   "ms": 1003,
+   "next": "2027-01-01T22:07:30.760Z",
+   "last": "2027-01-01T22:02:30.760Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T21:53:11.103Z",
-   "last": "2027-01-01T21:48:11.103Z",
-   "ms": 20,
+   "next": "2027-01-01T22:08:15.978Z",
+   "last": "2027-01-01T22:03:15.978Z",
+   "ms": 17,
    "err": null
   },
   {
-   "fn": "brightTick",
-   "next": "2027-01-01T21:55:18.836Z",
-   "last": "2027-01-01T20:55:18.836Z",
-   "ms": 3587,
+   "fn": "tick",
+   "next": "2027-01-01T22:11:26.602Z",
+   "last": "2027-01-01T22:01:26.602Z",
+   "ms": 16871,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T22:02:00.025Z",
-   "last": "2027-01-01T21:47:00.025Z",
-   "ms": 9,
+   "next": "2027-01-01T22:17:03.484Z",
+   "last": "2027-01-01T22:02:03.484Z",
+   "ms": 11,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2027-01-01T22:02:19.176Z",
-   "last": "2027-01-01T21:32:19.176Z",
-   "ms": 737,
+   "next": "2027-01-01T22:32:23.510Z",
+   "last": "2027-01-01T22:02:23.510Z",
+   "ms": 2244,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2027-01-01T22:55:21.924Z",
+   "last": "2027-01-01T21:55:21.924Z",
+   "ms": 1532,
    "err": null
   },
   {
    "fn": "tariffPeriodic",
-   "next": "2027-01-01T22:03:25.036Z",
-   "last": "2027-01-01T21:03:25.036Z",
-   "ms": 1863,
+   "next": "2027-01-01T23:03:26.005Z",
+   "last": "2027-01-01T22:03:26.005Z",
+   "ms": 284,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1121,
+   "avgMs": 1122,
    "maxMs": 3167
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 11189,
+   "avgMs": 11194,
    "maxMs": 86242
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 2116,
+   "avgMs": 2147,
    "maxMs": 27006
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 4309,
+   "avgMs": 4321,
    "maxMs": 17794
   },
   {
@@ -184,15 +184,15 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 996,
+   "avgMs": 919,
    "maxMs": 2314
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 14,
    "bad": 0,
-   "avgMs": 63231,
+   "avgMs": 63583,
    "maxMs": 68473
   },
   {
@@ -231,50 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T21:41:23.457Z",
-  11,
+  "2027-01-01T22:01:26.610Z",
+  12,
   0,
   0,
-  2.344,
-  2.452,
+  0.85,
+  0.996,
   0,
   1.5,
-  27.8,
+  28.8,
   1,
-  28.3,
+  29.2,
   2.1,
   3.8
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T21:41:23.457Z",
-  "soc": 11
+  "time": "2027-01-01T22:01:26.610Z",
+  "soc": 12
  },
  "appLog": [
-  [
-   "2027-01-01T16:03:16.702Z",
-   "INFO",
-   "EDF Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
-  [
-   "2027-01-01T16:03:17.169Z",
-   "INFO",
-   "E.ON Next Next Flex: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
-  [
-   "2027-01-01T16:03:17.170Z",
-   "INFO",
-   "E.ON Next Next Pledge Tracker 12m v12: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
-  [
-   "2027-01-01T16:03:17.170Z",
-   "INFO",
-   "E.ON Next Sainsbury's Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.621p)."
-  ],
-  [
-   "2027-01-01T16:03:17.171Z",
-   "INFO",
-   "E.ON Next Sainsburys Track and Reward 12m v1: standing charge by Direct Debit 51.756p (its page says 60.621p)."
-  ],
   [
    "2027-01-01T16:09:55.568Z",
    "INFO",
@@ -374,6 +349,31 @@
    "2027-01-01T21:11:14.571Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2027-01-01T22:03:34.516Z",
+   "INFO",
+   "EDF Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T22:03:35.194Z",
+   "INFO",
+   "E.ON Next Next Flex: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T22:03:35.195Z",
+   "INFO",
+   "E.ON Next Next Pledge Tracker 12m v12: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T22:03:35.195Z",
+   "INFO",
+   "E.ON Next Sainsbury's Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T22:03:35.195Z",
+   "INFO",
+   "E.ON Next Sainsburys Track and Reward 12m v1: standing charge by Direct Debit 51.756p (its page says 60.504p)."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798839789037,
-  "ms": 256,
+  "at": 1798840990841,
+  "ms": 231,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 181287,
+   "rows": 181431,
    "short": []
   },
   "database": 4,
