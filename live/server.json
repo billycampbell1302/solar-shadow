@@ -1,60 +1,53 @@
 {
- "at": "2027-01-01T00:59:37.922Z",
+ "at": "2027-01-01T01:14:41.691Z",
  "mode": "live",
- "build": "3df3efb ",
+ "build": "6444ff4 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 572,
+ "uptimeMin": 587,
  "load": [
-  0.06,
-  0.08,
+  0.13,
+  0.11,
   0.09
  ],
- "memFreeMb": 10774,
+ "memFreeMb": 10718,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 50,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2027-01-01T01:00:13.502Z",
-   "last": "2027-01-01T00:30:13.502Z",
-   "ms": 276,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2027-01-01T01:00:15.552Z",
-   "last": "2027-01-01T00:55:15.552Z",
-   "ms": 1584,
+   "next": "2027-01-01T01:15:24.157Z",
+   "last": "2027-01-01T01:10:24.157Z",
+   "ms": 1336,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T01:00:17.136Z",
-   "last": "2027-01-01T00:55:17.136Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T01:02:17.948Z",
-   "last": "2027-01-01T00:02:17.948Z",
-   "ms": 541,
+   "next": "2027-01-01T01:15:25.493Z",
+   "last": "2027-01-01T01:10:25.493Z",
+   "ms": 35,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-01T01:03:25.121Z",
-   "last": "2027-01-01T00:53:25.121Z",
-   "ms": 2060,
+   "next": "2027-01-01T01:23:30.159Z",
+   "last": "2027-01-01T01:13:30.159Z",
+   "ms": 6259,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T01:12:57.647Z",
-   "last": "2027-01-01T00:57:57.647Z",
-   "ms": 10,
+   "next": "2027-01-01T01:28:05.136Z",
+   "last": "2027-01-01T01:13:05.136Z",
+   "ms": 14,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2027-01-01T01:30:14.398Z",
+   "last": "2027-01-01T01:00:14.398Z",
+   "ms": 255,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2027-01-01T01:54:32.412Z",
    "last": "2027-01-01T00:54:32.412Z",
    "ms": 8105,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T02:02:19.989Z",
+   "last": "2027-01-01T01:02:19.989Z",
+   "ms": 308,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11002,
+   "n": 11003,
    "bad": 0,
    "avgMs": 38,
    "maxMs": 28727
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1178,
+   "avgMs": 1176,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15145,
+   "avgMs": 15130,
    "maxMs": 86242
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 3906,
+   "avgMs": 3830,
    "maxMs": 58512
   },
   {
@@ -184,16 +184,16 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 917,
+   "avgMs": 918,
    "maxMs": 2127
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 12,
    "bad": 0,
-   "avgMs": 64171,
-   "maxMs": 67508
+   "avgMs": 63893,
+   "maxMs": 67296
   },
   {
    "kind": "trigger",
@@ -231,23 +231,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T00:53:25.128Z",
-  15,
+  "2027-01-01T01:13:30.166Z",
+  13,
   0,
   0,
-  2.576,
-  0.168,
-  -2.464,
+  0.483,
+  0.086,
+  -0.446,
   0,
   0.1,
   0,
-  0.6,
+  0.9,
   0,
-  0.6
+  0.9
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T00:53:25.128Z",
-  "soc": 15
+  "time": "2027-01-01T01:13:30.166Z",
+  "soc": 13
  },
  "appLog": [
   [
@@ -386,21 +386,24 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798764682065,
-  "ms": 247,
+  "at": 1798765883853,
+  "ms": 240,
   "error": null,
   "days": 65,
   "compared": 501,
   "daysCompared": 61,
   "waiting": false,
   "differ": [],
-  "today": null,
+  "today": {
+   "compared": 5,
+   "differ": []
+  },
   "clean": 0,
   "missing": [],
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 172354,
+   "rows": 172509,
    "short": []
   },
   "database": 4,
