@@ -179,7 +179,7 @@ function scoreTodayBody_() {
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
     try {   // Helm's cost so far made realistic (HelmReal.gs), the same as the day picture
-      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, idleKwh: res.idleKwh, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
+      var fairT = helmRealPack_({ date: localDate_(start), fullDay: false, paths: pack.paths, idleKwh: res.idleKwh, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
       if (fairT.fair) { ['ours', 'plain', 'perfect'].forEach(function (k) { var dl = fairT.costP[k] - pack.costP[k]; pack.costP[k] = fairT.costP[k]; if (typeof pack.gridP[k] === 'number') pack.gridP[k] = round_(pack.gridP[k] + dl, 1); if (pack.projP && typeof pack.projP[k] === 'number') { pack.projP[k] = round_(pack.projP[k] + dl, 1); if (pack.projP.parts[k]) pack.projP.parts[k].sofar = round_(pack.projP.parts[k].sofar + dl, 1); } }); }
     } catch (eft) { /* the raw replay is shown */ }
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
@@ -408,6 +408,7 @@ function helmGapsFillOne_(now) {
     var redo = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_REDO'), []), cnt = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_DAYN'), {}), today0 = localDate_(now.getTime());
     if (cnt.d === today0 && cnt.n >= 3) return false;
     redo.forEach(function (x) { delete have[x]; });
+    Object.keys(LEARN_SKIP).forEach(function (x) { have[x] = true; });   // days Helm takes nothing from (Christmas.gs)
     var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, today0, redo.length ? 21 : 3);
     if (!d) return false;
     PropertiesService.getScriptProperties().setProperty('HELMGAP_DAYN', JSON.stringify({ d: today0, n: (cnt.d === today0 ? cnt.n : 0) + 1 }));
@@ -427,6 +428,7 @@ function helmGapsFillOne_(now) {
 
 /** Keep each scored day's battery gauge fit (17 Dec 2026) in GAUGE_DAYS, the last 40 days, for gaugeLearned_ (the planner's battery). */
 function gaugeDaySave_(dateStr, g) {
+  if (skipDay_(dateStr)) return;   // a day Helm takes nothing from (Christmas.gs)
   var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, r = function (v, d) { return v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
   all[dateStr] = { t: dayStartMs_(dateStr), ok: !!g.ok, etaC: r(g.etaC, 4), etaD: r(g.etaD, 4), dKwh: r(g.dKwh, 3), dropPct: r(g.dropPct, 2), cKwh: r(g.cKwh, 3), risePct: r(g.risePct, 2), floorPct: g.floorPct };
   if (g.dEs !== undefined) { all[dateStr].dEs = r(g.dEs, 3); all[dateStr].cEs = r(g.cEs, 3); all[dateStr].cv = 1; }   // measured along the learned gauge curve
@@ -444,7 +446,7 @@ function gaugeBackfill_() {
   var cap = plannerOverrides_().capKwh || CONFIG.planner.capKwh;
   for (var k = 1; k <= 21; k++) {
     if (new Date().getTime() - t0 > 60e3) break;
-    var ds = localDate_(now - k * 86400e3); if (all[ds]) continue;
+    var ds = localDate_(now - k * 86400e3); if (all[ds] || skipDay_(ds)) continue;
     try { var st = dayStartMs_(ds), inp = dayInputs_(st, nextDayStartMs_(st)), pc = plannerParams_(plannerOverrides_()); if (inp && inp.act && inp.act.coverage >= 0.8) { gaugeDaySave_(ds, gaugeFit_(inp.act.slots, inp.act.socPct, cap, 0.5, pc.gaugeCurve ? pc : null)); all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}; done++; } } catch (e) { /* skip a day it cannot read */ }
   }
   return 'filled ' + done;

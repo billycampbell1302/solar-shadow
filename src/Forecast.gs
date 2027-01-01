@@ -179,6 +179,7 @@ function loadModel_() {
     }
     var t = new Date(r[0]), age = now - t.getTime(), slot = Math.floor(hourOf_(t) * 2) % 48;   // the half hour the reading is in (Math.round put :15-:29 and :45-:59 in the next one: audit 16 Dec 2026, +2.1% MAE)
     var key = dowOf_(t) + ':' + slot, ds = localDate_(t.getTime());
+    if (skipDay_(ds)) return;   // a day Helm takes nothing from (Christmas.gs)
     if (age <= 28 * 86400e3) put(X, key, slot, kw, Math.pow(0.5, age / HALF));
     if (near && !xmasDay_(ds)) { var ageN = age - gapOf(ds) * 86400e3; if (ageN <= 28 * 86400e3) put(N, key, slot, kw, Math.pow(0.5, ageN / HALF)); }
   });

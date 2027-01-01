@@ -65,7 +65,7 @@ function tuneHedge() {
   var sh = sheet_('Daily'), last = sh.getLastRow(), dates = [];
   if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
     var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
-    if (r[1] === 'ok') dates.push(ds);
+    if (r[1] === 'ok' && !skipDay_(ds)) dates.push(ds);
   });
   dates = dates.slice(-7);   // 14 days at three settings never finished inside the time limit (Tuning sheet, every week to Dec 2026)
   var days = dates.map(function (ds) { var s = dayStartMs_(ds); return dayInputs_(s, nextDayStartMs_(s)); })

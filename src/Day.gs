@@ -555,7 +555,7 @@ function lossDays_() {
   if (last < 2) return out;
   sh.getRange(Math.max(2, last - 150), 1, Math.min(151, last - 1), 3).getValues().forEach(function (r) {
     var date = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), p = parseJson_(r[2], null);
-    if (!p || !p.fullDay || !p.pvKw || !p.loadKw || !p.chargeKwh || !p.dischargeKwh || !p.paths || !p.paths.actual || (p.coverage !== undefined && p.coverage < 0.9) || seen[date]) return;
+    if (skipDay_(date) || !p || !p.fullDay || !p.pvKw || !p.loadKw || !p.chargeKwh || !p.dischargeKwh || !p.paths || !p.paths.actual || (p.coverage !== undefined && p.coverage < 0.9) || seen[date]) return;
     var sum = function (a, m) { var t = 0; a.forEach(function (v) { t += (v || 0) * m; }); return t; };
     var act = p.paths.actual.filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
     var T = p.totals; if (act.length < 2 || !T || T.importKwh === undefined || T.importKwh === null) return;

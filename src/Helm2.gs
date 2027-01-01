@@ -122,7 +122,7 @@ function h2RaceDay_(ds) {
   slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
   var sim = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots, soc0 = battKwhAtPct_(p, inp.act.socPct[0]);
   var phys = scoreMachine_(slots, sim, inp.act.socPct, soc0, over, cash).phys, o = Object.assign({ windows: INVERTER_WINDOWS }, over, phys), past = [];
-  lastRows_('DayPacks', 3, 0).slice(-30).forEach(function (r) { var q = null; try { q = parseJson_(r[2], null); } catch (e) { q = null; } if (q && q.date < ds && q.fullDay && !xmasDay_(q.date)) past.push(q); });   // only days before this one: no hindsight
+  lastRows_('DayPacks', 3, 0).slice(-30).forEach(function (r) { var q = null; try { q = parseJson_(r[2], null); } catch (e) { q = null; } if (q && q.date < ds && q.fullDay && !xmasDay_(q.date) && !skipDay_(q.date)) past.push(q); });   // only days before this one: no hindsight
   var A = replayMPC(sim, soc0, o, fc.at), B = h2Replay_(sim, soc0, o, fc.at, { sd: h2Spread_(past), hourOf: function (t) { return hourOf_(new Date(t)); } });
   var recs = ghReadJson_('archive/solis5/' + ds + '.json').records, go = function (rows) { return helmRealDay_(Object.assign({}, pack, { oursActions: rows.map(function (r) { return r.label; }), oursSellKw: rows.map(function (r) { return r.sellKw === undefined ? null : r.sellKw; }), paths: Object.assign({}, pack.paths, { ours: socPathPct_(soc0, rows, over) }) }), recs); };
   var a = go(A.rows), b = go(B.rows); if (!a || !b || Math.abs(a.copy) > 15) return null;
@@ -136,7 +136,7 @@ function h2RaceOne_(nowMs) {
     var sh = sheet_('Helm2Days'), have = {}, map = helmRealMap_(), today = localDate_(nowMs), P0 = PropertiesService.getScriptProperties(); if (sh.getLastRow() < 1) sh.appendRow(H2_HEAD);
     if (P0.getProperty('H2_VER') !== H2_VER) { while (sh.getLastRow() > 1) sh.deleteRow(sh.getLastRow()); P0.setProperty('H2_VER', H2_VER); }   // a new version plays every day again, so the table never mixes two
     h2Rows_(true).forEach(function (r) { have[r.date] = 1; });
-    var d = Object.keys(map).filter(function (k) { return k >= H2_FROM && k < today && map[k].method === 'min' && !have[k]; }).sort().pop(); if (!d) return false;
+    var d = Object.keys(map).filter(function (k) { return k >= H2_FROM && k < today && map[k].method === 'min' && !have[k] && !skipDay_(k); }).sort().pop(); if (!d) return false;
     var v = null, P = PropertiesService.getScriptProperties(); try { v = h2RaceDay_(d); } catch (e1) {   // its records couldn't be read: tried 3 times before the day is left out
       var tr = parseJson_(P.getProperty('H2_TRIES'), {}) || {}; tr = tr.d === d ? { d: d, n: tr.n + 1 } : { d: d, n: 1 }; P.setProperty('H2_TRIES', JSON.stringify(tr));
       log_('WARN', 'Helm 2.0 race ' + d + ': ' + String(e1.message).slice(0, 120)); if (tr.n < 3) return false;

@@ -1699,6 +1699,7 @@ function helmRealPack_(pack) {
     if (!pack || pack.error || !pack.costP || pack.costRawP) return pack;
     var C = pack.costP, r1 = function (v) { return Math.round(v * 10) / 10; }, D;
     if (pack.fullDay) { var m = helmRealMap_()[pack.date]; D = m ? { ours: m.diff, plain: m.plainDiff, perfect: m.perfDiff } : { ours: 0, plain: 0, perfect: 0 }; if (!m) pack = Object.assign({}, pack, { helmWait: true }); }
+    else if (skipDay_(pack.date)) D = { ours: 0, plain: 0, perfect: 0 };   // what was done to the battery today was on purpose: Helm isn't compared with it
     else {
       var h = helmRealHalf_(pack, C); if (!h) return pack; var tl = function (v) { return helmRealTol_(v, HELMREAL_SAME_HALF_P) || 0; };
       D = { ours: tl(h.helm), plain: tl(h.plain) }; D.perfect = Math.min(0, D.ours, D.plain, h.perfect === null ? 0 : h.perfect);
@@ -1714,6 +1715,7 @@ function helmRealFill_(nowMs, max) {
   HELMREAL_MEMO_ = null; var map = helmRealMap_(), rows = sh.getRange(2, 1, last - 1, DAILY_HEAD.length).getValues(), PR = PropertiesService.getScriptProperties(), redo = parseJson_(PR.getProperty('HELMREAL_PERF'), {}) || {};   // redo: minute days whose hindsight has been re-run since 27 Dec 2026
   for (var i = rows.length - 1; i >= 0 && done.length < (max || 2) && tries < 4; i--) {
     var r = rows[i], ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), m = map[ds]; if (ds >= today || r[1] !== 'ok') continue;
+    if (skipDay_(ds)) { if (!m) helmRealSave_(hs, map, ds, ['none', '', '', '', '', '', '', '']); continue; }   // a day Helm takes nothing from (Christmas.gs): no score, for or against
     var minute = ds >= HELMREAL_MIN_FROM && ghConfigured_(), recent = now - dayStartMs_(ds) < 4 * 86400e3;
     var again = m && m.method === 'min' && ds < '2026-12-28' && !(redo[ds] >= 3);   // 27 Dec 2026: hindsight corrected, once for each day already done
     if (!again && m && ((m.method === 'min' && m.wear !== null) || !minute || now - m.made > 4 * 86400e3) && !(m.method === 'min' && m.wear === null)) continue;   // 21 Dec 2026: minute days without the wear column yet are worked out again once
@@ -1868,7 +1870,7 @@ function h2RaceDay_(ds) {
   slots.forEach(function (s) { cash += s.importKwh * s.imp - s.exportKwh * s.exp - (s.toCarKwh || 0) * s.imp; });
   var sim = sb ? slots.map(function (x) { return Object.assign({}, x, { load: x.load + sb }); }) : slots, soc0 = battKwhAtPct_(p, inp.act.socPct[0]);
   var phys = scoreMachine_(slots, sim, inp.act.socPct, soc0, over, cash).phys, o = Object.assign({ windows: INVERTER_WINDOWS }, over, phys), past = [];
-  lastRows_('DayPacks', 3, 0).slice(-30).forEach(function (r) { var q = null; try { q = parseJson_(r[2], null); } catch (e) { q = null; } if (q && q.date < ds && q.fullDay && !xmasDay_(q.date)) past.push(q); });   // only days before this one: no hindsight
+  lastRows_('DayPacks', 3, 0).slice(-30).forEach(function (r) { var q = null; try { q = parseJson_(r[2], null); } catch (e) { q = null; } if (q && q.date < ds && q.fullDay && !xmasDay_(q.date) && !skipDay_(q.date)) past.push(q); });   // only days before this one: no hindsight
   var A = replayMPC(sim, soc0, o, fc.at), B = h2Replay_(sim, soc0, o, fc.at, { sd: h2Spread_(past), hourOf: function (t) { return hourOf_(new Date(t)); } });
   var recs = ghReadJson_('archive/solis5/' + ds + '.json').records, go = function (rows) { return helmRealDay_(Object.assign({}, pack, { oursActions: rows.map(function (r) { return r.label; }), oursSellKw: rows.map(function (r) { return r.sellKw === undefined ? null : r.sellKw; }), paths: Object.assign({}, pack.paths, { ours: socPathPct_(soc0, rows, over) }) }), recs); };
   var a = go(A.rows), b = go(B.rows); if (!a || !b || Math.abs(a.copy) > 15) return null;
@@ -1882,7 +1884,7 @@ function h2RaceOne_(nowMs) {
     var sh = sheet_('Helm2Days'), have = {}, map = helmRealMap_(), today = localDate_(nowMs), P0 = PropertiesService.getScriptProperties(); if (sh.getLastRow() < 1) sh.appendRow(H2_HEAD);
     if (P0.getProperty('H2_VER') !== H2_VER) { while (sh.getLastRow() > 1) sh.deleteRow(sh.getLastRow()); P0.setProperty('H2_VER', H2_VER); }   // a new version plays every day again, so the table never mixes two
     h2Rows_(true).forEach(function (r) { have[r.date] = 1; });
-    var d = Object.keys(map).filter(function (k) { return k >= H2_FROM && k < today && map[k].method === 'min' && !have[k]; }).sort().pop(); if (!d) return false;
+    var d = Object.keys(map).filter(function (k) { return k >= H2_FROM && k < today && map[k].method === 'min' && !have[k] && !skipDay_(k); }).sort().pop(); if (!d) return false;
     var v = null, P = PropertiesService.getScriptProperties(); try { v = h2RaceDay_(d); } catch (e1) {   // its records couldn't be read: tried 3 times before the day is left out
       var tr = parseJson_(P.getProperty('H2_TRIES'), {}) || {}; tr = tr.d === d ? { d: d, n: tr.n + 1 } : { d: d, n: 1 }; P.setProperty('H2_TRIES', JSON.stringify(tr));
       log_('WARN', 'Helm 2.0 race ' + d + ': ' + String(e1.message).slice(0, 120)); if (tr.n < 3) return false;
@@ -2294,6 +2296,7 @@ function battPlannerOver_(m) {
 
 /** Save one day's statistics (replacing any earlier ones for that date unless they came from a better source). */
 function battDaySave_(dateStr, source, stats) {
+  if (skipDay_(dateStr)) return false;   // a day Helm takes nothing from (Christmas.gs)
   if (!stats || stats.minutes < 18 * 60) return false;   // under 18 hours of readings: not a day to learn from
   var sh = sheet_('BattDays'); if (sh.getLastRow() < 1) sh.appendRow(BATT_DAYS_HEAD);
   var last = sh.getLastRow(), row = null, prevSrc = null;
@@ -2310,7 +2313,7 @@ function battModelRefresh_() {
   var sh = sheet_('BattDays'), last = sh.getLastRow(), days = [];
   if (last >= 2) sh.getRange(Math.max(2, last - 60), 1, Math.min(61, last - 1), 3).getValues().forEach(function (r) {
     var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''), st = parseJson_(r[2], null);
-    if (st && /^\d{4}-\d{2}-\d{2}$/.test(d)) days.push({ date: d, t: dayStartMs_(d), source: String(r[1]), stats: st });
+    if (st && /^\d{4}-\d{2}-\d{2}$/.test(d) && !skipDay_(d)) days.push({ date: d, t: dayStartMs_(d), source: String(r[1]), stats: st });
   });
   var m = battModelFrom_(days, dayStartMs_(localDate_(new Date().getTime())));
   PropertiesService.getScriptProperties().setProperty('BATT_MODEL', JSON.stringify(m ? Object.assign({ at: new Date().getTime() }, m) : { at: new Date().getTime(), none: true, days: days.length }));
@@ -2356,7 +2359,7 @@ function battDaily_(maxDays) {
   if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '')] = true; });
   var t0 = new Date().getTime(), n = 0;
   for (var k = 1; k <= BATT_MODEL_DAYS && n < (maxDays || 3); k++) {
-    var d = localDate_(now - k * 86400e3); if (have[d]) continue;
+    var d = localDate_(now - k * 86400e3); if (have[d] || skipDay_(d)) continue;
     if (new Date().getTime() - t0 > 90e3) break;
     try { var f = ghReadJson_('archive/solis5/' + d + '.json'); if (battDaySave_(d, 'solis', battDayStats_(battRecsFromSolis_(f.records)))) { done.push(d); n++; } } catch (e) { /* not archived yet */ }
   }
@@ -2747,6 +2750,7 @@ function loadModel_() {
     }
     var t = new Date(r[0]), age = now - t.getTime(), slot = Math.floor(hourOf_(t) * 2) % 48;   // the half hour the reading is in (Math.round put :15-:29 and :45-:59 in the next one: audit 16 Dec 2026, +2.1% MAE)
     var key = dowOf_(t) + ':' + slot, ds = localDate_(t.getTime());
+    if (skipDay_(ds)) return;   // a day Helm takes nothing from (Christmas.gs)
     if (age <= 28 * 86400e3) put(X, key, slot, kw, Math.pow(0.5, age / HALF));
     if (near && !xmasDay_(ds)) { var ageN = age - gapOf(ds) * 86400e3; if (ageN <= 28 * 86400e3) put(N, key, slot, kw, Math.pow(0.5, ageN / HALF)); }
   });
@@ -3705,7 +3709,7 @@ function scoreTodayBody_() {
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
     try {   // Helm's cost so far made realistic (HelmReal.gs), the same as the day picture
-      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, idleKwh: res.idleKwh, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
+      var fairT = helmRealPack_({ date: localDate_(start), fullDay: false, paths: pack.paths, idleKwh: res.idleKwh, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
       if (fairT.fair) { ['ours', 'plain', 'perfect'].forEach(function (k) { var dl = fairT.costP[k] - pack.costP[k]; pack.costP[k] = fairT.costP[k]; if (typeof pack.gridP[k] === 'number') pack.gridP[k] = round_(pack.gridP[k] + dl, 1); if (pack.projP && typeof pack.projP[k] === 'number') { pack.projP[k] = round_(pack.projP[k] + dl, 1); if (pack.projP.parts[k]) pack.projP.parts[k].sofar = round_(pack.projP.parts[k].sofar + dl, 1); } }); }
     } catch (eft) { /* the raw replay is shown */ }
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
@@ -3934,6 +3938,7 @@ function helmGapsFillOne_(now) {
     var redo = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_REDO'), []), cnt = parseJson_(PropertiesService.getScriptProperties().getProperty('HELMGAP_DAYN'), {}), today0 = localDate_(now.getTime());
     if (cnt.d === today0 && cnt.n >= 3) return false;
     redo.forEach(function (x) { delete have[x]; });
+    Object.keys(LEARN_SKIP).forEach(function (x) { have[x] = true; });   // days Helm takes nothing from (Christmas.gs)
     var daily = dsh.getRange(2, 1, dl - 1, 15).getValues(), d = helmGapsNext_(daily, have, today0, redo.length ? 21 : 3);
     if (!d) return false;
     PropertiesService.getScriptProperties().setProperty('HELMGAP_DAYN', JSON.stringify({ d: today0, n: (cnt.d === today0 ? cnt.n : 0) + 1 }));
@@ -3953,6 +3958,7 @@ function helmGapsFillOne_(now) {
 
 /** Keep each scored day's battery gauge fit (17 Dec 2026) in GAUGE_DAYS, the last 40 days, for gaugeLearned_ (the planner's battery). */
 function gaugeDaySave_(dateStr, g) {
+  if (skipDay_(dateStr)) return;   // a day Helm takes nothing from (Christmas.gs)
   var p = PropertiesService.getScriptProperties(), all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}, r = function (v, d) { return v === null || v === undefined ? null : Math.round(v * Math.pow(10, d)) / Math.pow(10, d); };
   all[dateStr] = { t: dayStartMs_(dateStr), ok: !!g.ok, etaC: r(g.etaC, 4), etaD: r(g.etaD, 4), dKwh: r(g.dKwh, 3), dropPct: r(g.dropPct, 2), cKwh: r(g.cKwh, 3), risePct: r(g.risePct, 2), floorPct: g.floorPct };
   if (g.dEs !== undefined) { all[dateStr].dEs = r(g.dEs, 3); all[dateStr].cEs = r(g.cEs, 3); all[dateStr].cv = 1; }   // measured along the learned gauge curve
@@ -3970,7 +3976,7 @@ function gaugeBackfill_() {
   var cap = plannerOverrides_().capKwh || CONFIG.planner.capKwh;
   for (var k = 1; k <= 21; k++) {
     if (new Date().getTime() - t0 > 60e3) break;
-    var ds = localDate_(now - k * 86400e3); if (all[ds]) continue;
+    var ds = localDate_(now - k * 86400e3); if (all[ds] || skipDay_(ds)) continue;
     try { var st = dayStartMs_(ds), inp = dayInputs_(st, nextDayStartMs_(st)), pc = plannerParams_(plannerOverrides_()); if (inp && inp.act && inp.act.coverage >= 0.8) { gaugeDaySave_(ds, gaugeFit_(inp.act.slots, inp.act.socPct, cap, 0.5, pc.gaugeCurve ? pc : null)); all = parseJson_(p.getProperty('GAUGE_DAYS'), {}) || {}; done++; } } catch (e) { /* skip a day it cannot read */ }
   }
   return 'filled ' + done;
@@ -4045,7 +4051,7 @@ function tuneHedge() {
   var sh = sheet_('Daily'), last = sh.getLastRow(), dates = [];
   if (last > 1) sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
     var ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10);
-    if (r[1] === 'ok') dates.push(ds);
+    if (r[1] === 'ok' && !skipDay_(ds)) dates.push(ds);
   });
   dates = dates.slice(-7);   // 14 days at three settings never finished inside the time limit (Tuning sheet, every week to Dec 2026)
   var days = dates.map(function (ds) { var s = dayStartMs_(ds); return dayInputs_(s, nextDayStartMs_(s)); })
@@ -5347,9 +5353,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '662';
-var BUILD_ID = '50901ebd66';
-var BUILD_TIME = '2027-01-01 14:14 UTC';
+var BUILD_NO = '663';
+var BUILD_ID = '2bf1b6076e';
+var BUILD_TIME = '2027-01-01 19:26 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -6523,7 +6529,7 @@ function helmScore_(rows, packs, eta) {
 function helmAccuracy_(packs) {
   var days = [];
   packs.forEach(function (p) {
-    if (!p || !p.fullDay) return;
+    if (!p || !p.fullDay || skipDay_(p.date)) return;
     var a = 0, f = 0, la = 0, lf = 0, n = 0, ln = 0;
     for (var i = 0; i < 48; i++) {
       var m = p.pvKw && p.pvKw[i], g = p.pvFcKw && p.pvFcKw[i];
@@ -6618,6 +6624,7 @@ function getHelm(key) {
   try { var lbv = parseJson_(props.getProperty('LOAD_BIAS'), null); if (lbv) cal.push({ state: lbv.days >= 2 ? 'ok' : 'wait', head: 'Evening house-use correction', text: 'x' + lbv.r + (lbv.days ? ' (last ' + lbv.days + ' evenings: ' + lbv.actual + ' kWh used, ' + lbv.forecast + ' kWh forecast)' : '') + '. Updated each morning, damped so it settles.' }); } catch (elbv) { /* optional */ }
   try { var xr = xmasRows_(), xy = {}; xr.forEach(function (r) { var y = Number(r.date.slice(0, 4)) - (r.date.slice(5, 7) === '01' ? 1 : 0); xy[y] = (xy[y] || 0) + 1; }); var xk = Object.keys(xy).sort();
     if (xk.length) cal.push({ state: 'ok', head: 'Christmas', text: '21 December to 3 January is kept apart: ordinary days don\'t learn from it. Kept to predict the next one: ' + xk.map(function (y) { return xy[y] + ' of 14 days from ' + y; }).join(', ') + '.' }); } catch (exm) { /* optional */ }
+  Object.keys(LEARN_SKIP).forEach(function (k) { if (now - dayStartMs_(k) < 60 * 86400e3 && now >= dayStartMs_(k)) cal.push({ state: 'ok', head: 'Left out: ' + helmDay_(k), text: 'Helm takes nothing from this day: ' + LEARN_SKIP[k] + '. Its cost still counts in Money.' }); });
   cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
   try { var hf = smHouseFeed_(), HM = { helm: 'Helm\'s own', boost: 'machine learning', nearest: 'the most similar past days', mixed: 'an average of three methods', recent7: 'the last 7 days', recent14: 'the last 14 days', median14: 'the middle of the last 14 days', daytype: 'weekdays and weekends apart', helm_season: 'Helm\'s own with last year\'s season' }, hs = String(prop_('LOAD_SOURCE', 'auto')).toLowerCase();
     if (hf && hf.method) cal.push({ state: 'ok', head: 'House-use method: ' + (hs === 'helm' ? HM.helm : HM[hf.method] || hf.method), text: 'Eight other methods, machine learning included, are tested against Helm\'s own every night on the last 28 days. ' + (hf.method === 'helm' ? 'None has clearly beaten it yet.' : 'This one is winning.') + (hs === 'auto' ? ' Helm switches to a winner by itself.' : '') }); } catch (ehm) { /* optional */ }
@@ -8062,6 +8069,7 @@ function confTrialOne_(nowMs) {
   try {
     var P = PropertiesService.getScriptProperties(), store = parseJson_(P.getProperty('SOLAR_CONF'), {}), trial = parseJson_(P.getProperty('CONF_TRIAL'), {}), today = localDate_(nowMs);
     var ok = lastRows_('Daily', 2, 0).filter(function (r) { return r[1] === 'ok'; }).map(function (r) { return r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10); });
+    ok = ok.filter(function (x) { return !skipDay_(x); });
     var d = confNext_(ok, store, trial, today); if (!d) return false;
     var v = null; try { v = confTrialDay_(d, store); } catch (e1) { log_('WARN', 'Confidence trial ' + d + ': ' + String(e1.message).slice(0, 100)); }
     trial[d] = v; var ks = Object.keys(trial).sort(); while (ks.length > 90) delete trial[ks.shift()];   // null: that day can't be replayed, and isn't tried again
@@ -8099,11 +8107,21 @@ function confView_(nowMs) {
  *  - The next Christmas is predicted from the days just before it and those same dates in the years kept, half and half with one year, more with each year.
  *  - Solar and battery learning is left alone: the sun and the battery don't know it's Christmas. Money and history keep every day.
  */
+/*
+ * Days Helm takes nothing from (1 Jan 2027, Billy: "ensure that helm doesn't learn from today being it has imported and exported for essentially no reason"). The battery was charged
+ * and sold by hand to move the export meter for a photo. Left out of: house use and its evening correction, next Christmas, the battery as it behaves (Battery.gs, GAUGE_DAYS, the loss
+ * fit), Helm's score and accuracy, the Helm 2.0 race, the weekly tuning and the trials. Kept: money, bills, battery wear and history (they happened), and the solar (the sun was real).
+ * The house-use engine has the same list (Solar-Model solarmodel/house.py SKIP).
+ */
+var LEARN_SKIP = { '2027-01-01': 'the battery was charged and sold by hand to move the export meter' };
+/** Pure: is this a day (yyyy-MM-dd) Helm takes nothing from? */
+function skipDay_(ds) { return Object.prototype.hasOwnProperty.call(LEARN_SKIP, String(ds).replace(/^'/, '').slice(0, 10)); }
+
 var XMAS = { from: '12-21', to: '01-03' };
 /** Pure: is this date (yyyy-MM-dd) in the Christmas period? */
 function xmasDay_(ds) { var m = String(ds).slice(5, 10); return m >= XMAS.from || m <= XMAS.to; }
 /** Pure: may day ds be learned from for a day like forDs? */
-function learnDay_(ds, forDs) { return !xmasDay_(ds) || xmasDay_(forDs); }
+function learnDay_(ds, forDs) { return !skipDay_(ds) && (!xmasDay_(ds) || xmasDay_(forDs)); }
 /** Pure: whole Christmas days strictly between two dates (yyyy-MM-dd, a before b). */
 function xmasBetween_(a, b) {
   var n = 0, t = Date.parse(a + 'T12:00Z') + 864e5, e = Date.parse(b + 'T12:00Z'); if (e - t > 400 * 864e5) t = e - 400 * 864e5;
@@ -8134,7 +8152,7 @@ function xmasRows_() {
 /** The daily job: keep each finished Christmas day (house use less the summerhouse heater, by half hour), while its readings are held. */
 function xmasSave_(nowMs) {
   var today = localDate_(nowMs), have = {}, need = [], k; xmasRows_().forEach(function (r) { have[r.date] = 1; });
-  for (k = 1; k <= 20; k++) { var d = localDate_(dayStartMs_(today) - k * 864e5 + 12 * 3600e3); if (xmasDay_(d) && !have[d]) need.push(d); }
+  for (k = 1; k <= 20; k++) { var d = localDate_(dayStartMs_(today) - k * 864e5 + 12 * 3600e3); if (xmasDay_(d) && !skipDay_(d) && !have[d]) need.push(d); }
   if (!need.length) return 'nothing to keep';
   need.sort(); var y = Number(need[0].slice(0, 4)) - (need[0].slice(5, 7) === '01' ? 1 : 0), first = dayStartMs_(y + '-' + XMAS.from), from = first - 28 * 864e5;
   var on = false; try { on = shControlOn_(); } catch (e) { on = false; } var hAt = on ? heaterKwAtFn_(from) : null, by = {};
@@ -8710,7 +8728,7 @@ function lossDays_() {
   if (last < 2) return out;
   sh.getRange(Math.max(2, last - 150), 1, Math.min(151, last - 1), 3).getValues().forEach(function (r) {
     var date = String(r[0] instanceof Date ? localDate_(r[0].getTime()) : r[0]).slice(0, 10), p = parseJson_(r[2], null);
-    if (!p || !p.fullDay || !p.pvKw || !p.loadKw || !p.chargeKwh || !p.dischargeKwh || !p.paths || !p.paths.actual || (p.coverage !== undefined && p.coverage < 0.9) || seen[date]) return;
+    if (skipDay_(date) || !p || !p.fullDay || !p.pvKw || !p.loadKw || !p.chargeKwh || !p.dischargeKwh || !p.paths || !p.paths.actual || (p.coverage !== undefined && p.coverage < 0.9) || seen[date]) return;
     var sum = function (a, m) { var t = 0; a.forEach(function (v) { t += (v || 0) * m; }); return t; };
     var act = p.paths.actual.filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
     var T = p.totals; if (act.length < 2 || !T || T.importKwh === undefined || T.importKwh === null) return;

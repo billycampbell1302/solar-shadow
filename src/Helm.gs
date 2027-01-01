@@ -37,7 +37,7 @@ function helmScore_(rows, packs, eta) {
 function helmAccuracy_(packs) {
   var days = [];
   packs.forEach(function (p) {
-    if (!p || !p.fullDay) return;
+    if (!p || !p.fullDay || skipDay_(p.date)) return;
     var a = 0, f = 0, la = 0, lf = 0, n = 0, ln = 0;
     for (var i = 0; i < 48; i++) {
       var m = p.pvKw && p.pvKw[i], g = p.pvFcKw && p.pvFcKw[i];
@@ -132,6 +132,7 @@ function getHelm(key) {
   try { var lbv = parseJson_(props.getProperty('LOAD_BIAS'), null); if (lbv) cal.push({ state: lbv.days >= 2 ? 'ok' : 'wait', head: 'Evening house-use correction', text: 'x' + lbv.r + (lbv.days ? ' (last ' + lbv.days + ' evenings: ' + lbv.actual + ' kWh used, ' + lbv.forecast + ' kWh forecast)' : '') + '. Updated each morning, damped so it settles.' }); } catch (elbv) { /* optional */ }
   try { var xr = xmasRows_(), xy = {}; xr.forEach(function (r) { var y = Number(r.date.slice(0, 4)) - (r.date.slice(5, 7) === '01' ? 1 : 0); xy[y] = (xy[y] || 0) + 1; }); var xk = Object.keys(xy).sort();
     if (xk.length) cal.push({ state: 'ok', head: 'Christmas', text: '21 December to 3 January is kept apart: ordinary days don\'t learn from it. Kept to predict the next one: ' + xk.map(function (y) { return xy[y] + ' of 14 days from ' + y; }).join(', ') + '.' }); } catch (exm) { /* optional */ }
+  Object.keys(LEARN_SKIP).forEach(function (k) { if (now - dayStartMs_(k) < 60 * 86400e3 && now >= dayStartMs_(k)) cal.push({ state: 'ok', head: 'Left out: ' + helmDay_(k), text: 'Helm takes nothing from this day: ' + LEARN_SKIP[k] + '. Its cost still counts in Money.' }); });
   cal.push({ state: Object.keys(nd).length >= 14 ? 'ok' : 'wait', head: 'House use pattern', text: Object.keys(nd).length + ' days of readings (uses up to 28, recent days counting more, by weekday and half hour).' });
   try { var hf = smHouseFeed_(), HM = { helm: 'Helm\'s own', boost: 'machine learning', nearest: 'the most similar past days', mixed: 'an average of three methods', recent7: 'the last 7 days', recent14: 'the last 14 days', median14: 'the middle of the last 14 days', daytype: 'weekdays and weekends apart', helm_season: 'Helm\'s own with last year\'s season' }, hs = String(prop_('LOAD_SOURCE', 'auto')).toLowerCase();
     if (hf && hf.method) cal.push({ state: 'ok', head: 'House-use method: ' + (hs === 'helm' ? HM.helm : HM[hf.method] || hf.method), text: 'Eight other methods, machine learning included, are tested against Helm\'s own every night on the last 28 days. ' + (hf.method === 'helm' ? 'None has clearly beaten it yet.' : 'This one is winning.') + (hs === 'auto' ? ' Helm switches to a winner by itself.' : '') }); } catch (ehm) { /* optional */ }

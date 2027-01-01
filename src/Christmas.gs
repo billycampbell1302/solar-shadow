@@ -7,11 +7,21 @@
  *  - The next Christmas is predicted from the days just before it and those same dates in the years kept, half and half with one year, more with each year.
  *  - Solar and battery learning is left alone: the sun and the battery don't know it's Christmas. Money and history keep every day.
  */
+/*
+ * Days Helm takes nothing from (1 Jan 2027, Billy: "ensure that helm doesn't learn from today being it has imported and exported for essentially no reason"). The battery was charged
+ * and sold by hand to move the export meter for a photo. Left out of: house use and its evening correction, next Christmas, the battery as it behaves (Battery.gs, GAUGE_DAYS, the loss
+ * fit), Helm's score and accuracy, the Helm 2.0 race, the weekly tuning and the trials. Kept: money, bills, battery wear and history (they happened), and the solar (the sun was real).
+ * The house-use engine has the same list (Solar-Model solarmodel/house.py SKIP).
+ */
+var LEARN_SKIP = { '2027-01-01': 'the battery was charged and sold by hand to move the export meter' };
+/** Pure: is this a day (yyyy-MM-dd) Helm takes nothing from? */
+function skipDay_(ds) { return Object.prototype.hasOwnProperty.call(LEARN_SKIP, String(ds).replace(/^'/, '').slice(0, 10)); }
+
 var XMAS = { from: '12-21', to: '01-03' };
 /** Pure: is this date (yyyy-MM-dd) in the Christmas period? */
 function xmasDay_(ds) { var m = String(ds).slice(5, 10); return m >= XMAS.from || m <= XMAS.to; }
 /** Pure: may day ds be learned from for a day like forDs? */
-function learnDay_(ds, forDs) { return !xmasDay_(ds) || xmasDay_(forDs); }
+function learnDay_(ds, forDs) { return !skipDay_(ds) && (!xmasDay_(ds) || xmasDay_(forDs)); }
 /** Pure: whole Christmas days strictly between two dates (yyyy-MM-dd, a before b). */
 function xmasBetween_(a, b) {
   var n = 0, t = Date.parse(a + 'T12:00Z') + 864e5, e = Date.parse(b + 'T12:00Z'); if (e - t > 400 * 864e5) t = e - 400 * 864e5;
@@ -42,7 +52,7 @@ function xmasRows_() {
 /** The daily job: keep each finished Christmas day (house use less the summerhouse heater, by half hour), while its readings are held. */
 function xmasSave_(nowMs) {
   var today = localDate_(nowMs), have = {}, need = [], k; xmasRows_().forEach(function (r) { have[r.date] = 1; });
-  for (k = 1; k <= 20; k++) { var d = localDate_(dayStartMs_(today) - k * 864e5 + 12 * 3600e3); if (xmasDay_(d) && !have[d]) need.push(d); }
+  for (k = 1; k <= 20; k++) { var d = localDate_(dayStartMs_(today) - k * 864e5 + 12 * 3600e3); if (xmasDay_(d) && !skipDay_(d) && !have[d]) need.push(d); }
   if (!need.length) return 'nothing to keep';
   need.sort(); var y = Number(need[0].slice(0, 4)) - (need[0].slice(5, 7) === '01' ? 1 : 0), first = dayStartMs_(y + '-' + XMAS.from), from = first - 28 * 864e5;
   var on = false; try { on = shControlOn_(); } catch (e) { on = false; } var hAt = on ? heaterKwAtFn_(from) : null, by = {};

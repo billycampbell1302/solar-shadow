@@ -178,6 +178,7 @@ function helmRealPack_(pack) {
     if (!pack || pack.error || !pack.costP || pack.costRawP) return pack;
     var C = pack.costP, r1 = function (v) { return Math.round(v * 10) / 10; }, D;
     if (pack.fullDay) { var m = helmRealMap_()[pack.date]; D = m ? { ours: m.diff, plain: m.plainDiff, perfect: m.perfDiff } : { ours: 0, plain: 0, perfect: 0 }; if (!m) pack = Object.assign({}, pack, { helmWait: true }); }
+    else if (skipDay_(pack.date)) D = { ours: 0, plain: 0, perfect: 0 };   // what was done to the battery today was on purpose: Helm isn't compared with it
     else {
       var h = helmRealHalf_(pack, C); if (!h) return pack; var tl = function (v) { return helmRealTol_(v, HELMREAL_SAME_HALF_P) || 0; };
       D = { ours: tl(h.helm), plain: tl(h.plain) }; D.perfect = Math.min(0, D.ours, D.plain, h.perfect === null ? 0 : h.perfect);
@@ -193,6 +194,7 @@ function helmRealFill_(nowMs, max) {
   HELMREAL_MEMO_ = null; var map = helmRealMap_(), rows = sh.getRange(2, 1, last - 1, DAILY_HEAD.length).getValues(), PR = PropertiesService.getScriptProperties(), redo = parseJson_(PR.getProperty('HELMREAL_PERF'), {}) || {};   // redo: minute days whose hindsight has been re-run since 27 Dec 2026
   for (var i = rows.length - 1; i >= 0 && done.length < (max || 2) && tries < 4; i--) {
     var r = rows[i], ds = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).slice(0, 10), m = map[ds]; if (ds >= today || r[1] !== 'ok') continue;
+    if (skipDay_(ds)) { if (!m) helmRealSave_(hs, map, ds, ['none', '', '', '', '', '', '', '']); continue; }   // a day Helm takes nothing from (Christmas.gs): no score, for or against
     var minute = ds >= HELMREAL_MIN_FROM && ghConfigured_(), recent = now - dayStartMs_(ds) < 4 * 86400e3;
     var again = m && m.method === 'min' && ds < '2026-12-28' && !(redo[ds] >= 3);   // 27 Dec 2026: hindsight corrected, once for each day already done
     if (!again && m && ((m.method === 'min' && m.wear !== null) || !minute || now - m.made > 4 * 86400e3) && !(m.method === 'min' && m.wear === null)) continue;   // 21 Dec 2026: minute days without the wear column yet are worked out again once

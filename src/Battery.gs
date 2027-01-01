@@ -129,6 +129,7 @@ function battPlannerOver_(m) {
 
 /** Save one day's statistics (replacing any earlier ones for that date unless they came from a better source). */
 function battDaySave_(dateStr, source, stats) {
+  if (skipDay_(dateStr)) return false;   // a day Helm takes nothing from (Christmas.gs)
   if (!stats || stats.minutes < 18 * 60) return false;   // under 18 hours of readings: not a day to learn from
   var sh = sheet_('BattDays'); if (sh.getLastRow() < 1) sh.appendRow(BATT_DAYS_HEAD);
   var last = sh.getLastRow(), row = null, prevSrc = null;
@@ -145,7 +146,7 @@ function battModelRefresh_() {
   var sh = sheet_('BattDays'), last = sh.getLastRow(), days = [];
   if (last >= 2) sh.getRange(Math.max(2, last - 60), 1, Math.min(61, last - 1), 3).getValues().forEach(function (r) {
     var d = r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, ''), st = parseJson_(r[2], null);
-    if (st && /^\d{4}-\d{2}-\d{2}$/.test(d)) days.push({ date: d, t: dayStartMs_(d), source: String(r[1]), stats: st });
+    if (st && /^\d{4}-\d{2}-\d{2}$/.test(d) && !skipDay_(d)) days.push({ date: d, t: dayStartMs_(d), source: String(r[1]), stats: st });
   });
   var m = battModelFrom_(days, dayStartMs_(localDate_(new Date().getTime())));
   PropertiesService.getScriptProperties().setProperty('BATT_MODEL', JSON.stringify(m ? Object.assign({ at: new Date().getTime() }, m) : { at: new Date().getTime(), none: true, days: days.length }));
@@ -191,7 +192,7 @@ function battDaily_(maxDays) {
   if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { have[r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '')] = true; });
   var t0 = new Date().getTime(), n = 0;
   for (var k = 1; k <= BATT_MODEL_DAYS && n < (maxDays || 3); k++) {
-    var d = localDate_(now - k * 86400e3); if (have[d]) continue;
+    var d = localDate_(now - k * 86400e3); if (have[d] || skipDay_(d)) continue;
     if (new Date().getTime() - t0 > 90e3) break;
     try { var f = ghReadJson_('archive/solis5/' + d + '.json'); if (battDaySave_(d, 'solis', battDayStats_(battRecsFromSolis_(f.records)))) { done.push(d); n++; } } catch (e) { /* not archived yet */ }
   }

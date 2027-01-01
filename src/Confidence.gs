@@ -77,6 +77,7 @@ function confTrialOne_(nowMs) {
   try {
     var P = PropertiesService.getScriptProperties(), store = parseJson_(P.getProperty('SOLAR_CONF'), {}), trial = parseJson_(P.getProperty('CONF_TRIAL'), {}), today = localDate_(nowMs);
     var ok = lastRows_('Daily', 2, 0).filter(function (r) { return r[1] === 'ok'; }).map(function (r) { return r[0] instanceof Date ? localDate_(r[0].getTime()) : String(r[0]).replace(/^'/, '').slice(0, 10); });
+    ok = ok.filter(function (x) { return !skipDay_(x); });
     var d = confNext_(ok, store, trial, today); if (!d) return false;
     var v = null; try { v = confTrialDay_(d, store); } catch (e1) { log_('WARN', 'Confidence trial ' + d + ': ' + String(e1.message).slice(0, 100)); }
     trial[d] = v; var ks = Object.keys(trial).sort(); while (ks.length > 90) delete trial[ks.shift()];   // null: that day can't be replayed, and isn't tried again
