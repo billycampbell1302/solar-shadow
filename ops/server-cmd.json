@@ -1,1 +1,1 @@
-{"id": "h2race-0229", "do": "sql", "sql": "select sheet, r, v from cells where sheet='Helm2Days' or (sheet='HelmReal' and r<=30) order by sheet, r"}
+{"id": "axle-now-0101", "do": "sql", "sql": "select 'prop' as sheet, k as r, v from props where k in ('AXLE_EVENT','AXLE_OK','AXLE_ERR','AXLE_AT') union all select sheet, r, v from cells where sheet='AxleEvents' union all select * from (select sheet, r, v from cells where sheet='InverterSettings' order by r desc limit 60)"}
