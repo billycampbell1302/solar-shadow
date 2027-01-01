@@ -1,53 +1,46 @@
 {
- "at": "2027-01-01T11:01:41.112Z",
+ "at": "2027-01-01T11:16:45.787Z",
  "mode": "live",
- "build": "b0cab40 ",
+ "build": "c91e9c1 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1174,
+ "uptimeMin": 1189,
  "load": [
-  0.36,
-  0.18,
-  0.11
+  0.02,
+  0.13,
+  0.13
  ],
- "memFreeMb": 10699,
+ "memFreeMb": 10741,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 51,
  "triggers": [
   {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T11:02:54.118Z",
-   "last": "2027-01-01T10:02:54.118Z",
-   "ms": 270,
+   "fn": "tick",
+   "next": "2027-01-01T11:18:27.436Z",
+   "last": "2027-01-01T11:08:27.436Z",
+   "ms": 13841,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2027-01-01T11:05:39.490Z",
-   "last": "2027-01-01T11:00:39.490Z",
-   "ms": 5,
+   "next": "2027-01-01T11:20:44.503Z",
+   "last": "2027-01-01T11:15:44.503Z",
+   "ms": 999,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T11:06:41.095Z",
-   "last": "2027-01-01T11:01:41.095Z",
+   "next": "2027-01-01T11:21:45.770Z",
+   "last": "2027-01-01T11:16:45.770Z",
    "ms": 15,
    "err": null
   },
   {
-   "fn": "tick",
-   "next": "2027-01-01T11:08:23.418Z",
-   "last": "2027-01-01T10:58:23.418Z",
-   "ms": 5746,
-   "err": null
-  },
-  {
    "fn": "battery2Tick",
-   "next": "2027-01-01T11:14:49.442Z",
-   "last": "2027-01-01T10:59:49.442Z",
-   "ms": 11,
+   "next": "2027-01-01T11:29:49.459Z",
+   "last": "2027-01-01T11:14:49.459Z",
+   "ms": 9,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2027-01-01T11:54:47.429Z",
    "last": "2027-01-01T10:54:47.429Z",
    "ms": 3618,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T12:02:57.364Z",
+   "last": "2027-01-01T11:02:57.364Z",
+   "ms": 1827,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10845,
+   "n": 10851,
    "bad": 0,
-   "avgMs": 29,
+   "avgMs": 30,
    "maxMs": 1855
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 383,
+   "n": 412,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 89
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1096,
+   "avgMs": 1098,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 13215,
+   "avgMs": 13187,
    "maxMs": 86242
   },
   {
@@ -182,9 +182,9 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 23,
+   "n": 24,
    "bad": 0,
-   "avgMs": 995,
+   "avgMs": 1029,
    "maxMs": 2314
   },
   {
@@ -206,10 +206,10 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 1,
+   "n": 3,
    "bad": 0,
-   "avgMs": 7,
-   "maxMs": 7
+   "avgMs": 16,
+   "maxMs": 36
   },
   {
    "kind": "trigger",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T10:58:23.426Z",
+  "2027-01-01T11:08:27.700Z",
   12,
-  0.385,
-  0.385,
-  0.894,
-  0.601,
+  0.435,
+  0.437,
+  0.814,
+  0.48,
   0,
-  0.2,
-  9.5,
+  0.3,
+  9.6,
   0,
-  10.2,
+  10.4,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T10:58:23.426Z",
+  "time": "2027-01-01T11:08:27.700Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-31T17:09:03.229Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2026-12-31T19:10:08.506Z",
-   "INFO",
-   "Octopus meter days: added 1"
-  ],
   [
    "2026-12-31T19:10:08.972Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2027-01-01T10:48:17.471Z",
    "INFO",
    "EDF Standard Variable: standing charge corrected to 51.756p a day, from EDF's letter."
+  ],
+  [
+   "2027-01-01T11:08:36.639Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-01T11:08:37.109Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798800735064,
-  "ms": 235,
+  "at": 1798801936130,
+  "ms": 238,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 176573,
+   "rows": 176719,
    "short": []
   },
   "database": 4,
