@@ -1,168 +1,323 @@
 {
- "id": "h2race-0229",
+ "id": "axle-now-0101",
  "do": "sql",
- "at": "2026-12-27T02:28:43.110Z",
+ "at": "2027-01-01T17:59:07.678Z",
  "ok": true,
  "out": [
   {
-   "sheet": "Helm2Days",
-   "r": 1,
-   "v": "[\"date\",\"helm_p\",\"helm2_p\",\"helm_out_kwh\",\"helm2_out_kwh\",\"changes\",\"made\"]"
+   "sheet": "prop",
+   "r": "AXLE_AT",
+   "v": "1798825827199"
   },
   {
-   "sheet": "Helm2Days",
-   "r": 2,
-   "v": "[{\"$d\":1798156800000},7.04,4.4,12.07,11.54,3,1798337914694]"
+   "sheet": "prop",
+   "r": "AXLE_EVENT",
+   "v": "null"
   },
   {
-   "sheet": "HelmReal",
-   "r": 1,
-   "v": "[\"date\",\"method\",\"real_p\",\"copy_p\",\"helm_raw_p\",\"plain_raw_p\",\"helm_diff_p\",\"plain_diff_p\",\"perfect_diff_p\",\"made\"]"
+   "sheet": "prop",
+   "r": "AXLE_OK",
+   "v": "1798825827199"
   },
   {
-   "sheet": "HelmReal",
-   "r": 2,
-   "v": "[{\"$d\":1797724800000},\"min\",184.8,5.2,1.6,-1.4,0,0,-28.5,1797845699382,-4.14]"
+   "sheet": "InverterSettings",
+   "r": 2872,
+   "v": "[{\"$d\":1798824007371},\"batteryDMaxiSet\",100.4,97.3]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 3,
-   "v": "[{\"$d\":1797638400000},\"min\",200.1,-1,6.8,-1,0,0,-46.7,1797845699835,0]"
+   "sheet": "InverterSettings",
+   "r": 2871,
+   "v": "[{\"$d\":1798824007371},\"batteryCDISet\",100.4,0]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 4,
-   "v": "[{\"$d\":1797552000000},\"min\",332.2,-7.1,-40.6,-41.1,-40.6,-41.1,-60.3,1797845700216,1.95]"
+   "sheet": "InverterSettings",
+   "r": 2870,
+   "v": "[{\"$d\":1798824007371},\"batteryDischargeLimiting\",100.4,97.3]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 5,
-   "v": "[{\"$d\":1797465600000},\"min\",259.1,-1.6,-4,14.3,0,14.3,-25.1,1797845700872,0.78]"
+   "sheet": "InverterSettings",
+   "r": 2869,
+   "v": "[{\"$d\":1798823403547},\"batteryCDISet\",0,100.4]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 6,
-   "v": "[{\"$d\":1797379200000},\"min\",409,-0.9,-4.4,-8.2,0,0,-24.6,1797845823525,0.8]"
+   "sheet": "InverterSettings",
+   "r": 2868,
+   "v": "[{\"$d\":1798823403547},\"batteryCDSet\",0,1]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 7,
-   "v": "[{\"$d\":1797292800000},\"min\",247.8,-0.8,-7.8,-0.9,0,0,-55,1797845824369,1.26]"
+   "sheet": "InverterSettings",
+   "r": 2867,
+   "v": "[{\"$d\":1798823403547},\"batteryCDEnableSet\",0,1]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 8,
-   "v": "[{\"$d\":1797206400000},\"min\",304.9,3.3,-23.7,-22.9,-23.7,-22.9,-43.1,1797845825155,2.18]"
+   "sheet": "InverterSettings",
+   "r": 2866,
+   "v": "[{\"$d\":1798822803034},\"batteryCDSet\",1,0]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 9,
-   "v": "[{\"$d\":1797120000000},\"min\",173,0.1,10.7,7,10.7,0,-40.3,1797845825541,0]"
+   "sheet": "InverterSettings",
+   "r": 2865,
+   "v": "[{\"$d\":1798822803034},\"batteryCDEnableSet\",1,0]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 10,
-   "v": "[{\"$d\":1797033600000},\"min\",248.4,-0.5,-22,-28.6,-22,-28.6,-47.6,1797845944366,1.49]"
+   "sheet": "InverterSettings",
+   "r": 2864,
+   "v": "[{\"$d\":1798822201071},\"batteryDMaxiSet\",122.4,100.4]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 11,
-   "v": "[{\"$d\":1796947200000},\"half\",229.8,\"\",-3,7.5,0,0,-49.3,1797845944372]"
+   "sheet": "InverterSettings",
+   "r": 2863,
+   "v": "[{\"$d\":1798822201071},\"batteryCMaxiSet\",87.9,97.3]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 12,
-   "v": "[{\"$d\":1796860800000},\"half\",417.8,\"\",-11.3,-36,0,-36,-48.6,1797845944376]"
+   "sheet": "InverterSettings",
+   "r": 2862,
+   "v": "[{\"$d\":1798822201071},\"batteryCDISet\",99.6,0]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 13,
-   "v": "[{\"$d\":1796774400000},\"half\",261.1,\"\",-44.6,-43,-44.6,-43,-48.6,1797845963207]"
+   "sheet": "InverterSettings",
+   "r": 2861,
+   "v": "[{\"$d\":1798822201071},\"batteryDischargeLimiting\",122.4,100.4]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 14,
-   "v": "[{\"$d\":1796688000000},\"half\",394.2,\"\",-3.5,-5.4,0,0,-14,1797846083362]"
+   "sheet": "InverterSettings",
+   "r": 2860,
+   "v": "[{\"$d\":1798821600394},\"batteryDMaxiSet\",119.3,122.4]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 15,
-   "v": "[{\"$d\":1796601600000},\"half\",143.3,\"\",-45.4,64.9,-45.4,64.9,-71.5,1797846083367]"
+   "sheet": "InverterSettings",
+   "r": 2859,
+   "v": "[{\"$d\":1798821600394},\"batteryCMaxiSet\",78.5,87.9]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 16,
-   "v": "[{\"$d\":1796515200000},\"half\",268,\"\",-3.4,-14.5,0,0,-19.7,1797846083373]"
+   "sheet": "InverterSettings",
+   "r": 2858,
+   "v": "[{\"$d\":1798821600394},\"batteryCDISet\",97.6,99.6]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 17,
-   "v": "[{\"$d\":1796428800000},\"half\",302.1,\"\",-68.6,-68,-68.6,-68,-68.7,1797846101948]"
+   "sheet": "InverterSettings",
+   "r": 2857,
+   "v": "[{\"$d\":1798821600394},\"batteryDischargeLimiting\",119.3,122.4]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 18,
-   "v": "[{\"$d\":1796342400000},\"half\",185.4,\"\",-10.9,117.7,0,117.7,-147.1,1797846203837]"
+   "sheet": "InverterSettings",
+   "r": 2856,
+   "v": "[{\"$d\":1798820998340},\"batteryDMaxiSet\",113,119.3]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 19,
-   "v": "[{\"$d\":1796256000000},\"half\",-127.9,\"\",-43.9,308.1,-43.9,308.1,-265.5,1797846222557]"
+   "sheet": "InverterSettings",
+   "r": 2855,
+   "v": "[{\"$d\":1798820998340},\"batteryCMaxiSet\",72.2,78.5]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 20,
-   "v": "[{\"$d\":1796169600000},\"half\",204.2,\"\",-39,7.3,-39,0,-64.7,1797846241298]"
+   "sheet": "InverterSettings",
+   "r": 2854,
+   "v": "[{\"$d\":1798820998340},\"batteryCDISet\",64.8,97.6]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 21,
-   "v": "[{\"$d\":1796083200000},\"half\",242.8,\"\",-49.5,-48,-49.5,-48,-101.3,1797846260198]"
+   "sheet": "InverterSettings",
+   "r": 2853,
+   "v": "[{\"$d\":1798820998340},\"batteryCDSet\",0,1]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 22,
-   "v": "[{\"$d\":1795996800000},\"half\",225.8,\"\",-2.4,-13.5,0,0,-69.2,1797846280450]"
+   "sheet": "InverterSettings",
+   "r": 2852,
+   "v": "[{\"$d\":1798820998340},\"batteryDischargeLimiting\",113,119.3]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 23,
-   "v": "[{\"$d\":1795910400000},\"half\",-34.1,\"\",16.9,83.6,0,83.6,-25.5,1797846280456]"
+   "sheet": "InverterSettings",
+   "r": 2851,
+   "v": "[{\"$d\":1798820396224},\"batteryDMaxiSet\",94.2,113]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 24,
-   "v": "[{\"$d\":1795824000000},\"half\",187.3,\"\",-26.8,-23,-26.8,0,-61,1797846306656]"
+   "sheet": "InverterSettings",
+   "r": 2850,
+   "v": "[{\"$d\":1798820396224},\"batteryCMaxiSet\",69,72.2]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 25,
-   "v": "[{\"$d\":1795651200000},\"half\",328.2,\"\",-76.2,-76.2,-76.2,-76.2,-76.3,1797846324947]"
+   "sheet": "InverterSettings",
+   "r": 2849,
+   "v": "[{\"$d\":1798820396224},\"batteryCDISet\",64.9,64.8]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 26,
-   "v": "[{\"$d\":1795737600000},\"half\",295.8,\"\",-39.6,-39.6,-39.6,-39.6,-39.6,1797846324952]"
+   "sheet": "InverterSettings",
+   "r": 2848,
+   "v": "[{\"$d\":1798820396224},\"batteryDischargeLimiting\",94.2,113]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 27,
-   "v": "[{\"$d\":1795564800000},\"half\",293,\"\",-76.3,-76.3,-76.3,-76.3,-76.3,1797846343017]"
+   "sheet": "InverterSettings",
+   "r": 2847,
+   "v": "[{\"$d\":1798819794705},\"batteryCMaxiSet\",62.8,69]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 28,
-   "v": "[{\"$d\":1797811200000},\"min\",386.3,-9.2,-38.2,-35.4,-38.2,-35.4,-38.2,1797898837557,1.74]"
+   "sheet": "InverterSettings",
+   "r": 2846,
+   "v": "[{\"$d\":1798819794705},\"batteryCDISet\",0,64.9]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 29,
-   "v": "[{\"$d\":1797897600000},\"min\",284.1,-0.8,-26.7,-0.8,-26.7,0,-46.4,1797985219607,0.96]"
+   "sheet": "InverterSettings",
+   "r": 2845,
+   "v": "[{\"$d\":1798819794705},\"batteryCDSet\",1,0]"
   },
   {
-   "sheet": "HelmReal",
-   "r": 30,
-   "v": "[{\"$d\":1797984000000},\"min\",241.3,3.8,6.3,11.7,0,11.7,-33.5,1798071623656,0.88]"
+   "sheet": "InverterSettings",
+   "r": 2844,
+   "v": "[{\"$d\":1798814975225},\"batteryCMaxiSet\",65.9,62.8]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2843,
+   "v": "[{\"$d\":1798808948802},\"batteryCMaxiSet\",69,65.9]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2842,
+   "v": "[{\"$d\":1798801707700},\"batteryCMaxiSet\",72.2,69]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2841,
+   "v": "[{\"$d\":1798793838937},\"batteryCMaxiSet\",75.3,72.2]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2840,
+   "v": "[{\"$d\":1798790205102},\"batteryCMaxiSet\",78.5,75.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2839,
+   "v": "[{\"$d\":1798786566500},\"batteryCMaxiSet\",81.6,78.5]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2838,
+   "v": "[{\"$d\":1798782327388},\"batteryCMaxiSet\",84.7,81.6]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2837,
+   "v": "[{\"$d\":1798779905839},\"batteryCMaxiSet\",87.9,84.7]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2836,
+   "v": "[{\"$d\":1798776880048},\"batteryCMaxiSet\",91,87.9]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2835,
+   "v": "[{\"$d\":1798775062525},\"batteryCMaxiSet\",94.2,91]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2834,
+   "v": "[{\"$d\":1798772645584},\"batteryDMaxiSet\",97.3,94.2]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2833,
+   "v": "[{\"$d\":1798772645584},\"batteryCMaxiSet\",97.3,94.2]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2832,
+   "v": "[{\"$d\":1798772645584},\"batteryDischargeLimiting\",97.3,94.2]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2831,
+   "v": "[{\"$d\":1798771433012},\"batteryDMaxiSet\",100.4,97.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2830,
+   "v": "[{\"$d\":1798771433012},\"batteryDischargeLimiting\",100.4,97.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2829,
+   "v": "[{\"$d\":1798770831147},\"batteryDMaxiSet\",97.3,100.4]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2828,
+   "v": "[{\"$d\":1798770831147},\"batteryDischargeLimiting\",97.3,100.4]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2827,
+   "v": "[{\"$d\":1798770228386},\"batteryDMaxiSet\",100.4,97.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2826,
+   "v": "[{\"$d\":1798770228386},\"batteryCMaxiSet\",100.4,97.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2825,
+   "v": "[{\"$d\":1798770228386},\"batteryDischargeLimiting\",100.4,97.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2824,
+   "v": "[{\"$d\":1798769021518},\"batteryCMaxiSet\",97.3,100.4]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2823,
+   "v": "[{\"$d\":1798769021518},\"batteryCDISet\",100.4,0]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2822,
+   "v": "[{\"$d\":1798765407855},\"batteryDMaxiSet\",109.9,100.4]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2821,
+   "v": "[{\"$d\":1798765407855},\"batteryCDISet\",109.9,100.4]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2820,
+   "v": "[{\"$d\":1798765407855},\"batteryDischargeLimiting\",109.9,100.4]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2819,
+   "v": "[{\"$d\":1798764805128},\"batteryDMaxiSet\",119.3,109.9]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2818,
+   "v": "[{\"$d\":1798764805128},\"batteryCMaxiSet\",94.2,97.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2817,
+   "v": "[{\"$d\":1798764805128},\"batteryCDISet\",119.3,109.9]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2816,
+   "v": "[{\"$d\":1798764805128},\"batteryDischargeLimiting\",119.3,109.9]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2815,
+   "v": "[{\"$d\":1798761150802},\"batteryDMaxiSet\",125.6,119.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2814,
+   "v": "[{\"$d\":1798761150802},\"batteryCDISet\",125.6,119.3]"
+  },
+  {
+   "sheet": "InverterSettings",
+   "r": 2813,
+   "v": "[{\"$d\":1798761150802},\"batteryDischargeLimiting\",125.6,119.3]"
   }
  ]
 }
