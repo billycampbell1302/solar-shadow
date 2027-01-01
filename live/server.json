@@ -1,60 +1,53 @@
 {
- "at": "2027-01-01T02:59:55.056Z",
+ "at": "2027-01-01T03:14:55.524Z",
  "mode": "live",
- "build": "fce6ad9 ",
+ "build": "47b28e7 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 692,
+ "uptimeMin": 707,
  "load": [
-  0.17,
-  0.1,
-  0.19
+  0.13,
+  0.14,
+  0.17
  ],
- "memFreeMb": 10747,
+ "memFreeMb": 10721,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 50,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2027-01-01T03:00:26.906Z",
-   "last": "2027-01-01T02:30:26.906Z",
-   "ms": 27006,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2027-01-01T03:01:25.398Z",
-   "last": "2027-01-01T02:56:25.398Z",
-   "ms": 2969,
+   "next": "2027-01-01T03:16:31.424Z",
+   "last": "2027-01-01T03:11:31.424Z",
+   "ms": 1258,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T03:01:33.370Z",
-   "last": "2027-01-01T02:56:33.370Z",
+   "next": "2027-01-01T03:16:42.693Z",
+   "last": "2027-01-01T03:11:42.693Z",
    "ms": 16,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T03:02:24.116Z",
-   "last": "2027-01-01T02:02:24.116Z",
-   "ms": 1677,
-   "err": null
-  },
-  {
    "fn": "tick",
-   "next": "2027-01-01T03:04:00.314Z",
-   "last": "2027-01-01T02:54:00.314Z",
-   "ms": 3279,
+   "next": "2027-01-01T03:24:08.799Z",
+   "last": "2027-01-01T03:14:08.799Z",
+   "ms": 6706,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T03:13:23.672Z",
-   "last": "2027-01-01T02:58:23.672Z",
-   "ms": 11,
+   "next": "2027-01-01T03:28:27.975Z",
+   "last": "2027-01-01T03:13:27.975Z",
+   "ms": 9,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2027-01-01T03:30:31.421Z",
+   "last": "2027-01-01T03:00:31.421Z",
+   "ms": 608,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2027-01-01T03:54:33.620Z",
    "last": "2027-01-01T02:54:33.620Z",
    "ms": 1517,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T04:02:27.614Z",
+   "last": "2027-01-01T03:02:27.614Z",
+   "ms": 379,
    "err": null
   },
   {
@@ -120,7 +120,7 @@
    "fn": "doPost",
    "n": 11002,
    "bad": 0,
-   "avgMs": 38,
+   "avgMs": 37,
    "maxMs": 28727
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1157,
+   "avgMs": 1155,
    "maxMs": 3271
   },
   {
@@ -144,7 +144,7 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 21,
+   "avgMs": 22,
    "maxMs": 433
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 15131,
+   "avgMs": 15130,
    "maxMs": 86242
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 3200,
+   "avgMs": 3146,
    "maxMs": 27006
   },
   {
@@ -184,15 +184,15 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 971,
+   "avgMs": 910,
    "maxMs": 2127
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 11,
+   "n": 12,
    "bad": 0,
-   "avgMs": 63906,
+   "avgMs": 63742,
    "maxMs": 67296
   },
   {
@@ -206,9 +206,9 @@
   {
    "kind": "get",
    "fn": "doGet",
-   "n": 2,
+   "n": 3,
    "bad": 0,
-   "avgMs": 21,
+   "avgMs": 16,
    "maxMs": 37
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T02:54:00.320Z",
+  "2027-01-01T03:14:08.806Z",
   12,
   0,
   0,
-  0.424,
-  0.504,
+  2.476,
+  2.55,
   0,
   0,
-  0.9,
+  1.4,
   0,
-  2.1,
+  2.5,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T02:54:00.320Z",
+  "time": "2027-01-01T03:14:08.806Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-31T12:20:24.370Z",
-   "INFO",
-   "Inverter control: Order taken: charge 500 W. Battery 61%, battery flow -2620 W, house 2910 W"
-  ],
   [
    "2026-12-31T12:25:22.070Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2027-01-01T02:00:23.331Z",
    "INFO",
    "Helm's real cost worked out: 2026-12-31 min"
+  ],
+  [
+   "2027-01-01T03:02:33.697Z",
+   "WARN",
+   "live tariff: No current agreement on the meter point"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798771892927,
-  "ms": 226,
+  "at": 1798773094729,
+  "ms": 218,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 173215,
+   "rows": 173360,
    "short": []
   },
   "database": 4,
