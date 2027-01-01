@@ -179,7 +179,7 @@ function scoreTodayBody_() {
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
     try {   // Helm's cost so far made realistic (HelmReal.gs), the same as the day picture
-      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
+      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, idleKwh: res.idleKwh, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
       if (fairT.fair) { ['ours', 'plain', 'perfect'].forEach(function (k) { var dl = fairT.costP[k] - pack.costP[k]; pack.costP[k] = fairT.costP[k]; if (typeof pack.gridP[k] === 'number') pack.gridP[k] = round_(pack.gridP[k] + dl, 1); if (pack.projP && typeof pack.projP[k] === 'number') { pack.projP[k] = round_(pack.projP[k] + dl, 1); if (pack.projP.parts[k]) pack.projP.parts[k].sofar = round_(pack.projP.parts[k].sofar + dl, 1); } }); }
     } catch (eft) { /* the raw replay is shown */ }
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));

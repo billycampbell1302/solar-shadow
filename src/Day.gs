@@ -56,6 +56,7 @@ function dayPackBuild_(dateStr, now) {
   out.impP = dayArr_(s.map(function (x) { return x.imp; }), 2);
   out.expP = dayArr_(s.map(function (x) { return x.exp; }), 2);
   out.flat = flatDay_(dateStr);   // one price all day: no cheap hours to shade or count
+  out.idleKwh = round_(res.idleKwh || 0, 3);   // for Helm's cost on a one-price day (HelmReal.gs)
   out.cheap = s.map(function (x) { return !out.flat && x.imp <= minImp + 1e-9 ? 1 : 0; });
   var pvF = [], ldF = [];
   s.forEach(function (x) {

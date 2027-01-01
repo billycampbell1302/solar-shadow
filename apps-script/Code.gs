@@ -1408,6 +1408,12 @@ function scoreMachine_(slots, simSlots, socPct, soc0, over, cash) {
   return { etaFit: etaFit, etaCal: etaCal, gfit: gfit, eta2: eta2, floorFrac: floorFrac, overCal: overCal, phys: { physEtaC: eta2.c, physEtaD: eta2.d, physReserveFrac: floorFrac }, solisRun: solisRun, resid: cash - solisRun.costP };
 }
 
+/** Pure (1 Jan 2027): what the inverter drew from the grid for itself while the battery was idle (bought beyond what the house used), kWh. Any battery policy pays it, but the replayed ones have no such draw. */
+function idleDraw_(slots) {
+  var t = 0; (slots || []).forEach(function (s) { if (s.ok === false || (Number(s.chargeKwh) || 0) + (Number(s.dischargeKwh) || 0) > 0.05) return; t += (Number(s.importKwh) || 0) + (Number(s.pv) || 0) * 0.5 - (Number(s.load) || 0) * 0.5 - (Number(s.exportKwh) || 0); });
+  return Math.max(0, t) || 0;
+}
+
 function scoreWindow_(act, forecastAt, over, rest) {
   var p = plannerParams_(over), n = act.slots.length, slots = act.slots;
   if (!n || act.socPct[0] === null || act.socPct[n] === null) return { error: 'no battery readings for this window' };
@@ -1497,7 +1503,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
     oursWindows: ours.windows, gaps: gaps,
-    slotImportKwh: slots.map(function (s) { return s.importKwh; }), slotImpP: slots.map(function (s) { return s.imp; }),   // for the small grid draws (HelmReal.gs)
+    idleKwh: idleDraw_(slots), slotImportKwh: slots.map(function (s) { return s.importKwh; }), slotImpP: slots.map(function (s) { return s.imp; }),   // for the small grid draws (HelmReal.gs)
     pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh, exportIncomeP: expIncomeP,
     socStartPct: act.socPct[0], socEndPct: act.socPct[n], coverage: act.coverage, loadDerived: act.loadDerived
   };
@@ -1506,7 +1512,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
     gaugeFit_: gaugeFit_, gaugeLearned_: gaugeLearned_, solisFlowRun_: solisFlowRun_, scoreMachine_: scoreMachine_,
-    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, counterDip_: counterDip_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    idleDraw_: idleDraw_, calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, counterDip_: counterDip_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }
@@ -1606,7 +1612,12 @@ function helmRealHalf_(pack, costP) {
   var P = pack && pack.paths, A = P && P.actual, C = costP || {}; if (!A || !P.ours || !pack.impP) return null;
   var ip = pack.impP.filter(function (x) { return typeof x === 'number'; }); if (!ip.length || typeof C.solis !== 'number' || typeof C.ours !== 'number') return null;
   var night = Math.min.apply(null, ip), day = Math.max.apply(null, ip), drip = 0, isN = function (x) { return typeof x === 'number'; };
-  if (day - night < 1) return null;
+  if (day - night < 1) {   // 1 Jan 2027 (Billy: "How would helm save 14p today we have been in self use all day?"): with one price there is no cheap rate to allow for. What the replay leaves out is the inverter's own draw while the battery is idle
+    if (!isN(pack.idleKwh)) return null;
+    var nf = Math.min(A.length, P.ours.length) - 1; while (nf > 0 && !isN(A[nf])) nf--;
+    var flat1 = function (c, path) { return !isN(c) || !path || !isN(path[nf]) ? null : c - C.solis + pack.idleKwh * night + (A[nf] - path[nf]) * 0.162 * night; };
+    return { helm: flat1(C.ours, P.ours), plain: flat1(C.plain, P.plain), perfect: helmRealTol_(flat1(C.perfect, P.perfect), HELMREAL_SAME_HALF_P) };
+  }
   (pack.importKwh || []).forEach(function (q, i) { if (isN(q) && q > 0 && q < 0.35 && pack.impP[i] > night + 1 && isN(A[i]) && isN(A[i + 1]) && Math.min(A[i], A[i + 1]) > 13) drip += q; });
   var n = Math.min(A.length, P.ours.length) - 1; while (n > 0 && !isN(A[n])) n--;
   var one = function (c, path) {
@@ -3694,7 +3705,7 @@ function scoreTodayBody_() {
     };
     Object.keys(res.paths).forEach(function (k) { pack.paths[k] = res.paths[k].map(function (v) { return round_(v, 1); }); });
     try {   // Helm's cost so far made realistic (HelmReal.gs), the same as the day picture
-      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
+      var fairT = helmRealPack_({ fullDay: false, paths: pack.paths, idleKwh: res.idleKwh, importKwh: res.slotImportKwh, impP: res.slotImpP, costP: pack.costP });
       if (fairT.fair) { ['ours', 'plain', 'perfect'].forEach(function (k) { var dl = fairT.costP[k] - pack.costP[k]; pack.costP[k] = fairT.costP[k]; if (typeof pack.gridP[k] === 'number') pack.gridP[k] = round_(pack.gridP[k] + dl, 1); if (pack.projP && typeof pack.projP[k] === 'number') { pack.projP[k] = round_(pack.projP[k] + dl, 1); if (pack.projP.parts[k]) pack.projP.parts[k].sofar = round_(pack.projP.parts[k].sofar + dl, 1); } }); }
     } catch (eft) { /* the raw replay is shown */ }
     PropertiesService.getScriptProperties().setProperty('TODAY_SCORE', JSON.stringify(pack));
@@ -5336,9 +5347,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '661';
-var BUILD_ID = 'f00adf7b04';
-var BUILD_TIME = '2027-01-01 10:40 UTC';
+var BUILD_NO = '662';
+var BUILD_ID = '50901ebd66';
+var BUILD_TIME = '2027-01-01 14:14 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
@@ -8200,6 +8211,7 @@ function dayPackBuild_(dateStr, now) {
   out.impP = dayArr_(s.map(function (x) { return x.imp; }), 2);
   out.expP = dayArr_(s.map(function (x) { return x.exp; }), 2);
   out.flat = flatDay_(dateStr);   // one price all day: no cheap hours to shade or count
+  out.idleKwh = round_(res.idleKwh || 0, 3);   // for Helm's cost on a one-price day (HelmReal.gs)
   out.cheap = s.map(function (x) { return !out.flat && x.imp <= minImp + 1e-9 ? 1 : 0; });
   var pvF = [], ldF = [];
   s.forEach(function (x) {

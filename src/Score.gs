@@ -349,6 +349,12 @@ function scoreMachine_(slots, simSlots, socPct, soc0, over, cash) {
   return { etaFit: etaFit, etaCal: etaCal, gfit: gfit, eta2: eta2, floorFrac: floorFrac, overCal: overCal, phys: { physEtaC: eta2.c, physEtaD: eta2.d, physReserveFrac: floorFrac }, solisRun: solisRun, resid: cash - solisRun.costP };
 }
 
+/** Pure (1 Jan 2027): what the inverter drew from the grid for itself while the battery was idle (bought beyond what the house used), kWh. Any battery policy pays it, but the replayed ones have no such draw. */
+function idleDraw_(slots) {
+  var t = 0; (slots || []).forEach(function (s) { if (s.ok === false || (Number(s.chargeKwh) || 0) + (Number(s.dischargeKwh) || 0) > 0.05) return; t += (Number(s.importKwh) || 0) + (Number(s.pv) || 0) * 0.5 - (Number(s.load) || 0) * 0.5 - (Number(s.exportKwh) || 0); });
+  return Math.max(0, t) || 0;
+}
+
 function scoreWindow_(act, forecastAt, over, rest) {
   var p = plannerParams_(over), n = act.slots.length, slots = act.slots;
   if (!n || act.socPct[0] === null || act.socPct[n] === null) return { error: 'no battery readings for this window' };
@@ -438,7 +444,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
     paths: ps,
     oursActions: ours.rows.map(function (r) { return r.label; }),
     oursWindows: ours.windows, gaps: gaps,
-    slotImportKwh: slots.map(function (s) { return s.importKwh; }), slotImpP: slots.map(function (s) { return s.imp; }),   // for the small grid draws (HelmReal.gs)
+    idleKwh: idleDraw_(slots), slotImportKwh: slots.map(function (s) { return s.importKwh; }), slotImpP: slots.map(function (s) { return s.imp; }),   // for the small grid draws (HelmReal.gs)
     pvKwh: pvKwh, loadKwh: loadKwh, importKwh: impKwh, importCheapKwh: cheapKwh, exportKwh: expKwh, exportIncomeP: expIncomeP,
     socStartPct: act.socPct[0], socEndPct: act.socPct[n], coverage: act.coverage, loadDerived: act.loadDerived
   };
@@ -447,7 +453,7 @@ function scoreWindow_(act, forecastAt, over, rest) {
 if (typeof module !== 'undefined') {
   module.exports = Object.assign(module.exports || {}, {
     gaugeFit_: gaugeFit_, gaugeLearned_: gaugeLearned_, solisFlowRun_: solisFlowRun_, scoreMachine_: scoreMachine_,
-    calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, counterDip_: counterDip_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
+    idleDraw_: idleDraw_, calibrateEta_: calibrateEta_, scoreEta_: scoreEta_, solisPathCost_: solisPathCost_, spreadCounter_: spreadCounter_, counterDip_: counterDip_, socAt_: socAt_, buildActualSlots_: buildActualSlots_, makeForecastAt_: makeForecastAt_,
     forecastCoverage_: forecastCoverage_, scoreWindow_: scoreWindow_, SCORE_SLOT_MS: SCORE_SLOT_MS
   });
 }

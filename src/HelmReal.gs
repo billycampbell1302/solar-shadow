@@ -91,7 +91,12 @@ function helmRealHalf_(pack, costP) {
   var P = pack && pack.paths, A = P && P.actual, C = costP || {}; if (!A || !P.ours || !pack.impP) return null;
   var ip = pack.impP.filter(function (x) { return typeof x === 'number'; }); if (!ip.length || typeof C.solis !== 'number' || typeof C.ours !== 'number') return null;
   var night = Math.min.apply(null, ip), day = Math.max.apply(null, ip), drip = 0, isN = function (x) { return typeof x === 'number'; };
-  if (day - night < 1) return null;
+  if (day - night < 1) {   // 1 Jan 2027 (Billy: "How would helm save 14p today we have been in self use all day?"): with one price there is no cheap rate to allow for. What the replay leaves out is the inverter's own draw while the battery is idle
+    if (!isN(pack.idleKwh)) return null;
+    var nf = Math.min(A.length, P.ours.length) - 1; while (nf > 0 && !isN(A[nf])) nf--;
+    var flat1 = function (c, path) { return !isN(c) || !path || !isN(path[nf]) ? null : c - C.solis + pack.idleKwh * night + (A[nf] - path[nf]) * 0.162 * night; };
+    return { helm: flat1(C.ours, P.ours), plain: flat1(C.plain, P.plain), perfect: helmRealTol_(flat1(C.perfect, P.perfect), HELMREAL_SAME_HALF_P) };
+  }
   (pack.importKwh || []).forEach(function (q, i) { if (isN(q) && q > 0 && q < 0.35 && pack.impP[i] > night + 1 && isN(A[i]) && isN(A[i + 1]) && Math.min(A[i], A[i + 1]) > 13) drip += q; });
   var n = Math.min(A.length, P.ours.length) - 1; while (n > 0 && !isN(A[n])) n--;
   var one = function (c, path) {

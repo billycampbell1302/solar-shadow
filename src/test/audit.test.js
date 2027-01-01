@@ -122,6 +122,13 @@ console.log('audit.test.js: ' + n + ' checks passed');
   const A = real.half.map(v => Math.max(v, 20)), drip = imp.map(x => x > 10 ? 0.03 : 2), raw = { solis: 300, ours: 300 - 0.03 * 38 * (34.71 - 9.4 / 0.814), plain: 300, perfect: 250 };
   const hf = H.helmRealHalf_({ impP: imp, importKwh: drip, paths: { actual: A, ours: A, plain: A, perfect: A } }, raw);
   assert.ok(Math.abs(hf.helm) < 1, 'small draws put back ' + hf.helm);
+  { // 1 Jan 2027: a day on one price, self-use either way: the inverter's own draw is not a saving for Helm
+    const E = Array(49).fill(12), one = { impP: Array(48).fill(33.052), idleKwh: 0.7, paths: { actual: E, ours: E, plain: E, perfect: E } }, f = (p, c) => H.helmRealHalf_(Object.assign({}, one, p), c);
+    let z = f({}, { solis: 314.5, ours: 291.4, plain: 291.4, perfect: 291.4 }); assert.ok(Math.abs(z.helm) < 0.5 && z.perfect === 0, 'the same: ' + JSON.stringify(z));
+    z = f({ paths: { actual: E, ours: E.map(() => 52), plain: E, perfect: E } }, { solis: 300, ours: 300 + 6.48 * 33.052 - 23.1, plain: 300, perfect: 300 }); assert.ok(Math.abs(z.helm) < 1, 'battery filled at the same price: no gain, no loss ' + z.helm);
+    assert.ok(f({}, { solis: 300, ours: 377, plain: 300, perfect: 300 }).helm > 50, 'really dearer still shows'); assert.strictEqual(f({ idleKwh: undefined }, { solis: 1, ours: 1 }), null);
+    const S = require('../Score.gs'), d = S.idleDraw_([{ ok: true, importKwh: 0.597, load: 1, pv: 0 }, { ok: true, importKwh: 0.5, load: 1, pv: 0, dischargeKwh: 0.3 }, { ok: false, importKwh: 9, load: 0, pv: 0 }, { ok: true, importKwh: 0.1, load: 1, pv: 0.9, exportKwh: 0 }]); assert.ok(Math.abs(d - 0.147) < 1e-9, 'only while the battery is idle ' + d);
+  }
   // rows for the screens: the real cost is untouched, a day not worked out yet is no saving, and applying twice changes nothing
   const row = { date: 'a', status: 'ok', solis_cost_p: 300, ours_cost_p: 200, plain_cost_p: 210, perfect_cost_p: 150 }, map = { a: { method: 'min', diff: -24, plainDiff: 0, perfDiff: -40 } };
   const r1 = H.helmRealRows_([row], map), r2 = H.helmRealRows_(r1, map), r3 = H.helmRealRows_([row], {});
