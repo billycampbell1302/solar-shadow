@@ -1,46 +1,46 @@
 {
- "at": "2027-01-01T19:03:20.530Z",
+ "at": "2027-01-01T19:18:24.829Z",
  "mode": "live",
- "build": "7f6d452 ",
+ "build": "4af28cc ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1655,
+ "uptimeMin": 1670,
  "load": [
-  0.38,
-  0.29,
-  0.17
+  0.05,
+  0.11,
+  0.12
  ],
- "memFreeMb": 10726,
+ "memFreeMb": 10702,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 52,
  "triggers": [
   {
+   "fn": "tick",
+   "next": "2027-01-01T19:20:39.642Z",
+   "last": "2027-01-01T19:10:39.642Z",
+   "ms": 10784,
+   "err": null
+  },
+  {
    "fn": "helmReplan",
-   "next": "2027-01-01T19:06:14.752Z",
-   "last": "2027-01-01T19:01:14.752Z",
-   "ms": 5,
+   "next": "2027-01-01T19:21:22.832Z",
+   "last": "2027-01-01T19:16:22.832Z",
+   "ms": 991,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T19:07:02.000Z",
-   "last": "2027-01-01T19:02:02.000Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2027-01-01T19:10:39.642Z",
-   "last": "2027-01-01T19:00:39.642Z",
-   "ms": 15091,
+   "next": "2027-01-01T19:22:08.860Z",
+   "last": "2027-01-01T19:17:08.860Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T19:16:34.776Z",
-   "last": "2027-01-01T19:01:34.776Z",
-   "ms": 13,
+   "next": "2027-01-01T19:31:38.831Z",
+   "last": "2027-01-01T19:16:38.831Z",
+   "ms": 10,
    "err": null
   },
   {
@@ -120,7 +120,7 @@
    "fn": "doPost",
    "n": 10510,
    "bad": 0,
-   "avgMs": 30,
+   "avgMs": 31,
    "maxMs": 1826
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1111,
+   "avgMs": 1112,
    "maxMs": 3167
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 11471,
+   "avgMs": 11432,
    "maxMs": 86242
   },
   {
@@ -231,40 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T19:00:39.648Z",
+  "2027-01-01T19:10:39.958Z",
   11,
   0,
   0,
-  2.709,
-  2.793,
+  2.398,
+  2.415,
   0,
   1.5,
-  22.9,
+  23.3,
   1,
-  23.6,
+  24,
   2.1,
   3.8
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T19:00:39.648Z",
+  "time": "2027-01-01T19:10:39.958Z",
   "soc": 11
  },
  "appLog": [
-  [
-   "2027-01-01T15:03:15.934Z",
-   "INFO",
-   "Octopus Flexible Octopus: standing charge by Direct Debit 50.4288p (its page says 50.5464p)."
-  ],
-  [
-   "2027-01-01T15:03:16.513Z",
-   "INFO",
-   "EDF Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
-  [
-   "2027-01-01T15:03:17.201Z",
-   "INFO",
-   "E.ON Next Next Flex: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
   [
    "2027-01-01T15:03:17.201Z",
    "INFO",
@@ -374,6 +359,21 @@
    "2027-01-01T18:55:27.200Z",
    "WARN",
    "Bright: Bright HTTP 500 for /resource/3f4b197e-2bea-42d8-9284-61f075366db1/readings: {\"error\":\"An error has occurred\"}"
+  ],
+  [
+   "2027-01-01T19:10:40.902Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-01T19:10:41.372Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2027-01-01T19:16:53.987Z",
+   "INFO",
+   "Gateway heard Smart Life devices: the heater at 192.168.68.56, protocol 3.3; a device at 192.168.68.77, protocol 3.4"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798830174035,
-  "ms": 242,
+  "at": 1798830775017,
+  "ms": 240,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 180153,
+   "rows": 180225,
    "short": []
   },
   "database": 4,
