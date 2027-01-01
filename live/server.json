@@ -1,67 +1,67 @@
 {
- "at": "2027-01-01T10:46:40.900Z",
+ "at": "2027-01-01T11:01:41.112Z",
  "mode": "live",
- "build": "af55dcb ",
+ "build": "b0cab40 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1159,
+ "uptimeMin": 1174,
  "load": [
-  0.13,
-  0.13,
-  0.09
+  0.36,
+  0.18,
+  0.11
  ],
- "memFreeMb": 10769,
+ "memFreeMb": 10699,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 51,
  "triggers": [
-  {
-   "fn": "tick",
-   "next": "2027-01-01T10:48:12.830Z",
-   "last": "2027-01-01T10:38:12.830Z",
-   "ms": 9392,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2027-01-01T10:50:29.798Z",
-   "last": "2027-01-01T10:45:29.798Z",
-   "ms": 1027,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2027-01-01T10:51:35.872Z",
-   "last": "2027-01-01T10:46:35.872Z",
-   "ms": 22,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2027-01-01T10:54:47.228Z",
-   "last": "2027-01-01T09:54:47.228Z",
-   "ms": 885,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2027-01-01T10:59:44.527Z",
-   "last": "2027-01-01T10:44:44.527Z",
-   "ms": 39,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2027-01-01T11:01:14.253Z",
-   "last": "2027-01-01T10:31:14.253Z",
-   "ms": 17979,
-   "err": null
-  },
   {
    "fn": "tariffPeriodic",
    "next": "2027-01-01T11:02:54.118Z",
    "last": "2027-01-01T10:02:54.118Z",
    "ms": 270,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2027-01-01T11:05:39.490Z",
+   "last": "2027-01-01T11:00:39.490Z",
+   "ms": 5,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2027-01-01T11:06:41.095Z",
+   "last": "2027-01-01T11:01:41.095Z",
+   "ms": 15,
+   "err": null
+  },
+  {
+   "fn": "tick",
+   "next": "2027-01-01T11:08:23.418Z",
+   "last": "2027-01-01T10:58:23.418Z",
+   "ms": 5746,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2027-01-01T11:14:49.442Z",
+   "last": "2027-01-01T10:59:49.442Z",
+   "ms": 11,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2027-01-01T11:31:14.537Z",
+   "last": "2027-01-01T11:01:14.537Z",
+   "ms": 1327,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2027-01-01T11:54:47.429Z",
+   "last": "2027-01-01T10:54:47.429Z",
+   "ms": 3618,
    "err": null
   },
   {
@@ -118,15 +118,15 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10861,
+   "n": 10845,
    "bad": 0,
-   "avgMs": 30,
-   "maxMs": 2631
+   "avgMs": 29,
+   "maxMs": 1855
   },
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 406,
+   "n": 383,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 89
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1105,
+   "avgMs": 1096,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 13252,
+   "avgMs": 13215,
    "maxMs": 86242
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 2936,
+   "avgMs": 2949,
    "maxMs": 27006
   },
   {
@@ -176,15 +176,15 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 2519,
-   "maxMs": 10439
+   "avgMs": 2235,
+   "maxMs": 8105
   },
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 24,
+   "n": 23,
    "bad": 0,
-   "avgMs": 966,
+   "avgMs": 995,
    "maxMs": 2314
   },
   {
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T10:38:12.838Z",
+  "2027-01-01T10:58:23.426Z",
   12,
-  0.22,
-  0.219,
-  0.624,
-  0.487,
+  0.385,
+  0.385,
+  0.894,
+  0.601,
   0,
-  0.1,
-  9,
+  0.2,
+  9.5,
   0,
-  9.7,
+  10.2,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T10:38:12.838Z",
+  "time": "2027-01-01T10:58:23.426Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-31T17:09:02.785Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
   [
    "2026-12-31T17:09:03.229Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2027-01-01T10:31:32.231Z",
    "INFO",
    "Helm gap breakdown worked out for 2026-12-31."
+  ],
+  [
+   "2027-01-01T10:48:17.471Z",
+   "INFO",
+   "EDF Standard Variable: standing charge corrected to 51.756p a day, from EDF's letter."
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798800134444,
-  "ms": 195,
+  "at": 1798800735064,
+  "ms": 235,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 176508,
+   "rows": 176573,
    "short": []
   },
   "database": 4,
