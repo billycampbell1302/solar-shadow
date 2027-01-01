@@ -1,53 +1,46 @@
 {
- "at": "2027-01-01T09:01:12.355Z",
+ "at": "2027-01-01T09:16:13.350Z",
  "mode": "live",
- "build": "ba0873f ",
+ "build": "c22a90c ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1053,
+ "uptimeMin": 1068,
  "load": [
-  0.09,
-  0.08,
-  0.09
+  0.1,
+  0.12,
+  0.1
  ],
- "memFreeMb": 10727,
+ "memFreeMb": 10767,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 51,
  "triggers": [
   {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T09:02:39.894Z",
-   "last": "2027-01-01T08:02:39.894Z",
-   "ms": 585,
+   "fn": "tick",
+   "next": "2027-01-01T09:17:19.108Z",
+   "last": "2027-01-01T09:07:19.108Z",
+   "ms": 9830,
    "err": null
   },
   {
    "fn": "helmReplan",
-   "next": "2027-01-01T09:04:39.800Z",
-   "last": "2027-01-01T08:59:39.800Z",
-   "ms": 1259,
+   "next": "2027-01-01T09:19:46.770Z",
+   "last": "2027-01-01T09:14:46.770Z",
+   "ms": 1248,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T09:05:41.111Z",
-   "last": "2027-01-01T09:00:41.111Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2027-01-01T09:07:18.929Z",
-   "last": "2027-01-01T08:57:18.929Z",
-   "ms": 5442,
+   "next": "2027-01-01T09:20:48.056Z",
+   "last": "2027-01-01T09:15:48.056Z",
+   "ms": 20,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T09:14:29.609Z",
-   "last": "2027-01-01T08:59:29.609Z",
-   "ms": 13,
+   "next": "2027-01-01T09:29:31.751Z",
+   "last": "2027-01-01T09:14:31.751Z",
+   "ms": 9,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2027-01-01T09:54:46.713Z",
    "last": "2027-01-01T08:54:46.713Z",
    "ms": 5895,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T10:02:44.747Z",
+   "last": "2027-01-01T09:02:44.747Z",
+   "ms": 2314,
    "err": null
   },
   {
@@ -120,7 +120,7 @@
    "fn": "doPost",
    "n": 10856,
    "bad": 0,
-   "avgMs": 31,
+   "avgMs": 32,
    "maxMs": 15403
   },
   {
@@ -136,7 +136,7 @@
    "fn": "notifyTick",
    "n": 286,
    "bad": 0,
-   "avgMs": 23,
+   "avgMs": 24,
    "maxMs": 830
   },
   {
@@ -144,7 +144,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1103,
+   "avgMs": 1101,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14308,
+   "avgMs": 14254,
    "maxMs": 86242
   },
   {
@@ -184,8 +184,8 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 945,
-   "maxMs": 2127
+   "avgMs": 971,
+   "maxMs": 2314
   },
   {
    "kind": "trigger",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T08:57:18.937Z",
+  "2027-01-01T09:07:19.406Z",
   12,
+  0.059,
+  0.058,
+  0.378,
+  0.406,
   0,
   0,
-  0.361,
-  0.408,
+  6.2,
   0,
-  0,
-  6.1,
-  0,
-  6.8,
+  6.9,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T08:57:18.937Z",
+  "time": "2027-01-01T09:07:19.406Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2026-12-31T13:38:31.595Z",
-   "INFO",
-   "Inverter schedule: Test: the slot has started. Battery taking in 600 W, asked for about 500"
-  ],
-  [
-   "2026-12-31T13:45:06.791Z",
-   "INFO",
-   "Inverter schedule: SCHEDULE TEST PASSED. The slots are empty again"
-  ],
   [
    "2026-12-31T14:38:25.372Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2027-01-01T08:02:46.424Z",
    "WARN",
    "live tariff: No current agreement on the meter point"
+  ],
+  [
+   "2027-01-01T09:07:23.988Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-01T09:07:24.436Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798793525739,
-  "ms": 206,
+  "at": 1798794727466,
+  "ms": 234,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 175744,
+   "rows": 175891,
    "short": []
   },
   "database": 4,
