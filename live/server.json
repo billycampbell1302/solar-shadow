@@ -1,53 +1,46 @@
 {
- "at": "2027-01-01T13:02:07.057Z",
+ "at": "2027-01-01T13:17:09.930Z",
  "mode": "live",
- "build": "720869f ",
+ "build": "2817f91 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1294,
+ "uptimeMin": 1309,
  "load": [
-  0.11,
-  0.08,
+  0.1,
+  0.13,
   0.09
  ],
- "memFreeMb": 10716,
+ "memFreeMb": 10758,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 51,
  "triggers": [
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T13:02:30.914Z",
-   "last": "2027-01-01T12:57:30.914Z",
-   "ms": 16,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T13:03:01.679Z",
-   "last": "2027-01-01T12:03:01.679Z",
-   "ms": 399,
-   "err": null
-  },
-  {
-   "fn": "helmReplan",
-   "next": "2027-01-01T13:06:32.029Z",
-   "last": "2027-01-01T13:01:32.029Z",
-   "ms": 5,
+   "next": "2027-01-01T13:17:43.028Z",
+   "last": "2027-01-01T13:12:43.028Z",
+   "ms": 347,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-01T13:09:05.984Z",
-   "last": "2027-01-01T12:59:05.984Z",
-   "ms": 4441,
+   "next": "2027-01-01T13:19:08.396Z",
+   "last": "2027-01-01T13:09:08.396Z",
+   "ms": 17196,
+   "err": null
+  },
+  {
+   "fn": "helmReplan",
+   "next": "2027-01-01T13:21:38.914Z",
+   "last": "2027-01-01T13:16:38.914Z",
+   "ms": 999,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T13:15:05.122Z",
-   "last": "2027-01-01T13:00:05.122Z",
-   "ms": 14,
+   "next": "2027-01-01T13:30:08.649Z",
+   "last": "2027-01-01T13:15:08.649Z",
+   "ms": 12,
    "err": null
   },
   {
@@ -62,6 +55,13 @@
    "next": "2027-01-01T13:54:55.479Z",
    "last": "2027-01-01T12:54:55.479Z",
    "ms": 7316,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T14:03:03.392Z",
+   "last": "2027-01-01T13:03:03.392Z",
+   "ms": 1640,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 286,
    "bad": 0,
-   "avgMs": 1110,
+   "avgMs": 1114,
    "maxMs": 3271
   },
   {
@@ -144,7 +144,7 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 25,
+   "avgMs": 26,
    "maxMs": 830
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 12572,
+   "avgMs": 12588,
    "maxMs": 86242
   },
   {
@@ -182,9 +182,9 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 23,
+   "n": 24,
    "bad": 0,
-   "avgMs": 996,
+   "avgMs": 1023,
    "maxMs": 2314
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T12:59:05.991Z",
+  "2027-01-01T13:09:08.802Z",
   12,
-  0.216,
-  0.216,
-  0.86,
-  0.722,
+  0.296,
+  0.296,
+  2.549,
+  2.442,
   0,
   1,
-  12.7,
+  12.9,
   0,
-  14.1,
+  14.3,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T12:59:05.991Z",
+  "time": "2027-01-01T13:09:08.802Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2027-01-01T06:40:04.733Z",
-   "INFO",
-   "Christmas: 1 day kept for next year."
-  ],
-  [
-   "2027-01-01T06:40:04.735Z",
-   "INFO",
-   "Evening house-use correction x0.91 (last 3 evenings: 23.7 kWh used, 21.5 forecast)."
-  ],
   [
    "2027-01-01T06:40:06.192Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2027-01-01T12:03:10.403Z",
    "INFO",
    "E.ON Next Sainsburys Track and Reward 12m v1: standing charge by Direct Debit 51.756p (its page says 60.621p)."
+  ],
+  [
+   "2027-01-01T13:09:20.165Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-01T13:09:20.634Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798807940230,
-  "ms": 209,
+  "at": 1798809142031,
+  "ms": 223,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 177429,
+   "rows": 177582,
    "short": []
   },
   "database": 4,
