@@ -4660,7 +4660,7 @@ var ACTIONS_ = [   // id, t (what), d (how or why), due (a date, optional), go (
   { id: 'solis-window', t: 'Send Solis the message about the missing window', d: 'Solis AI and Manual Schedule have gone from the Solis app. Dad raises a ticket with Solis, with the two screenshots from 1 January (Dispatch Status, and grid optimization scheduling). It needs sorting before Friday 8 January, 4pm: two test slots are still saved in the hidden schedule.', due: '2027-01-02', url: 'https://solis-service.solisinverters.com/en/support/tickets/new' },
   { id: 'fuse-verify', t: 'Check Dad\'s email is verified with Fuse', d: 'Fuse app: More, Settings, Account, Verify. They asked for it before they take the export.', due: '2027-01-03' },
   { id: 'solis-friday', t: 'Delete the two Friday slots in Solis, before 4pm', d: 'Charge 4pm to 4:30pm and discharge 4:30pm to 5pm, in Manual Schedule if the window is back. If it isn\'t, chase Solis. If they run it costs about 40p, and again every Friday.', due: '2027-01-08' },
-  { id: 'octopus-energise', t: 'Chase Octopus about the export number', d: 'Fuse will take the export once Octopus has it marked as switched on (energised). When Octopus says it\'s done, Dad tells Fuse. Say no to Octopus\'s own 4.1p export deal: it has a £100 exit fee.', due: '2027-01-08' },
+  { id: 'octopus-energise', t: 'Chase Octopus about the export number', d: 'Two things to correct on the industry records: mark the export as switched on (energised), and add the meter\'s serial number. When Octopus says both are done, Dad tells Fuse. Say no to Octopus\'s own 4.1p export deal: it has a £100 exit fee.', due: '2027-01-08' },
   { id: 'export-pick', t: 'Pick who buys the export', d: 'When Fuse gives a start date, pick it in Settings, Dad\'s tariffs, from that day. Export only: not his electricity or gas supply. EDF\'s Export 12m V2 only if Fuse says no.', due: '2027-01-22', go: 'settings', auto: 'exportOn' },
   { id: 'edf-cheap', t: 'Tell the app when EDF\'s cheap rate starts', d: 'Settings, Dad\'s tariffs: pick EDF Go Electric and the day it started. If it hasn\'t started by the 8th, contact EDF.', due: '2027-01-08', go: 'settings', auto: 'dealOn' },
   { id: 'car-times', t: 'Set the car and the charger to 11pm to 6am', d: 'The same day EDF\'s cheap rate starts, not before.', due: '2027-01-08' },
@@ -5366,9 +5366,9 @@ function predbatLiveStep_(pack) {
 
 // ---------------------------------------------------------------- is this the newest code?
 // make_bundle.js stamps these two lines with a fingerprint of the code and the build time. The same stamp is in the copy on GitHub.
-var BUILD_NO = '665';
-var BUILD_ID = 'c46f0ead6b';
-var BUILD_TIME = '2027-01-01 20:04 UTC';
+var BUILD_NO = '666';
+var BUILD_ID = '68e86a42a6';
+var BUILD_TIME = '2027-01-01 20:50 UTC';
 
 /** Owner only. Compares the code that is running with the newest code on GitHub. state: current | pending | unknown. */
 function getAppVersion() {
