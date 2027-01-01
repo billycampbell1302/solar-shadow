@@ -1,67 +1,53 @@
 {
- "at": "2027-01-01T06:00:36.423Z",
+ "at": "2027-01-01T06:15:50.140Z",
  "mode": "live",
- "build": "a1f3938 ",
+ "build": "8d37058 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 873,
+ "uptimeMin": 888,
  "load": [
-  0.04,
-  0.07,
-  0.08
+  0.18,
+  0.2,
+  0.18
  ],
- "memFreeMb": 10766,
- "disk": "/dev/sda1        45G  7.8G   37G  18% /",
+ "memFreeMb": 10683,
+ "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 51,
  "triggers": [
   {
-   "fn": "scoreToday",
-   "next": "2027-01-01T06:00:49.909Z",
-   "last": "2027-01-01T05:30:49.909Z",
-   "ms": 695,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T06:02:31.017Z",
-   "last": "2027-01-01T05:02:31.017Z",
-   "ms": 360,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2027-01-01T06:03:09.200Z",
-   "last": "2027-01-01T05:58:09.200Z",
-   "ms": 1319,
+   "next": "2027-01-01T06:18:15.184Z",
+   "last": "2027-01-01T06:13:15.184Z",
+   "ms": 1224,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-01T06:04:10.763Z",
-   "last": "2027-01-01T05:59:10.763Z",
-   "ms": 15,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2027-01-01T06:05:00.000Z",
-   "last": "2026-12-31T06:05:16.290Z",
-   "ms": 1988,
+   "next": "2027-01-01T06:19:16.451Z",
+   "last": "2027-01-01T06:14:16.451Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-01T06:05:34.286Z",
-   "last": "2027-01-01T05:55:34.286Z",
-   "ms": 4623,
+   "next": "2027-01-01T06:25:42.385Z",
+   "last": "2027-01-01T06:15:42.385Z",
+   "ms": 7754,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T06:14:00.746Z",
-   "last": "2027-01-01T05:59:00.746Z",
+   "next": "2027-01-01T06:29:01.433Z",
+   "last": "2027-01-01T06:14:01.433Z",
    "ms": 10,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2027-01-01T06:30:52.757Z",
+   "last": "2027-01-01T06:00:52.757Z",
+   "ms": 869,
    "err": null
   },
   {
@@ -76,6 +62,13 @@
    "next": "2027-01-01T06:54:38.581Z",
    "last": "2027-01-01T05:54:38.581Z",
    "ms": 637,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T07:02:33.967Z",
+   "last": "2027-01-01T06:02:33.967Z",
+   "ms": 1876,
    "err": null
   },
   {
@@ -104,6 +97,13 @@
    "next": "2027-01-02T00:20:00.000Z",
    "last": "2027-01-01T00:20:01.024Z",
    "ms": 7276,
+   "err": null
+  },
+  {
+   "fn": "solcastFetch",
+   "next": "2027-01-02T06:05:00.000Z",
+   "last": "2027-01-01T06:05:01.204Z",
+   "ms": 2296,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1112,
+   "avgMs": 1104,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14993,
+   "avgMs": 14975,
    "maxMs": 86242
   },
   {
@@ -166,9 +166,9 @@
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 3016,
+   "avgMs": 2971,
    "maxMs": 27006
   },
   {
@@ -184,15 +184,15 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 918,
+   "avgMs": 984,
    "maxMs": 2127
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 11,
    "bad": 0,
-   "avgMs": 63692,
+   "avgMs": 63656,
    "maxMs": 67296
   },
   {
@@ -200,7 +200,7 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2059,
+   "avgMs": 2136,
    "maxMs": 2298
   },
   {
@@ -231,22 +231,22 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T05:55:34.293Z",
+  "2027-01-01T06:15:42.394Z",
   12,
   0,
   0,
-  0.521,
-  0.58,
+  0.704,
+  0.786,
   0,
   0,
-  3.5,
+  3.7,
   0,
-  4.4,
+  4.6,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T05:55:34.293Z",
+  "time": "2027-01-01T06:15:42.394Z",
   "soc": 12
  },
  "appLog": [
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798782709138,
-  "ms": 198,
+  "at": 1798783911027,
+  "ms": 245,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 174476,
+   "rows": 174618,
    "short": []
   },
   "database": 4,
