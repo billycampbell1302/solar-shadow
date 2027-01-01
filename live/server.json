@@ -1,60 +1,46 @@
 {
- "at": "2027-01-01T15:02:31.104Z",
+ "at": "2027-01-01T15:17:35.378Z",
  "mode": "live",
- "build": "8507eb0 ",
+ "build": "fba0cef ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 1414,
+ "uptimeMin": 1430,
  "load": [
-  0.22,
-  0.14,
-  0.1
+  0.2,
+  0.2,
+  0.18
  ],
- "memFreeMb": 10739,
+ "memFreeMb": 10761,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 52,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2027-01-01T15:02:39.816Z",
-   "last": "2027-01-01T14:57:39.816Z",
-   "ms": 1016,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T15:03:05.929Z",
-   "last": "2027-01-01T14:03:05.929Z",
-   "ms": 751,
-   "err": null
-  },
-  {
-   "fn": "notifyTick",
-   "next": "2027-01-01T15:04:58.102Z",
-   "last": "2027-01-01T14:59:58.102Z",
-   "ms": 20,
-   "err": null
-  },
-  {
-   "fn": "solcastFetch",
-   "next": "2027-01-01T15:05:00.000Z",
-   "last": "2026-12-31T15:05:02.360Z",
-   "ms": 2298,
+   "next": "2027-01-01T15:17:47.453Z",
+   "last": "2027-01-01T15:12:47.453Z",
+   "ms": 1388,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-01T15:09:36.074Z",
-   "last": "2027-01-01T14:59:36.074Z",
-   "ms": 12026,
+   "next": "2027-01-01T15:19:40.878Z",
+   "last": "2027-01-01T15:09:40.878Z",
+   "ms": 10987,
+   "err": null
+  },
+  {
+   "fn": "notifyTick",
+   "next": "2027-01-01T15:20:04.122Z",
+   "last": "2027-01-01T15:15:04.122Z",
+   "ms": 21,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-01T15:15:53.156Z",
-   "last": "2027-01-01T15:00:53.156Z",
-   "ms": 13,
+   "next": "2027-01-01T15:30:54.173Z",
+   "last": "2027-01-01T15:15:54.173Z",
+   "ms": 10,
    "err": null
   },
   {
@@ -69,6 +55,13 @@
    "next": "2027-01-01T15:54:59.363Z",
    "last": "2027-01-01T14:54:59.363Z",
    "ms": 687,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T16:03:07.465Z",
+   "last": "2027-01-01T15:03:07.465Z",
+   "ms": 418,
    "err": null
   },
   {
@@ -107,6 +100,13 @@
    "err": null
   },
   {
+   "fn": "solcastFetch",
+   "next": "2027-01-02T15:05:00.000Z",
+   "last": "2027-01-01T15:05:01.634Z",
+   "ms": 2349,
+   "err": null
+  },
+  {
    "fn": "weeklyLearn",
    "next": "2027-01-03T03:00:00.000Z",
    "last": "2026-12-27T03:00:03.225Z",
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10425,
+   "n": 10398,
    "bad": 0,
    "avgMs": 28,
    "maxMs": 1826
@@ -126,17 +126,17 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 334,
+   "n": 350,
    "bad": 0,
    "avgMs": 8,
-   "maxMs": 89
+   "maxMs": 142
   },
   {
    "kind": "trigger",
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1101,
+   "avgMs": 1099,
    "maxMs": 3271
   },
   {
@@ -152,7 +152,7 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 12158,
+   "avgMs": 12094,
    "maxMs": 86242
   },
   {
@@ -182,18 +182,18 @@
   {
    "kind": "trigger",
    "fn": "tariffPeriodic",
-   "n": 23,
+   "n": 24,
    "bad": 0,
-   "avgMs": 1018,
+   "avgMs": 993,
    "maxMs": 2314
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 12,
+   "n": 13,
    "bad": 0,
-   "avgMs": 62601,
-   "maxMs": 67296
+   "avgMs": 63052,
+   "maxMs": 68473
   },
   {
    "kind": "get",
@@ -208,8 +208,8 @@
    "fn": "solcastFetch",
    "n": 4,
    "bad": 0,
-   "avgMs": 2131,
-   "maxMs": 2298
+   "avgMs": 2144,
+   "maxMs": 2349
   },
   {
    "kind": "trigger",
@@ -231,70 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-01T14:59:36.082Z",
+  "2027-01-01T15:09:41.160Z",
   12,
-  0.145,
-  0.144,
-  0.677,
-  0.632,
+  0.137,
+  0.136,
+  1.18,
+  1.14,
   0,
   1.5,
-  15.2,
+  15.4,
   0,
-  17,
+  17.1,
   0,
   1.4
  ],
  "lastReadingProp": {
-  "time": "2027-01-01T14:59:36.082Z",
+  "time": "2027-01-01T15:09:41.160Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2027-01-01T09:31:11.920Z",
-   "INFO",
-   "Predbat: sent 1"
-  ],
-  [
-   "2027-01-01T10:03:00.064Z",
-   "WARN",
-   "live tariff: No current agreement on the meter point"
-  ],
-  [
-   "2027-01-01T10:31:32.231Z",
-   "INFO",
-   "Helm gap breakdown worked out for 2026-12-31."
-  ],
-  [
-   "2027-01-01T10:48:17.471Z",
-   "INFO",
-   "EDF Standard Variable: standing charge corrected to 51.756p a day, from EDF's letter."
-  ],
-  [
-   "2027-01-01T11:08:36.639Z",
-   "INFO",
-   "Octopus meter days: added 0"
-  ],
-  [
-   "2027-01-01T11:08:37.109Z",
-   "INFO",
-   "Octopus export days: added 0 (meter 1545)"
-  ],
-  [
-   "2027-01-01T12:03:08.913Z",
-   "INFO",
-   "Octopus Intelligent Octopus Go Max: standing charge by Direct Debit 51.5838p (its page says 51.94p)."
-  ],
-  [
-   "2027-01-01T12:03:08.914Z",
-   "INFO",
-   "Octopus Intelligent Octopus Go: standing charge by Direct Debit 51.5838p (its page says 51.94p)."
-  ],
-  [
-   "2027-01-01T12:03:08.914Z",
-   "INFO",
-   "Octopus Flexible Octopus: standing charge by Direct Debit 50.4288p (its page says 50.5464p)."
-  ],
   [
    "2027-01-01T12:03:09.693Z",
    "INFO",
@@ -374,6 +329,51 @@
    "2027-01-01T14:06:38.390Z",
    "INFO",
    "Tariff picked in Settings: selling to Agile Outgoing Octopus from 2026-12-31"
+  ],
+  [
+   "2027-01-01T15:03:15.933Z",
+   "INFO",
+   "Octopus Intelligent Octopus Go Max: standing charge by Direct Debit 51.5838p (its page says 51.94p)."
+  ],
+  [
+   "2027-01-01T15:03:15.934Z",
+   "INFO",
+   "Octopus Flexible Octopus: standing charge by Direct Debit 50.4288p (its page says 50.5464p)."
+  ],
+  [
+   "2027-01-01T15:03:16.513Z",
+   "INFO",
+   "EDF Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T15:03:17.201Z",
+   "INFO",
+   "E.ON Next Next Flex: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T15:03:17.201Z",
+   "INFO",
+   "E.ON Next Next Pledge Tracker 12m v12: standing charge by Direct Debit 51.756p (its page says 60.504p)."
+  ],
+  [
+   "2027-01-01T15:03:17.201Z",
+   "INFO",
+   "E.ON Next Sainsbury's Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.621p)."
+  ],
+  [
+   "2027-01-01T15:03:17.202Z",
+   "INFO",
+   "E.ON Next Sainsburys Track and Reward 12m v1: standing charge by Direct Debit 51.756p (its page says 60.621p)."
+  ],
+  [
+   "2027-01-01T15:09:45.621Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-01T15:09:46.395Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798815151354,
-  "ms": 237,
+  "at": 1798816353217,
+  "ms": 244,
   "error": null,
   "days": 65,
   "compared": 501,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 178273,
+   "rows": 178425,
    "short": []
   },
   "database": 4,
