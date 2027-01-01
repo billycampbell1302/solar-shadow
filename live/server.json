@@ -1,60 +1,32 @@
 {
- "at": "2026-12-31T23:59:25.339Z",
+ "at": "2027-01-01T00:14:26.345Z",
  "mode": "live",
- "build": "37a22be ",
+ "build": "edd7798 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 511,
+ "uptimeMin": 526,
  "load": [
-  0.19,
   0.15,
-  0.1
+  0.12,
+  0.13
  ],
- "memFreeMb": 10757,
+ "memFreeMb": 10765,
  "disk": "/dev/sda1        45G  7.8G   37G  18% /",
  "dbMb": 50,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2026-12-31T23:59:46.742Z",
-   "last": "2026-12-31T23:54:46.742Z",
-   "ms": 1271,
+   "next": "2027-01-01T00:14:55.038Z",
+   "last": "2027-01-01T00:09:55.038Z",
+   "ms": 1218,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2026-12-31T23:59:48.013Z",
-   "last": "2026-12-31T23:54:48.013Z",
-   "ms": 17,
-   "err": null
-  },
-  {
-   "fn": "scoreToday",
-   "next": "2027-01-01T00:00:08.982Z",
-   "last": "2026-12-31T23:30:08.982Z",
-   "ms": 6268,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-01T00:02:13.842Z",
-   "last": "2026-12-31T23:02:13.842Z",
-   "ms": 287,
-   "err": null
-  },
-  {
-   "fn": "tick",
-   "next": "2027-01-01T00:02:30.520Z",
-   "last": "2026-12-31T23:52:30.520Z",
-   "ms": 14687,
-   "err": null
-  },
-  {
-   "fn": "battery2Tick",
-   "next": "2027-01-01T00:12:50.053Z",
-   "last": "2026-12-31T23:57:50.053Z",
-   "ms": 9,
+   "next": "2027-01-01T00:14:56.258Z",
+   "last": "2027-01-01T00:09:56.258Z",
+   "ms": 38,
    "err": null
   },
   {
@@ -65,10 +37,38 @@
    "err": null
   },
   {
+   "fn": "tick",
+   "next": "2027-01-01T00:23:12.609Z",
+   "last": "2027-01-01T00:13:12.609Z",
+   "ms": 3684,
+   "err": null
+  },
+  {
+   "fn": "battery2Tick",
+   "next": "2027-01-01T00:27:52.047Z",
+   "last": "2027-01-01T00:12:52.047Z",
+   "ms": 369,
+   "err": null
+  },
+  {
+   "fn": "scoreToday",
+   "next": "2027-01-01T00:30:12.596Z",
+   "last": "2027-01-01T00:00:12.596Z",
+   "ms": 14,
+   "err": null
+  },
+  {
    "fn": "brightTick",
    "next": "2027-01-01T00:54:30.437Z",
    "last": "2026-12-31T23:54:30.437Z",
    "ms": 1291,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-01T01:02:17.948Z",
+   "last": "2027-01-01T00:02:17.948Z",
+   "ms": 541,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 11003,
+   "n": 11009,
    "bad": 0,
    "avgMs": 38,
    "maxMs": 28727
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 515,
+   "n": 544,
    "bad": 0,
    "avgMs": 9,
    "maxMs": 89
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1192,
+   "avgMs": 1193,
    "maxMs": 3306
   },
   {
@@ -152,23 +152,23 @@
    "fn": "tick",
    "n": 143,
    "bad": 0,
-   "avgMs": 14883,
-   "maxMs": 76421
+   "avgMs": 15169,
+   "maxMs": 86242
   },
   {
    "kind": "trigger",
    "fn": "battery2Tick",
    "n": 96,
    "bad": 0,
-   "avgMs": 2016,
+   "avgMs": 1183,
    "maxMs": 82069
   },
   {
    "kind": "trigger",
    "fn": "scoreToday",
-   "n": 47,
+   "n": 48,
    "bad": 0,
-   "avgMs": 3911,
+   "avgMs": 3830,
    "maxMs": 58512
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 908,
+   "avgMs": 917,
    "maxMs": 2127
   },
   {
@@ -192,8 +192,8 @@
    "fn": "tariffScanBg_",
    "n": 13,
    "bad": 0,
-   "avgMs": 65714,
-   "maxMs": 68358
+   "avgMs": 64171,
+   "maxMs": 67508
   },
   {
    "kind": "trigger",
@@ -231,30 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2026-12-31T23:52:30.802Z",
+  "2027-01-01T00:13:12.618Z",
   16,
   0,
   0,
-  0.628,
-  0.087,
-  -0.577,
-  5.2,
-  22.6,
-  0.2,
-  23.8,
-  15.1,
-  13.2
+  0.625,
+  0.09,
+  -0.603,
+  0,
+  0,
+  0,
+  0.1,
+  0,
+  0.1
  ],
  "lastReadingProp": {
-  "time": "2026-12-31T23:52:30.802Z",
+  "time": "2027-01-01T00:13:12.618Z",
   "soc": 16
  },
  "appLog": [
-  [
-   "2026-12-31T12:17:21.785Z",
-   "INFO",
-   "Inverter control: Test started from the app"
-  ],
   [
    "2026-12-31T12:17:41.550Z",
    "INFO",
@@ -374,6 +369,11 @@
    "2026-12-31T23:02:29.633Z",
    "INFO",
    "Prices: added 48 half hours"
+  ],
+  [
+   "2027-01-01T00:02:24.195Z",
+   "WARN",
+   "live tariff: No current agreement on the meter point"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,24 +386,21 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798761076752,
-  "ms": 238,
+  "at": 1798762278626,
+  "ms": 219,
   "error": null,
-  "days": 64,
+  "days": 65,
   "compared": 492,
   "daysCompared": 60,
   "waiting": false,
   "differ": [],
-  "today": {
-   "compared": 5,
-   "differ": []
-  },
+  "today": null,
   "clean": 0,
   "missing": [],
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 171920,
+   "rows": 172075,
    "short": []
   },
   "database": 4,
