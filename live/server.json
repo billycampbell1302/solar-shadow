@@ -1,67 +1,67 @@
 {
- "at": "2027-01-02T12:53:17.224Z",
+ "at": "2027-01-02T13:08:19.314Z",
  "mode": "live",
- "build": "e17aab4 ",
+ "build": "1e78514 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2725,
+ "uptimeMin": 2740,
  "load": [
-  0.06,
-  0.09,
-  0.09
+  0.41,
+  0.2,
+  0.13
  ],
- "memFreeMb": 10795,
+ "memFreeMb": 10814,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 54,
  "triggers": [
   {
-   "fn": "brightTick",
-   "next": "2027-01-02T12:55:51.741Z",
-   "last": "2027-01-02T11:55:51.741Z",
-   "ms": 1233,
-   "err": null
-  },
-  {
    "fn": "helmReplan",
-   "next": "2027-01-02T12:55:55.904Z",
-   "last": "2027-01-02T12:50:55.904Z",
-   "ms": 1008,
+   "next": "2027-01-02T13:11:03.908Z",
+   "last": "2027-01-02T13:06:03.908Z",
+   "ms": 1031,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-02T12:56:41.951Z",
-   "last": "2027-01-02T12:51:41.951Z",
-   "ms": 16,
+   "next": "2027-01-02T13:11:44.972Z",
+   "last": "2027-01-02T13:06:44.972Z",
+   "ms": 19,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-02T12:57:25.295Z",
-   "last": "2027-01-02T12:47:25.295Z",
-   "ms": 9244,
-   "err": null
-  },
-  {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-02T13:04:21.049Z",
-   "last": "2027-01-02T12:04:21.049Z",
-   "ms": 356,
+   "next": "2027-01-02T13:17:30.203Z",
+   "last": "2027-01-02T13:07:30.203Z",
+   "ms": 9075,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-02T13:05:40.693Z",
-   "last": "2027-01-02T12:50:40.693Z",
-   "ms": 10,
+   "next": "2027-01-02T13:20:42.469Z",
+   "last": "2027-01-02T13:05:42.469Z",
+   "ms": 11,
    "err": null
   },
   {
    "fn": "scoreToday",
-   "next": "2027-01-02T13:05:42.335Z",
-   "last": "2027-01-02T12:35:42.335Z",
-   "ms": 742,
+   "next": "2027-01-02T13:35:42.480Z",
+   "last": "2027-01-02T13:05:42.480Z",
+   "ms": 1414,
+   "err": null
+  },
+  {
+   "fn": "brightTick",
+   "next": "2027-01-02T13:55:54.728Z",
+   "last": "2027-01-02T12:55:54.728Z",
+   "ms": 1193,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-02T14:04:25.498Z",
+   "last": "2027-01-02T13:04:25.498Z",
+   "ms": 1698,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1125,
+   "avgMs": 1118,
    "maxMs": 3167
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10370,
+   "avgMs": 10469,
    "maxMs": 51294
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 1001,
+   "avgMs": 997,
    "maxMs": 3432
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 6458,
+   "avgMs": 6203,
    "maxMs": 29211
   },
   {
@@ -184,7 +184,7 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 953,
+   "avgMs": 956,
    "maxMs": 2204
   },
   {
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-02T12:47:25.659Z",
-  19,
-  2.031,
-  2.03,
-  1.13,
+  "2027-01-02T13:07:30.507Z",
+  23,
+  2.099,
+  2.098,
+  0.88,
   0,
-  0.838,
-  4.2,
+  1.142,
+  4.9,
   10.7,
   0,
-  12.7,
-  1.2,
+  13,
+  1.6,
   0
  ],
  "lastReadingProp": {
-  "time": "2027-01-02T12:47:25.659Z",
-  "soc": 19
+  "time": "2027-01-02T13:07:30.507Z",
+  "soc": 23
  },
  "appLog": [
-  [
-   "2027-01-02T06:40:10.733Z",
-   "INFO",
-   "Daily job done in 7s: gateway gaps 0s (no gaps), solis gaps 1s (no gaps), score missing 0s (scored 0), christmas 0s (nothing to keep), evening correction 0s, reconcile 1s, octopus days 0s, octopus exp"
-  ],
-  [
-   "2027-01-02T07:04:13.769Z",
-   "INFO",
-   "EDF Standard Variable: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
   [
    "2027-01-02T07:04:14.483Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2027-01-02T12:47:41.156Z",
    "INFO",
    "Plugs off through the gateway: Dad Summerhouse Plugs, Billy Summerhouse Plugs (9 s)"
+  ],
+  [
+   "2027-01-02T13:07:33.805Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-02T13:07:34.255Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798893864015,
-  "ms": 244,
+  "at": 1798895065939,
+  "ms": 229,
   "error": null,
   "days": 66,
   "compared": 510,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 187622,
+   "rows": 187764,
    "short": []
   },
   "database": 4,
