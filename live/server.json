@@ -1,46 +1,46 @@
 {
- "at": "2027-01-02T12:08:07.064Z",
+ "at": "2027-01-02T12:23:11.586Z",
  "mode": "live",
- "build": "285d20e ",
+ "build": "b770c79 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2680,
+ "uptimeMin": 2695,
  "load": [
-  0.38,
-  0.28,
-  0.17
+  0.03,
+  0.08,
+  0.12
  ],
- "memFreeMb": 10617,
+ "memFreeMb": 10776,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 54,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2027-01-02T12:10:32.841Z",
-   "last": "2027-01-02T12:05:32.841Z",
-   "ms": 1061,
+   "next": "2027-01-02T12:25:39.954Z",
+   "last": "2027-01-02T12:20:39.954Z",
+   "ms": 1301,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-02T12:11:20.482Z",
-   "last": "2027-01-02T12:06:20.482Z",
-   "ms": 20,
+   "next": "2027-01-02T12:26:26.295Z",
+   "last": "2027-01-02T12:21:26.295Z",
+   "ms": 16,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-02T12:17:10.552Z",
-   "last": "2027-01-02T12:07:10.552Z",
-   "ms": 51294,
+   "next": "2027-01-02T12:27:15.470Z",
+   "last": "2027-01-02T12:17:15.470Z",
+   "ms": 17457,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-02T12:20:32.830Z",
-   "last": "2027-01-02T12:05:32.830Z",
-   "ms": 10,
+   "next": "2027-01-02T12:35:34.935Z",
+   "last": "2027-01-02T12:20:34.935Z",
+   "ms": 13,
    "err": null
   },
   {
@@ -118,7 +118,7 @@
   {
    "kind": "post",
    "fn": "doPost",
-   "n": 10736,
+   "n": 10728,
    "bad": 0,
    "avgMs": 33,
    "maxMs": 1735
@@ -126,7 +126,7 @@
   {
    "kind": "live",
    "fn": "apiCall_",
-   "n": 592,
+   "n": 588,
    "bad": 0,
    "avgMs": 8,
    "maxMs": 142
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1117,
+   "avgMs": 1125,
    "maxMs": 3167
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 144,
+   "n": 143,
    "bad": 0,
-   "avgMs": 10464,
+   "avgMs": 10530,
    "maxMs": 51294
   },
   {
@@ -231,23 +231,23 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-02T12:07:10.833Z",
-  13,
-  1.887,
-  1.887,
-  0.91,
+  "2027-01-02T12:17:15.477Z",
+  14,
+  1.706,
+  1.706,
+  0.82,
   0,
-  0.899,
-  3,
+  0.782,
+  3.3,
   10.7,
   0,
-  11.9,
-  0.7,
+  12.1,
+  0.8,
   0
  ],
  "lastReadingProp": {
-  "time": "2027-01-02T12:07:10.833Z",
-  "soc": 13
+  "time": "2027-01-02T12:17:15.477Z",
+  "soc": 14
  },
  "appLog": [
   [
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798891460126,
-  "ms": 245,
+  "at": 1798892061062,
+  "ms": 239,
   "error": null,
   "days": 66,
   "compared": 510,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 187319,
+   "rows": 187402,
    "short": []
   },
   "database": 4,
