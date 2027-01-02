@@ -1,67 +1,67 @@
 {
- "at": "2027-01-02T07:51:36.542Z",
+ "at": "2027-01-02T08:06:39.389Z",
  "mode": "live",
- "build": "67fbc3e ",
+ "build": "209bce7 ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2424,
+ "uptimeMin": 2439,
  "load": [
-  0.03,
-  0.09,
-  0.08
+  0.12,
+  0.12,
+  0.09
  ],
- "memFreeMb": 10783,
+ "memFreeMb": 10790,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 53,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2027-01-02T07:52:43.995Z",
-   "last": "2027-01-02T07:47:43.995Z",
-   "ms": 1050,
+   "next": "2027-01-02T08:07:52.912Z",
+   "last": "2027-01-02T08:02:52.912Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-02T07:53:40.302Z",
-   "last": "2027-01-02T07:48:40.302Z",
-   "ms": 21,
-   "err": null
-  },
-  {
-   "fn": "brightTick",
-   "next": "2027-01-02T07:55:39.219Z",
-   "last": "2027-01-02T06:55:39.219Z",
-   "ms": 3417,
+   "next": "2027-01-02T08:08:47.969Z",
+   "last": "2027-01-02T08:03:47.969Z",
+   "ms": 18,
    "err": null
   },
   {
    "fn": "tick",
-   "next": "2027-01-02T07:55:54.412Z",
-   "last": "2027-01-02T07:45:54.412Z",
-   "ms": 9307,
+   "next": "2027-01-02T08:15:59.842Z",
+   "last": "2027-01-02T08:05:59.842Z",
+   "ms": 8993,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-02T08:03:55.330Z",
-   "last": "2027-01-02T07:48:55.330Z",
+   "next": "2027-01-02T08:18:57.998Z",
+   "last": "2027-01-02T08:03:57.998Z",
    "ms": 10,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-02T08:04:06.095Z",
-   "last": "2027-01-02T07:04:06.095Z",
-   "ms": 319,
+   "fn": "scoreToday",
+   "next": "2027-01-02T08:35:28.845Z",
+   "last": "2027-01-02T08:05:28.845Z",
+   "ms": 969,
    "err": null
   },
   {
-   "fn": "scoreToday",
-   "next": "2027-01-02T08:05:24.388Z",
-   "last": "2027-01-02T07:35:24.388Z",
-   "ms": 737,
+   "fn": "brightTick",
+   "next": "2027-01-02T08:55:39.774Z",
+   "last": "2027-01-02T07:55:39.774Z",
+   "ms": 15612,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-02T09:04:08.015Z",
+   "last": "2027-01-02T08:04:08.015Z",
+   "ms": 559,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1112,
+   "avgMs": 1109,
    "maxMs": 3167
   },
   {
@@ -150,9 +150,9 @@
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10130,
+   "avgMs": 10116,
    "maxMs": 31802
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 1367,
+   "avgMs": 1365,
    "maxMs": 17979
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 5649,
+   "avgMs": 6276,
    "maxMs": 29211
   },
   {
@@ -184,15 +184,15 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 977,
+   "avgMs": 976,
    "maxMs": 2314
   },
   {
    "kind": "trigger",
    "fn": "tariffScanBg_",
-   "n": 13,
+   "n": 12,
    "bad": 0,
-   "avgMs": 65988,
+   "avgMs": 66259,
    "maxMs": 68473
   },
   {
@@ -231,22 +231,22 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-02T07:45:54.733Z",
+  "2027-01-02T08:06:00.101Z",
   12,
   0,
   0,
-  0.53,
-  0.597,
+  0.672,
+  0.711,
   0,
   0,
-  7.4,
+  7.6,
   0,
-  6.8,
+  7,
   0,
   0
  ],
  "lastReadingProp": {
-  "time": "2027-01-02T07:45:54.733Z",
+  "time": "2027-01-02T08:06:00.101Z",
   "soc": 12
  },
  "appLog": [
@@ -386,17 +386,14 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798875843147,
-  "ms": 202,
+  "at": 1798877044539,
+  "ms": 213,
   "error": null,
   "days": 66,
   "compared": 510,
   "daysCompared": 62,
   "waiting": false,
-  "differ": [
-   "2027-01-01 bought",
-   "2027-01-01 costP"
-  ],
+  "differ": [],
   "today": {
    "compared": 5,
    "differ": []
@@ -406,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 185509,
+   "rows": 185646,
    "short": []
   },
   "database": 4,
