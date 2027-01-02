@@ -1,323 +1,38 @@
 {
- "id": "axle-now-0101",
+ "id": "bright-range-0102",
  "do": "sql",
- "at": "2027-01-01T17:59:07.678Z",
+ "at": "2027-01-02T09:39:24.925Z",
  "ok": true,
  "out": [
   {
-   "sheet": "prop",
-   "r": "AXLE_AT",
-   "v": "1798825827199"
+   "sheet": "days",
+   "r": 0,
+   "v": "export {\"$d\":1 n=28 first={\"$d\":1796342400000} last={\"$d\":1798675200000} full=27 zero=0"
   },
   {
-   "sheet": "prop",
-   "r": "AXLE_EVENT",
-   "v": "null"
+   "sheet": "days",
+   "r": 0,
+   "v": "gas {\"$d\":1 n=214 first={\"$d\":1780268400000} last={\"$d\":1798675200000} full=197 zero=27"
   },
   {
-   "sheet": "prop",
-   "r": "AXLE_OK",
-   "v": "1798825827199"
+   "sheet": "days",
+   "r": 0,
+   "v": "import {\"$d\":1 n=217 first={\"$d\":1780182000000} last={\"$d\":1798848000000} full=200 zero=14"
   },
   {
-   "sheet": "InverterSettings",
-   "r": 2872,
-   "v": "[{\"$d\":1798824007371},\"batteryDMaxiSet\",100.4,97.3]"
+   "sheet": "res",
+   "r": 0,
+   "v": "import first=1775946600000 last=none"
   },
   {
-   "sheet": "InverterSettings",
-   "r": 2871,
-   "v": "[{\"$d\":1798824007371},\"batteryCDISet\",100.4,0]"
+   "sheet": "res",
+   "r": 0,
+   "v": "export first=none last=1798759800000"
   },
   {
-   "sheet": "InverterSettings",
-   "r": 2870,
-   "v": "[{\"$d\":1798824007371},\"batteryDischargeLimiting\",100.4,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2869,
-   "v": "[{\"$d\":1798823403547},\"batteryCDISet\",0,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2868,
-   "v": "[{\"$d\":1798823403547},\"batteryCDSet\",0,1]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2867,
-   "v": "[{\"$d\":1798823403547},\"batteryCDEnableSet\",0,1]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2866,
-   "v": "[{\"$d\":1798822803034},\"batteryCDSet\",1,0]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2865,
-   "v": "[{\"$d\":1798822803034},\"batteryCDEnableSet\",1,0]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2864,
-   "v": "[{\"$d\":1798822201071},\"batteryDMaxiSet\",122.4,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2863,
-   "v": "[{\"$d\":1798822201071},\"batteryCMaxiSet\",87.9,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2862,
-   "v": "[{\"$d\":1798822201071},\"batteryCDISet\",99.6,0]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2861,
-   "v": "[{\"$d\":1798822201071},\"batteryDischargeLimiting\",122.4,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2860,
-   "v": "[{\"$d\":1798821600394},\"batteryDMaxiSet\",119.3,122.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2859,
-   "v": "[{\"$d\":1798821600394},\"batteryCMaxiSet\",78.5,87.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2858,
-   "v": "[{\"$d\":1798821600394},\"batteryCDISet\",97.6,99.6]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2857,
-   "v": "[{\"$d\":1798821600394},\"batteryDischargeLimiting\",119.3,122.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2856,
-   "v": "[{\"$d\":1798820998340},\"batteryDMaxiSet\",113,119.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2855,
-   "v": "[{\"$d\":1798820998340},\"batteryCMaxiSet\",72.2,78.5]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2854,
-   "v": "[{\"$d\":1798820998340},\"batteryCDISet\",64.8,97.6]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2853,
-   "v": "[{\"$d\":1798820998340},\"batteryCDSet\",0,1]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2852,
-   "v": "[{\"$d\":1798820998340},\"batteryDischargeLimiting\",113,119.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2851,
-   "v": "[{\"$d\":1798820396224},\"batteryDMaxiSet\",94.2,113]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2850,
-   "v": "[{\"$d\":1798820396224},\"batteryCMaxiSet\",69,72.2]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2849,
-   "v": "[{\"$d\":1798820396224},\"batteryCDISet\",64.9,64.8]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2848,
-   "v": "[{\"$d\":1798820396224},\"batteryDischargeLimiting\",94.2,113]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2847,
-   "v": "[{\"$d\":1798819794705},\"batteryCMaxiSet\",62.8,69]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2846,
-   "v": "[{\"$d\":1798819794705},\"batteryCDISet\",0,64.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2845,
-   "v": "[{\"$d\":1798819794705},\"batteryCDSet\",1,0]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2844,
-   "v": "[{\"$d\":1798814975225},\"batteryCMaxiSet\",65.9,62.8]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2843,
-   "v": "[{\"$d\":1798808948802},\"batteryCMaxiSet\",69,65.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2842,
-   "v": "[{\"$d\":1798801707700},\"batteryCMaxiSet\",72.2,69]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2841,
-   "v": "[{\"$d\":1798793838937},\"batteryCMaxiSet\",75.3,72.2]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2840,
-   "v": "[{\"$d\":1798790205102},\"batteryCMaxiSet\",78.5,75.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2839,
-   "v": "[{\"$d\":1798786566500},\"batteryCMaxiSet\",81.6,78.5]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2838,
-   "v": "[{\"$d\":1798782327388},\"batteryCMaxiSet\",84.7,81.6]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2837,
-   "v": "[{\"$d\":1798779905839},\"batteryCMaxiSet\",87.9,84.7]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2836,
-   "v": "[{\"$d\":1798776880048},\"batteryCMaxiSet\",91,87.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2835,
-   "v": "[{\"$d\":1798775062525},\"batteryCMaxiSet\",94.2,91]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2834,
-   "v": "[{\"$d\":1798772645584},\"batteryDMaxiSet\",97.3,94.2]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2833,
-   "v": "[{\"$d\":1798772645584},\"batteryCMaxiSet\",97.3,94.2]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2832,
-   "v": "[{\"$d\":1798772645584},\"batteryDischargeLimiting\",97.3,94.2]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2831,
-   "v": "[{\"$d\":1798771433012},\"batteryDMaxiSet\",100.4,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2830,
-   "v": "[{\"$d\":1798771433012},\"batteryDischargeLimiting\",100.4,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2829,
-   "v": "[{\"$d\":1798770831147},\"batteryDMaxiSet\",97.3,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2828,
-   "v": "[{\"$d\":1798770831147},\"batteryDischargeLimiting\",97.3,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2827,
-   "v": "[{\"$d\":1798770228386},\"batteryDMaxiSet\",100.4,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2826,
-   "v": "[{\"$d\":1798770228386},\"batteryCMaxiSet\",100.4,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2825,
-   "v": "[{\"$d\":1798770228386},\"batteryDischargeLimiting\",100.4,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2824,
-   "v": "[{\"$d\":1798769021518},\"batteryCMaxiSet\",97.3,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2823,
-   "v": "[{\"$d\":1798769021518},\"batteryCDISet\",100.4,0]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2822,
-   "v": "[{\"$d\":1798765407855},\"batteryDMaxiSet\",109.9,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2821,
-   "v": "[{\"$d\":1798765407855},\"batteryCDISet\",109.9,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2820,
-   "v": "[{\"$d\":1798765407855},\"batteryDischargeLimiting\",109.9,100.4]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2819,
-   "v": "[{\"$d\":1798764805128},\"batteryDMaxiSet\",119.3,109.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2818,
-   "v": "[{\"$d\":1798764805128},\"batteryCMaxiSet\",94.2,97.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2817,
-   "v": "[{\"$d\":1798764805128},\"batteryCDISet\",119.3,109.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2816,
-   "v": "[{\"$d\":1798764805128},\"batteryDischargeLimiting\",119.3,109.9]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2815,
-   "v": "[{\"$d\":1798761150802},\"batteryDMaxiSet\",125.6,119.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2814,
-   "v": "[{\"$d\":1798761150802},\"batteryCDISet\",125.6,119.3]"
-  },
-  {
-   "sheet": "InverterSettings",
-   "r": 2813,
-   "v": "[{\"$d\":1798761150802},\"batteryDischargeLimiting\",125.6,119.3]"
+   "sheet": "res",
+   "r": 0,
+   "v": "gas first=1774240200000 last=1798678800000"
   }
  ]
 }
