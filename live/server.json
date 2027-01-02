@@ -1,67 +1,67 @@
 {
- "at": "2027-01-02T08:51:49.763Z",
+ "at": "2027-01-02T09:06:57.030Z",
  "mode": "live",
- "build": "6bab8f4 ",
+ "build": "17398aa ",
  "copied": "Copied 52125 rows from 60 sheets and 257 settings at 2026-12-20 19:42 UTC",
  "host": "home-energy",
  "url": "https://dad-79-72-79-201.sslip.io",
- "uptimeMin": 2484,
+ "uptimeMin": 2499,
  "load": [
-  0.23,
-  0.16,
-  0.1
+  0.5,
+  0.21,
+  0.12
  ],
- "memFreeMb": 10760,
+ "memFreeMb": 10782,
  "disk": "/dev/sda1        45G  7.6G   37G  18% /",
  "dbMb": 53,
  "triggers": [
   {
    "fn": "helmReplan",
-   "next": "2027-01-02T08:53:17.120Z",
-   "last": "2027-01-02T08:48:17.120Z",
-   "ms": 1288,
+   "next": "2027-01-02T09:08:25.162Z",
+   "last": "2027-01-02T09:03:25.162Z",
+   "ms": 5,
    "err": null
   },
   {
    "fn": "notifyTick",
-   "next": "2027-01-02T08:54:13.626Z",
-   "last": "2027-01-02T08:49:13.626Z",
+   "next": "2027-01-02T09:09:22.114Z",
+   "last": "2027-01-02T09:04:22.114Z",
    "ms": 17,
    "err": null
   },
   {
-   "fn": "brightTick",
-   "next": "2027-01-02T08:55:39.774Z",
-   "last": "2027-01-02T07:55:39.774Z",
-   "ms": 15612,
-   "err": null
-  },
-  {
    "fn": "tick",
-   "next": "2027-01-02T08:56:07.277Z",
-   "last": "2027-01-02T08:46:07.277Z",
-   "ms": 8796,
+   "next": "2027-01-02T09:16:08.429Z",
+   "last": "2027-01-02T09:06:08.429Z",
+   "ms": 12897,
    "err": null
   },
   {
    "fn": "battery2Tick",
-   "next": "2027-01-02T09:04:03.605Z",
-   "last": "2027-01-02T08:49:03.605Z",
+   "next": "2027-01-02T09:19:05.192Z",
+   "last": "2027-01-02T09:04:05.192Z",
    "ms": 10,
    "err": null
   },
   {
-   "fn": "tariffPeriodic",
-   "next": "2027-01-02T09:04:08.015Z",
-   "last": "2027-01-02T08:04:08.015Z",
-   "ms": 559,
+   "fn": "scoreToday",
+   "next": "2027-01-02T09:35:32.386Z",
+   "last": "2027-01-02T09:05:32.386Z",
+   "ms": 1027,
    "err": null
   },
   {
-   "fn": "scoreToday",
-   "next": "2027-01-02T09:05:30.984Z",
-   "last": "2027-01-02T08:35:30.984Z",
-   "ms": 723,
+   "fn": "brightTick",
+   "next": "2027-01-02T09:55:42.885Z",
+   "last": "2027-01-02T08:55:42.885Z",
+   "ms": 10180,
+   "err": null
+  },
+  {
+   "fn": "tariffPeriodic",
+   "next": "2027-01-02T10:04:10.206Z",
+   "last": "2027-01-02T09:04:10.206Z",
+   "ms": 1904,
    "err": null
   },
   {
@@ -136,7 +136,7 @@
    "fn": "helmReplan",
    "n": 285,
    "bad": 0,
-   "avgMs": 1111,
+   "avgMs": 1108,
    "maxMs": 3167
   },
   {
@@ -144,15 +144,15 @@
    "fn": "notifyTick",
    "n": 285,
    "bad": 0,
-   "avgMs": 39,
+   "avgMs": 38,
    "maxMs": 809
   },
   {
    "kind": "trigger",
    "fn": "tick",
-   "n": 143,
+   "n": 144,
    "bad": 0,
-   "avgMs": 10135,
+   "avgMs": 10185,
    "maxMs": 31802
   },
   {
@@ -168,7 +168,7 @@
    "fn": "scoreToday",
    "n": 48,
    "bad": 0,
-   "avgMs": 1366,
+   "avgMs": 1362,
    "maxMs": 17979
   },
   {
@@ -176,7 +176,7 @@
    "fn": "brightTick",
    "n": 24,
    "bad": 0,
-   "avgMs": 6276,
+   "avgMs": 6454,
    "maxMs": 29211
   },
   {
@@ -184,8 +184,8 @@
    "fn": "tariffPeriodic",
    "n": 24,
    "bad": 0,
-   "avgMs": 976,
-   "maxMs": 2314
+   "avgMs": 959,
+   "maxMs": 2204
   },
   {
    "kind": "trigger",
@@ -231,35 +231,25 @@
  "failuresLastDay": [],
  "blockedInWatchMode": [],
  "lastReading": [
-  "2027-01-02T08:46:07.731Z",
+  "2027-01-02T09:06:08.703Z",
   12,
-  0.353,
-  0.352,
-  1.048,
-  0.789,
+  0.34,
+  0.339,
+  0.931,
+  0.676,
   0,
-  0.2,
-  9,
+  0.3,
+  9.3,
   0,
-  8.4,
+  8.8,
   0,
   0
  ],
  "lastReadingProp": {
-  "time": "2027-01-02T08:46:07.731Z",
+  "time": "2027-01-02T09:06:08.703Z",
   "soc": 12
  },
  "appLog": [
-  [
-   "2027-01-02T00:03:51.618Z",
-   "INFO",
-   "E.ON Next Next Flex: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
-  [
-   "2027-01-02T00:03:51.619Z",
-   "INFO",
-   "E.ON Next Next Pledge Tracker 12m v12: standing charge by Direct Debit 51.756p (its page says 60.504p)."
-  ],
   [
    "2027-01-02T00:03:51.619Z",
    "INFO",
@@ -374,6 +364,16 @@
    "2027-01-02T07:05:51.142Z",
    "INFO",
    "Octopus export days: added 0 (meter 1545)"
+  ],
+  [
+   "2027-01-02T09:06:16.356Z",
+   "INFO",
+   "Octopus meter days: added 0"
+  ],
+  [
+   "2027-01-02T09:06:16.865Z",
+   "INFO",
+   "Octopus export days: added 0 (meter 1545)"
   ]
  ],
  "liveSince": "2026-12-20T19:42:24.249Z",
@@ -386,8 +386,8 @@
  "ownerKeySynced": "2026-12-23T07:34:53.075Z",
  "githubJobs": "2026-12-24T09:22Z solar-model: connected and running",
  "next": {
-  "at": 1798879446915,
-  "ms": 246,
+  "at": 1798880647823,
+  "ms": 242,
   "error": null,
   "days": 66,
   "compared": 510,
@@ -403,7 +403,7 @@
   "settled": 4,
   "copied": {
    "tables": 70,
-   "rows": 185926,
+   "rows": 186066,
    "short": []
   },
   "database": 4,
